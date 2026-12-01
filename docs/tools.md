@@ -102,6 +102,7 @@ descriptions.
 | `get-activity-streams` | Time-series streams for one activity, downsampled to a bounded number of points, including running dynamics |
 | `list-gear` | The athlete's gear (shoes) with mileage, purchase date, notes, retirement status, reminders and auto-assign rules |
 | `get-wellness` | Daily wellness (HRV, resting HR, sleep, weight, VO2max, steps, CTL/ATL/TSB, how the athlete feels) for a date or range; ranges past 90 days (max 366) return weekly averages that leave out CTL/ATL/TSB, ramp, sleep score, SpO2, respiration and comments (use `get-fitness-trend` for load) |
+| `search-wellness-comments` | Days whose wellness comments contain a word or phrase (case-insensitive), each with the full comment and that day's 1 to 4 scores; the 366 days to today by default, up to 20 years, or `allHistory`; `match_count` and `truncated` say when the list was cut |
 | `get-activity-laps` | Laps of an activity, derived from its intervals, with sport-aware pace/speed, GAP, HR, power, cadence |
 | `get-running-summary` | get-activity's detail fields for a run plus cadence, HR zone, and running-dynamics assessments, a lap breakdown, the weather with humidity and dew point from the FIT file, and decoupling and efficiency factor computed from the streams when intervals.icu has none |
 | `get-running-dynamics` | Ground contact time, vertical oscillation/ratio, step length, and cadence for a run, with VO/GCT target assessments and a per-WORK-interval breakdown |
@@ -644,6 +645,32 @@ may be partial), `days` (days with a record), and the 1 dp means of
 week is null. Weeks leave out CTL/ATL/TSB, `ramp_rate`, `sleep_score`, SpO2,
 respiration and comments; `get-fitness-trend` has the load series. `count` stays the number of daily records. A 366-day range
 measures about 20,400 characters (responseSize.test.ts).
+
+`search-wellness-comments` finds the days whose wellness comments contain
+`query` (1 to 100 characters, trimmed). The match is a case-insensitive
+substring, and a run of spaces or line breaks in the query or the comment
+counts as one space, so `"sore knee"` finds `"Sore\n knee"` and `"knee"`
+finds `"kneecap"`. Each match has the `date`, the full `comments` (never cut
+to 80 characters, as get-wellness's range lines are) and the seven 1 to 4
+scores under get-wellness's names (`soreness`, `fatigue`, `stress`, `mood`,
+`motivation`, `injury`, `sleep_quality`; null when not logged); the text
+prints the logged ones with the web app's label (`injury 2 (Niggle)`, through
+get-wellness's `formatScore`). The range defaults to the 366 days ending
+today; `oldest`/`newest` can span up to 20 × 366 days. A `newest` after today
+is refused. `allHistory: true` (not with `oldest`) reads back from `newest`
+and stops after two 366-day windows in a row with no wellness record, or after
+20 windows; `search_note` says which (`earliest_record` is the oldest record
+read), and at the cap it names the `newest` for the next call. Every read is
+`GET /athlete/0/wellness` for one window of at most 366 days, with
+`fields=id,ctl,comments` and the score fields, so a year is a small payload;
+`ctl` is there because `fields` drops null values and every record has it, so
+a day with no comment still counts toward `days_read`. Matches are newest
+first. `match_count` is every match in the range; `limit` (default 50, max
+200) and then the response budget cut the list, `count` is the number
+returned, `truncated` is true when any were cut, and the text names the call
+(the same `query` and `oldest` or `allHistory`, with `newest` the day before
+the oldest match shown) for the older matches. With no match, the text says
+how many days with comments it read.
 
 `get-activity-laps` takes the `id` from `list-activities` and returns laps
 (each with `moving_time_source: "lap"`: intervals.icu's own moving time for

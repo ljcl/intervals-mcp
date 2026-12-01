@@ -159,6 +159,7 @@ import { listCorridorsTool } from "./tools/listCorridors";
 import { listGearTool } from "./tools/listGear";
 import { manageCorridorsTool } from "./tools/manageCorridors";
 import { WellnessOutputSchema } from "./tools/outputs";
+import { searchWellnessCommentsTool } from "./tools/searchWellnessComments";
 import { stitchRouteTool } from "./tools/stitchRoute";
 import {
   NO_ORS_NOTE,
@@ -619,6 +620,7 @@ const TOOLS = [
   getActivityStreamsTool,
   listGearTool,
   getWellnessTool,
+  searchWellnessCommentsTool,
   getAthleteZonesTool,
   updateWellnessTool,
   updateGearTool,

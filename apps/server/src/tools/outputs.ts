@@ -1952,6 +1952,50 @@ export const WellnessOutputSchema = z.object({
     .describe("Weekly means, newest first; present only past 90 days"),
 });
 
+// ---------- search-wellness-comments ----------
+const scoreField = (scale: string) =>
+  z.number().nullable().describe(`${scale}; null when not logged`);
+export const WellnessCommentSearchOutputSchema = z.object({
+  query: z.string().describe("The phrase searched for, trimmed"),
+  oldest: z
+    .string()
+    .describe("ISO date YYYY-MM-DD, the oldest day searched (inclusive)"),
+  newest: z.string().describe("ISO date YYYY-MM-DD, inclusive upper bound"),
+  all_history: z.boolean(),
+  earliest_record: z
+    .string()
+    .nullable()
+    .describe("Oldest day with a wellness record read, or null when none was"),
+  days_read: z.number().int().describe("Wellness records read"),
+  days_with_comments: z.number().int(),
+  match_count: z.number().int().describe("Every matching day in the range"),
+  count: z.number().int().describe("Matches in this response"),
+  truncated: z
+    .boolean()
+    .describe(
+      "True when limit or the response size limit dropped older matches",
+    ),
+  search_note: z
+    .string()
+    .nullable()
+    .describe("Why the search stopped where it did, or null for a plain range"),
+  matches: z
+    .array(
+      z.object({
+        date: z.string().describe("ISO date YYYY-MM-DD"),
+        comments: z.string().describe("The full comment"),
+        soreness: scoreField("1 low, 2 average, 3 high, 4 extreme"),
+        fatigue: scoreField("1 low, 2 average, 3 high, 4 extreme"),
+        stress: scoreField("1 low, 2 average, 3 high, 4 extreme"),
+        mood: scoreField("1 great, 2 good, 3 OK, 4 grumpy"),
+        motivation: scoreField("1 extreme, 2 high, 3 average, 4 low"),
+        injury: scoreField("1 none, 2 niggle, 3 poor, 4 injured"),
+        sleep_quality: scoreField("1 great, 2 good, 3 average, 4 poor"),
+      }),
+    )
+    .describe("Newest first"),
+});
+
 // ---------- update-wellness ----------
 export const WellnessWriteOutputSchema = z.object({
   date: z.string().describe("ISO date YYYY-MM-DD"),

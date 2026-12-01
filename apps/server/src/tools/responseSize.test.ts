@@ -669,6 +669,28 @@ const CASES: Record<string, SizeCase[]> = {
       },
     },
   ],
+  "search-wellness-comments": [
+    {
+      label: "366 days, 600-char comment every day, limit 200",
+      args: { query: "calf", limit: 200 },
+      setup: commentEveryDay,
+      check: (result) => {
+        const sc = result.structuredContent as {
+          match_count: number;
+          count: number;
+          truncated: boolean;
+        };
+        expect(sc.match_count).toBe(366);
+        expect(sc.count).toBeLessThan(200);
+        expect(sc.truncated).toBe(true);
+      },
+    },
+    {
+      label: "all history to the 20-year cap",
+      args: { query: "calf", allHistory: true, limit: 200 },
+      setup: commentEveryDay,
+    },
+  ],
   "view-activity-chart": [{ label: "default", args: { id: ID } }],
   "view-cadence-trends": [{ label: "728 days", args: { days: 728 } }],
   "view-route-map": [{ label: "default", args: { id: ID } }],

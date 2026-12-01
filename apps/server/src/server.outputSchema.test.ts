@@ -122,7 +122,12 @@ vi.mock("./intervalsClient", async (importOriginal) => {
     updateGear: vi.fn(async () => structuredClone(gear[0])),
     createGearReminder: vi.fn(async () => structuredClone(gear[0])),
     resetGearReminder: vi.fn(async () => structuredClone(gear[0])),
-    getWellness: vi.fn(async () => structuredClone(wellness)),
+    // One commented day, so search-wellness-comments returns a match.
+    getWellness: vi.fn(async () =>
+      structuredClone(wellness).map((w, i) =>
+        i === 0 ? { ...w, comments: "Left calf tight", injury: 2 } : w,
+      ),
+    ),
     getAthleteFormAsPercent: vi.fn(async () => false),
     getWellnessDay: vi.fn(async (_key: string, date: string) => ({
       ...structuredClone(wellness[0]),
@@ -229,6 +234,7 @@ const CALLS: Array<[tool: string, args: Record<string, unknown>]> = [
   ["get-activity-streams", { id: activity.id }],
   ["list-gear", {}],
   ["get-wellness", {}],
+  ["search-wellness-comments", { query: "CALF" }],
   ["view-wellness", {}],
   ["get-athlete-zones", {}],
   // The re-read is the recorded day, so the write echoes a not-applied
