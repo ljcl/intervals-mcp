@@ -38,7 +38,9 @@ respiration, comments). Use it to explain how a run felt or to check
 recovery. To log how the athlete feels, use update-wellness.
 
 For form trends, a projection or a taper, use get-fitness-trend; this tool
-reports each day's recorded values only.
+reports each day's recorded values only. To find the days whose comments
+mention a word ("knee", "cold") over a long range or all history, use
+search-wellness-comments.
 
 Notes:
 - With no date, oldest or newest, it returns today only. A date after today
@@ -244,7 +246,7 @@ function buildHrvNote(days: WellnessDayEntry[]): string {
 }
 
 /** "soreness 3 (High)": the score with the web app's label for it. */
-function formatScore(score: WellnessScore, value: number): string {
+export function formatScore(score: WellnessScore, value: number): string {
   const label = wellnessScoreLabel(score, value);
   const name = WELLNESS_SCORES[score].output.replace("_", " ");
   return label ? `${name} ${value} (${label})` : `${name} ${value}`;

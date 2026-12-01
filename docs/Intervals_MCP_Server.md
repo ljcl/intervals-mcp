@@ -49,6 +49,7 @@ chart (an MCP App) for the same data.
 | `get-activity` | Full detail on one activity: gear name, swim pace per 100 m, HR recovery, and any best or threshold rise intervals.icu marked (an LTHR_UP is its estimate, not a changed setting; for a run PB, use `get-best-efforts`) | `id` |
 | `list-gear` | What shoes or bikes do I have, their mileage, reminders and auto-assign rules? | `includeRetired` |
 | `get-wellness` | HRV, resting HR, sleep, weight, CTL/ATL/TSB and how I felt, for a day or a range | `date`, or `oldest`/`newest` (up to 366 days; past 90 days it gives weekly averages without CTL/ATL/TSB, ramp, sleep score, SpO2, respiration or comments) |
+| `search-wellness-comments` | When did I mention my knee? Which days did I note a cold? Each matching day with the full comment and its injury, soreness and fatigue scores | `query`, `oldest`/`newest` (default the last 366 days, up to 20 years) or `allHistory`, `limit` |
 
 ### Activity ids
 
