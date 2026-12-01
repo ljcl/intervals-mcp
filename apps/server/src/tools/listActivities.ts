@@ -42,6 +42,9 @@ of listing first; type "runs" lists runs only.
 
 search finds activities by name or #tag across all history, beyond the
 366-day window (for example "when did I last run the club 10K?").
+textContains finds text in the name or the description inside the date
+window (for example "which runs did I note knee pain in?"); a match in the
+description comes with an excerpt.
 
 For totals over any dates, for runs or for every sport, use
 get-athlete-stats instead of adding up this list; for weekly volume trends,
@@ -72,6 +75,15 @@ const inputSchema = z.object({
     .string()
     .optional()
     .describe("Case-insensitive substring match against the activity name."),
+  textContains: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .optional()
+    .describe(
+      "Case-insensitive substring match against the activity name or description, in the date window. Not used with search.",
+    ),
   search: z
     .string()
     .min(1)
@@ -94,6 +106,8 @@ type ListActivitiesInput = z.infer<typeof inputSchema>;
 const MAX_RANGE_DAYS = 366;
 /** The most matches search-full is asked for, and the cap the text warns about. */
 const SEARCH_RESULT_CAP = 200;
+/** Characters of description kept on each side of a textContains match. */
+const EXCERPT_CONTEXT_CHARS = 60;
 
 export interface ActivitySummaryEntry {
   id: string;
@@ -117,6 +131,9 @@ export interface ActivitySummaryEntry {
   race: boolean;
   achievement_types: string[];
   interval_summary: string[];
+  /** Set only with textContains when the description matched: the text
+   * around the first match. */
+  description_excerpt?: string;
 }
 
 /** Maps one raw intervals.icu activity to the compact list entry. Exported for direct testing. */
@@ -176,6 +193,30 @@ interface ActivityListResponse {
   activities: ActivitySummaryEntry[];
 }
 
+/** Lower case with every whitespace run as one space, for matching only. */
+function foldText(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, " ");
+}
+
+/**
+ * Where `needle` (already folded) first falls in `text`, as the folded text
+ * around it with an ellipsis on each cut side, or null when it is absent.
+ * Exported for direct testing.
+ */
+export function textExcerpt(text: string, needle: string): string | null {
+  const folded = foldText(text).trim();
+  const at = folded.indexOf(needle);
+  if (at < 0) return null;
+  // Show the original case: fold only the whitespace for the shown text.
+  const shown = text.replace(/\s+/g, " ").trim();
+  const start = Math.max(0, at - EXCERPT_CONTEXT_CHARS);
+  const end = Math.min(
+    shown.length,
+    at + needle.length + EXCERPT_CONTEXT_CHARS,
+  );
+  return `${start > 0 ? "..." : ""}${shown.slice(start, end)}${end < shown.length ? "..." : ""}`;
+}
+
 /** Interval groups of 2 or more reps ("10x 4m57s 175bpm"); a group whose
  * count does not parse is left out. Exported for direct testing. */
 export function repeatedIntervals(summary: string[]): string[] {
@@ -202,7 +243,10 @@ function formatActivityLine(entry: ActivitySummaryEntry): string {
     parts.push(
       `${types.length === 1 ? "achievement" : "achievements"}: ${types.map((t) => achievementLabel(t, entry.type)).join(", ")}`,
     );
-  return `${entry.date} ${entry.type} ${entry.name}, ${parts.join(", ")} [${entry.id}]`;
+  const line = `${entry.date} ${entry.type} ${entry.name}, ${parts.join(", ")} [${entry.id}]`;
+  return entry.description_excerpt
+    ? `${line}\n  description: "${entry.description_excerpt}"`
+    : line;
 }
 
 interface ListTextOptions {
@@ -216,6 +260,8 @@ interface ListTextOptions {
   typeFilter?: string;
   /** The `nameContains` filter in effect, repeated in the paging hint. */
   nameContains?: string;
+  /** The `textContains` filter in effect, repeated in the paging hint. */
+  textContains?: string;
   /** Extra lines after the activities, before the budget and paging lines. */
   notes?: string[];
 }
@@ -249,9 +295,15 @@ export function formatActivityListText(
     const typePart = options.typeFilter
       ? `type: ${JSON.stringify(options.typeFilter)}, `
       : "";
-    const namePart = options.nameContains
-      ? `nameContains: ${JSON.stringify(options.nameContains)}, `
-      : "";
+    const namePart = `${
+      options.nameContains
+        ? `nameContains: ${JSON.stringify(options.nameContains)}, `
+        : ""
+    }${
+      options.textContains
+        ? `textContains: ${JSON.stringify(options.textContains)}, `
+        : ""
+    }`;
     const call = response.search
       ? `search: ${JSON.stringify(response.search)}, ${typePart}${options.keepOldest ? `oldest: ${oldest}, ` : ""}newest: ${oldestShown}`
       : `${typePart}${namePart}oldest: ${oldest}, newest: ${oldestShown}`;
@@ -280,6 +332,7 @@ export const listActivitiesTool = {
       newest: rawNewest,
       type,
       nameContains,
+      textContains,
       search,
       limit,
     }: ListActivitiesInput,
@@ -329,6 +382,10 @@ export const listActivitiesTool = {
           notes.push(
             "nameContains is ignored with search; put the text in search.",
           );
+        if (textContains)
+          notes.push(
+            `textContains is ignored with search, which matches names and tags only. To find text in descriptions, call without search, with textContains and a date window (oldest/newest, up to ${MAX_RANGE_DAYS} days).`,
+          );
         progress(`Searching activities for ${JSON.stringify(search)}`);
         const found = await searchActivitiesClient(
           apiKey,
@@ -376,8 +433,26 @@ export const listActivitiesTool = {
         );
       }
 
+      const excerpts = new Map<string, string>();
+      if (textContains && !search) {
+        const needle = foldText(textContains);
+        filtered = filtered.filter((a) => {
+          if (foldText(a.name ?? "").includes(needle)) return true;
+          const excerpt = textExcerpt(a.description ?? "", needle);
+          if (excerpt == null) return false;
+          excerpts.set(a.id, excerpt);
+          return true;
+        });
+      }
+
       const matched = filtered.length;
-      const entries = filtered.map(mapActivitySummary);
+      const entries = filtered.map((a) => {
+        const entry = mapActivitySummary(a);
+        const excerpt = excerpts.get(a.id);
+        return excerpt == null
+          ? entry
+          : { ...entry, description_excerpt: excerpt };
+      });
       const build = (size: number): ActivityListResponse => {
         const page = entries.slice(0, size);
         return {
@@ -410,6 +485,7 @@ export const listActivitiesTool = {
         keepOldest: Boolean(rawOldest),
         typeFilter: type,
         nameContains,
+        textContains,
       });
       for (let pass = 0; pass < 5; pass += 1) {
         const chars = responseSize(text, response);
@@ -429,6 +505,7 @@ export const listActivitiesTool = {
           keepOldest: Boolean(rawOldest),
           typeFilter: type,
           nameContains,
+          textContains,
         });
       }
 

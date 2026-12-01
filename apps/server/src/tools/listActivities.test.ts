@@ -13,6 +13,7 @@ import {
   listActivitiesTool,
   mapActivitySummary,
   repeatedIntervals,
+  textExcerpt,
 } from "./listActivities";
 
 vi.mock("../intervalsClient", async () => {
@@ -857,5 +858,112 @@ describe("listActivitiesTool.execute paging hint with type", () => {
     expect(result.content[0]!.text).toContain(
       'call again with nameContains: "parkrun", oldest: 2026-08-28, newest: 2026-09-24.',
     );
+  });
+});
+
+describe("list-activities textContains", () => {
+  const runs = [
+    {
+      ...fixture[0]!,
+      id: "i901",
+      name: "Easy run",
+      description: "Felt fine.\n\nLeft KNEE   sore near the end, eased off.",
+      start_date_local: "2026-09-23T07:00:00",
+    },
+    {
+      ...fixture[0]!,
+      id: "i902",
+      name: "Knee check jog",
+      description: null,
+      start_date_local: "2026-09-22T07:00:00",
+    },
+    {
+      ...fixture[0]!,
+      id: "i903",
+      name: "Tempo",
+      description: "Legs good.",
+      start_date_local: "2026-09-21T07:00:00",
+    },
+  ] as IntervalsActivity[];
+
+  beforeEach(() => {
+    mockedListActivities.mockReset();
+    mockedSearch.mockReset();
+  });
+
+  it("matches the name or the description, and gives an excerpt for a description match", async () => {
+    mockedListActivities.mockResolvedValueOnce(runs);
+
+    const result = await listActivitiesTool.execute(
+      { textContains: "knee sore", limit: 30 },
+      "key",
+    );
+    const sc = result.structuredContent as {
+      matched: number;
+      activities: { id: string; description_excerpt?: string }[];
+    };
+    expect(sc.activities.map((a) => a.id)).toEqual(["i901"]);
+    expect(sc.activities[0]?.description_excerpt).toBe(
+      "Felt fine. Left KNEE sore near the end, eased off.",
+    );
+    expect(result.content[0]!.text).toContain(
+      '  description: "Felt fine. Left KNEE sore near the end, eased off."',
+    );
+
+    mockedListActivities.mockResolvedValueOnce(runs);
+    const both = await listActivitiesTool.execute(
+      { textContains: "KNEE", limit: 30 },
+      "key",
+    );
+    const bothSc = both.structuredContent as {
+      activities: { id: string; description_excerpt?: string }[];
+    };
+    expect(bothSc.activities.map((a) => a.id)).toEqual(["i901", "i902"]);
+    // A name match needs no excerpt.
+    expect(bothSc.activities[1]?.description_excerpt).toBeUndefined();
+  });
+
+  it("carries textContains into a list paging hint", async () => {
+    mockedListActivities.mockResolvedValueOnce(runs);
+
+    const result = await listActivitiesTool.execute(
+      {
+        textContains: "knee",
+        oldest: "2026-08-28",
+        newest: "2026-09-24",
+        limit: 1,
+      },
+      "key",
+    );
+
+    expect(result.content[0]!.text).toContain(
+      'call again with textContains: "knee", oldest: 2026-08-28, newest: 2026-09-23.',
+    );
+  });
+
+  it("says textContains is ignored with a search", async () => {
+    mockedSearch.mockResolvedValueOnce([]);
+
+    const result = await listActivitiesTool.execute(
+      { search: "club", textContains: "knee", limit: 30 },
+      "key",
+    );
+
+    expect(result.content[0]!.text).toContain(
+      "textContains is ignored with search",
+    );
+    expect(mockedListActivities).not.toHaveBeenCalled();
+  });
+});
+
+describe("textExcerpt", () => {
+  it("cuts long text around the match with ellipses", () => {
+    const text = `${"a".repeat(100)} knee ${"b".repeat(100)}`;
+    const excerpt = textExcerpt(text, "knee");
+    expect(excerpt).toBe(`...${"a".repeat(59)} knee ${"b".repeat(59)}...`);
+  });
+
+  it("returns null when the text does not hold the needle", () => {
+    expect(textExcerpt("calf tight", "knee")).toBeNull();
   });
 });

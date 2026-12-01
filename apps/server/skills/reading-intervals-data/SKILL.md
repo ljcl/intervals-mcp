@@ -24,7 +24,7 @@ chart (an MCP App) for the same data.
 
 | Tool | Answers | Key inputs |
 | ---- | ------- | ---------- |
-| `list-activities` | What did I do recently? What is this activity's id? When did I last do X? Each entry has `tags`, `race` and `achievement_types` (a best or a threshold rise) | `oldest`/`newest` (YYYY-MM-DD, default the last 28 days), `type` (`runs` for Run/TrailRun/VirtualRun, one type, or a comma list), `nameContains`, `search` (all history: a name substring or `#tag`), `limit` |
+| `list-activities` | What did I do recently? What is this activity's id? When did I last do X? Each entry has `tags`, `race` and `achievement_types` (a best or a threshold rise) | `oldest`/`newest` (YYYY-MM-DD, default the last 28 days), `type` (`runs` for Run/TrailRun/VirtualRun, one type, or a comma list), `nameContains`, `textContains` (name or description, in the window; "which runs did I note knee pain in?"), `search` (all history: a name substring or `#tag`), `limit` |
 | `get-activity` | Full detail on one activity: gear name, swim pace per 100 m, HR recovery, and any best or threshold rise intervals.icu marked (an LTHR_UP is its estimate, not a changed setting; for a run PB, use `get-best-efforts`) | `id` |
 | `list-gear` | What shoes or bikes do I have, their mileage, reminders and auto-assign rules? | `includeRetired` |
 | `get-wellness` | HRV, resting HR, sleep, weight, CTL/ATL/TSB and how I felt, for a day or a range | `date`, or `oldest`/`newest` (up to 366 days; past 90 days it gives weekly averages without CTL/ATL/TSB, ramp, sleep score, SpO2, respiration or comments) |
