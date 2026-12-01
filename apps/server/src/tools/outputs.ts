@@ -1496,6 +1496,12 @@ const ActivitySummarySchema = z.object({
     .describe(
       'intervals.icu\'s interval groups as "<reps>x <duration> <avg HR>", e.g. "10x 4m57s 175bpm"; empty when none. The text names only groups of 2 or more reps',
     ),
+  description_excerpt: z
+    .string()
+    .optional()
+    .describe(
+      "Only with textContains, when the description matched: the text around the first match",
+    ),
 });
 export const ActivityListOutputSchema = z.object({
   oldest: z

@@ -605,6 +605,24 @@ const CASES: Record<string, SizeCase[]> = {
       args: { oldest: "2025-09-28", newest: "2026-09-28", limit: 200 },
     },
     { label: "search, limit 200", args: { search: "run", limit: 200 } },
+    {
+      label: "366 days, long description on every run, textContains",
+      args: {
+        oldest: "2025-09-28",
+        newest: "2026-09-28",
+        textContains: "knee",
+        limit: 200,
+      },
+      setup: () =>
+        vi
+          .mocked(client.listActivities)
+          .mockImplementation(async (_key, range) =>
+            activitiesIn(range).map((a) => ({
+              ...a,
+              description: `${"Steady effort, legs fine. ".repeat(20)}Left knee sore late. ${"Cooled down well. ".repeat(20)}`,
+            })),
+          ),
+    },
   ],
   "get-activity": [
     { label: "multi-lap", args: { id: ID } },

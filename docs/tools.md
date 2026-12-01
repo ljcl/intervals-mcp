@@ -97,7 +97,7 @@ descriptions.
 
 | Tool | Description |
 | ---- | ----------- |
-| `list-activities` | Compact, date-bounded activity list with units; the entry point for finding activity ids; swim pace per 100 m, speed for other sports, interval reps, achievement types |
+| `list-activities` | Compact, date-bounded activity list with units; the entry point for finding activity ids; swim pace per 100 m, speed for other sports, interval reps, achievement types; `textContains` finds text in names or descriptions in the window |
 | `get-activity` | One activity in detail: metrics, load, HR zones, running dynamics, intervals, gear name, achievements, HR recovery; use after list-activities |
 | `get-activity-streams` | Time-series streams for one activity, downsampled to a bounded number of points, including running dynamics |
 | `list-gear` | The athlete's gear (shoes) with mileage, purchase date, notes, retirement status, reminders and auto-assign rules |
@@ -445,7 +445,17 @@ the per-activity tool instead) or
 `nameContains` (case-insensitive substring), and cap the page with `limit`
 (1-200, default 30). `search` (a name substring or `#tag`) reaches all
 history through `search-full`, beyond the 366-day window, with `type`,
-`oldest` and `newest` as post-filters and `nameContains` ignored. Every
+`oldest` and `newest` as post-filters and `nameContains` ignored.
+`textContains` (1 to 100 characters, trimmed) matches the name or the
+`description` inside the date window, case-insensitive, with any run of
+spaces or line breaks counted as one space; search-full matches names and
+tags only, so with `search` it is ignored and the text says to use a window.
+An entry that matched in its description (not its name) carries
+`description_excerpt`, up to 60 characters each side of the first match
+with `...` on a cut side (`textExcerpt`), and the text prints it on an
+indented `description:` line; the paging hint keeps `textContains`. The
+description comes from the same `GET /athlete/0/activities` rows, so it
+costs no extra request. Every
 entry carries `tags`, `race` and `calories` (kcal, null when intervals.icu
 has none; `get-activity` carries it too, and both texts print "576 kcal").
 It also carries `achievement_types`: the
