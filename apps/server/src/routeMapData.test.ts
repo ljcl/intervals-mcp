@@ -474,6 +474,7 @@ describe("suggestion payloads", () => {
       ],
       shape: "loop" as const,
       terrain: "hill-repeats" as const,
+      prefer: null,
       candidates: [
         {
           kind: "generated" as const,
@@ -531,6 +532,7 @@ describe("suggestion payloads", () => {
       via: [],
       shape: "point-to-point",
       terrain: "any",
+      prefer: null,
       routes_note: "Only 1 route: 1 new route was kept.",
       candidates: [
         {
@@ -555,6 +557,7 @@ describe("suggestion payloads", () => {
             backtracking: 10,
             green: 8,
             fit: 15,
+            waterfront: null,
             recency: 0,
           },
           hill: null,

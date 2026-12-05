@@ -423,6 +423,8 @@ export interface SuggestionStats {
   signals_per_km: number | null;
   main_road_km: number | null;
   green_share: number | null;
+  park_share: number | null;
+  waterfront_share: number | null;
   score: number;
   /** What lost points, rounded as the text rounds them. */
   losses: Array<{ label: string; points: number }>;
@@ -523,8 +525,10 @@ export function buildSuggestionsMapData(
         signals_per_km: t.signals_per_km,
         main_road_km: t.main_road_km,
         green_share: t.green_share,
+        park_share: t.park_share,
+        waterfront_share: t.waterfront_share,
         score: t.score,
-        losses: scoreLosses(t.score_breakdown).map((l) => ({
+        losses: scoreLosses(t.score_breakdown, text.prefer).map((l) => ({
           label: l.label,
           points: Math.round(l.points),
         })),

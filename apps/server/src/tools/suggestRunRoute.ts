@@ -21,35 +21,31 @@ const name = "suggest-run-route";
 const description = `
 Suggests where to run a planned run from the intervals.icu calendar: the
 athlete's past runs from that start that fit the distance and terrain,
-plus a new route from OpenRouteService, or three new routes where
-the athlete has no history (travel), for "where should I run tomorrow?"
-or "plan routes for this week's runs". For a map, use
+plus a new route from OpenRouteService, for "where should I run tomorrow?", "plan routes for this
+week's runs" or "a run along the harbour". For a map, use
 view-route-suggestions; its result has this text too.
 
 Pass what the planned run says: start and end as a place with its city
-("Embarcadero, San Francisco") or "lat,lng", via as an ordered list of them;
+("Embarcadero, San Francisco") or "lat,lng", via as an ordered list;
 terrain flat for intervals or fartlek, hill-repeats for hill sprints,
-rolling or hilly when the plan says so. The result starts each run with
-its calendar description: if that names a place or terrain you did not
-pass, call again with it. A planned run's stored distance can disagree
-with its name; when it does, pass date and distanceKm. distanceKm without
-date plans a one-off run today.
+rolling or hilly as planned; prefer waterfront for a run by the water.
+The result starts each run with its calendar description: if that names a
+place or terrain you did not pass, call again with it. When a planned
+run's name and stored distance disagree, pass date and distanceKm.
 
 Notes:
-- Without start: HOME_START, else the most frequent start of recent GPS
-  runs.
+- Without start: HOME_START, else the usual start of recent GPS runs.
 - Without ORS_API_KEY: past runs and stitched routes only, and no place
   lookup (pass lat,lng).
-- Start, end and via points go to OpenRouteService. Crossings, signals,
-  main roads, parks and paths come from a server OpenStreetMap index
-  (25 km around HOME_START).
-- Routes are scored 0-100 for running (see score_breakdown) and the best
-  3 come back.
-- A new route usually lands within 5% of the distance; a loop over
-  25% off is dropped, a via route keeps its nearest with a warning.
-- With via: past runs passing every via in order (any distance or
-  terrain), and a route stitched from sections of past runs between the
-  vias. A via matching only a suburb or city is refused.
+- Crossings, main roads, parks, the waterfront and paths come from a
+  server OpenStreetMap index (25 km around HOME_START).
+- Routes are scored 0-100 (see score_breakdown); the best 3 come back.
+  Lines many past runs follow, and saved corridors, score higher.
+- prefer waterfront: the water's edge scores higher, and a new loop takes
+  the shortest streets to the water, follows it as far as the distance
+  allows (along a saved corridor near the start), then comes back.
+- With via: past runs passing every via in order, and a route stitched
+  from past runs between them. A via matching only a suburb is refused.
 - A week of runs shares one routing budget; later runs may get past runs
   only, with a warning.
 `;
@@ -112,6 +108,12 @@ const inputSchema = z.object({
     .default("any")
     .describe(
       "flat for intervals or fartlek; hill-repeats finds a 60-200 m stretch at 5-12%; rolling or hilly as planned",
+    ),
+  prefer: z
+    .enum(["waterfront"])
+    .optional()
+    .describe(
+      "waterfront: favour the water's edge (coastline, harbour, lake, river bank); a new loop runs along it",
     ),
 });
 
@@ -208,6 +210,7 @@ export function toStructured(
       })),
       shape: run.shape,
       terrain: run.terrain,
+      prefer: run.prefer,
       routes_note: run.routes_note,
       candidates: run.candidates.map((c) => ({
         // Stitched goes out as generated: a new kind breaks hosts holding the old tool list (outputSchemaCompat.test.ts).
@@ -231,6 +234,8 @@ export function toStructured(
         signals_per_km: c.signals_per_km ?? null,
         main_road_km: c.main_road_km ?? null,
         green_share: c.green_share ?? null,
+        park_share: c.park_share ?? null,
+        waterfront_share: c.waterfront_share ?? null,
         score: c.score ?? 0,
         score_breakdown: c.score_breakdown ?? {
           paths: null,
@@ -240,9 +245,11 @@ export function toStructured(
           backtracking: null,
           green: null,
           fit: null,
+          waterfront: null,
           recency: 0,
         },
         known_share: c.known_share ?? 0,
+        frequent_share: c.frequent_share ?? 0,
         retraced_km: c.retraced_km ?? 0,
         notes: c.notes ?? [],
         hill: c.hill,
@@ -263,6 +270,7 @@ function lines(structured: ReturnType<typeof toStructured>): string[] {
     if (run.description)
       out.push(`  Plan: ${run.description.replace(/\s+/g, " ").slice(0, 300)}`);
     out.push(`Start: ${run.start.label} (${START_SOURCE[run.start.source]})`);
+    if (run.prefer) out.push(`Prefer: ${run.prefer}`);
     if (run.end) out.push(`End: ${run.end.label}`);
     if (run.via_points.length > 0)
       out.push(
@@ -289,10 +297,13 @@ function lines(structured: ReturnType<typeof toStructured>): string[] {
         c.signals_per_km === null ? "" : `, ${c.signals_per_km} signals/km`;
       const roads =
         c.main_road_km === null ? "" : `, ${c.main_road_km} km on main roads`;
+      const pct = (share: number) => `${Math.round(share * 100)}%`;
       const green =
-        c.green_share === null
-          ? ""
-          : `, ${Math.round(c.green_share * 100)}% by parks or water`;
+        c.waterfront_share !== null && c.park_share !== null
+          ? `, ${pct(c.waterfront_share)} on waterfront, ${pct(c.park_share)} by parks`
+          : c.green_share === null
+            ? ""
+            : `, ${pct(c.green_share)} by parks or water`;
       const paths =
         c.path_share === null
           ? ""
@@ -305,7 +316,7 @@ function lines(structured: ReturnType<typeof toStructured>): string[] {
         c.kind === "past"
           ? `${paths}${green}, ${c.shape}. ${c.summary}`
           : `${paths}${green}${own}, ${c.summary}`;
-      const losses = scoreLosses(c.score_breakdown);
+      const losses = scoreLosses(c.score_breakdown, run.prefer);
       const score = `, score ${c.score}${
         losses.length > 0
           ? ` (lost: ${losses.map((l) => `${l.label} ${Math.round(l.points)}`).join(", ")})`

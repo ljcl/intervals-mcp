@@ -194,6 +194,10 @@ export interface SuggestionStats {
   signals_per_km: number | null;
   main_road_km: number | null;
   green_share: number | null;
+  /** Inside or within 50 m of a park; absent from a server before the split. */
+  park_share?: number | null;
+  /** Within 50 m of the water's edge; absent from a server before the split. */
+  waterfront_share?: number | null;
   score: number;
   losses: Array<{ label: string; points: number }>;
 }

@@ -350,6 +350,8 @@ describe("stitch-route", () => {
       signals_per_km: 0.8,
       path_share: 0.31,
       main_road_km: 0.6,
+      park_share: 0,
+      waterfront_share: 0,
       green_share: 0.55,
     });
     const { structured, text } = await stitchSunday();

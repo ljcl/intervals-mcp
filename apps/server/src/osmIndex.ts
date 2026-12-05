@@ -12,7 +12,7 @@ import { DatabaseSync } from "node:sqlite";
 import { getDataDir, getHomeStart, getOsmExtractUrl } from "./config";
 import { type LatLng, type RouteTrack } from "./mapAnchors";
 
-export const OSM_SCHEMA_VERSION = "3";
+export const OSM_SCHEMA_VERSION = "4";
 export const OSM_INDEX_RADIUS_KM = 25;
 export const OSM_STALE_DAYS = 14;
 /** Crossing and signal nodes this close are one stop: a junction's signal node and its crossings. */
@@ -30,7 +30,17 @@ export const CELL_DEG = 0.01;
 export const METERS_PER_DEG_LAT = 110_540;
 export const METERS_PER_DEG_LNG_AT_EQUATOR = 111_320;
 
-export type WayClass = "path" | "main_road" | "green_edge";
+/**
+ * park_edge: a park's outline; water_edge: coastline, a harbour, lake or
+ * river area (natural=coastline, natural=water, waterway=riverbank);
+ * green_edge: any other waterway line.
+ */
+export type WayClass =
+  | "path"
+  | "main_road"
+  | "park_edge"
+  | "water_edge"
+  | "green_edge";
 
 export interface OsmArea {
   south: number;
@@ -98,7 +108,12 @@ export interface OsmStats {
   signals_per_km: number;
   path_share: number;
   main_road_km: number;
+  /** Within GREEN_MATCH_M of a park, water or waterway, or inside a park or lake. */
   green_share: number;
+  /** Inside a park or within GREEN_MATCH_M of its edge. */
+  park_share: number;
+  /** Within GREEN_MATCH_M of a water_edge: the coastline, a harbour, lake or river bank. */
+  waterfront_share: number;
 }
 
 export type OsmIndexInfo =
@@ -236,6 +251,42 @@ class SegmentGrid {
         if (list) list.push(s);
         else this.cells.set(key, [s]);
       }
+  }
+
+  /** The nearest point within `radius` of (x, y) on a segment within the heading tolerance of `dir` (any heading when not given); null when none. */
+  nearest(
+    x: number,
+    y: number,
+    radius: number,
+    dir?: number,
+  ): [number, number] | null {
+    const cx = Math.floor(x / GREEN_MATCH_M);
+    const cy = Math.floor(y / GREEN_MATCH_M);
+    let best: [number, number] | null = null;
+    let bestD = radius;
+    for (let i = cx - 1; i <= cx + 1; i++)
+      for (let j = cy - 1; j <= cy + 1; j++)
+        for (const s of this.cells.get(`${i},${j}`) ?? []) {
+          if (
+            dir !== undefined &&
+            headingDiff(dir, s.dir) > HEADING_TOLERANCE_RAD
+          )
+            continue;
+          const d = distanceToSegment(x, y, s);
+          if (d > bestD) continue;
+          const dx = s.x2 - s.x1;
+          const dy = s.y2 - s.y1;
+          const t = Math.max(
+            0,
+            Math.min(
+              1,
+              ((x - s.x1) * dx + (y - s.y1) * dy) / (dx * dx + dy * dy),
+            ),
+          );
+          bestD = d;
+          best = [s.x1 + t * dx, s.y1 + t * dy];
+        }
+    return best;
   }
 
   /** Whether a segment lies within `radius` of (x, y), and within the heading tolerance of `dir` when given. */
@@ -499,9 +550,11 @@ export function routeOsmStats(track: RouteTrack): OsmStats | null {
   const grids: Record<WayClass, SegmentGrid> = {
     path: new SegmentGrid(),
     main_road: new SegmentGrid(),
+    park_edge: new SegmentGrid(),
+    water_edge: new SegmentGrid(),
     green_edge: new SegmentGrid(),
   };
-  const rings: Ring[] = [];
+  const rings: Array<Ring & { park: boolean }> = [];
   for (const way of ways) {
     // slice(): a BLOB's bytes may not sit on an 8-byte boundary.
     const flat = new Float64Array(way.points.slice().buffer);
@@ -521,19 +574,37 @@ export function routeOsmStats(track: RouteTrack): OsmStats | null {
         if (py < minY) minY = py;
         if (py > maxY) maxY = py;
       }
-      rings.push({ points, minX, maxX, minY, maxY });
+      rings.push({
+        points,
+        minX,
+        maxX,
+        minY,
+        maxY,
+        park: way.class === "park_edge",
+      });
     }
   }
 
   let onPath = 0;
   let onRoad = 0;
   let green = 0;
+  let park = 0;
+  let water = 0;
   for (const { x, y, dir } of samples) {
     if (grids.path.near(x, y, PATH_MATCH_M, dir)) onPath++;
     if (grids.main_road.near(x, y, ROAD_MATCH_M, dir)) onRoad++;
+    const inside = rings.filter((r) => insideRing(x, y, r));
+    const byPark =
+      grids.park_edge.near(x, y, GREEN_MATCH_M) || inside.some((r) => r.park);
+    const byWater = grids.water_edge.near(x, y, GREEN_MATCH_M);
+    if (byPark) park++;
+    if (byWater) water++;
+    // Inside a lake (a bridge or pier) still counts as green, as before the split.
     if (
-      grids.green_edge.near(x, y, GREEN_MATCH_M) ||
-      rings.some((r) => insideRing(x, y, r))
+      byPark ||
+      byWater ||
+      inside.length > 0 ||
+      grids.green_edge.near(x, y, GREEN_MATCH_M)
     )
       green++;
   }
@@ -567,5 +638,100 @@ export function routeOsmStats(track: RouteTrack): OsmStats | null {
     path_share: round(onPath / samples.length, 2),
     main_road_km: round((onRoad * SAMPLE_M) / 1000, 1),
     green_share: round(green / samples.length, 2),
+    park_share: round(park / samples.length, 2),
+    waterfront_share: round(water / samples.length, 2),
+  };
+}
+
+/** A runnable point near the water: on an off-road path when one is near, else on a named way. */
+export interface ShoreSnap {
+  point: LatLng;
+  path: boolean;
+}
+
+/** Water edges and runnable ways around a start, read once per plan (waterfrontRoute.ts). */
+export interface ShoreIndex {
+  /** Each water_edge way's in-area run, in its stored order; coastline ways share end points. */
+  edges: LatLng[][];
+  /**
+   * The nearest point within GREEN_MATCH_M of `point` on an off-road path
+   * heading within the tolerance of `heading` (radians, atan2(north, east);
+   * any heading when not given), else on any named way; null when neither.
+   */
+  snap(point: LatLng, heading?: number): ShoreSnap | null;
+}
+
+/**
+ * The water edges, paths and named ways within `radius_m` of `center`; null
+ * without an index or when `center` lies outside its coverage. The box is
+ * clipped to the coverage, so edges beyond it are left out.
+ */
+export function shoreIndex(
+  center: LatLng,
+  radius_m: number,
+): ShoreIndex | null {
+  const index = openIndex();
+  if (!index || !inArea(index.coverage, center[0], center[1])) return null;
+  const [lat0, lng0] = center;
+  const kx = Math.cos((lat0 * Math.PI) / 180) * METERS_PER_DEG_LNG_AT_EQUATOR;
+  const project = (lat: number, lng: number): [number, number] => [
+    (lng - lng0) * kx,
+    (lat - lat0) * METERS_PER_DEG_LAT,
+  ];
+  const unproject = ([x, y]: [number, number]): LatLng => [
+    lat0 + y / METERS_PER_DEG_LAT,
+    lng0 + x / kx,
+  ];
+  const c = index.coverage;
+  const dLat = radius_m / METERS_PER_DEG_LAT;
+  const dLng = radius_m / kx;
+  const cells = JSON.stringify(
+    cellsIn(
+      Math.max(c.south, lat0 - dLat),
+      Math.max(c.west, lng0 - dLng),
+      Math.min(c.north, lat0 + dLat),
+      Math.min(c.east, lng0 + dLng),
+    ),
+  );
+  const flatPoints = (blob: Uint8Array): LatLng[] => {
+    const flat = new Float64Array(blob.slice().buffer);
+    const out: LatLng[] = [];
+    for (let i = 0; i < flat.length; i += 2) out.push([flat[i]!, flat[i + 1]!]);
+    return out;
+  };
+  const ways = index.db
+    .prepare(
+      "SELECT DISTINCT w.id, w.class, w.points FROM way_cells c JOIN ways w ON w.id = c.way_id WHERE w.class IN ('water_edge', 'path') AND c.cell IN (SELECT value FROM json_each(?))",
+    )
+    .all(cells) as Array<{ class: WayClass; points: Uint8Array }>;
+  const named = index.db
+    .prepare(
+      "SELECT DISTINCT w.id, w.points FROM named_way_cells c JOIN named_ways w ON w.id = c.way_id WHERE c.cell IN (SELECT value FROM json_each(?))",
+    )
+    .all(cells) as Array<{ points: Uint8Array }>;
+  const edges: LatLng[][] = [];
+  const paths = new SegmentGrid();
+  const streets = new SegmentGrid();
+  for (const way of ways) {
+    const points = flatPoints(way.points);
+    if (way.class === "water_edge") edges.push(points);
+    else
+      for (const s of segmentsOf(points.map(([a, b]) => project(a, b))))
+        paths.add(s);
+  }
+  for (const way of named)
+    for (const s of segmentsOf(
+      flatPoints(way.points).map(([a, b]) => project(a, b)),
+    ))
+      streets.add(s);
+  return {
+    edges,
+    snap(point, heading) {
+      const [x, y] = project(point[0], point[1]);
+      const onPath = paths.nearest(x, y, GREEN_MATCH_M, heading);
+      if (onPath) return { point: unproject(onPath), path: true };
+      const onStreet = streets.nearest(x, y, GREEN_MATCH_M);
+      return onStreet ? { point: unproject(onStreet), path: false } : null;
+    },
   };
 }

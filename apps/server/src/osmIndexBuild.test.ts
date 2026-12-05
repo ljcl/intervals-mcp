@@ -61,9 +61,10 @@ describe("wayClass", () => {
     [{ highway: "primary" }, "main_road"],
     [{ highway: "trunk_link" }, "main_road"],
     [{ highway: "secondary" }, "main_road"],
-    [{ leisure: "park" }, "green_edge"],
-    [{ natural: "water" }, "green_edge"],
-    [{ natural: "coastline" }, "green_edge"],
+    [{ leisure: "park" }, "park_edge"],
+    [{ natural: "water" }, "water_edge"],
+    [{ natural: "coastline" }, "water_edge"],
+    [{ waterway: "riverbank" }, "water_edge"],
     [{ waterway: "river" }, "green_edge"],
     [{ waterway: "stream" }, "green_edge"],
     [{ waterway: "drain" }, null],
@@ -138,9 +139,9 @@ describe("buildOsmIndex", () => {
       .all() as Array<{ class: string; ring: number; points: Uint8Array }>;
     expect(rows.map((r) => [r.class, r.ring, r.points.length / 16])).toEqual([
       ["path", 0, 2],
-      ["green_edge", 1, 5],
-      ["green_edge", 0, 5],
-      ["green_edge", 0, 2],
+      ["park_edge", 1, 5],
+      ["water_edge", 0, 5],
+      ["water_edge", 0, 2],
     ]);
     expect(result.ways).toBe(4);
     const cells = db.prepare("SELECT count(*) AS n FROM way_cells").get() as {

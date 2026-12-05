@@ -22,7 +22,7 @@
     "get-interval-analysis": "5c3b8133601accd5",
     "get-race-prediction": "252903e1aacb58c6",
     "get-route-map-data": "3fbb62ec5b224fd4",
-    "get-route-suggestions-data": "28a7cc87ae84eb91",
+    "get-route-suggestions-data": "e79fba3ba036d9df",
     "get-running-dynamics": "8820e62f410fe405",
     "get-running-summary": "17134d8cbe71f5c8",
     "get-split-analysis": "aa9893792c3b38f9",
@@ -36,7 +36,7 @@
     "manage-corridors": "ede0e3f14fbb1b8e",
     "search-wellness-comments": "de79916ce2b62f44",
     "stitch-route": "5e3a2a385bec2bae",
-    "suggest-run-route": "205192821d8a40fc",
+    "suggest-run-route": "fca2acdd53c0f531",
     "update-activity": "6c27bb1796ec14cb",
     "update-gear": "ab44fd4ec7630892",
     "update-wellness": "fb1f39136204d6a5",
@@ -46,7 +46,7 @@
     "view-compare-activities": "c7202e50529aec0e",
     "view-fitness-trend": "d9c36ed553027941",
     "view-route-map": "76e205b4617e4eb7",
-    "view-route-suggestions": "d8f6bdfc5d0392fe",
+    "view-route-suggestions": "e97868b31c86c5b9",
     "view-training-load": "60beef127ffa794a",
     "view-wellness": "60d8e8b83b820e57"
   }

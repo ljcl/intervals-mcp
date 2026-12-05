@@ -33,6 +33,7 @@ export function routeSuggestionsFixture(runCount: number): RouteSuggestions {
       via: [place],
       shape: "loop" as const,
       terrain: "hill-repeats" as const,
+      prefer: null,
       candidates: Array.from({ length: 4 }, (_, k) => ({
         kind: k < 2 ? ("past" as const) : ("generated" as const),
         activity_id: k < 2 ? `i${k}` : null,

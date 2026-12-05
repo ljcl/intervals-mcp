@@ -48,18 +48,31 @@ const MAIN_ROADS = new Set([
 const NO_NAME_HIGHWAYS = new Set(["motorway", "motorway_link"]);
 const NO_FOOT = new Set(["no", "private"]);
 
-function isGreen(t: Tags): boolean {
-  return (
-    t.leisure === "park" ||
-    t.natural === "water" ||
+/**
+ * The edge class of a park or water feature: a park, the water's edge
+ * (coastline, a harbour, lake or river area), or any other waterway, which
+ * counts as green but is a line, not an edge to run beside.
+ */
+export function edgeClass(
+  t: Tags,
+): "park_edge" | "water_edge" | "green_edge" | null {
+  if (t.leisure === "park") return "park_edge";
+  if (
     t.natural === "coastline" ||
-    // Culverts and tunnels are not visible, and drains and ditches are not scenery.
-    (t.waterway !== undefined &&
-      t.waterway !== "drain" &&
-      t.waterway !== "ditch" &&
-      t.tunnel !== "culvert" &&
-      t.tunnel !== "yes")
-  );
+    t.natural === "water" ||
+    t.waterway === "riverbank"
+  )
+    return "water_edge";
+  // Culverts and tunnels are not visible, and drains and ditches are not scenery.
+  if (
+    t.waterway !== undefined &&
+    t.waterway !== "drain" &&
+    t.waterway !== "ditch" &&
+    t.tunnel !== "culvert" &&
+    t.tunnel !== "yes"
+  )
+    return "green_edge";
+  return null;
 }
 
 function isPath(t: Tags): boolean {
@@ -78,8 +91,7 @@ function isPath(t: Tags): boolean {
 export function wayClass(t: Tags): WayClass | null {
   if (t.highway && MAIN_ROADS.has(t.highway)) return "main_road";
   if (isPath(t)) return "path";
-  if (isGreen(t)) return "green_edge";
-  return null;
+  return edgeClass(t);
 }
 
 /** Null when the node is not a crossing; else whether it is signalised. */
@@ -216,7 +228,11 @@ export async function buildOsmIndex(
   try {
     db.exec(SCHEMA);
 
-    const greenOuter = new Set<number>();
+    // Outer ways of park and water multipolygons, with the relation's edge class.
+    const edgeOuter = new Map<
+      number,
+      NonNullable<ReturnType<typeof edgeClass>>
+    >();
     // A named park multipolygon's outer ways, joined into its outline in the way pass.
     const parkRelations = new Map<
       number,
@@ -225,11 +241,12 @@ export async function buildOsmIndex(
     const parkOuter = new Map<number, number[]>();
     await readOsmPbf(pbfPath, {
       relation(r) {
-        if (r.tags.type !== "multipolygon" || !isGreen(r.tags)) return;
+        const edge = edgeClass(r.tags);
+        if (r.tags.type !== "multipolygon" || !edge) return;
         const outer = r.members.filter(
           (m) => m.type === "way" && (m.role === "outer" || m.role === ""),
         );
-        for (const m of outer) greenOuter.add(m.ref);
+        for (const m of outer) edgeOuter.set(m.ref, edge);
         if (r.tags.leisure !== "park" || !r.tags.name || outer.length === 0)
           return;
         parkRelations.set(r.id, {
@@ -348,16 +365,18 @@ export async function buildOsmIndex(
           for (const run of inAreaRuns(w.refs, nodes))
             storeNamed(w.tags.name, run);
         const cls = wayClass(w.tags);
-        const green = greenOuter.has(w.id);
-        if (!cls && !green) return;
+        const outerEdge = edgeOuter.get(w.id);
+        if (!cls && !outerEdge) return;
+        const isEdge = (c: WayClass | null | undefined) =>
+          c === "park_edge" || c === "water_edge" || c === "green_edge";
         for (const run of inAreaRuns(w.refs, nodes)) {
           // Inside an island (a closed coastline) is land, not water.
           const ring =
             closed &&
             run.length === w.refs.length * 2 &&
             w.tags.natural !== "coastline";
-          if (cls) store(cls, cls === "green_edge" && ring, run);
-          if (green && cls !== "green_edge") store("green_edge", ring, run);
+          if (cls) store(cls, isEdge(cls) && ring, run);
+          if (outerEdge && outerEdge !== cls) store(outerEdge, ring, run);
         }
       },
     });

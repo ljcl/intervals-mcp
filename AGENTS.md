@@ -120,12 +120,13 @@ breaking them has shipped bugs — do not work around them locally.
   Stream wire precision: `STREAM_DECIMALS` in `streamPrecision.ts`.
   Hill for repeats: `bestRepeatHill` in `hillAnalysis.ts`. Start clusters:
   `startClusters.ts`. Route candidate rules (past-run matching, terrain bands,
-  generated climb): `routeCandidates.ts`. Stitched via legs (passes, sections,
+  generated climb): `routeCandidates.ts`. Waterfront loops (edge windows,
+  their waypoints, near corridors): `waterfrontRoute.ts`. Stitched via legs (passes, sections,
   same line, combinations, fills): `historyLegs.ts`. Stored-route track math
   (cut, join, version diff, carrying a km between versions, the 30 m join gap,
   dead-end spurs): `routeGeometry.ts`; stored-route rules and the summary the
   text and the map share: `routeBuilder.ts`. Road crossings, signals, off-road
-  path share, main-road km and green share of a route: `routeOsmStats` in
+  path share, main-road km, green, park and waterfront share of a route: `routeOsmStats` in
   `osmIndex.ts` (built by `osmIndexBuild.ts`, refreshed by
   `osmIndexRefresh.ts`). Route score, its weights, known lines and route notes:
   `routeScore.ts`; retraced metres: `retracedM` in `routeGeometry.ts`. Place

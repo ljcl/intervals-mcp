@@ -20,7 +20,10 @@ export function suggestionStats(s: SuggestionStats): SummaryStat[] {
   ];
   if (s.path_share !== null)
     stats.push({ label: "Paths", value: percent(s.path_share) });
-  if (s.green_share !== null)
+  if (s.waterfront_share != null && s.park_share != null) {
+    stats.push({ label: "Waterfront", value: percent(s.waterfront_share) });
+    stats.push({ label: "Parks", value: percent(s.park_share) });
+  } else if (s.green_share !== null)
     stats.push({ label: "Parks or water", value: percent(s.green_share) });
   if (s.crossings_per_km !== null)
     stats.push({ label: "Crossings", value: `${s.crossings_per_km}/km` });
