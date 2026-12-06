@@ -402,7 +402,7 @@ the setting is too high.
 
 | Tool | Answers | Key inputs |
 | ---- | ------- | ---------- |
-| `suggest-run-route` | Where should I run my planned run? Past runs from that start that fit the distance and terrain, plus a newly generated route, each with a `route_id` to stitch, map or export it. See "How suggestions are chosen" below | `date`, `days`, `distanceKm`, `start`, `end`, `via` (one place or a list, in order), `shape`, `terrain` |
+| `suggest-run-route` | Where should I run my planned run? Past runs from that start that fit the distance and terrain, plus a newly generated route, each with a `route_id` to stitch, map or export it. See "How suggestions are chosen" below | `date`, `days`, `distanceKm`, `start`, `end`, `via` (one place or a list, in order), `shape`, `terrain`, `prefer` |
 | `stitch-route` | Run my Sunday route, but add a 1 km out-and-back toward Iron Cove at halfway. Joins km ranges of past runs, stored routes, saved corridors, routed sections and out-and-backs into one stored route; gaps over 30 m are routed. Returns a `route_id`, version 1, and each section's km, source, climb and path share | `segments` (`activity`, `route`, `corridor`, `generated`, `out_and_back`), `name` |
 | `amend-route` | Move the turnaround 200 m west; go through the park; cut km 3-4; swap a section for a saved corridor (`replace_section` with `corridor`); make it 15 km; undo. Routes only the changed part into a new version, keeps every old one, and says the distance change and the km that changed | `route_id`, `base_version` (must be the latest), `operations` |
 | `list-corridors` | Which corridors have I saved near the office? What do I keep running that I have not named? Saved corridors nearest first, and stretches that recent runs repeat; with `through` (one or two places), the recent runs that pass them | `near`, `through` |
@@ -420,6 +420,15 @@ the setting is too high.
   athlete's runs: off-road paths, lines the athlete runs often, road
   crossings, main roads, backtracking, green space and fit to the plan. The
   best 3 come back.
+- Lines many of the athlete's runs follow, and saved corridors, score
+  higher than lines a few runs follow.
+- `prefer: "waterfront"` is for a run along the water ("along the
+  harbour", "by the river"). Paths within 50 m of the coastline, a harbour,
+  a lake or a river bank score higher. A new loop goes to the water by the
+  shortest streets, stays on the water's edge as long as the distance
+  allows, then comes back by the shortest streets. A saved corridor near the
+  start that runs along the water is part of that loop. Each route gives
+  "% on waterfront" and "% by parks" as two values.
 - With via points, a route stitched from sections of past runs between them
   is one of the candidates.
 - Without via points, when no past run fits the distance, out-and-backs

@@ -776,11 +776,13 @@ the extract. Classes: `path` (highway footway, path, pedestrian or track; a
 shared path as `highway=cycleway` with `foot=designated` or `yes`, or
 `designation=shared_path`; not `footway=sidewalk` or `crossing`, the street
 footpath in Australian tagging; not `foot` or `access` of `no` or
-`private`), `main_road` (trunk, primary and secondary, with links) and
-`green_edge` (parks, water, coastline and waterways; multipolygon outer
-rings count, and a closed ring other than a coastline counts as an area
-only when the whole way is inside the area; `waterway` counts except drains,
-ditches and anything tagged `tunnel=culvert` or `tunnel=yes`). Named parks
+`private`), `main_road` (trunk, primary and secondary, with links),
+`park_edge` (`leisure=park`), `water_edge` (the water's edge:
+`natural=coastline`, `natural=water` and `waterway=riverbank`) and
+`green_edge` (any other `waterway` except drains, ditches and anything
+tagged `tunnel=culvert` or `tunnel=yes`). Multipolygon outer ways take
+their relation's class, and a closed ring other than a coastline counts as
+an area only when the whole way is inside the area. Named parks
 also keep their whole outline (a closed `leisure=park` way, or every outer
 way of a park multipolygon); one cut by the area or extract edge is left out.
 Crossing and signal nodes under 25 m apart merge into one stop, so a
@@ -797,7 +799,10 @@ blob), `way_cells` and `stop_nodes`, both keyed by 0.01 degree cell (about
 with NaN pairs between ways; `parkReach` tests inside by even-odd over the
 segments, so the ways need no joining). Schema 3 adds `named_ways` (every
 named way, its points as a Float64 blob) and `named_way_cells`, which
-`placeNear` reads. A missing file is looked for again on every read, so a build that
+`placeNear` reads. Schema 4 splits the old `green_edge` class into
+`park_edge`, `water_edge` and `green_edge`; an index of an older schema is
+not read and is rebuilt at the next refresh, so route measures are null
+until that build lands. A missing file is looked for again on every read, so a build that
 lands is seen without a restart.
 
 `osmIndexRefresh.ts` runs at startup and daily, outside any tool call. It
@@ -822,7 +827,11 @@ which the refresh compares. `openIndex` also returns nothing once
 as on a path within 15 m or on a main road within 20 m of a way of that
 class, only when the way's heading is within 30 degrees of the route's, so
 a crossing street does not count as running along it. It counts as green
-within 50 m of a park or water edge, or inside a ring. Crossings are the
+within 50 m of a park, water or waterway edge, or inside a ring (as before
+the split); as by a park within 50 m of a park edge or inside a park ring
+(`park_share`); and as on the waterfront within 50 m of a `water_edge`
+(`waterfront_share`; inside a lake ring, on a bridge or pier, does not
+count). Crossings are the
 merged stops with a node within 12 m of the route, per km, and signals the
 signalised ones among them. It returns null without an index, when any
 point lies outside the coverage, or for a track shorter than a sample.
@@ -831,6 +840,12 @@ the data date and the days since the last successful check;
 `routeSuggestions.ts` (`osmWarnings`) turns them into one warning for
 routes that could not be measured, and another when the last check is over
 14 days old.
+
+`shoreIndex` reads the water's edges (`water_edge` ways, as stored) and
+the off-road paths and named ways within a radius of a start, for the
+waterfront loops of `waterfrontRoute.ts`: its `snap` gives the nearest point
+within 50 m on a path heading within 30 degrees of the edge, else on any
+named way.
 
 `summarizeRoute` (`routeBuilder.ts`) measures a stored route's whole track
 too, so `stitch-route`, `amend-route`, `export-route` and `view-route-map`

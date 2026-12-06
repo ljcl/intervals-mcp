@@ -2091,10 +2091,22 @@ const RouteCandidateSchema = z.object({
       "Share (0-1) of a route stitched from the athlete's past runs that follows them; null for any other route",
     ),
   ...OSM_MEASURES,
+  park_share: z
+    .number()
+    .nullable()
+    .describe(
+      "Share (0-1) inside a park or within 50 m of one; null when not counted",
+    ),
+  waterfront_share: z
+    .number()
+    .nullable()
+    .describe(
+      "Share (0-1) within 50 m of the water's edge (coastline, harbour, lake or river bank); null when not counted",
+    ),
   score: z
     .number()
     .describe(
-      "0-100 running score that orders the routes: paths, known lines, crossings, main roads, backtracking, green and fit to the plan, less 10 for a past run repeated within 7 days",
+      "0-100 running score that orders the routes: paths, known lines, crossings, main roads, backtracking, green and fit to the plan (and the waterfront with prefer waterfront), less 10 for a past run repeated within 7 days",
     ),
   score_breakdown: z
     .object({
@@ -2105,15 +2117,21 @@ const RouteCandidateSchema = z.object({
       backtracking: z.number().nullable(),
       green: z.number().nullable(),
       fit: z.number().nullable(),
+      waterfront: z.number().nullable(),
       recency: z.number(),
     })
     .describe(
-      "Points per factor (maxima 25, 20, 15, 15, 10, 10, 5; recency 0 or -10), scaled up when the OpenStreetMap index could not measure crossings, main roads or green (those are then null; paths is null for a past run with no path share); they add up to score unless it is floored at 0",
+      "Points per factor (maxima 25, 20, 15, 15, 10, 10, 5; with prefer waterfront 15, 15, 15, 10, 5, 5 (parks only), 5 and waterfront 30, else waterfront null; recency 0 or -10), scaled up when the OpenStreetMap index could not measure crossings, main roads, green or waterfront (those are then null; paths is null for a past run with no path share); they add up to score unless it is floored at 0. known_lines gives half its points on lines 3-5 recent runs follow and all on lines 6 or more follow or a saved corridor",
     ),
   known_share: z
     .number()
     .describe(
-      "Share (0-1) on lines at least 3 of the athlete's recent runs follow",
+      "Share (0-1) on lines at least 3 of the athlete's recent runs follow, or a saved corridor",
+    ),
+  frequent_share: z
+    .number()
+    .describe(
+      "Share (0-1) on lines at least 6 of the athlete's recent runs follow, or a saved corridor",
     ),
   retraced_km: z
     .number()
@@ -2181,6 +2199,10 @@ export const RouteSuggestionsOutputSchema = z.object({
         .describe("Places the route passes, in order"),
       shape: z.enum(["loop", "out-and-back", "point-to-point"]),
       terrain: z.enum(["any", "flat", "rolling", "hilly", "hill-repeats"]),
+      prefer: z
+        .enum(["waterfront"])
+        .nullable()
+        .describe("What the routes were asked to favour; null for none"),
       candidates: z.array(RouteCandidateSchema),
       routes_note: z
         .string()

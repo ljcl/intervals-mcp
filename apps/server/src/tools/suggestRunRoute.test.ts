@@ -46,6 +46,7 @@ const suggestions: RouteSuggestions = {
       via: [],
       shape: "loop",
       terrain: "flat",
+      prefer: null,
       candidates: [
         {
           kind: "past",
@@ -92,6 +93,54 @@ beforeEach(() => {
 });
 
 describe("suggest-run-route", () => {
+  it("says what was preferred, and gives the waterfront and parks apart", async () => {
+    const run = suggestions.runs[0]!;
+    vi.mocked(loadRouteSuggestions).mockResolvedValue({
+      ...suggestions,
+      runs: [
+        {
+          ...run,
+          prefer: "waterfront",
+          candidates: [
+            {
+              ...run.candidates[0]!,
+              park_share: 0.57,
+              waterfront_share: 0.66,
+              score: 70,
+              score_breakdown: {
+                paths: 15,
+                known_lines: 15,
+                crossings: 15,
+                main_roads: 10,
+                backtracking: 5,
+                green: 5,
+                fit: 5,
+                waterfront: 0,
+                recency: 0,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    const result = await suggestRunRouteTool.execute(
+      suggestRunRouteTool.inputSchema.parse({ prefer: "waterfront" }),
+      "k",
+    );
+    const text = result.content[0]!.text;
+    expect(text).toContain("Prefer: waterfront");
+    expect(text).toContain("66% on waterfront, 57% by parks");
+    expect(text).not.toContain("by parks or water");
+    // The waterfront's 30 points lost, by the waterfront weights.
+    expect(text).toContain("(lost: waterfront 30)");
+    const parsed = RouteSuggestionsOutputSchema.parse(result.structuredContent);
+    expect(parsed.runs[0]!.prefer).toBe("waterfront");
+    expect(parsed.runs[0]!.candidates[0]).toMatchObject({
+      park_share: 0.57,
+      waterfront_share: 0.66,
+    });
+  });
+
   it("prints each run with its distance source, start label and candidates", async () => {
     vi.mocked(loadRouteSuggestions).mockResolvedValue(suggestions);
     const result = await suggestRunRouteTool.execute(
@@ -171,6 +220,7 @@ describe("suggest-run-route", () => {
                 backtracking: 10,
                 green: 10,
                 fit: 5,
+                waterfront: null,
                 recency: 0,
               },
               known_share: 0.4,

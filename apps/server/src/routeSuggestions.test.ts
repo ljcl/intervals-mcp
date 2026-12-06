@@ -11,7 +11,13 @@ import {
   type RouteTrack,
 } from "./mapAnchors";
 import { geocode, OrsApiError, type OrsRoute, orsRoute } from "./orsClient";
-import { osmIndexInfo, parkReach, routeOsmStats } from "./osmIndex";
+import {
+  osmIndexInfo,
+  parkReach,
+  routeOsmStats,
+  type ShoreIndex,
+  shoreIndex,
+} from "./osmIndex";
 import { passesInOrder, type RouteCandidate } from "./routeCandidates";
 import { concatTracks } from "./routeGeometry";
 import { listCorridors, type StoredRoute } from "./routeStore";
@@ -40,6 +46,7 @@ vi.mock("./osmIndex", async (o) => ({
   routeOsmStats: vi.fn(),
   osmIndexInfo: vi.fn(),
   parkReach: vi.fn(),
+  shoreIndex: vi.fn(),
 }));
 vi.mock("./routeStore", async (o) => ({
   ...(await o<typeof import("./routeStore")>()),
@@ -176,6 +183,8 @@ const STATS = {
   signals_per_km: 0,
   path_share: 0.7,
   main_road_km: 0,
+  park_share: 0,
+  waterfront_share: 0,
   green_share: 0.4,
 };
 
@@ -186,6 +195,7 @@ beforeEach(() => {
   vi.mocked(loadRunStarts).mockResolvedValue({ runs: history, skipped: 0 });
   vi.mocked(routeOsmStats).mockReset().mockReturnValue(STATS);
   vi.mocked(parkReach).mockReset().mockReturnValue(null);
+  vi.mocked(shoreIndex).mockReset().mockReturnValue(null);
   vi.mocked(osmIndexInfo).mockReset().mockReturnValue({
     state: "ready",
     data_date: "2026-11-01T00:00:00.000Z",
@@ -2202,6 +2212,120 @@ describe("loadRouteSuggestions", () => {
         crossings: null,
         main_roads: null,
         green: null,
+      });
+    });
+
+    describe("prefer waterfront", () => {
+      /** An edge 1 km north of SF, 5 km each way, and a path 20 m inland of it. */
+      const SHORE_LAT = SF[0] + 0.009;
+      const shoreAt = (lng: number): LatLng => [SHORE_LAT, lng];
+      const shore: ShoreIndex = {
+        edges: [
+          Array.from({ length: 101 }, (_, i) =>
+            shoreAt(SF[1] - 0.057 + i * 0.00114),
+          ),
+        ],
+        snap: (p) => ({ point: [p[0] - 0.00018, p[1]], path: true }),
+      };
+      const args = {
+        distanceKm: 6,
+        start: text(SF),
+        prefer: "waterfront" as const,
+      };
+      /** On the water: every point of the track within 100 m of the edge's latitude. */
+      const onWater = (t: RouteTrack) =>
+        t.coordinates.filter((p) => Math.abs(p[0] - SHORE_LAT) < 0.001).length /
+        t.coordinates.length;
+
+      beforeEach(() => {
+        vi.mocked(loadRunStarts).mockResolvedValue({ runs: [], skipped: 0 });
+        // The Bay Run of the corridor tests lies on this shore.
+        vi.mocked(listCorridors).mockResolvedValue([]);
+        vi.mocked(shoreIndex).mockReturnValue(shore);
+        vi.mocked(orsRoute).mockImplementation(async (_key, request) =>
+          request.roundTrip
+            ? route(generatedLoop(1))
+            : straightRoute(request.waypoints, 1.05),
+        );
+        vi.mocked(routeOsmStats).mockImplementation((t) => ({
+          ...STATS,
+          waterfront_share: Math.round(onWater(t) * 100) / 100,
+          park_share: 0.1,
+        }));
+      });
+
+      it("routes a loop to the water, along it and back, and scores the water first", async () => {
+        const run = (await loadRouteSuggestions("k", args, ENV)).runs[0]!;
+        expect(run.prefer).toBe("waterfront");
+        const along = vi
+          .mocked(orsRoute)
+          .mock.calls.map(([, r]) => r)
+          .filter((r) => !r.roundTrip);
+        expect(along.length).toBeGreaterThan(0);
+        for (const r of along) {
+          expect(r.waypoints[0]).toEqual(SF);
+          expect(r.waypoints.at(-1)).toEqual(SF);
+          // Every waypoint between is on the path by the water.
+          for (const p of r.waypoints.slice(1, -1))
+            expect(
+              Math.abs(p[0] - (SHORE_LAT - 0.00018)),
+              JSON.stringify(r.waypoints),
+            ).toBeLessThan(1e-6);
+        }
+        const best = run.candidates[0]!;
+        expect(best.name).toBe("New waterfront loop");
+        expect(best.waterfront_share).toBeGreaterThanOrEqual(0.5);
+        expect(best.score_breakdown?.waterfront).toBeGreaterThan(0);
+        expect(Math.abs(best.distance_m - 6000)).toBeLessThan(6000 * 0.25);
+      });
+
+      it("runs a saved corridor near the start along the water, and names it", async () => {
+        const glebe = corridor(
+          "Glebe foreshore",
+          [SHORE_LAT - 0.0001, SF[1] - 0.004],
+          [SHORE_LAT - 0.0001, SF[1] + 0.004],
+        );
+        vi.mocked(listCorridors).mockResolvedValue([glebe]);
+        const run = (await loadRouteSuggestions("k", args, ENV)).runs[0]!;
+        const waterfront = run.candidates.find(
+          (c) => c.name === "New waterfront loop",
+        )!;
+        expect(waterfront.summary).toMatch(
+          /along your Glebe foreshore corridor/,
+        );
+        // A saved corridor is a frequent line, with no run on it.
+        expect(waterfront.frequent_share).toBeGreaterThan(0);
+        expect(waterfront.score_breakdown?.known_lines).toBeGreaterThan(0);
+      });
+
+      it("makes the usual loops, with a warning, when no water is within reach", async () => {
+        vi.mocked(shoreIndex).mockReturnValue({ edges: [], snap: () => null });
+        const run = (await loadRouteSuggestions("k", args, ENV)).runs[0]!;
+        expect(run.warnings.join(" ")).toMatch(/No runnable water's edge/);
+        expect(
+          vi.mocked(orsRoute).mock.calls.every(([, r]) => r.roundTrip),
+        ).toBe(true);
+        vi.mocked(shoreIndex).mockReturnValue(null);
+        const outside = (await loadRouteSuggestions("k", args, ENV)).runs[0]!;
+        expect(outside.warnings.join(" ")).toMatch(/does not cover this start/);
+      });
+
+      it("only scores the water for an out-and-back, and leaves prefer out when not asked", async () => {
+        await loadRouteSuggestions(
+          "k",
+          { ...args, shape: "out-and-back" },
+          ENV,
+        );
+        expect(vi.mocked(shoreIndex)).not.toHaveBeenCalled();
+        const plain = (
+          await loadRouteSuggestions(
+            "k",
+            { distanceKm: 6, start: text(SF) },
+            ENV,
+          )
+        ).runs[0]!;
+        expect(plain.prefer).toBeNull();
+        expect(plain.candidates[0]!.score_breakdown?.waterfront).toBeNull();
       });
     });
   });

@@ -1956,6 +1956,7 @@ describe("route map handlers", () => {
           via: [],
           shape: "loop",
           terrain: "flat",
+          prefer: null,
           candidates: [
             {
               kind: "generated",

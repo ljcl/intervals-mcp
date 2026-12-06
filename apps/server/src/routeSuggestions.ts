@@ -59,6 +59,7 @@ import {
   osmIndexInfo,
   parkReach,
   routeOsmStats,
+  shoreIndex,
 } from "./osmIndex";
 import { NO_PROGRESS, type ReportProgress } from "./progress";
 import {
@@ -84,7 +85,14 @@ import {
   type Via,
 } from "./routeCandidates";
 import { concatTracks, retracedM, reverseTrack } from "./routeGeometry";
-import { KNOWN_RUNS, knownLines, routeNotes, scoreRoute } from "./routeScore";
+import {
+  KNOWN_RUNS,
+  knownCredit,
+  lineShares,
+  type Prefer,
+  routeNotes,
+  scoreRoute,
+} from "./routeScore";
 import { latestVersion, listCorridors, versionSegments } from "./routeStore";
 import {
   clusterStarts,
@@ -94,6 +102,18 @@ import {
   type StartCluster,
 } from "./startClusters";
 import { addDays, daysBetween } from "./utils/localDate";
+import {
+  corridorsFollowed,
+  type NearCorridor,
+  nearCorridors,
+  type ShorePlan,
+  type ShoreWindow,
+  shorePlan,
+  shoreRadius,
+  shoreWindows,
+  windowNear,
+  windowWaypoints,
+} from "./waterfrontRoute";
 
 export const GENERATED_AT_HOME = 1;
 export const GENERATED_AWAY = 3;
@@ -124,6 +144,8 @@ export interface RouteSuggestionArgs {
   via?: string | string[];
   shape?: RouteShape;
   terrain?: Terrain;
+  /** waterfront: score the water's edge and build loops along it (waterfrontRoute.ts). */
+  prefer?: Prefer;
 }
 
 /** What the engine reads from config, passed in so tests need no env. */
@@ -153,6 +175,7 @@ export interface RunSuggestion {
   via: SuggestionVia[];
   shape: RouteShape;
   terrain: Terrain;
+  prefer: Prefer | null;
   candidates: RouteCandidate[];
   routes_note: string | null;
   warnings: string[];
@@ -685,6 +708,60 @@ async function stitch(
   return dedupeRoutes(made);
 }
 
+/** The water's edge and the near corridors a waterfront loop is planned from. */
+interface WaterfrontPlan {
+  shore: ShorePlan;
+  corridors: NearCorridor[];
+}
+
+/**
+ * Waterfront loops (waterfrontRoute.ts): one per place along the water, best
+ * first, at most one per seed. A seed takes up to {@link MAX_FIT_CALLS}; a
+ * rescale keeps the loop on the same stretch of water. A waypoint ORS cannot
+ * reach (404) costs that try only.
+ */
+async function generateWaterfront(
+  key: string,
+  plan: { start: LatLng; target_m: number },
+  waterfront: WaterfrontPlan,
+  seeds: number,
+  budget: Budget,
+  progress: ReportProgress,
+): Promise<RouteCandidate[]> {
+  const { start, target_m } = plan;
+  const made: RouteCandidate[] = [];
+  for (const w of shoreWindows(waterfront.shore, target_m).slice(0, seeds)) {
+    const route = await fitToTarget(
+      key,
+      {
+        target_m,
+        floor_m: 0,
+        knob: target_m,
+        request: (budget_m: number) => {
+          const window: ShoreWindow =
+            budget_m === target_m
+              ? w
+              : windowNear(waterfront.shore, budget_m, w);
+          return {
+            waypoints: windowWaypoints(waterfront.shore, start, window),
+          };
+        },
+        length: (r) => r.distance_m,
+        missable: true,
+      },
+      budget,
+      progress,
+    );
+    if (!route) continue;
+    const c = generatedCandidate(route, "loop");
+    const along = corridorsFollowed(c.track, waterfront.corridors);
+    c.name = "New waterfront loop";
+    c.summary = `${along.length > 0 ? `along your ${along.join(" and ")} corridor${along.length === 1 ? "" : "s"}, ` : ""}${c.summary}`;
+    made.push(c);
+  }
+  return dedupeRoutes(made);
+}
+
 /** Every generated route tried for a run (duplicates removed); the caller ranks and keeps the wanted number. */
 async function generate(
   key: string,
@@ -699,6 +776,7 @@ async function generate(
   seedBase: number,
   budget: Budget,
   progress: ReportProgress,
+  waterfront: WaterfrontPlan | null = null,
 ): Promise<RouteCandidate[]> {
   const { start, end, via, shape, target_m } = plan;
   if (shape === "point-to-point") {
@@ -733,8 +811,19 @@ async function generate(
       ),
     );
   }
-  const tried: RouteCandidate[] = [];
-  for (const seed of seeds) {
+  const tried: RouteCandidate[] =
+    waterfront && shape === "loop"
+      ? await generateWaterfront(
+          key,
+          { start, target_m },
+          waterfront,
+          seeds.length,
+          budget,
+          progress,
+        )
+      : [];
+  // Seeds the water's edge did not use make the usual loops.
+  for (const seed of seeds.slice(tried.length)) {
     const route = await fitToTarget(
       key,
       {
@@ -786,7 +875,14 @@ export async function loadRouteSuggestions(
     );
   const viaTexts = typeof args.via === "string" ? [args.via] : (args.via ?? []);
   // A via naming a saved corridor is never looked up, so it needs no ORS key.
-  const savedCorridors = viaTexts.length > 0 ? await listCorridors() : [];
+  // Every saved corridor is read: they count as frequent lines in the score, and a waterfront loop runs one near the start.
+  const savedCorridors = await listCorridors();
+  const corridorLines: NearCorridor[] = savedCorridors.map((r) => ({
+    name: r.name,
+    track: concatTracks(
+      versionSegments(r, latestVersion(r)).map((seg) => seg.track),
+    ),
+  }));
   const corridorOf = viaTexts.map((t) => matchCorridor(t, savedCorridors));
   for (const text of [
     args.start,
@@ -812,8 +908,14 @@ export async function loadRouteSuggestions(
   );
   const clusters = clusterStarts(history, env.today);
   const bands: TerrainBands = terrainBands(history);
-  // Known lines come from every loaded run, built once for the whole call.
-  const knownShare = knownLines(history);
+  // Known and frequent lines come from every loaded run and saved corridor, built once for the whole call.
+  const linesOf = lineShares(
+    history,
+    corridorLines.map((c) => c.track),
+  );
+  const prefer = args.prefer ?? null;
+  // The water's edge around the start, read once per radius (a week of runs may differ in distance).
+  const shoreCache = new Map<number, ReturnType<typeof shoreIndex>>();
   const warnings: string[] = [];
   if (done.length > 0) {
     warnings.push(
@@ -1035,6 +1137,33 @@ export async function loadRouteSuggestions(
       let tried: RouteCandidate[] = [];
       // After an ORS failure (a stitch fill's included), generation is skipped for this and later runs; the call-level warning says why.
       // A corridor is run as saved, so no generated route goes through it.
+      let waterfront: WaterfrontPlan | null = null;
+      if (
+        prefer === "waterfront" &&
+        shape === "loop" &&
+        viaTexts.length === 0
+      ) {
+        const radius = shoreRadius(run.distance_m);
+        if (!shoreCache.has(radius))
+          shoreCache.set(radius, shoreIndex(start.point, radius));
+        const shore = shoreCache.get(radius) ?? null;
+        const corridors = nearCorridors(
+          start.point,
+          corridorLines,
+          run.distance_m,
+        );
+        const shoreRoutes = shore
+          ? shorePlan(start.point, shore, radius, corridors)
+          : null;
+        if (shoreRoutes && shoreWindows(shoreRoutes, run.distance_m).length > 0)
+          waterfront = { shore: shoreRoutes, corridors };
+        else
+          runWarnings.push(
+            shore
+              ? `No runnable water's edge within ${km(radius)} km of the start fits ${km(run.distance_m)} km, so the new routes are the usual loops, scored for the water.`
+              : "The water's edge comes from the OpenStreetMap index, which does not cover this start, so the new routes are the usual loops.",
+          );
+      }
       if (env.orsKey && budget.failure === null && !corridorVia) {
         const before = budget.calls;
         tried = await generate(
@@ -1044,6 +1173,7 @@ export async function loadRouteSuggestions(
           seedBase(run.date, planned.slice(0, index), want),
           budget,
           progress,
+          waterfront,
         );
         if (budget.failure) {
           if (tried.length === 0)
@@ -1112,13 +1242,16 @@ export async function loadRouteSuggestions(
         shape,
         bands,
         today: env.today,
+        prefer,
       };
       for (const c of all) {
         const stats = routeOsmStats(c.track);
         if (stats) Object.assign(c, stats);
         else notIndexed = true;
         const retraced_m = retracedM(c.track);
-        c.known_share = Math.round(knownShare(c.track) * 100) / 100;
+        const lines = linesOf(c.track);
+        c.known_share = Math.round(lines.known * 100) / 100;
+        c.frequent_share = Math.round(lines.frequent * 100) / 100;
         c.retraced_km = Math.round(retraced_m / 100) / 10;
         // An out-and-back candidate goes back by design, whatever shape was asked (as in scoreRoute).
         c.notes = routeNotes(
@@ -1127,7 +1260,9 @@ export async function loadRouteSuggestions(
         );
         const { score, breakdown } = scoreRoute(
           c,
-          history.length < KNOWN_RUNS ? null : c.known_share,
+          history.length < KNOWN_RUNS && corridorLines.length === 0
+            ? null
+            : knownCredit(lines),
           retraced_m,
           scoreCtx,
         );
@@ -1194,6 +1329,7 @@ export async function loadRouteSuggestions(
       via: (candidates[0] && planOf.get(candidates[0]))?.via ?? plans[0]!.via,
       shape,
       terrain,
+      prefer,
       candidates,
       routes_note: routesNote(candidates, corridorVia),
       warnings: runWarnings,

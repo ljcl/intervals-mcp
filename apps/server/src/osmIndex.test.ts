@@ -18,6 +18,7 @@ import {
   parkReach,
   placeNear,
   routeOsmStats,
+  shoreIndex,
 } from "./osmIndex";
 import { buildOsmIndex } from "./osmIndexBuild";
 
@@ -130,6 +131,8 @@ describe("routeOsmStats", () => {
       path_share: 1,
       main_road_km: 0,
       green_share: 0,
+      park_share: 0,
+      waterfront_share: 0,
     });
   });
 
@@ -252,12 +255,136 @@ describe("routeOsmStats", () => {
     expect(routeOsmStats(track([0, 1000], [1000, 1000]))!.green_share).toBe(1);
   });
 
+  it("tells the waterfront from parks: coastline, lakes and river banks, not a stream", async () => {
+    await index({
+      ways: [
+        {
+          xy: [
+            [-200, -300],
+            [1200, -300],
+            [1200, 300],
+            [-200, 300],
+          ],
+          closed: true,
+          tags: { leisure: "park" },
+        },
+        {
+          xy: [
+            [-50, 1030],
+            [1050, 1030],
+          ],
+          tags: { natural: "coastline" },
+        },
+        {
+          xy: [
+            [-50, 2030],
+            [1050, 2030],
+          ],
+          tags: { waterway: "riverbank" },
+        },
+        {
+          xy: [
+            [-50, 3030],
+            [1050, 3030],
+          ],
+          tags: { waterway: "stream" },
+        },
+        {
+          id: 9000,
+          xy: [
+            [-50, 4030],
+            [1050, 4030],
+          ],
+        },
+      ],
+      relations: [
+        {
+          id: 1,
+          tags: { type: "multipolygon", natural: "water" },
+          members: [{ type: "way", ref: 9000, role: "outer" }],
+        },
+      ],
+    });
+    const at = (y: number) => routeOsmStats(track([0, y], [1000, y]))!;
+    expect(at(0)).toMatchObject({
+      green_share: 1,
+      park_share: 1,
+      waterfront_share: 0,
+    });
+    for (const y of [1000, 2000, 4000])
+      expect(at(y)).toMatchObject({
+        green_share: 1,
+        park_share: 0,
+        waterfront_share: 1,
+      });
+    expect(at(3000)).toMatchObject({
+      green_share: 1,
+      park_share: 0,
+      waterfront_share: 0,
+    });
+    expect(at(1500)).toMatchObject({ green_share: 0, waterfront_share: 0 });
+  });
+
   it("is null outside the area, for a tiny track, and with no index", async () => {
     expect(routeOsmStats(ALONG)).toBeNull();
     await index({});
     expect(routeOsmStats(track([0, 0], [30_000, 0]))).toBeNull();
     expect(routeOsmStats(track([0, 0], [3, 0]))).toBeNull();
     expect(routeOsmStats(ALONG)).not.toBeNull();
+  });
+});
+
+describe("shoreIndex", () => {
+  it("gives the water edges and snaps to a path along the water, else a named way", async () => {
+    await index({
+      ways: [
+        {
+          xy: [
+            [0, 0],
+            [1000, 0],
+          ],
+          tags: { natural: "coastline" },
+        },
+        {
+          xy: [
+            [0, 20],
+            [500, 20],
+          ],
+          tags: { highway: "footway" },
+        },
+        {
+          xy: [
+            [600, 30],
+            [1000, 30],
+          ],
+          tags: { highway: "residential", name: "Wharf Road" },
+        },
+        // A path across the shore, not along it.
+        {
+          xy: [
+            [800, 0],
+            [800, 40],
+          ],
+          tags: { highway: "footway" },
+        },
+      ],
+    });
+    const shore = shoreIndex(HOME, 2000)!;
+    expect(shore.edges).toHaveLength(1);
+    expect(shore.edges[0]).toHaveLength(2);
+    const onPath = shore.snap(pt(200, 0), 0)!;
+    expect(onPath.path).toBe(true);
+    expect(onPath.point[0]).toBeCloseTo(pt(200, 20)[0], 6);
+    const onStreet = shore.snap(pt(800, 0), 0)!;
+    expect(onStreet.path).toBe(false);
+    expect(onStreet.point[0]).toBeCloseTo(pt(800, 30)[0], 6);
+    expect(shore.snap(pt(200, 200), 0)).toBeNull();
+  });
+
+  it("is null with no index or a start outside it", async () => {
+    expect(shoreIndex(HOME, 2000)).toBeNull();
+    await index({});
+    expect(shoreIndex([HOME[0] + 1, HOME[1]], 2000)).toBeNull();
   });
 });
 

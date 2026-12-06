@@ -15,6 +15,8 @@ function stats(overrides: Partial<SuggestionStats> = {}): SuggestionStats {
     signals_per_km: 0.3,
     main_road_km: 0.8,
     green_share: 0.35,
+    park_share: 0.2,
+    waterfront_share: 0.25,
     score: 81,
     losses: [
       { label: "crossings", points: 8 },

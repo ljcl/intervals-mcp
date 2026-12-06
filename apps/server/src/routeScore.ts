@@ -1,8 +1,9 @@
 /**
  * The running score of a route suggestion: 0-100 from off-road paths, known
- * lines, crossings, main roads, backtracking, green and fit to the plan, less
- * 10 for a past run repeated within a week. The one home of the weights, of
- * known lines and of the per-route notes. Pure; the engine
+ * lines, crossings, main roads, backtracking, green and fit to the plan (and,
+ * with prefer waterfront, the water's edge), less 10 for a past run repeated
+ * within a week. The one home of the weights, of known lines and of the
+ * per-route notes. Pure; the engine
  * (routeSuggestions.ts) applies it to every candidate. docs/tools.md,
  * suggest-run-route.
  */
@@ -20,7 +21,7 @@ import { findSpurs, pointAtDistance, trackLength } from "./routeGeometry";
 import { type RunStart } from "./startClusters";
 import { daysBetween } from "./utils/localDate";
 
-/** The most each factor gives; they add up to 100. */
+/** The most each factor gives; they add up to 100. waterfront scores only with prefer waterfront. */
 export const SCORE_WEIGHTS = {
   paths: 25,
   known_lines: 20,
@@ -29,7 +30,28 @@ export const SCORE_WEIGHTS = {
   backtracking: 10,
   green: 10,
   fit: 5,
+  waterfront: 0,
 } as const;
+/**
+ * With prefer waterfront: the share within 50 m of the water's edge takes
+ * points from paths, known lines, main roads and backtracking (a loop to the
+ * water and back may share its street), and green counts parks only.
+ */
+export const WATERFRONT_WEIGHTS: Record<ScoreFactor, number> = {
+  paths: 15,
+  known_lines: 15,
+  crossings: 15,
+  main_roads: 10,
+  backtracking: 5,
+  green: 5,
+  fit: 5,
+  waterfront: 30,
+};
+/** What a suggestion may prefer beyond the usual score. */
+export type Prefer = "waterfront";
+
+const weightsFor = (prefer?: Prefer | null): Record<ScoreFactor, number> =>
+  prefer === "waterfront" ? WATERFRONT_WEIGHTS : SCORE_WEIGHTS;
 /** Taken off a past run done within RECENT_REPEAT_DAYS. */
 export const RECENT_PENALTY = 10;
 /** Weighted stops per km (a signal counts twice) that cost every crossing point. */
@@ -57,6 +79,7 @@ export interface ScoreContext {
   shape: RouteShape;
   bands: TerrainBands;
   today: string;
+  prefer?: Prefer | null;
 }
 
 const LABELS: Record<ScoreFactor | "recency", string> = {
@@ -67,6 +90,7 @@ const LABELS: Record<ScoreFactor | "recency", string> = {
   backtracking: "backtracking",
   green: "green",
   fit: "fit",
+  waterfront: "waterfront",
   recency: "recent run",
 };
 
@@ -107,8 +131,20 @@ function shares(
       ctx.shape === "out-and-back" || c.shape === "out-and-back"
         ? 1
         : clamp01(1 - retraced_m / 1000 / RETRACED_CAP_KM),
-    green: c.green_share == null ? null : clamp01(c.green_share),
+    // With prefer waterfront the water has its own factor, so green is parks alone.
+    green:
+      ctx.prefer === "waterfront"
+        ? c.park_share == null
+          ? null
+          : clamp01(c.park_share)
+        : c.green_share == null
+          ? null
+          : clamp01(c.green_share),
     fit: distanceFit * (fits ? 1 : 0.5),
+    waterfront:
+      ctx.prefer !== "waterfront" || c.waterfront_share == null
+        ? null
+        : clamp01(c.waterfront_share),
   };
 }
 
@@ -124,8 +160,9 @@ export function scoreRoute(
   ctx: ScoreContext,
 ): { score: number; breakdown: ScoreBreakdown } {
   const s = shares(c, known_share, retraced_m, ctx);
+  const weights = weightsFor(ctx.prefer);
   const possible = FACTORS.reduce(
-    (sum, f) => sum + (s[f] === null ? 0 : SCORE_WEIGHTS[f]),
+    (sum, f) => sum + (s[f] === null ? 0 : weights[f]),
     0,
   );
   const scale = 100 / possible;
@@ -143,7 +180,7 @@ export function scoreRoute(
       breakdown[f] = null;
       continue;
     }
-    const points = share * SCORE_WEIGHTS[f] * scale;
+    const points = share * weights[f] * scale;
     breakdown[f] = round1(points);
     total += points;
   }
@@ -153,9 +190,11 @@ export function scoreRoute(
 /** What cost a route the most: factors that lost at least LOSS_SHOWN points against their scaled maximum, biggest first. */
 export function scoreLosses(
   breakdown: ScoreBreakdown,
+  prefer?: Prefer | null,
 ): Array<{ label: string; points: number }> {
+  const weights = weightsFor(prefer);
   const possible = FACTORS.reduce(
-    (sum, f) => sum + (breakdown[f] === null ? 0 : SCORE_WEIGHTS[f]),
+    (sum, f) => sum + (breakdown[f] === null ? 0 : weights[f]),
     0,
   );
   const scale = 100 / possible;
@@ -166,7 +205,7 @@ export function scoreLosses(
       : [
           {
             label: LABELS[f],
-            points: round1(SCORE_WEIGHTS[f] * scale - points),
+            points: round1(weights[f] * scale - points),
           },
         ];
   });
@@ -274,6 +313,49 @@ export function knownLines(runs: RunStart[]): (track: RouteTrack) => number {
     return flags.length === 0 ? 0 : flags.filter(Boolean).length / flags.length;
   };
 }
+
+/** A line followed by at least this many distinct runs is one the athlete runs often: full known-line points. */
+export const FREQUENT_RUNS = 6;
+
+/** A track's share (0-1) on known lines and on frequent ones. */
+export interface LineShares {
+  /** On lines {@link KNOWN_RUNS} or more loaded runs follow, or on a saved corridor. */
+  known: number;
+  /** On lines {@link FREQUENT_RUNS} or more loaded runs follow, or on a saved corridor. */
+  frequent: number;
+}
+
+/**
+ * Known and frequent lines from the loaded runs and the saved corridors,
+ * built once per call. A saved corridor is a line the athlete chose, so it
+ * counts as frequent however few loaded runs follow it.
+ */
+export function lineShares(
+  runs: RunStart[],
+  corridors: RouteTrack[] = [],
+): (track: RouteTrack) => LineShares {
+  const byRuns =
+    runs.length >= KNOWN_RUNS ? lineFollowers(runs.map((r) => r.track)) : null;
+  const byCorridor = corridors.length > 0 ? lineFollowers(corridors) : null;
+  return (track) => {
+    const counts = byRuns?.(track, FREQUENT_RUNS).map((s) => s.size);
+    const saved = byCorridor?.(track, 1).map((s) => s.size > 0);
+    const n = counts?.length ?? saved?.length ?? 0;
+    if (n === 0) return { known: 0, frequent: 0 };
+    let known = 0;
+    let frequent = 0;
+    for (let i = 0; i < n; i++) {
+      const runsHere = counts?.[i] ?? 0;
+      const onCorridor = saved?.[i] ?? false;
+      if (onCorridor || runsHere >= KNOWN_RUNS) known++;
+      if (onCorridor || runsHere >= FREQUENT_RUNS) frequent++;
+    }
+    return { known: known / n, frequent: frequent / n };
+  };
+}
+
+/** The known_lines factor's share: half for a known line, full for a frequent one. */
+export const knownCredit = (s: LineShares) => (s.known + s.frequent) / 2;
 
 const km1 = (m: number) => (m / 1000).toFixed(1);
 

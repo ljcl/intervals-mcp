@@ -11,11 +11,14 @@ import {
 } from "./routeCandidates";
 import { moveToward, trackFromPoints } from "./routeGeometry";
 import {
+  knownCredit,
   knownLines,
+  lineShares,
   routeNotes,
   SCORE_WEIGHTS,
   scoreLosses,
   scoreRoute,
+  WATERFRONT_WEIGHTS,
 } from "./routeScore";
 import { type RunStart } from "./startClusters";
 
@@ -62,7 +65,50 @@ describe("scoreRoute", () => {
   it("gives a perfect route 100 and each factor its weight", () => {
     const { score, breakdown } = scoreRoute(candidate(), 1, 0, CTX);
     expect(score).toBe(100);
-    expect(breakdown).toEqual({ ...SCORE_WEIGHTS, recency: 0 });
+    expect(breakdown).toEqual({
+      ...SCORE_WEIGHTS,
+      waterfront: null,
+      recency: 0,
+    });
+  });
+
+  it("with prefer waterfront, scores the water's edge and green as parks only", () => {
+    const waterfront = { ...CTX, prefer: "waterfront" as const };
+    const perfect = scoreRoute(
+      candidate({ park_share: 1, waterfront_share: 1 }),
+      1,
+      0,
+      waterfront,
+    );
+    expect(perfect.score).toBe(100);
+    expect(perfect.breakdown).toEqual({ ...WATERFRONT_WEIGHTS, recency: 0 });
+    // All by parks, none by the water: green_share 1 no longer pays for the water.
+    const inland = scoreRoute(
+      candidate({ park_share: 1, waterfront_share: 0 }),
+      1,
+      0,
+      waterfront,
+    );
+    expect(inland.score).toBe(70);
+    expect(scoreLosses(inland.breakdown, "waterfront")).toEqual([
+      { label: "waterfront", points: 30 },
+    ]);
+    // Without prefer the water's edge is not scored.
+    expect(
+      scoreRoute(candidate({ park_share: 1, waterfront_share: 0 }), 1, 0, CTX)
+        .score,
+    ).toBe(100);
+  });
+
+  it("with prefer waterfront, scales out an unmeasured waterfront", () => {
+    const { score, breakdown } = scoreRoute(
+      candidate({ park_share: 1, waterfront_share: null }),
+      1,
+      0,
+      { ...CTX, prefer: "waterfront" },
+    );
+    expect(breakdown.waterfront).toBeNull();
+    expect(score).toBe(100);
   });
 
   it("takes each factor to 0 at its cap and half at its midpoint", () => {
@@ -88,6 +134,7 @@ describe("scoreRoute", () => {
       backtracking: 0,
       green: 0,
       fit: 0,
+      waterfront: null,
       recency: 0,
     });
     const mid = scoreRoute(
@@ -266,6 +313,38 @@ describe("knownLines", () => {
     expect(three({ coordinates: [A], distance: [0], altitude: [null] })).toBe(
       0,
     );
+  });
+});
+
+describe("lineShares", () => {
+  const A: LatLng = [-33.88, 151.18];
+  const line = northLine(A);
+  const runs = (n: number) =>
+    Array.from({ length: n }, (_, i) => run(`r${i}`, line));
+
+  it("calls a line 3-5 runs follow known, 6 or more frequent", () => {
+    const three = lineShares(runs(3))(line);
+    expect(three.known).toBeGreaterThan(0.95);
+    expect(three.frequent).toBe(0);
+    expect(knownCredit(three)).toBeCloseTo(three.known / 2, 5);
+    const six = lineShares(runs(6))(line);
+    expect(six.known).toBeGreaterThan(0.95);
+    expect(six.frequent).toBeGreaterThan(0.95);
+  });
+
+  it("counts a saved corridor as frequent, with no runs on it", () => {
+    const shares = lineShares([], [line])(line);
+    expect(shares.known).toBeGreaterThan(0.95);
+    expect(shares.frequent).toBeGreaterThan(0.95);
+    const elsewhere = northLine(moveBy(A, 500, 0));
+    expect(lineShares([], [line])(elsewhere)).toEqual({
+      known: 0,
+      frequent: 0,
+    });
+  });
+
+  it("is 0 with nothing to compare", () => {
+    expect(lineShares([])(line)).toEqual({ known: 0, frequent: 0 });
   });
 });
 
