@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.0](https://github.com/ljcl/intervals-mcp/compare/v3.1.0...v3.2.0) (2026-12-06)
+
+
+### Features
+
+* **server:** prefer waterfront paths in route suggestions ([#550](https://github.com/ljcl/intervals-mcp/issues/550)) ([2311631](https://github.com/ljcl/intervals-mcp/commit/23116311b8375b2b06e5892ec91325b46d84f8a3))
+
 ## [3.1.0](https://github.com/ljcl/intervals-mcp/compare/v3.0.0...v3.1.0) (2026-12-01)
 
 
