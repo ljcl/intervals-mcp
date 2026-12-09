@@ -586,7 +586,7 @@ export function BasemapView({
       const overlay = routeRef.current;
       if (!drag || !overlay) return;
       drag.at = e.lngLat;
-      viaSource()?.setData(
+      void viaSource()?.setData(
         viasToGeoJson(overlay.vias, overlay.selectedViaId, {
           id: drag.id,
           point: [e.lngLat.lat, e.lngLat.lng],
@@ -687,14 +687,14 @@ export function BasemapView({
   useEffect(() => {
     if (!loaded) return;
     const source = mapRef.current?.getSource<maplibregl.GeoJSONSource>("track");
-    source?.setData(track);
+    void source?.setData(track);
   }, [track, loaded]);
 
   useEffect(() => {
     if (!loaded) return;
     const map = mapRef.current;
     if (!map) return;
-    map
+    void map
       .getSource<maplibregl.GeoJSONSource>("scrub")
       ?.setData(scrubPointGeoJson(coordinates, scrubIndex));
     const pair = scrubIndex != null ? coordinates[scrubIndex] : undefined;
@@ -707,7 +707,7 @@ export function BasemapView({
   const selectedViaId = route?.selectedViaId ?? null;
   useEffect(() => {
     if (!loaded || !vias) return;
-    mapRef.current
+    void mapRef.current
       ?.getSource<maplibregl.GeoJSONSource>("vias")
       ?.setData(viasToGeoJson(vias, selectedViaId));
   }, [vias, selectedViaId, loaded]);
