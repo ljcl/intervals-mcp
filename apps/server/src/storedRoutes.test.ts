@@ -53,6 +53,7 @@ vi.mock("./config", async (importOriginal) => ({
 
 const { dispatchToolCall } = await import("./server");
 const { readRouteExport } = await import("./tools/exportRoute");
+const { handleDownload, clearDownloads } = await import("./fileDownloads");
 
 let dir: string;
 
@@ -449,6 +450,52 @@ describe("view-route-map with a route_id", () => {
     expect(bytes.length).toBeLessThan(40_000);
   });
 
+  it("draws the picture on basemap tiles and names their attribution", async () => {
+    vi.stubEnv(
+      "STATIC_MAP_TILE_URL",
+      "https://tiles.example.com/{z}/{x}/{y}.png",
+    );
+    const { deflateSync } = await import("node:zlib");
+    const { tileApi } = await import("./mapTiles");
+    tileApi.clearResponseCache();
+    // A 1-pixel grey PNG; the renderer scales it to the tile.
+    const chunk = (type: string, data: number[]) => {
+      const out = new Uint8Array(12 + data.length);
+      new DataView(out.buffer).setUint32(0, data.length);
+      for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+      out.set(data, 8);
+      return [...out];
+    };
+    const tile = Uint8Array.from([
+      137,
+      80,
+      78,
+      71,
+      13,
+      10,
+      26,
+      10,
+      ...chunk("IHDR", [0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0]),
+      ...chunk("IDAT", [...deflateSync(Uint8Array.from([0, 128]))]),
+      ...chunk("IEND", []),
+    ]);
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(tile));
+    try {
+      const result = await call("view-route-map", { id: SUNDAY_ID }, {});
+      expect(result.attachments?.[0]).toMatchObject({ type: "image" });
+      expect(result.text).toContain(
+        "green start, red finish; on a map, © OpenStreetMap contributors)",
+      );
+      expect(fetchSpy).toHaveBeenCalled();
+      for (const [url] of fetchSpy.mock.calls)
+        expect(String(url)).toMatch(/^https:\/\/tiles\.example\.com\//);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("gives an activity's map as a PNG too", async () => {
     const result = await call("view-route-map", { id: SUNDAY_ID }, {});
     expect(result.attachments?.[0]).toMatchObject({ type: "image" });
@@ -727,6 +774,56 @@ describe("export-route", () => {
     expect(
       geo.features.filter((f) => f.geometry.type === "Point"),
     ).toHaveLength(12);
+  });
+
+  it("gives a download URL for the same file when PUBLIC_URL is set", async () => {
+    vi.stubEnv("PUBLIC_URL", "https://mcp.example.com/mcp");
+    try {
+      const { structured: v1 } = await stitchSunday();
+      const result = await call("export-route", { route_id: v1.route_id });
+      const structured = result.structuredContent as {
+        download_url: string;
+        download_expires_at: string;
+      };
+      expect(structured.download_url).toMatch(
+        new RegExp(
+          `^https://mcp\\.example\\.com/downloads/[\\w-]+/${v1.route_id}-v1\\.gpx$`,
+        ),
+      );
+      expect(Date.parse(structured.download_expires_at)).toBeGreaterThan(
+        Date.now(),
+      );
+      expect(result.text).toContain(
+        `Download (works for 1 hour, in a browser): ${structured.download_url}`,
+      );
+      const response = handleDownload(
+        new Request(
+          `http://localhost:3000${new URL(structured.download_url).pathname}`,
+        ),
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe(
+        "application/gpx+xml; charset=utf-8",
+      );
+      const { uri } = result.attachments![0] as { uri: string };
+      const file = (await readRouteExport(uri, "test-token"))!;
+      expect(await response.text()).toBe(file.text);
+    } finally {
+      clearDownloads();
+    }
+  });
+
+  it("says there is no download URL when PUBLIC_URL is unset", async () => {
+    vi.stubEnv("PUBLIC_URL", "");
+    const result = await call("export-route", { id: SUNDAY_ID });
+    expect(result.structuredContent).toMatchObject({
+      download_url: null,
+      download_expires_at: null,
+    });
+    expect(result.text).toContain(
+      "No download link: the server has no PUBLIC_URL.",
+    );
+    expect(result.attachments).toHaveLength(1);
   });
 
   it("reads no file for a malformed link or a route no longer stored", async () => {

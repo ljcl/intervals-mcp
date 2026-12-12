@@ -19,7 +19,9 @@ rate limits, and endpoint security. For the code behind these see
 | `OSM_EXTRACT_URL` | No | URL of an `.osm.pbf` for the local OpenStreetMap index that ranks route suggestions (crossings, signals, off-road paths, main roads, parks). Needs `HOME_START`; the index keeps 25 km around it. A city extract is smallest, e.g. `https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.pbf` (55 MB, weekly); a Geofabrik region also works (Australia is 973 MB). Unset: crossings are not counted. A value that is not an http(s) URL stops startup |
 | `DATA_DIR` | No | Directory for stored routes (`stitch-route`, `amend-route`, and the routes `suggest-run-route` generates). Default `./data`; the image sets `/data`, which `docker-compose.yml` mounts as the named volume `route-data` |
 | `ROUTE_RETENTION_DAYS` | No | Days a stored route that is not read or changed is kept, 1-3650 (default 30). A suggested route nobody used is kept 3 days. A bad value stops startup |
-| `PUBLIC_URL` | No | Public URL. Warns at startup when `/mcp` is exposed without `MCP_AUTH_TOKEN`, and its host is allowed as a browser `Origin` on `/mcp` besides localhost |
+| `STATIC_MAP_TILE_URL` | No | Raster tiles under the map picture `view-route-map` gives a client without MCP Apps: an http(s) URL with `{z}`, `{x}` and `{y}` of 256-pixel PNG tiles. Unset: OpenStreetMap's `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. `none` (or `off`): no basemap, and the server sends no tile requests. Any other value stops startup. See [Map tiles](#map-tiles) |
+| `STATIC_MAP_ATTRIBUTION` | No | The tiles' attribution, which the tool text gives with the picture. Default `© OpenStreetMap contributors`; set it when `STATIC_MAP_TILE_URL` names another provider |
+| `PUBLIC_URL` | No | Public URL, e.g. `https://your-machine.tail1234.ts.net` (a trailing `/mcp` is ignored). The base of `export-route` download links: unset, `export-route` gives no download link, only the resource link. Warns at startup when `/mcp` is exposed without `MCP_AUTH_TOKEN`, and its host is allowed as a browser `Origin` on `/mcp` besides localhost |
 
 ### Startup checks
 
@@ -342,6 +344,30 @@ served, so it writes no `mcp_rejected` line, and neither does the loader's GET. 
 docker compose logs | grep '"event":"tool_call"' | grep -v '"client_name"'
 ```
 
+## Map tiles
+
+A client without MCP Apps gets `view-route-map` as a picture. The server
+draws it on raster map tiles from `STATIC_MAP_TILE_URL`, by default
+OpenStreetMap's standard tiles (`tile.openstreetmap.org`).
+
+- **What leaves the server.** Each picture fetches up to 12 tiles around
+  the route. So the tile server sees the area of each route you draw
+  (often near home) and this server's IP address, but no activity data.
+  Set `STATIC_MAP_TILE_URL=none` to send no tile requests: the picture
+  then has a plain grid.
+- **OpenStreetMap's tile policy.** OpenStreetMap's tile servers are run by
+  volunteers for light use
+  ([tile usage policy](https://operations.osmfoundation.org/policies/tiles/)).
+  The server names itself in the `User-Agent`, keeps each tile a week,
+  downloads two at a time, and puts the attribution
+  (`© OpenStreetMap contributors`) in the tool text with the picture. For
+  heavy use, set `STATIC_MAP_TILE_URL` to your own tile server or a
+  provider's, and `STATIC_MAP_ATTRIBUTION` to its attribution.
+- **Failures.** If a tile does not load (an error, a 5 s timeout after one
+  retry, or a format other than PNG), the picture is drawn on the grid
+  and the text says the tiles could not be loaded. The tool call does not
+  fail.
+
 ## Securing the endpoint
 
 A tunnel makes `/mcp` reachable by anyone who discovers the URL — including
@@ -356,6 +382,13 @@ Whether or not the token is set, `/mcp` refuses (403) a request whose
 `Origin` header names a host other than localhost or the `PUBLIC_URL` host,
 so a web page cannot reach a local server through DNS rebinding. MCP
 clients that are not browsers send no `Origin` and are unaffected.
+
+`/downloads/` is not behind the token. A browser opens an `export-route`
+download link and cannot send the header, and the token must never be in a
+URL. Each link is a capability: a random 128-bit id that gives one GPX or
+GeoJSON file, works for 1 hour, and ends when the server restarts. The
+server keeps at most 100 such files in memory. Anyone who has a link in that
+hour can download the file, so treat a link like the file.
 
 Set it in `.env` (`docker-compose.yml` forwards it automatically), or pass it
 through yourself when running the published image without that compose file

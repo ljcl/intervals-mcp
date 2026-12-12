@@ -2477,6 +2477,16 @@ export const RouteExportOutputSchema = z.object({
     .describe("Tolerance the track was simplified to, metres"),
   waypoints: z.number().int().describe("Km markers and pins in the file"),
   uri: z.string().describe("The attached file's URI"),
+  download_url: z
+    .string()
+    .nullable()
+    .describe(
+      "A browser link that downloads the file, for 1 hour; null when the server has no PUBLIC_URL",
+    ),
+  download_expires_at: z
+    .string()
+    .nullable()
+    .describe("When download_url stops working, ISO 8601"),
   warnings: z.array(z.string()),
 });
 

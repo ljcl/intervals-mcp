@@ -8,7 +8,12 @@ export default defineConfig({
     include: ["src/**/*.test.ts"],
     // The route store writes under DATA_DIR; tests never write into the repo.
     // A test that reads back what it stored stubs its own directory.
-    env: { DATA_DIR: join(tmpdir(), `intervals-mcp-vitest-${process.pid}`) },
+    // No test fetches real map tiles: a test of the basemap turns it on and
+    // fakes fetch.
+    env: {
+      DATA_DIR: join(tmpdir(), `intervals-mcp-vitest-${process.pid}`),
+      STATIC_MAP_TILE_URL: "none",
+    },
     coverage: {
       provider: "v8",
       // json-summary feeds the CI job-summary table (scripts/coverage-summary.ts).

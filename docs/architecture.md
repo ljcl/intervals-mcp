@@ -1282,6 +1282,36 @@ docker-compose.yml).
   uri holds (`readRouteExport`). An embedded text resource was shown
   inline as text by claude.ai, so it is not used. `export-route` still
   simplifies its track until the file fits 32,000 characters.
+- The picture `view-route-map` attaches for a client without MCP Apps
+  has a basemap: `renderRoutePicture` (`mapTiles.ts`) asks `planRouteMap`
+  (`staticMap.ts`) for the whole Web Mercator zoom that fits the track
+  and the tiles under the 640 x 480 picture (at most 12), fetches them
+  through `tileApi`, its own `FetchClient` (full URLs, a 5 s attempt and
+  one retry, tiles cached a week in up to 16 MiB, two at a time, a
+  User-Agent naming this server, as OpenStreetMap's tile policy asks), and
+  reads them with `decodePng` (`pngDecode.ts`: non-interlaced 8-bit, and
+  1-4-bit grey and palette). `renderRoutePng` fades them 30 % toward
+  white, draws the route with a white casing over them, and writes an RGB
+  PNG (about 300-400 KB on a city map). All tiles or none: one failed
+  tile draws the grid picture instead, and the text says the tiles could
+  not be loaded. Only a cancelled call stops it. `STATIC_MAP_TILE_URL=none`
+  turns the basemap off; the tests run with it off, so no test reaches a
+  tile server. The tool text carries the attribution
+  (`STATIC_MAP_ATTRIBUTION`); the picture has no text, as the server has
+  no fonts.
+- A client that cannot read resources cannot hand a linked file to the
+  athlete, so `export-route` also gives `download_url`, in its text and
+  `structuredContent`: `offerDownload` (`fileDownloads.ts`) keeps the same
+  bytes in memory under a random 128-bit id for an hour (at most 100
+  files, oldest dropped first), and `routeRequest` serves
+  `/downloads/<id>/<file name>` as an attachment through `handleDownload`.
+  The id is the only secret: the path is not behind `MCP_AUTH_TOKEN`,
+  because a browser cannot send the header and the token never goes in a
+  URL (#413). The base is `getPublicBaseUrl()` (`config.ts`, PUBLIC_URL
+  less a trailing `/mcp`); with no PUBLIC_URL there is no link
+  (`download_url: null`). A restart ends every link. A path on the
+  server's disk is no use to a remote client, so the server writes no
+  file for one.
 
 ## Skills over MCP
 

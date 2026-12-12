@@ -84,8 +84,20 @@
           "format": "number"
         },
         {
+          "name": "STATIC_MAP_TILE_URL",
+          "description": "Raster tiles ({z}/{x}/{y} PNG URL) under the map picture for clients without MCP Apps; default OpenStreetMap's, none for no basemap",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "STATIC_MAP_ATTRIBUTION",
+          "description": "Attribution of STATIC_MAP_TILE_URL's tiles, given with the picture (default © OpenStreetMap contributors)",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
           "name": "PUBLIC_URL",
-          "description": "Public URL, used only to warn when /mcp is exposed without MCP_AUTH_TOKEN",
+          "description": "Public URL: the base of export-route download links, and a warning when /mcp is exposed without MCP_AUTH_TOKEN",
           "isRequired": false,
           "format": "string"
         }

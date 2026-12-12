@@ -189,6 +189,8 @@
     "export-route": [
       "activity_id: null string",
       "distance_m: number",
+      "download_expires_at: null string",
+      "download_url: null string",
       "format: =\"geojson\" =\"gpx\" string",
       "name: string",
       "points: integer",

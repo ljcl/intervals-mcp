@@ -60,6 +60,30 @@ describe("routeRequest", () => {
     delete process.env.MCP_AUTH_TOKEN;
   });
 
+  it("serves /downloads/ links without the secret, as a browser opens them", async () => {
+    process.env.MCP_AUTH_TOKEN = "s3cret";
+    process.env.PUBLIC_URL = "https://mcp.example.com";
+    const { offerDownload, clearDownloads } = await import("./fileDownloads");
+    try {
+      const link = offerDownload({
+        fileName: "a.gpx",
+        mimeType: "application/gpx+xml",
+        text: "<gpx/>",
+      })!;
+      const mcp = fakeMcp();
+      const response = await routeRequest(
+        mcp,
+        new Request(`http://localhost${new URL(link.url).pathname}`),
+      );
+      expect(response.status).toBe(200);
+      expect(await response.text()).toBe("<gpx/>");
+      expect(mcp.handleRequest).not.toHaveBeenCalled();
+    } finally {
+      delete process.env.PUBLIC_URL;
+      clearDownloads();
+    }
+  });
+
   it("sends /mcp to the MCP endpoint", async () => {
     const mcp = fakeMcp();
     const req = new Request("http://localhost/mcp", { method: "POST" });

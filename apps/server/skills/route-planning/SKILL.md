@@ -54,7 +54,9 @@ description: Use to plan where the athlete should run, or to build, change, save
    version from the last result first. Every change is a new version, and
    `undo` goes back.
 4. **Check.** `view-route-map` with the `route_id` draws it.
-5. **Export.** `export-route` gives the GPX or GeoJSON file as a link.
+5. **Export.** `export-route` gives the GPX or GeoJSON file as a download
+   URL that works in a browser for 1 hour. Give the athlete that URL as a
+   link. The result also links the file as a resource.
 
 ## Rules
 

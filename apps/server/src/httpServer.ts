@@ -1,3 +1,4 @@
+import { DOWNLOAD_PATH_PREFIX, handleDownload } from "./fileDownloads";
 import { handleHealth } from "./health";
 import { foreignOriginResponse, unauthorizedMcpResponse } from "./mcpAuth";
 import { MAX_REQUEST_BODY_BYTES, type McpEndpoint } from "./mcpEndpoint";
@@ -33,7 +34,11 @@ export const SHUTDOWN_GRACE_MS = 8_000;
  */
 export const BUN_MAX_REQUEST_BODY_BYTES = 4 * MAX_REQUEST_BODY_BYTES;
 
-/** Routes one request: `/mcp` behind the optional bearer secret, `/health`, else 404. */
+/**
+ * Routes one request: `/mcp` behind the optional bearer secret, `/health`,
+ * `/downloads/` (capability links, not behind the secret: a browser opens
+ * them; `fileDownloads.ts`), else 404.
+ */
 export function routeRequest(
   mcp: Pick<McpEndpoint, "handleRequest">,
   req: Request,
@@ -48,6 +53,10 @@ export function routeRequest(
 
   if (url.pathname === "/health") {
     return handleHealth(req);
+  }
+
+  if (url.pathname.startsWith(DOWNLOAD_PATH_PREFIX)) {
+    return handleDownload(req);
   }
 
   return new Response("Not found", { status: 404 });
