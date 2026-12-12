@@ -157,7 +157,9 @@ breaking them has shipped bugs — do not work around them locally.
   per-route lock before any routing. Every routing call counts against the
   per-call ORS budget, and a call that runs out stores nothing. Results
   never carry geometry: `export-route` links it (a `resource_link` that
-  `resources/read` rebuilds), `view-route-map` draws it. An image or a
+  `resources/read` rebuilds, and a 1-hour `/downloads/` capability URL
+  from `fileDownloads.ts`, under `getPublicBaseUrl()`, not behind the
+  bearer secret), `view-route-map` draws it. An image or a
   file's link rides in the result's `attachments`, which only the
   `tools/call` handler adds to `content`.
 - **Skills have one home: `apps/server/skills/<name>/`**, served by

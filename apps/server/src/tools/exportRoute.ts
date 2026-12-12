@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DOWNLOAD_TTL_MS, offerDownload } from "../fileDownloads";
 import {
   loadRouteVersion,
   RouteBuildError,
@@ -18,10 +19,15 @@ const name = "export-route";
 const description = `
 Gives a stored route or a past run's GPS track as a file: GPX to load as a
 course on a watch or app, or GeoJSON for a client to check, join or change
-the geometry. The result links the file (a resource link with its file
-name, which the client reads), with a marker every km and any pins; the
-text has only a summary. For "send me the GPX of that route" or "export
-version 1".
+the geometry. The file has a marker every km and any pins. For "send me
+the GPX of that route", "give me a download link" or "export version 1".
+
+The result gives the file two ways. download_url (also in the text) is a
+link that downloads it in a browser for 1 hour: give it to the athlete as
+a link, as it works in a client that cannot read resources. The resource
+link (with the file name) is for a client that reads resources. There is
+no download_url when the server has no PUBLIC_URL. The text has only a
+summary.
 
 Pass route_id (from stitch-route, amend-route or suggest-run-route) and
 optionally version, or id for a past run. The track is simplified (by a
@@ -177,6 +183,11 @@ export const exportRouteTool = {
         apiKey,
       );
       const file = exportRoute(args.format, input);
+      const download = offerDownload({
+        fileName,
+        mimeType: MIME[args.format],
+        text: file.text,
+      });
       const length = trackLength(input.track);
       const warnings = (args.waypoints ?? [])
         .filter((w) => w.km * 1000 > length + 1)
@@ -195,12 +206,17 @@ export const exportRouteTool = {
         simplified_m: file.simplified_m,
         waypoints: file.waypoints,
         uri,
+        download_url: download?.url ?? null,
+        download_expires_at: download?.expiresAt ?? null,
         warnings,
       };
       warnOnSchemaDrift(name, RouteExportOutputSchema, structured);
       const lines = [
         `${args.format === "gpx" ? "GPX" : "GeoJSON"} file linked: ${fileName}`,
         `"${input.name}", ${(length / 1000).toFixed(2)} km, ${file.points} track points (simplified to ${file.simplified_m} m), ${file.waypoints} waypoints.`,
+        download
+          ? `Download (works for ${DOWNLOAD_TTL_MS / 3_600_000} hour, in a browser): ${download.url}`
+          : "No download link: the server has no PUBLIC_URL. The file is only in the resource link.",
         ...warnings.map((w) => `Warning: ${w}`),
       ];
       return {

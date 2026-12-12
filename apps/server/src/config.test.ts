@@ -11,6 +11,7 @@ import {
   getOrsApiKey,
   getOsmExtractUrl,
   getPort,
+  getPublicBaseUrl,
   getRouteRetentionDays,
   getTimeZone,
   MissingApiKeyError,
@@ -105,6 +106,23 @@ describe("getOsmExtractUrl", () => {
     );
     process.env.OSM_EXTRACT_URL = "ftp://example.org/a.osm.pbf";
     expect(getOsmExtractUrl()).toBeNull();
+  });
+});
+
+describe("getPublicBaseUrl", () => {
+  it("gives PUBLIC_URL without a trailing /mcp or slash, null when unset or not http(s)", () => {
+    delete process.env.PUBLIC_URL;
+    expect(getPublicBaseUrl()).toBeNull();
+    process.env.PUBLIC_URL = " ";
+    expect(getPublicBaseUrl()).toBeNull();
+    process.env.PUBLIC_URL = "mcp.example.com";
+    expect(getPublicBaseUrl()).toBeNull();
+    process.env.PUBLIC_URL = " https://your-machine.tail1234.ts.net ";
+    expect(getPublicBaseUrl()).toBe("https://your-machine.tail1234.ts.net");
+    process.env.PUBLIC_URL = "https://mcp.example.com/mcp";
+    expect(getPublicBaseUrl()).toBe("https://mcp.example.com");
+    process.env.PUBLIC_URL = "http://localhost:3000/intervals/mcp/";
+    expect(getPublicBaseUrl()).toBe("http://localhost:3000/intervals");
   });
 });
 

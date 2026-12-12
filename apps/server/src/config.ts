@@ -68,6 +68,21 @@ export function getOsmExtractUrl(): string | null {
   return raw && isHttpUrl(raw) ? raw : null;
 }
 
+/**
+ * Where clients reach this server, from PUBLIC_URL, for links the server
+ * hands out (export-route's download link): its origin and path with a
+ * trailing `/mcp` and slash taken off, so `https://host` and
+ * `https://host/mcp` both give `https://host`. Null when PUBLIC_URL is
+ * unset or not an http(s) URL.
+ */
+export function getPublicBaseUrl(): string | null {
+  const raw = process.env.PUBLIC_URL?.trim();
+  if (!raw || !isHttpUrl(raw)) return null;
+  const url = new URL(raw);
+  const path = url.pathname.replace(/\/+$/, "").replace(/\/mcp$/, "");
+  return `${url.origin}${path}`;
+}
+
 function isHttpUrl(value: string): boolean {
   try {
     const { protocol } = new URL(value);

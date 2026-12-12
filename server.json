@@ -85,7 +85,7 @@
         },
         {
           "name": "PUBLIC_URL",
-          "description": "Public URL, used only to warn when /mcp is exposed without MCP_AUTH_TOKEN",
+          "description": "Public URL: the base of export-route download links, and a warning when /mcp is exposed without MCP_AUTH_TOKEN",
           "isRequired": false,
           "format": "string"
         }

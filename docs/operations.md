@@ -19,7 +19,7 @@ rate limits, and endpoint security. For the code behind these see
 | `OSM_EXTRACT_URL` | No | URL of an `.osm.pbf` for the local OpenStreetMap index that ranks route suggestions (crossings, signals, off-road paths, main roads, parks). Needs `HOME_START`; the index keeps 25 km around it. A city extract is smallest, e.g. `https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.pbf` (55 MB, weekly); a Geofabrik region also works (Australia is 973 MB). Unset: crossings are not counted. A value that is not an http(s) URL stops startup |
 | `DATA_DIR` | No | Directory for stored routes (`stitch-route`, `amend-route`, and the routes `suggest-run-route` generates). Default `./data`; the image sets `/data`, which `docker-compose.yml` mounts as the named volume `route-data` |
 | `ROUTE_RETENTION_DAYS` | No | Days a stored route that is not read or changed is kept, 1-3650 (default 30). A suggested route nobody used is kept 3 days. A bad value stops startup |
-| `PUBLIC_URL` | No | Public URL. Warns at startup when `/mcp` is exposed without `MCP_AUTH_TOKEN`, and its host is allowed as a browser `Origin` on `/mcp` besides localhost |
+| `PUBLIC_URL` | No | Public URL, e.g. `https://your-machine.tail1234.ts.net` (a trailing `/mcp` is ignored). The base of `export-route` download links: unset, `export-route` gives no download link, only the resource link. Warns at startup when `/mcp` is exposed without `MCP_AUTH_TOKEN`, and its host is allowed as a browser `Origin` on `/mcp` besides localhost |
 
 ### Startup checks
 
@@ -356,6 +356,13 @@ Whether or not the token is set, `/mcp` refuses (403) a request whose
 `Origin` header names a host other than localhost or the `PUBLIC_URL` host,
 so a web page cannot reach a local server through DNS rebinding. MCP
 clients that are not browsers send no `Origin` and are unaffected.
+
+`/downloads/` is not behind the token. A browser opens an `export-route`
+download link and cannot send the header, and the token must never be in a
+URL. Each link is a capability: a random 128-bit id that gives one GPX or
+GeoJSON file, works for 1 hour, and ends when the server restarts. The
+server keeps at most 100 such files in memory. Anyone who has a link in that
+hour can download the file, so treat a link like the file.
 
 Set it in `.env` (`docker-compose.yml` forwards it automatically), or pass it
 through yourself when running the published image without that compose file

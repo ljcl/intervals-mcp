@@ -53,6 +53,7 @@ vi.mock("./config", async (importOriginal) => ({
 
 const { dispatchToolCall } = await import("./server");
 const { readRouteExport } = await import("./tools/exportRoute");
+const { handleDownload, clearDownloads } = await import("./fileDownloads");
 
 let dir: string;
 
@@ -727,6 +728,56 @@ describe("export-route", () => {
     expect(
       geo.features.filter((f) => f.geometry.type === "Point"),
     ).toHaveLength(12);
+  });
+
+  it("gives a download URL for the same file when PUBLIC_URL is set", async () => {
+    vi.stubEnv("PUBLIC_URL", "https://mcp.example.com/mcp");
+    try {
+      const { structured: v1 } = await stitchSunday();
+      const result = await call("export-route", { route_id: v1.route_id });
+      const structured = result.structuredContent as {
+        download_url: string;
+        download_expires_at: string;
+      };
+      expect(structured.download_url).toMatch(
+        new RegExp(
+          `^https://mcp\\.example\\.com/downloads/[\\w-]+/${v1.route_id}-v1\\.gpx$`,
+        ),
+      );
+      expect(Date.parse(structured.download_expires_at)).toBeGreaterThan(
+        Date.now(),
+      );
+      expect(result.text).toContain(
+        `Download (works for 1 hour, in a browser): ${structured.download_url}`,
+      );
+      const response = handleDownload(
+        new Request(
+          `http://localhost:3000${new URL(structured.download_url).pathname}`,
+        ),
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe(
+        "application/gpx+xml; charset=utf-8",
+      );
+      const { uri } = result.attachments![0] as { uri: string };
+      const file = (await readRouteExport(uri, "test-token"))!;
+      expect(await response.text()).toBe(file.text);
+    } finally {
+      clearDownloads();
+    }
+  });
+
+  it("says there is no download URL when PUBLIC_URL is unset", async () => {
+    vi.stubEnv("PUBLIC_URL", "");
+    const result = await call("export-route", { id: SUNDAY_ID });
+    expect(result.structuredContent).toMatchObject({
+      download_url: null,
+      download_expires_at: null,
+    });
+    expect(result.text).toContain(
+      "No download link: the server has no PUBLIC_URL.",
+    );
+    expect(result.attachments).toHaveLength(1);
   });
 
   it("reads no file for a malformed link or a route no longer stored", async () => {

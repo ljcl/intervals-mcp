@@ -1282,6 +1282,19 @@ docker-compose.yml).
   uri holds (`readRouteExport`). An embedded text resource was shown
   inline as text by claude.ai, so it is not used. `export-route` still
   simplifies its track until the file fits 32,000 characters.
+- A client that cannot read resources cannot hand a linked file to the
+  athlete, so `export-route` also gives `download_url`, in its text and
+  `structuredContent`: `offerDownload` (`fileDownloads.ts`) keeps the same
+  bytes in memory under a random 128-bit id for an hour (at most 100
+  files, oldest dropped first), and `routeRequest` serves
+  `/downloads/<id>/<file name>` as an attachment through `handleDownload`.
+  The id is the only secret: the path is not behind `MCP_AUTH_TOKEN`,
+  because a browser cannot send the header and the token never goes in a
+  URL (#413). The base is `getPublicBaseUrl()` (`config.ts`, PUBLIC_URL
+  less a trailing `/mcp`); with no PUBLIC_URL there is no link
+  (`download_url: null`). A restart ends every link. A path on the
+  server's disk is no use to a remote client, so the server writes no
+  file for one.
 
 ## Skills over MCP
 

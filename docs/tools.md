@@ -123,7 +123,7 @@ descriptions.
 | `amend-route` | Change one part of a stored route into a new version (move, add or remove a via point, replace or trim a section, or replace one with a saved corridor, add an out-and-back, fit a distance, reverse, undo, restore); refuses a stale `base_version`; returns the distance change and the km range that changed (writes this server's route store) |
 | `list-corridors` | Saved running corridors (named lines the athlete runs again and again) nearest first, or by name when no start is known, each with its `route_id`, length, path share and how many recent runs follow it, plus stretches recent runs repeat that are not saved yet (numbered, most-run first, each marking the found stretches and corridors it overlaps by 20% or more), or with `through` (one or two places) recent runs through them (read-only); `near`, `through` |
 | `manage-corridors` | Save a corridor from a past run's km range, two places a run passes, or a stored route's km range; re-cut it (`recut`, a new version, same id), rename it, mark it one-way, or delete it (destructive); `action`, `route_id`, `name`, `one_way`, `activity`, `route` |
-| `export-route` | A stored route's version or a past run's GPS track as a GPX or GeoJSON file, linked by name (a resource link the client reads), with a waypoint every km and any pins |
+| `export-route` | A stored route's version or a past run's GPS track as a GPX or GeoJSON file, with a waypoint every km and any pins: a browser download URL that works for 1 hour (needs `PUBLIC_URL`), and a resource link the client reads |
 | `update-activity` | Update an activity's name, description, gear, RPE, or feel, echoing before/after values, with gear names (write tool) |
 | `update-wellness` | Log how the athlete feels on a day (soreness, fatigue, stress, mood, motivation, injury, sleep quality, comments), echoing before/after values (write tool) |
 | `update-gear` | Retire or un-retire a gear item, or add or reset a distance reminder on it, echoing before/after values (write tool) |
@@ -461,6 +461,12 @@ file per route under `DATA_DIR`; docs/operations.md). The rules live in
   the version pinned, and `resources/read` rebuilds the file from them
   (`readRouteExport`). A link to a route no longer stored reads as not
   found.
+- `export-route` also gives `download_url` (in the text and
+  `structuredContent`, with `download_expires_at`): a
+  `<PUBLIC_URL>/downloads/<id>/<name>` link that downloads the same file in
+  a browser for 1 hour, for a client that cannot read resources. It is
+  null when the server has no `PUBLIC_URL`. A restart ends every link
+  (docs/operations.md#securing-the-endpoint).
 - `view-route-map` with `id`, `from_km` and `to_km` draws part of a past run before it is saved (either km order).
 - `view-route-map` with `route_id` draws one line with a colour per
   section, a marker every km and the via points; `compare_to_version` draws
