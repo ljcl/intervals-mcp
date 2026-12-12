@@ -1834,11 +1834,17 @@ Then the data:
   uncertain ones as warnings) and the sections with an estimated value
   (`storedRouteMapLines`).
 - To a client that did not report MCP Apps, `view-route-map` also attaches
-  a PNG of the map (`renderRoutePng`, `staticMap.ts`: 640 x 480, no
-  basemap and no text; sections in named colours, km dots, via points,
-  pins, start and finish, a compared version in grey and the changed part
-  in yellow), and its text names the colours and points to `export-route`
-  for the geometry. Images and files ride in the result's `attachments`,
+  a PNG of the map (`renderRoutePicture`, `mapTiles.ts`, and
+  `renderRoutePng`, `staticMap.ts`: 640 x 480, no text; sections in named
+  colours with a white casing, km dots, via points, pins, start and
+  finish, a compared version in grey and the changed part in yellow), on
+  basemap tiles (OpenStreetMap's by default, `STATIC_MAP_TILE_URL`) faded
+  30 % toward white, at the closest whole zoom that fits (at most 18). Its
+  text names the colours, the tiles' attribution ("on a map, ©
+  OpenStreetMap contributors"), and points to `export-route` for the
+  geometry. When a tile fails, or the basemap is off, the picture is on a
+  plain grid and the text says "no basemap" and why; a tile never fails
+  the call. Images and files ride in the result's `attachments`,
   which the `tools/call` handler appends to `content`; the text logic above
   reads text blocks only.
 - `view-cadence-trends` has no twin; its own lines are the data

@@ -6,6 +6,8 @@
     "INTERVALS_ATHLETE_ID",
     "TZ",
     "PUBLIC_URL",
+    "STATIC_MAP_TILE_URL",
+    "STATIC_MAP_ATTRIBUTION",
     "PORT",
     "MCP_AUTH_TOKEN",
     "ORS_API_KEY",

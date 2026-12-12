@@ -450,6 +450,52 @@ describe("view-route-map with a route_id", () => {
     expect(bytes.length).toBeLessThan(40_000);
   });
 
+  it("draws the picture on basemap tiles and names their attribution", async () => {
+    vi.stubEnv(
+      "STATIC_MAP_TILE_URL",
+      "https://tiles.example.com/{z}/{x}/{y}.png",
+    );
+    const { deflateSync } = await import("node:zlib");
+    const { tileApi } = await import("./mapTiles");
+    tileApi.clearResponseCache();
+    // A 1-pixel grey PNG; the renderer scales it to the tile.
+    const chunk = (type: string, data: number[]) => {
+      const out = new Uint8Array(12 + data.length);
+      new DataView(out.buffer).setUint32(0, data.length);
+      for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+      out.set(data, 8);
+      return [...out];
+    };
+    const tile = Uint8Array.from([
+      137,
+      80,
+      78,
+      71,
+      13,
+      10,
+      26,
+      10,
+      ...chunk("IHDR", [0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0]),
+      ...chunk("IDAT", [...deflateSync(Uint8Array.from([0, 128]))]),
+      ...chunk("IEND", []),
+    ]);
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(tile));
+    try {
+      const result = await call("view-route-map", { id: SUNDAY_ID }, {});
+      expect(result.attachments?.[0]).toMatchObject({ type: "image" });
+      expect(result.text).toContain(
+        "green start, red finish; on a map, © OpenStreetMap contributors)",
+      );
+      expect(fetchSpy).toHaveBeenCalled();
+      for (const [url] of fetchSpy.mock.calls)
+        expect(String(url)).toMatch(/^https:\/\/tiles\.example\.com\//);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("gives an activity's map as a PNG too", async () => {
     const result = await call("view-route-map", { id: SUNDAY_ID }, {});
     expect(result.attachments?.[0]).toMatchObject({ type: "image" });

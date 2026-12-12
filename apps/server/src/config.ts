@@ -13,6 +13,8 @@
  * getOrsApiKey(), getHomeStart() and getOsmExtractUrl() are the homes for the
  * route suggestion settings (ORS_API_KEY, HOME_START, OSM_EXTRACT_URL);
  * HOME_START and OSM_EXTRACT_URL are validated by checkConfig().
+ * getStaticMapTiles() is the home for the picture's basemap tiles
+ * (STATIC_MAP_TILE_URL, STATIC_MAP_ATTRIBUTION).
  *
  * getTimeZone() is the one home for the zone every local date uses. It also
  * holds the athlete's zone that athleteTimeZone.ts reads from intervals.icu
@@ -81,6 +83,47 @@ export function getPublicBaseUrl(): string | null {
   const url = new URL(raw);
   const path = url.pathname.replace(/\/+$/, "").replace(/\/mcp$/, "");
   return `${url.origin}${path}`;
+}
+
+/** The default basemap tiles of view-route-map's picture: OpenStreetMap's standard raster tiles. */
+export const DEFAULT_STATIC_MAP_TILE_URL =
+  "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+export const DEFAULT_STATIC_MAP_ATTRIBUTION = "© OpenStreetMap contributors";
+/** STATIC_MAP_TILE_URL values that turn the basemap off. */
+const TILES_OFF = new Set(["none", "off"]);
+
+export interface StaticMapTiles {
+  /** An http(s) URL with {z}, {x} and {y}, of 256-pixel PNG tiles. */
+  urlTemplate: string;
+  /** The tiles' attribution, which the tool text names with the picture. */
+  attribution: string;
+}
+
+function isTileTemplate(value: string): boolean {
+  return (
+    isHttpUrl(value) &&
+    ["{z}", "{x}", "{y}"].every((part) => value.includes(part))
+  );
+}
+
+/**
+ * The raster tiles under view-route-map's picture (`mapTiles.ts`):
+ * STATIC_MAP_TILE_URL, else OpenStreetMap's tiles, with
+ * STATIC_MAP_ATTRIBUTION. Null when STATIC_MAP_TILE_URL is `none` or `off`,
+ * or not a tile template (checkConfig stops startup for one): the picture
+ * then has no basemap.
+ */
+export function getStaticMapTiles(): StaticMapTiles | null {
+  const raw = process.env.STATIC_MAP_TILE_URL?.trim();
+  if (raw && TILES_OFF.has(raw.toLowerCase())) return null;
+  const urlTemplate = raw || DEFAULT_STATIC_MAP_TILE_URL;
+  if (!isTileTemplate(urlTemplate)) return null;
+  return {
+    urlTemplate,
+    attribution:
+      process.env.STATIC_MAP_ATTRIBUTION?.trim() ||
+      DEFAULT_STATIC_MAP_ATTRIBUTION,
+  };
 }
 
 function isHttpUrl(value: string): boolean {
@@ -294,6 +337,17 @@ export function checkConfig(): ConfigCheck {
   } else if (osmUrl && !homeStart) {
     warnings.push(
       "OSM_EXTRACT_URL is set but HOME_START is not: the OpenStreetMap index keeps 25 km around HOME_START, so no index is built and road crossings are not counted.",
+    );
+  }
+
+  const tileUrl = process.env.STATIC_MAP_TILE_URL?.trim();
+  if (
+    tileUrl &&
+    !TILES_OFF.has(tileUrl.toLowerCase()) &&
+    !isTileTemplate(tileUrl)
+  ) {
+    errors.push(
+      `STATIC_MAP_TILE_URL is ${quoteValue(tileUrl)}. It must be an http(s) URL with {z}, {x} and {y}, for example ${DEFAULT_STATIC_MAP_TILE_URL}, or none for no basemap; leave it unset for OpenStreetMap's tiles.`,
     );
   }
 

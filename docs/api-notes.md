@@ -1278,3 +1278,20 @@ Bun 1.4.4 on macOS):
   points, so path and road shares understate), 20-40 ms per route: Glebe
   foreshore 0.8 crossings/km, 32% path, 62% green; Parramatta Road 3
   crossings/km, 0.5 signals/km, 0.8 km main road; Centennial Park 98% green.
+
+## OpenStreetMap raster tiles (verified 2026-12-12)
+
+The default basemap of `view-route-map`'s picture (`mapTiles.ts`).
+
+- `https://tile.openstreetmap.org/{z}/{x}/{y}.png` answers 200 with
+  `content-type: image/png` (8-bit palette PNGs, 256 x 256; a tile of
+  water was 895 bytes) and `cache-control: max-age=14462,
+  stale-while-revalidate=604800, stale-if-error=604800`. The server keeps
+  a tile 7 days, the `stale-while-revalidate` window.
+- The tile usage policy
+  (https://operations.osmfoundation.org/policies/tiles/) asks for a
+  User-Agent that identifies the application, local caching and
+  attribution, and is for light use. The server sends
+  `intervals-mcp/<version> (+https://github.com/ljcl/intervals-mcp)`.
+- The 12 tiles of one picture of a 2.2 km route at zoom 15 took 424 ms
+  from a cloud container; the PNG was 360 KB.

@@ -25,6 +25,9 @@ services:
       - HOME_START=${HOME_START:-}
       - OSM_EXTRACT_URL=${OSM_EXTRACT_URL:-}
       - PUBLIC_URL=${PUBLIC_URL:-}
+      # Map picture tiles; blank means OpenStreetMap's, none means no basemap.
+      - STATIC_MAP_TILE_URL=${STATIC_MAP_TILE_URL:-}
+      - STATIC_MAP_ATTRIBUTION=${STATIC_MAP_ATTRIBUTION:-}
       - MCP_AUTH_TOKEN=${MCP_AUTH_TOKEN:-}
       # Days a stored route (stitch-route, amend-route) is kept after its last
       # use; blank means 30.

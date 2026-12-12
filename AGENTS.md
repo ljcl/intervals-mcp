@@ -118,6 +118,9 @@ breaking them has shipped bugs — do not work around them locally.
   label and unit in the MCP Apps: `speedDisplay` in `packages/data/src/speed.ts`;
   in the text tools: `sportSpeed` in `utils/running.ts`, which wraps it.
   Stream wire precision: `STREAM_DECIMALS` in `streamPrecision.ts`.
+  The fallback picture of a map (Web Mercator plan, tiles, line):
+  `planRouteMap`/`renderRoutePng` in `staticMap.ts`; PNG reading:
+  `decodePng` in `pngDecode.ts`.
   Hill for repeats: `bestRepeatHill` in `hillAnalysis.ts`. Start clusters:
   `startClusters.ts`. Route candidate rules (past-run matching, terrain bands,
   generated climb): `routeCandidates.ts`. Waterfront loops (edge windows,
@@ -199,7 +202,9 @@ breaking them has shipped bugs — do not work around them locally.
   startup gate (docs/architecture.md#configuration-and-time-zone).
 - **intervals.icu data goes through `intervalsClient.ts`; routing and
   geocoding go through `orsClient.ts`; OpenStreetMap data through the local
-  index (`osmIndex.ts`), never a live OSM API.** The retired Strava client has been deleted; do not
+  index (`osmIndex.ts`), never a live OSM API; the raster basemap tiles
+  under `view-route-map`'s picture through `tileApi` in `mapTiles.ts`
+  (STATIC_MAP_TILE_URL, from `getStaticMapTiles()`).** The retired Strava client has been deleted; do not
   add another client for data intervals.icu already holds.
 - **Ids go through `intervalsActivityIdInput`** (accepts an optional `i`
   prefix, e.g. `i189807578`), in `tools/_ids.ts`. Advertised schema is

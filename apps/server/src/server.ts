@@ -71,6 +71,7 @@ import {
 } from "./latestActivity";
 import { loadFitnessTrend } from "./loadFitnessTrend";
 import { type WaypointInput } from "./mapAnchors";
+import { basemapText, type RoutePicture, renderRoutePicture } from "./mapTiles";
 import {
   createProgressReporter,
   NO_PROGRESS,
@@ -100,7 +101,7 @@ import {
 } from "./routeSuggestions";
 import { SERVER_INFO } from "./serverInfo";
 import { readSkillFile, registerSkills } from "./skills";
-import { renderRoutePng, SECTION_COLOUR_NAMES } from "./staticMap";
+import { SECTION_COLOUR_NAMES } from "./staticMap";
 import {
   ERROR_RESULT_CLASS,
   parseTraceparent,
@@ -1885,19 +1886,22 @@ async function handleViewRouteMap(
     if (handled) return handled;
     throw error;
   }
-  // A client that did not report MCP Apps gets the map as a picture.
-  const png = context.clientRendersApps ? null : renderRoutePng(data);
-  const attachments: ToolCallResult["attachments"] = png
+  // A client that did not report MCP Apps gets the map as a picture, on
+  // basemap tiles where they load (`mapTiles.ts`).
+  const picture = context.clientRendersApps
+    ? null
+    : await renderRoutePicture(data);
+  const attachments: ToolCallResult["attachments"] = picture
     ? [
         {
           type: "image",
-          data: Buffer.from(png).toString("base64"),
+          data: Buffer.from(picture.png).toString("base64"),
           mimeType: "image/png",
         },
       ]
     : undefined;
   if (data.route) {
-    const lines = storedRouteMapLines(data, !context.clientRendersApps);
+    const lines = storedRouteMapLines(data, picture);
     const result = await viewResult(
       async () => lines,
       { kind: "route map" },
@@ -1913,9 +1917,9 @@ async function handleViewRouteMap(
     `Distance: ${(data.distance / 1000).toFixed(2)} km`,
     `Elevation gain: ${Math.round(data.elevationGain)} m`,
   ];
-  if (png)
+  if (picture)
     lines.push(
-      "A picture of the track is attached (blue line, green start, red finish; no basemap). export-route gives it as GPX or GeoJSON.",
+      `A picture of the track is attached (blue line, green start, red finish; ${basemapText(picture)}). export-route gives it as GPX or GeoJSON.`,
     );
   // The map and its legend exist only on a host that renders the app (#77).
   if (data.coordinates.length === 0) {
@@ -1979,7 +1983,10 @@ function routeErrorResultOrNull(error: unknown): ToolCallResult | null {
  * from a compared version, pins, and sections with an estimated value.
  * Never the geometry: export-route gives that.
  */
-function storedRouteMapLines(data: RouteMapData, picture: boolean): string[] {
+function storedRouteMapLines(
+  data: RouteMapData,
+  picture: RoutePicture | null,
+): string[] {
   const route = data.route!;
   const lines = [
     `Route ${route.route_id} version ${route.version} of ${route.latest_version}: ${data.name}`,
@@ -2026,7 +2033,7 @@ function storedRouteMapLines(data: RouteMapData, picture: boolean): string[] {
     );
   if (picture)
     lines.push(
-      `A picture of the route is attached: sections in the colours named, black dots every km, green start, red finish${compare ? ", the compared version in grey and the changed part in yellow" : ""}; no basemap. export-route gives it as GPX or GeoJSON.`,
+      `A picture of the route is attached: sections in the colours named, black dots every km, green start, red finish${compare ? ", the compared version in grey and the changed part in yellow" : ""}; ${basemapText(picture)}. export-route gives it as GPX or GeoJSON.`,
     );
   return lines;
 }

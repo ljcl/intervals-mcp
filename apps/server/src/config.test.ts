@@ -13,6 +13,7 @@ import {
   getPort,
   getPublicBaseUrl,
   getRouteRetentionDays,
+  getStaticMapTiles,
   getTimeZone,
   MissingApiKeyError,
   setAthleteTimeZone,
@@ -106,6 +107,41 @@ describe("getOsmExtractUrl", () => {
     );
     process.env.OSM_EXTRACT_URL = "ftp://example.org/a.osm.pbf";
     expect(getOsmExtractUrl()).toBeNull();
+  });
+});
+
+describe("getStaticMapTiles", () => {
+  it("defaults to OpenStreetMap's tiles and attribution", () => {
+    delete process.env.STATIC_MAP_TILE_URL;
+    delete process.env.STATIC_MAP_ATTRIBUTION;
+    expect(getStaticMapTiles()).toEqual({
+      urlTemplate: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      attribution: "© OpenStreetMap contributors",
+    });
+  });
+
+  it("reads a template and attribution, and none or off turns tiles off", () => {
+    process.env.STATIC_MAP_TILE_URL = " https://t.example.com/{z}/{x}/{y}.png ";
+    process.env.STATIC_MAP_ATTRIBUTION = " © Example ";
+    expect(getStaticMapTiles()).toEqual({
+      urlTemplate: "https://t.example.com/{z}/{x}/{y}.png",
+      attribution: "© Example",
+    });
+    process.env.STATIC_MAP_TILE_URL = "none";
+    expect(getStaticMapTiles()).toBeNull();
+    process.env.STATIC_MAP_TILE_URL = "OFF";
+    expect(getStaticMapTiles()).toBeNull();
+    process.env.STATIC_MAP_TILE_URL = "https://t.example.com/{z}/{x}.png";
+    expect(getStaticMapTiles()).toBeNull();
+  });
+
+  it("stops startup for a value that is not a tile template", () => {
+    process.env.STATIC_MAP_TILE_URL = "ftp://t.example.com/{z}/{x}/{y}.png";
+    expect(checkConfig().errors.join("\n")).toMatch(
+      /STATIC_MAP_TILE_URL is .* must be an http\(s\) URL with \{z\}, \{x\} and \{y\}/,
+    );
+    process.env.STATIC_MAP_TILE_URL = "none";
+    expect(checkConfig().errors.join("\n")).not.toMatch(/STATIC_MAP_TILE_URL/);
   });
 });
 
