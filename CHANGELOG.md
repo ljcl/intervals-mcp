@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.3.0](https://github.com/ljcl/intervals-mcp/compare/v3.2.0...v3.3.0) (2026-12-12)
+
+
+### Features
+
+* **server:** export-route download URL and a basemap in the route picture ([#560](https://github.com/ljcl/intervals-mcp/issues/560)) ([23e26d6](https://github.com/ljcl/intervals-mcp/commit/23e26d6112368fb83a6cf4c01e40c473bcaafaca))
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies (&lt;a ([194241b](https://github.com/ljcl/intervals-mcp/commit/194241b1f855cf9984801c65027900d183aaadf8))
+
 ## [3.2.0](https://github.com/ljcl/intervals-mcp/compare/v3.1.0...v3.2.0) (2026-12-06)
 
 
