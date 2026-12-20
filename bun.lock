@@ -62,7 +62,7 @@
       "devDependencies": {
         "@intervals-mcp/tsconfig": "workspace:*",
         "@storybook/addon-a11y": "10.6.9",
-        "@storybook/addon-docs": "10.6.9",
+        "@storybook/addon-docs": "11.0.5",
         "@storybook/addon-mcp": "10.6.9",
         "@storybook/addon-vitest": "10.6.9",
         "@storybook/react-vite": "10.6.9",
@@ -189,7 +189,7 @@
       "devDependencies": {
         "@intervals-mcp/tsconfig": "workspace:*",
         "@storybook/addon-a11y": "10.6.9",
-        "@storybook/addon-docs": "10.6.9",
+        "@storybook/addon-docs": "11.0.5",
         "@storybook/react-vite": "10.6.9",
         "@types/react": "19.3.3",
         "@types/react-dom": "19.3.0",
@@ -668,7 +668,7 @@
 
     "@storybook/addon-a11y": ["@storybook/addon-a11y@10.6.9", "", { "dependencies": { "@storybook/global": "^5.0.0", "axe-core": "^4.2.0" }, "peerDependencies": { "storybook": "^10.6.9" } }, "sha512-z+nQJ0yCIRovchelyzE5I1ReujJ0FdTcA3eMyzB7zM+zZbUc3OO6NqDMdyYNhybocNbhVH5+wa2Jd470HeOnvQ=="],
 
-    "@storybook/addon-docs": ["@storybook/addon-docs@10.6.9", "", { "dependencies": { "@mdx-js/react": "^3.0.0", "@storybook/icons": "^2.0.2", "@storybook/react-dom-shim": "10.6.9", "react": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0", "react-dom": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0", "ts-dedent": "^2.0.0", "unplugin": "^2.3.5" }, "peerDependencies": { "@types/react": "^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0", "storybook": "^10.6.9" }, "optionalPeers": ["@types/react"] }, "sha512-7OkDticuH8CUDRUtsV34Dk1vs6tgbGQ/wUQIGTerV5w4+17l+5r8ZhuSkcdVHhoxhfsodPGhB+x2Nmk5ROAqJg=="],
+    "@storybook/addon-docs": ["@storybook/addon-docs@11.0.5", "", { "dependencies": { "@mdx-js/react": "^3.0.0", "@storybook/icons": "^2.0.2", "react": "^18.0.0 || ^19.0.0", "react-dom": "^18.0.0 || ^19.0.0", "unplugin": "^2.3.5" }, "peerDependencies": { "@types/react": "^18.0.0 || ^19.0.0", "storybook": "^11.0.5" }, "optionalPeers": ["@types/react"] }, "sha512-MANvB0OXJ2sqKGcdX9nDe9Q1rmjSrhg+iQAysaydPDSiKQrs0M0u6xS5hdwcgzBHZcmomlqy+EtrfC4riGKvZw=="],
 
     "@storybook/addon-mcp": ["@storybook/addon-mcp@10.6.9", "", { "dependencies": { "@tmcp/adapter-valibot": "^0.1.5", "@tmcp/transport-http": "^0.8.5", "tmcp": "^1.19.4", "valibot": "^1.4.0" }, "peerDependencies": { "@storybook/addon-vitest": "^10.6.9", "storybook": "^10.6.9" }, "optionalPeers": ["@storybook/addon-vitest"] }, "sha512-NgeFvNCysWRYwYv4HVNTCPo+d3K5i6YTgEpv8HSMCZNggdAXlQ+3IuSeY1PvRiBbgjQ27q9gZrpn/kMcSw4WLg=="],
 
