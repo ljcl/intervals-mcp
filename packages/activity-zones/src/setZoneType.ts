@@ -14,8 +14,7 @@ export interface SetZoneTypeArgs {
 }
 
 export type SetZoneTypeResult =
-  | { kind: "ok"; set: ZoneSet }
-  | { kind: "error"; text: string };
+  { kind: "ok"; set: ZoneSet } | { kind: "error"; text: string };
 
 /** Shown when the card has no chart, so there is no set to switch to. */
 export const NO_ZONE_SETS =
