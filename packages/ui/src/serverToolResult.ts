@@ -5,8 +5,7 @@ type ServerToolCallOptions = NonNullable<Parameters<App["callServerTool"]>[1]>;
 
 /** Either the app-data payload, or the message to put in front of the user. */
 export type ParsedToolResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: string };
+  { ok: true; data: T } | { ok: false; error: string };
 
 /**
  * Extract the first text content of a CallToolResult — the server's app-data

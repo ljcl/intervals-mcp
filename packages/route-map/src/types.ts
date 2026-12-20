@@ -65,11 +65,7 @@ export interface RouteMapData {
 
 /** How a section of a stored route was made. */
 export type RouteSegmentKind =
-  | "activity"
-  | "route"
-  | "generated"
-  | "out_and_back"
-  | "join";
+  "activity" | "route" | "generated" | "out_and_back" | "join";
 
 /** One section of a stored route. Indices point into `coordinates`. */
 export interface RouteSegment {

@@ -34,8 +34,7 @@ export interface SetScopeOk<K extends string> {
 }
 
 export type SetScopeResult<K extends string> =
-  | SetScopeOk<K>
-  | { kind: "error"; text: string };
+  SetScopeOk<K> | { kind: "error"; text: string };
 
 /**
  * What the scope a call lands on is rendering, which decides what a reply may

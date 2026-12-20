@@ -20,11 +20,7 @@ import { type RouteMapData } from "./types";
 export { colorForValue, RAMP_GRADIENT_CSS } from "@intervals-mcp/data";
 
 export type MetricKey =
-  | "pace"
-  | "heartrate"
-  | "power"
-  | "altitude"
-  | "gradient";
+  "pace" | "heartrate" | "power" | "altitude" | "gradient";
 
 export interface MetricSeries {
   key: MetricKey;
