@@ -130,10 +130,7 @@ export const EDGE_LAP_SPEED_FACTOR = 0.8;
 export const POWER_COVERAGE_MIN = 0.7;
 
 export type RestKind =
-  | "traffic_light"
-  | "recovery"
-  | "long_stop"
-  | "other_stop";
+  "traffic_light" | "recovery" | "long_stop" | "other_stop";
 
 export interface RestSegment {
   /** Seconds since activity start when the stop began. */

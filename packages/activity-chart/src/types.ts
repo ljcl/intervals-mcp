@@ -65,10 +65,7 @@ export interface ActivityStreamData {
  * vertical ratio, step length): narrated as averages, not ranges, since a
  * spread across a run is less meaningful than the typical value. */
 export type DynamicsMetricKey =
-  | "stanceTime"
-  | "verticalOscillation"
-  | "verticalRatio"
-  | "stepLength";
+  "stanceTime" | "verticalOscillation" | "verticalRatio" | "stepLength";
 
 /** The chart metric keys */
 export type MetricKey =

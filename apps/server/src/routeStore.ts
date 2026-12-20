@@ -76,11 +76,7 @@ export type SegmentSource =
     };
 
 export type SegmentKind =
-  | "activity"
-  | "route"
-  | "generated"
-  | "out_and_back"
-  | "join";
+  "activity" | "route" | "generated" | "out_and_back" | "join";
 
 /** A point a section was routed through, which amend-route can move or remove. */
 export interface SegmentVia {

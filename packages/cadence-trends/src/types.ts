@@ -94,11 +94,7 @@ export interface RunStreamState {
  * is a loaded run the legend has switched off.
  */
 export type OverlayRunStatus =
-  | "drawn"
-  | "hidden"
-  | "loading"
-  | "noStreams"
-  | "failed";
+  "drawn" | "hidden" | "loading" | "noStreams" | "failed";
 
 /** View identifiers */
 export type ViewId = "trend" | "scatter" | "zones" | "overlay";

@@ -36,11 +36,7 @@ export const METERS_PER_DEG_LNG_AT_EQUATOR = 111_320;
  * green_edge: any other waterway line.
  */
 export type WayClass =
-  | "path"
-  | "main_road"
-  | "park_edge"
-  | "water_edge"
-  | "green_edge";
+  "path" | "main_road" | "park_edge" | "water_edge" | "green_edge";
 
 export interface OsmArea {
   south: number;
