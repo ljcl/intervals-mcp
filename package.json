@@ -33,15 +33,15 @@
     "shots": "bun scripts/story-shots.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.11",
     "@intervals-mcp/tsconfig": "workspace:*",
     "@storybook/addon-vitest": "10.6.9",
     "@types/bun": "1.4.5",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
     "dotenv": "18.0.10",
-    "knip": "6.53.0",
-    "playwright": "1.65.2",
+    "knip": "6.56.0",
+    "playwright": "1.66.0",
     "turbo": "2.11.14",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
