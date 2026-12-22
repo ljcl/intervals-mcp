@@ -95,8 +95,8 @@ breaking them has shipped bugs — do not work around them locally.
   planned against done, and a planned name that disagrees with its stored
   distance: `plannedWorkouts.ts`. HR-zone bounds: `resolveHrZones` in `activityZones.ts`; zone
   ranges from bounds: `zoneRanges` there (shared by `buildZoneSet` and
-  `athleteZones.ts`, which holds the settings zones and the LTHR/max HR
-  checks). Run types: `PACE_ACTIVITY_TYPES` in `packages/data`
+  `athleteZones.ts`, which holds the settings zones and the LTHR, max HR
+  and threshold pace checks). Run types: `PACE_ACTIVITY_TYPES` in `packages/data`
   (`activity-types.ts`; `utils/running.ts` re-exports it). Indoor
   activities (`trainer`): `isIndoor` there. The athlete's ignore marks:
   `ignoreWarnings` in `activityIgnore.ts` (a warning, never removed data).

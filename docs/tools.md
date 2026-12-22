@@ -107,7 +107,7 @@ descriptions.
 | `get-running-summary` | get-activity's detail fields for a run plus cadence, HR zone, and running-dynamics assessments, a lap breakdown, the weather with humidity and dew point from the FIT file, and decoupling and efficiency factor computed from the streams when intervals.icu has none |
 | `get-running-dynamics` | Ground contact time, vertical oscillation/ratio, step length, and cadence for a run, with VO/GCT target assessments and a per-WORK-interval breakdown |
 | `get-activity-zones` | Time spent in each HR zone and, for a run, each pace zone for an activity, from the activity's own recorded zone bounds |
-| `get-athlete-zones` | The athlete's own LTHR, max HR, HR and pace zones, threshold pace and FTP from sport settings, with a check of LTHR and max HR against recent heart rate bests |
+| `get-athlete-zones` | The athlete's own LTHR, max HR, HR and pace zones, threshold pace and FTP from sport settings, with a check of LTHR and max HR against recent heart rate bests, and of a running threshold pace against critical speed |
 | `compare-activities` | Compare two activities side-by-side: pace, HR, cadence, load, running dynamics and weather, plus activity2-activity1 differences, an efficiency verdict, and a per-km table with a constant-offset or growing-drift verdict; with `sameRoute`, earlier runs on one run's route and a comparison with the newest |
 | `get-hill-analysis` | Climb/descent detection with GAP and early-vs-late climb effort drift |
 | `get-split-analysis` | Even km splits with a two-halves pacing verdict stated on the clock and grade-adjusted |
@@ -937,6 +937,23 @@ curve for its types. A failed HR curve read does not fail the call: the
 zones return, both checks are `unknown`, and `warnings` says why
 (`unavailableReason`).
 
+A group that covers running also gets `threshold_checks.threshold_pace` (null
+for any other group; the swim fit is not checked). It compares the setting with
+the critical speed that intervals.icu fits to the last 90 days
+(`criticalSpeedModel`), from the pace-curve read that `get-race-prediction`
+uses, so the two share a cached response. The all-time fit is never used. Critical speed is not threshold
+pace. In ten well-trained runners it averaged 16.4 km/h against 15.2 km/h at maximal
+lactate steady state (MLSS), about 8% faster
+([Eur J Appl Physiol 2021](https://link.springer.com/article/10.1007/s00421-021-04780-8)),
+and in eight runners continuous MLSS was about 6% below it
+([J Sports Sci Med 2012](https://www.jssm.org/jssm-11-89.xml-Fulltext)). These are averages
+of small groups, and the 2021 authors argue that MLSS is itself on the low side,
+so the check is a hint. `THRESHOLD_PACE_MARGIN_PCT` is 8: only a larger gap gives `above`, with a hint
+to do a threshold test and the runs that hold the 3, 5 and 10 km bests, because
+a downhill course or a GPS error can move the fit. An athlete who sets
+threshold pace to the critical speed itself is flagged late. A setting is never
+called too fast, because a block of easy running lowers the fit.
+
 `compare-activities` and the `view-compare-activities`/`get-compare-activities-data`
 MCP App's summary half share one `buildComparison(a, b)`, so text and app
 output can never drift. Each side reports the same fields `get-activity`
@@ -1469,7 +1486,9 @@ the fixed periods' read reuses its rows, any other is its own
 `longest_run` (`id`, `date`, `distance_km`: the run with the most distance,
 null when no run has one), which the text prints too. Each run set and each
 all-sports `total` carries `calories` (kcal summed over the activities that
-report it) and `calories_missing` (how many did not); a `by_type` row carries
+report it) and `calories_missing` (how many did not), and `load_missing` (how
+many should have a training load and have none, `isLoadMissing`: `load` counts
+them as 0, and the text says that it is too low); a `by_type` row carries
 `calories` only, null when none of its activities report it. The text prints
 "N kcal" and adds "(M missing)" only when M is above 0. It builds two sets of totals from the same rows. The
 run totals (`this_week`, `last_4_weeks`, `this_month`, `ytd`,

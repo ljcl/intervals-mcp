@@ -1,21 +1,25 @@
 import { describe, expect, it } from "vitest";
 import hrCurvesFixture from "./__fixtures__/intervals/hr-curves.json";
+import paceCurvesFixture from "./__fixtures__/intervals/pace-curves.json";
 import sportSettingsFixture from "./__fixtures__/intervals/sport-settings.json";
 import {
   buildAthleteZones,
   cadencePaceZones,
   checkLthr,
   checkMaxHr,
+  checkThresholdPace,
   type HrCurveRead,
   hrBests,
   lthrEstimate,
   mapHrZones,
   mapPaceZones,
   mapThresholdPace,
+  type PaceCurveRead,
   resolveSportGroup,
 } from "./athleteZones";
 import {
   type IntervalsAthleteHrCurves,
+  type IntervalsAthletePaceCurves,
   type IntervalsSportSettings,
 } from "./intervalsClient";
 import { AthleteZonesOutputSchema } from "./tools/outputs";
@@ -481,7 +485,7 @@ describe("checkMaxHr", () => {
 describe("buildAthleteZones", () => {
   it("builds the Run payload from the fixtures", () => {
     const resolved = resolveSportGroup(groups, "Run")!;
-    const response = buildAthleteZones(groups, resolved, read());
+    const response = buildAthleteZones(groups, resolved, read(), paceRead());
     expect(response).toMatchObject({
       sport: "Run",
       settings_types: ["Run", "VirtualRun", "TrailRun"],
@@ -504,9 +508,14 @@ describe("buildAthleteZones", () => {
 
   it("names the default Other group for a sport no group lists", () => {
     const resolved = resolveSportGroup(groups, "Rowing")!;
-    const response = buildAthleteZones(groups, resolved, {
-      status: "skipped_other_group",
-    });
+    const response = buildAthleteZones(
+      groups,
+      resolved,
+      {
+        status: "skipped_other_group",
+      },
+      paceRead(),
+    );
     expect(response.default_group).toBe(true);
     expect(response.warnings[0]).toBe(
       "No settings group lists Rowing, so these are intervals.icu's default Other settings.",
@@ -519,10 +528,15 @@ describe("buildAthleteZones", () => {
 
   it("keeps the zones and warns when the curve read failed", () => {
     const resolved = resolveSportGroup(groups, "Swim")!;
-    const response = buildAthleteZones(groups, resolved, {
-      status: "failed",
-      reason: "the intervals.icu rate limit was reached",
-    });
+    const response = buildAthleteZones(
+      groups,
+      resolved,
+      {
+        status: "failed",
+        reason: "the intervals.icu rate limit was reached",
+      },
+      paceRead(),
+    );
     expect(response.hr_zones).toHaveLength(7);
     expect(response.threshold_pace_min_per_100m).toBe("2:05");
     expect(response.warnings).toEqual([
@@ -535,6 +549,90 @@ describe("buildAthleteZones", () => {
 
   it("reports FTP from the ride group", () => {
     const resolved = resolveSportGroup(groups, "Ride")!;
-    expect(buildAthleteZones(groups, resolved, read()).ftp_watts).toBe(200);
+    expect(
+      buildAthleteZones(groups, resolved, read(), paceRead()).ftp_watts,
+    ).toBe(200);
+  });
+});
+
+function paceRead(criticalSpeed?: number): PaceCurveRead {
+  const curves = structuredClone(
+    paceCurvesFixture,
+  ) as unknown as IntervalsAthletePaceCurves;
+  const model = curves.list.find((c) => c.id === "90d")?.paceModels?.[0];
+  if (model && criticalSpeed !== undefined) model.criticalSpeed = criticalSpeed;
+  return { status: "read", curves };
+}
+
+describe("checkThresholdPace", () => {
+  it("flags a setting slower than the 90-day critical speed by more than the margin", () => {
+    const check = checkThresholdPace(3.3, paceRead());
+    expect(check).toMatchObject({
+      status: "above",
+      setting_pace_min_per_km: "5:03",
+      critical_speed_mps: 3.649,
+      critical_speed_pace_min_per_km: "4:34",
+      faster_by_pct: 10.6,
+      margin_pct: 8,
+    });
+    expect(check?.runs.map((r) => r.distance_km)).toEqual([3, 5, 10]);
+    expect(check?.runs[0]).toMatchObject({
+      time_s: 786,
+      pace_min_per_km: "4:22",
+    });
+    expect(check?.message).toContain(
+      "this is a hint: your threshold pace may be out of date",
+    );
+    expect(check?.message).toContain("i189757234");
+  });
+
+  it.each([
+    ["at the margin", 1.0799],
+    ["equal", 1],
+    ["slower than the setting", 0.8],
+  ])("gives no advice when critical speed is %s", (_label, ratio) => {
+    const check = checkThresholdPace(3.5, paceRead(3.5 * ratio));
+    expect(check?.status).toBe("not_above");
+    expect(check?.message).not.toMatch(/test|out of date|too fast|too slow/);
+  });
+
+  it("flags just past the margin", () => {
+    expect(checkThresholdPace(3.5, paceRead(3.5 * 1.081))?.status).toBe(
+      "above",
+    );
+  });
+
+  it("is unknown when the 90-day curve has no fit", () => {
+    const read = paceRead();
+    if (read.status === "read")
+      for (const c of read.curves.list) if (c.id === "90d") c.paceModels = [];
+    const check = checkThresholdPace(3, read);
+    expect(check?.status).toBe("unknown");
+    expect(check?.message).toContain("no critical speed");
+    expect(check?.runs).toHaveLength(3);
+  });
+
+  it("never falls back to the all-time fit", () => {
+    const read = paceRead();
+    if (read.status === "read")
+      read.curves.list = read.curves.list.filter((c) => c.id !== "90d");
+    expect(checkThresholdPace(3, read)).toMatchObject({
+      status: "unknown",
+      critical_speed_mps: null,
+      runs: [],
+    });
+  });
+
+  it("is unknown with no setting or a failed read, and null for other sports", () => {
+    const unset = checkThresholdPace(null, paceRead());
+    expect(unset?.status).toBe("unknown");
+    expect(unset?.message).toContain("normally slower than that");
+    expect(
+      checkThresholdPace(3.5, { status: "failed", reason: "x" }),
+    ).toMatchObject({
+      status: "unknown",
+      message: "Not checked: the pace curves could not be read.",
+    });
+    expect(checkThresholdPace(0.8, { status: "not_running" })).toBeNull();
   });
 });

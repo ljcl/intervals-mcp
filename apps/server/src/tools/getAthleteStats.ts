@@ -6,6 +6,7 @@ import {
   listActivities as listActivitiesClient,
 } from "../intervalsClient";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
+import { isLoadMissing } from "../trainingLoad";
 import {
   addDays,
   dateInputSchema,
@@ -82,6 +83,8 @@ export interface RunTotals {
   moving_time: string;
   elevation_gain_m: number;
   load: number;
+  /** Runs with no training load, which `load` counts as 0. */
+  load_missing: number;
   average_pace_min_per_km: string | null;
   /** kcal over the runs that report calories; calories_missing counts the rest. */
   calories: number;
@@ -107,6 +110,8 @@ export interface AllSportsTotals {
     count: number;
     moving_time_s: number;
     load: number;
+    /** Activities that should have a training load and have none (`isLoadMissing`). */
+    load_missing: number;
     calories: number;
     calories_missing: number;
   };
@@ -179,6 +184,7 @@ export function aggregateRunTotals(
   let movingTimeS = 0;
   let elevationM = 0;
   let load = 0;
+  let loadMissing = 0;
   let calories = 0;
   let caloriesMissing = 0;
   let longest: IntervalsActivity | undefined;
@@ -192,6 +198,7 @@ export function aggregateRunTotals(
     movingTimeS += activity.moving_time ?? 0;
     elevationM += activity.total_elevation_gain ?? 0;
     if (activity.icu_training_load != null) load += activity.icu_training_load;
+    if (isLoadMissing(activity)) loadMissing += 1;
     if (activity.calories != null) calories += activity.calories;
     else caloriesMissing += 1;
   }
@@ -203,6 +210,7 @@ export function aggregateRunTotals(
     moving_time: formatDuration(movingTimeS),
     elevation_gain_m: Math.round(elevationM),
     load: Math.round(load),
+    load_missing: loadMissing,
     average_pace_min_per_km: paceFromDistanceTime(distanceM, movingTimeS),
     calories: Math.round(calories),
     calories_missing: caloriesMissing,
@@ -240,7 +248,9 @@ export function aggregateSportTotals(
   >();
   // Counted for the total only: per-type counts would crowd the budget.
   let caloriesMissing = 0;
+  let loadMissing = 0;
   for (const activity of activitiesInPeriod(activities, start, end)) {
+    if (isLoadMissing(activity)) loadMissing += 1;
     const type = activity.type ?? UNKNOWN_TYPE;
     const sum = sums.get(type) ?? {
       count: 0,
@@ -288,6 +298,7 @@ export function aggregateSportTotals(
     count: 0,
     moving_time_s: 0,
     load: 0,
+    load_missing: loadMissing,
     calories: 0,
     calories_missing: caloriesMissing,
   };
@@ -310,7 +321,7 @@ function formatBucketLine(label: string, totals: RunTotals): string {
     parts.push(`${totals.average_pace_min_per_km} /km avg`);
   }
   parts.push(`+${totals.elevation_gain_m} m`);
-  parts.push(`load ${totals.load}`, caloriesText(totals, totals.runs));
+  parts.push(loadText(totals), caloriesText(totals, totals.runs));
   const longest = totals.longest_run;
   if (longest) {
     parts.push(
@@ -318,6 +329,15 @@ function formatBucketLine(label: string, totals: RunTotals): string {
     );
   }
   return `${label}: ${parts.join(", ")}`;
+}
+
+/** "load 88", plus how many activities it is too low by. */
+function loadText(t: { load: number; load_missing: number }) {
+  const missing =
+    t.load_missing > 0
+      ? ` (too low: ${activityCount(t.load_missing)} with no load)`
+      : "";
+  return `load ${t.load}${missing}`;
 }
 
 /** "576 kcal", plus how many activities lacked calories when any did. */
@@ -338,7 +358,7 @@ function activityCount(count: number): string {
 /** One line for the period, then one indented line per type, in `by_type` order. */
 function formatSportLines(label: string, totals: AllSportsTotals): string[] {
   const lines = [
-    `${label}: ${activityCount(totals.total.count)}, ${formatDuration(totals.total.moving_time_s)}, load ${totals.total.load}, ${caloriesText(totals.total, totals.total.count)}`,
+    `${label}: ${activityCount(totals.total.count)}, ${formatDuration(totals.total.moving_time_s)}, ${loadText(totals.total)}, ${caloriesText(totals.total, totals.total.count)}`,
   ];
   for (const [type, row] of Object.entries(totals.by_type)) {
     const parts = [activityCount(row.count)];
