@@ -18,13 +18,13 @@ import {
   type ShoreIndex,
   shoreIndex,
 } from "./osmIndex";
+import { nameDistanceM } from "./plannedWorkouts";
 import { passesInOrder, type RouteCandidate } from "./routeCandidates";
 import { concatTracks } from "./routeGeometry";
 import { listCorridors, type StoredRoute } from "./routeStore";
 import {
   loadRouteSuggestions,
   looseEnd,
-  nameDistanceM,
   RouteSuggestionError,
   routesNote,
   type SuggestionEnv,
@@ -502,6 +502,9 @@ describe("loadRouteSuggestions", () => {
       expect(nameDistanceM("6 x 1 km reps")).toBeNull();
       expect(nameDistanceM("Intervals 6x800m")).toBeNull();
       expect(nameDistanceM("Easy run")).toBeNull();
+      expect(nameDistanceM("5 x 1 km at 10K pace")).toBeNull();
+      expect(nameDistanceM("Tempo 8 km at 10K race pace")).toBe(8000);
+      expect(nameDistanceM("Tempo at 10K effort")).toBeNull();
     });
 
     const named = (name: string) =>

@@ -26,9 +26,10 @@ export function fitListToBudget<T>(
 ): { text: string; structured: T; shown: number } {
   let shown = total;
   let result = build(shown);
-  for (let pass = 0; pass < 5; pass += 1) {
+  // Until it fits: uneven items can need many passes, and each drops one or more.
+  while (shown > 1) {
     const chars = responseSize(result.text, result.structured);
-    if (chars <= RESPONSE_BUDGET_CHARS || shown <= 1) break;
+    if (chars <= RESPONSE_BUDGET_CHARS) break;
     shown = Math.max(
       1,
       Math.min(

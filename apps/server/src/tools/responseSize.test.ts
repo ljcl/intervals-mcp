@@ -40,6 +40,7 @@ vi.mock("../intervalsClient", async (importOriginal) => {
     ...actual,
     getAthleteFormAsPercent: vi.fn(async () => false),
     listActivities: vi.fn(),
+    listPlannedWorkouts: vi.fn(),
     searchActivities: vi.fn(),
     searchActivitiesByIntervals: vi.fn(),
     getActivitiesByIds: vi.fn(),
@@ -104,6 +105,30 @@ function activitiesIn(range: client.DateRange): client.IntervalsActivity[] {
     }));
 }
 
+/** Two planned runs a day, one done, each with 14 steps and a long description. */
+function plannedIn(range: client.DateRange): client.IntervalsEvent[] {
+  const step = (distance: number) => ({
+    distance,
+    intensity: "active",
+    text: "Relaxed and even, tall posture, quick feet",
+    pace: { start: 280, end: 270, units: "secs/km" },
+  });
+  return datesIn(range.oldest, range.newest).flatMap((date, i) =>
+    [0, 1].map((n) => ({
+      id: i * 2 + n,
+      start_date_local: `${date}T00:00:00`,
+      type: "Run",
+      name: "Long 32 km with a marathon-pace finish",
+      description: "Keep it easy until the last 10 km. ".repeat(20),
+      distance: 26_000,
+      moving_time: 9000,
+      icu_training_load: 130,
+      paired_activity_id: n === 0 ? `i${300_000_000 + i}` : null,
+      workout_doc: { steps: Array.from({ length: 14 }, () => step(2000)) },
+    })),
+  );
+}
+
 /** One fixture wellness row per day of the window. */
 function wellnessIn(range: client.DateRange): client.IntervalsWellness[] {
   const base = wellnessFixture as unknown as client.IntervalsWellness[];
@@ -128,6 +153,9 @@ beforeEach(() => {
   );
   vi.mocked(client.searchActivities).mockImplementation(async () =>
     activitiesIn({ oldest: "2024-10-05", newest: "2026-10-05" }).slice(0, 200),
+  );
+  vi.mocked(client.listPlannedWorkouts).mockImplementation(
+    async (_key, range) => plannedIn(range),
   );
   vi.mocked(client.searchActivitiesByIntervals).mockResolvedValue([]);
   vi.mocked(client.getActivitiesByIds).mockResolvedValue([]);
@@ -736,6 +764,51 @@ const CASES: Record<string, SizeCase[]> = {
     },
   ],
   "get-athlete-zones": [{ label: "Run with HR curves", args: {} }],
+  "get-planned-workouts": [
+    { label: "default", args: {} },
+    {
+      label: "detailed workouts first, then three unplanned runs a day",
+      args: { oldest: "2026-08-01", newest: "2026-09-11" },
+      setup: () => {
+        vi.mocked(client.listPlannedWorkouts).mockResolvedValue(
+          plannedIn({ oldest: "2026-08-01", newest: "2026-08-05" }),
+        );
+        vi.mocked(client.listActivities).mockImplementation(
+          async (_key, range) =>
+            [0, 1, 2].flatMap((n) =>
+              activitiesIn(range).map((a) => ({
+                ...a,
+                id: `${a.id}${n}`,
+                type: "Run",
+              })),
+            ),
+        );
+      },
+    },
+    {
+      label: "42 days, two detailed workouts a day",
+      args: { oldest: "2026-08-01", newest: "2026-09-11" },
+      check: (result) => {
+        const sc = result.structuredContent as {
+          count: number;
+          truncated: boolean;
+          workouts: { date: string }[];
+          weeks: { planned_runs: number }[];
+        };
+        expect(sc.count).toBe(84);
+        expect(sc.truncated).toBe(true);
+        expect(sc.workouts.length).toBeLessThan(84);
+        // The totals still cover every day.
+        expect(sc.weeks.reduce((n, w) => n + w.planned_runs, 0)).toBe(84);
+        // The named call starts at the first day that was cut.
+        const next = /with oldest (\S+) and newest 2026-09-11/.exec(
+          result.content[0]?.text ?? "",
+        )?.[1];
+        const last = sc.workouts.at(-1)?.date ?? "";
+        expect([last, addDays(last, 1)]).toContain(next);
+      },
+    },
+  ],
 };
 
 const modelVisibleTools = TOOL_DEFS.filter(

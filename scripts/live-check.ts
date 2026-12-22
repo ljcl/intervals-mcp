@@ -78,6 +78,9 @@ const { getIntervalAnalysisTool } = await import(
 const { getBestEffortsTool } = await import(
   "../apps/server/src/tools/getBestEfforts"
 );
+const { getPlannedWorkoutsTool } = await import(
+  "../apps/server/src/tools/getPlannedWorkouts"
+);
 const { getRacePredictionTool } = await import(
   "../apps/server/src/tools/getRacePrediction"
 );
@@ -140,6 +143,7 @@ for (const tool of [
   getAerobicAnalysisTool,
   getIntervalAnalysisTool,
   getBestEffortsTool,
+  getPlannedWorkoutsTool,
   getRacePredictionTool,
   getAthleteStatsTool,
   getAthleteZonesTool,
@@ -908,6 +912,39 @@ async function checkGetAthleteStats(): Promise<void> {
   }
 }
 
+async function checkGetPlannedWorkouts(): Promise<void> {
+  const name = "get-planned-workouts";
+  try {
+    const result = (await getPlannedWorkoutsTool.execute(
+      {},
+      apiKey,
+      NO_PROGRESS,
+    )) as {
+      structuredContent?: Record<string, unknown>;
+      isError?: boolean;
+      content?: Array<{ text?: unknown }>;
+    };
+    if (result.isError || !result.structuredContent) {
+      fail(name, errorSummary(result));
+      return;
+    }
+    const s = result.structuredContent as {
+      workouts: { status: string; steps: string[]; done: unknown }[];
+      other_activities: unknown[] | null;
+      warnings: string[];
+    };
+    const of = (status: string) =>
+      s.workouts.filter((w) => w.status === status).length;
+    // Counts only: names, steps and descriptions are the athlete's plan.
+    ok(
+      name,
+      `done=${of("done")} done_read=${s.workouts.filter((w) => w.done).length} to_do=${of("to_do")} not_done=${of("not_done")} with_steps=${s.workouts.filter((w) => w.steps.length > 0).length} other_activities=${s.other_activities?.length ?? "null"} warnings=${s.warnings.length}`,
+    );
+  } catch (error) {
+    fail(name, throwSummary(error));
+  }
+}
+
 async function checkGetAthleteZones(): Promise<void> {
   const name = "get-athlete-zones";
   try {
@@ -1487,6 +1524,7 @@ await checkGetBestEffortsActivity();
 await checkGetRacePrediction();
 await checkGetAthleteStats();
 await checkGetAthleteZones();
+await checkGetPlannedWorkouts();
 const fitnessTrendCurrent = await checkGetFitnessTrendWholeBody();
 await checkFitnessTrendMatchesWellness(fitnessTrendCurrent);
 await checkGetFitnessTrendRunOnly();

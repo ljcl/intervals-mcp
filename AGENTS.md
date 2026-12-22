@@ -90,7 +90,10 @@ breaking them has shipped bugs — do not work around them locally.
   payload; form as a percentage of fitness: `formPercent`, and the band
   limits for each `FormDisplay` in `trendBands`; the athlete's setting is
   read by `loadFormDisplay` in `formDisplay.ts`, kept for an hour). Where a
-  calendar projection's plan ends, and its warnings: `calendarPlan.ts`. HR-zone bounds: `resolveHrZones` in `activityZones.ts`; zone
+  calendar projection's plan ends, and its warnings: `calendarPlan.ts`. A planned
+  workout's steps, their text and whether any has a target: `workoutSteps.ts`;
+  planned against done, and a planned name that disagrees with its stored
+  distance: `plannedWorkouts.ts`. HR-zone bounds: `resolveHrZones` in `activityZones.ts`; zone
   ranges from bounds: `zoneRanges` there (shared by `buildZoneSet` and
   `athleteZones.ts`, which holds the settings zones and the LTHR/max HR
   checks). Run types: `PACE_ACTIVITY_TYPES` in `packages/data`

@@ -2993,6 +2993,147 @@ export const RunningDynamicsOutputSchema = z.object({
   }),
 });
 
+// ---------- get-planned-workouts ----------
+const DoneActivityFields = {
+  activity_id: z.string(),
+  date: z
+    .string()
+    .describe("The day it was recorded; can differ from the planned day"),
+  type: z.string(),
+  name: z.string(),
+  distance_km: z.number().nullable(),
+  moving_time_s: z.number().nullable(),
+  pace_min_per_km: z.string().nullable().describe("Runs only"),
+  pace_min_per_100m: z.string().nullable().describe("Swims only"),
+  speed_kmh: z.number().nullable().describe("Other sports only"),
+  load: z.number().nullable(),
+};
+const PlannedWorkoutSchema = z.object({
+  event_id: z.number(),
+  date: z.string(),
+  type: z.string(),
+  name: z.string(),
+  status: z
+    .string()
+    .describe(
+      "done (intervals.icu paired it with an activity), to_do (today or later), or not_done (a past day with no paired activity)",
+    ),
+  planned_distance_km: z.number().nullable(),
+  planned_time_s: z.number().nullable(),
+  planned_load: z.number().nullable(),
+  steps: z
+    .array(z.string())
+    .describe("One line per step; a repeat is one line with its count"),
+  target_source: z
+    .string()
+    .describe(
+      "Where the targets of the main steps are: steps (all have one), some_steps, text (none has one, so read the step text and description), or none",
+    ),
+  description: z.string().nullable().describe("Ends in (cut) when shortened"),
+  activity_id: z.string().nullable(),
+  done: z
+    .object(DoneActivityFields)
+    .nullable()
+    .describe(
+      "The activity that completed it; null when not done, or when it was not among the activities read",
+    ),
+  load_vs_planned_pct: z
+    .number()
+    .nullable()
+    .describe(
+      "intervals.icu's compliance: actual load as a percentage of planned load. Not a measure of pace",
+    ),
+  warning: z.string().nullable(),
+});
+const PlannedWeekSchema = z.object({
+  week_starting: z.string().describe("Monday"),
+  from: z.string().describe("First day of this week that was read"),
+  to: z.string().describe("Last day of this week that was read"),
+  whole_week: z
+    .boolean()
+    .describe("False when the dates asked for cut this week short"),
+  planned_runs: z.number(),
+  planned_km: z.number(),
+  planned_time_s: z.number(),
+  planned_load: z.number(),
+  planned_runs_without_distance: z
+    .number()
+    .describe("Counted as 0 in planned_km"),
+  planned_runs_without_load: z
+    .number()
+    .describe("Counted as 0 in planned_load"),
+  planned_runs_done: z.number(),
+  planned_runs_not_done: z.number(),
+  planned_runs_to_do: z.number(),
+  to_do_km: z.number(),
+  to_do_time_s: z.number(),
+  runs_done: z
+    .number()
+    .nullable()
+    .describe(
+      "Every run recorded, planned or not; null here and below when activities were not read or the week has not started",
+    ),
+  unplanned_runs: z.number().nullable(),
+  done_km: z.number().nullable(),
+  done_time_s: z.number().nullable(),
+  done_load: z.number().nullable(),
+  runs_without_load: z
+    .number()
+    .nullable()
+    .describe("Runs with no training load, counted as 0 in done_load"),
+});
+export const PlannedWorkoutsOutputSchema = z.object({
+  oldest: z.string(),
+  newest: z.string(),
+  today: z.string(),
+  planned_today: z
+    .number()
+    .nullable()
+    .describe("Workouts planned today; null when today is outside the dates"),
+  count: z.number().describe("Planned workouts in the dates"),
+  truncated: z
+    .boolean()
+    .describe("True when later days were cut to stay under the size limit"),
+  workouts: z.array(PlannedWorkoutSchema).describe("Oldest first"),
+  other_activities: z
+    .array(
+      z.object({
+        ...DoneActivityFields,
+        linked_event_id: z
+          .number()
+          .nullable()
+          .describe(
+            "A calendar event it is linked to that is not listed, or is listed with another activity; null when unplanned",
+          ),
+      }),
+    )
+    .nullable()
+    .describe(
+      "Runs that completed no listed workout, and other sports with an open workout of that type; null when activities were not read",
+    ),
+  weeks: z
+    .array(PlannedWeekSchema)
+    .describe("Run, TrailRun and VirtualRun only"),
+  last_planned_date: z
+    .string()
+    .nullable()
+    .describe(
+      "Last day with a planned workout up to checked_to; null when there is none, or for past dates",
+    ),
+  checked_to: z
+    .string()
+    .nullable()
+    .describe("Last day of the calendar read for last_planned_date"),
+  units: z.object({
+    distance: z.literal("km"),
+    time: z.literal("s"),
+    pace: z.literal("min/km"),
+    swim_pace: z.literal("min/100m"),
+    speed: z.literal("km/h"),
+  }),
+  warnings: z.array(z.string()),
+});
+
 // ---------- get-athlete-zones ----------
 const AthleteHrZoneSchema = z.object({
   zone: z.number().int().describe("1-based zone number"),

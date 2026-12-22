@@ -189,6 +189,11 @@ const IntervalsActivitySchema = z
     pace_zone_times: z.array(z.number()).nullable().optional(),
     gap_zone_times: z.array(z.number()).nullable().optional(),
     icu_training_load: z.number().nullable().optional(),
+    /** The planned workout this activity completed; null when unplanned. */
+    paired_event_id: z.number().nullable().optional().catch(null),
+    /** Actual training load as a percentage of the paired workout's planned
+     * load, never a measure of pace (docs/api-notes.md). */
+    compliance: z.number().nullable().optional().catch(null),
     /** Energy in kcal, as the device or intervals.icu reports it. */
     calories: z.number().nullable().optional(),
     hr_load: z.number().nullable().optional(),
@@ -368,6 +373,11 @@ const IntervalsEventSchema = z
     moving_time: z.number().nullable().optional(),
     /** The activity that completed this planned workout ("i206456178"); null until it is done (docs/api-notes.md). */
     paired_activity_id: z.union([z.string(), z.number()]).nullable().optional(),
+    /** The load intervals.icu computes for the workout as planned. */
+    icu_training_load: z.number().nullable().optional().catch(null),
+    /** The structured steps. The OpenAPI file gives no shape, so only
+     * `readWorkoutSteps` (`workoutSteps.ts`) reads it. */
+    workout_doc: z.unknown().optional(),
   })
   .passthrough();
 
@@ -785,7 +795,7 @@ export async function listActivities(
 /**
  * Planned workouts (WORKOUT events, every sport) on the athlete's calendar
  * in `range`, oldest first. Read only: RunFun writes the plan, this server
- * never does (route suggestions read it).
+ * never does.
  */
 export async function listPlannedWorkouts(
   apiKey: string,

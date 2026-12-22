@@ -146,6 +146,7 @@ import { getBestEffortsTool } from "./tools/getBestEfforts";
 import { getFitnessTrendTool } from "./tools/getFitnessTrend";
 import { getHillAnalysisTool } from "./tools/getHillAnalysis";
 import { getIntervalAnalysisTool } from "./tools/getIntervalAnalysis";
+import { getPlannedWorkoutsTool } from "./tools/getPlannedWorkouts";
 import { getRacePredictionTool } from "./tools/getRacePrediction";
 import { getRunningDynamicsTool } from "./tools/getRunningDynamics";
 import { getRunningSummaryTool } from "./tools/getRunningSummary";
@@ -611,6 +612,7 @@ const TOOLS = [
   compareActivitiesTool,
   getBestEffortsTool,
   getRacePredictionTool,
+  getPlannedWorkoutsTool,
   suggestRunRouteTool,
   stitchRouteTool,
   listCorridorsTool,
