@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.4.0](https://github.com/ljcl/intervals-mcp/compare/v3.3.1...v3.4.0) (2026-12-22)
+
+
+### Features
+
+* **server:** name missing load in totals and check threshold pace ([#637](https://github.com/ljcl/intervals-mcp/issues/637)) ([b6de876](https://github.com/ljcl/intervals-mcp/commit/b6de8764e8afe91ca679a18e80987b968bded12d)), closes [#580](https://github.com/ljcl/intervals-mcp/issues/580) [#583](https://github.com/ljcl/intervals-mcp/issues/583)
+* **server:** show planned workouts against what was done ([#635](https://github.com/ljcl/intervals-mcp/issues/635)) ([19a58bd](https://github.com/ljcl/intervals-mcp/commit/19a58bdd4c94888025c3caf20c5789dd9e999199)), closes [#585](https://github.com/ljcl/intervals-mcp/issues/585)
+
 ## [3.3.1](https://github.com/ljcl/intervals-mcp/compare/v3.3.0...v3.3.1) (2026-12-22)
 
 
