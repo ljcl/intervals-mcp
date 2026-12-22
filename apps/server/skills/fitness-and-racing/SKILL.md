@@ -15,7 +15,7 @@ description: Use for questions about today's planned session and the week agains
 | `get-athlete-stats` | Run totals with the longest run, and totals for every sport (strength sessions, swim distance), for this week, month and year to date, last year to date, and any date range | `oldest`, `newest` (an optional range) |
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
 | `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime` |
-| `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR out of date? | `sport` (default Run) |
+| `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
 | `get-wellness` | HRV, resting HR, sleep, soreness and how I felt, for a day or a range | `date`, or `oldest`/`newest` |
 
 For a chart of the same numbers, use `view-fitness-trend`,
@@ -33,6 +33,9 @@ For a chart of the same numbers, use `view-fitness-trend`,
   which one each number is.
 - `get-athlete-stats` gives both side by side: run totals with run-only
   load, and `all_sports` with whole-body load.
+- `load_missing` in `get-athlete-stats` counts activities that `load` counts as
+  0 in that period. It gives no dates, so do not explain a change in fitness
+  with it: `get-fitness-trend` names the recent ones.
 - If a warning names an activity with no training load, fitness and fatigue
   are too low from that date. Say so before you explain a drop, and do not
   estimate the missing load.
@@ -155,7 +158,14 @@ the 4 complete weeks before it. The reason gives the ratio. A normal week
 after a recovery or taper week is not flagged. The flag marks a sharp rise,
 not a measured injury risk: say so, and do not present it as a diagnosis.
 
-### The LTHR and max HR check is a hint
+### The threshold checks are hints
+
+The threshold pace check compares the setting with intervals.icu's critical
+speed of the last 90 days. Critical speed is normally faster than threshold (6 to 8% on average in small
+studies), so only a gap over 8% is flagged, and that is a hint, not proof. When it is, suggest a threshold
+test after a look at the runs it names. Never tell the athlete to copy the
+critical speed into the setting. A check that is not flagged does not show that
+the setting is right.
 
 A heart rate sensor error can also put a best above a setting, so check the
 named activity first. The LTHR check uses intervals.icu's own rule: the

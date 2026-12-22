@@ -1,6 +1,7 @@
 /**
  * The athlete's own zones and thresholds from intervals.icu sport settings,
- * and the LTHR and max HR checks against intervals.icu's HR curves (#79).
+ * the LTHR and max HR checks against intervals.icu's HR curves (#79), and the
+ * threshold pace check against its critical speed (#583).
  * Pure: `get-athlete-zones` fetches, this maps. Zone ranges come from
  * `zoneRanges` (`activityZones.ts`), the rule every zone tool uses.
  */
@@ -13,9 +14,16 @@ import { OPEN_TOP_PCT, zoneRanges } from "./activityZones";
 import { round } from "./formatters";
 import {
   type IntervalsAthleteHrCurves,
+  type IntervalsAthletePaceCurves,
   type IntervalsSportSettings,
 } from "./intervalsClient";
-import { formatPaceSeconds, metersPerSecToPace } from "./utils/running";
+import { criticalSpeedModel, pickDistances } from "./racePrediction";
+import {
+  formatPaceSeconds,
+  isPaceActivity,
+  metersPerSecToPace,
+  paceFromDistanceTime,
+} from "./utils/running";
 
 // ---------- sport resolution ----------
 
@@ -577,6 +585,156 @@ export function checkMaxHr(
   };
 }
 
+// ---------- threshold pace check ----------
+
+/** The same curves, in the same order, as `get-race-prediction`, so the two
+ * share one cached response. */
+export const PACE_CHECK_CURVE_IDS = ["all", "90d"] as const;
+
+/**
+ * How much faster than the threshold pace setting critical speed must be
+ * before the setting looks out of date. Critical speed is not threshold
+ * pace: in trained runners it was about 6% and 8% faster than the speed at
+ * maximal lactate steady state (docs/tools.md has the sources). Those are
+ * averages of small groups, so a larger gap is a hint and not proof.
+ */
+export const THRESHOLD_PACE_MARGIN_PCT = 8;
+
+const PACE_CHECK_DISTANCES_M = Object.values(
+  pickDistances(["3km", "5km", "10km"]),
+);
+
+export type PaceCurveRead =
+  | { status: "read"; curves: IntervalsAthletePaceCurves }
+  /** The group does not cover running. */
+  | { status: "not_running" }
+  /** `reason` is a clause from `unavailableReason`. */
+  | { status: "failed"; reason: string };
+
+interface PaceCheckRun {
+  distance_km: number;
+  time_s: number;
+  pace_min_per_km: string;
+  activity_id: string | null;
+  date: string | null;
+}
+
+export interface ThresholdPaceCheck {
+  status: "above" | "not_above" | "unknown";
+  setting_speed_mps: number | null;
+  setting_pace_min_per_km: string | null;
+  critical_speed_mps: number | null;
+  critical_speed_pace_min_per_km: string | null;
+  faster_by_pct: number | null;
+  margin_pct: number;
+  runs: PaceCheckRun[];
+  message: string;
+}
+
+/** True when the group's threshold pace is a running one. */
+export const coversRunning = (types: string[]) => types.some(isPaceActivity);
+
+function paceCheckRuns(curves: IntervalsAthletePaceCurves): PaceCheckRun[] {
+  const curve = curves.list.find((c) => c.id === "90d");
+  if (!curve) return [];
+  return PACE_CHECK_DISTANCES_M.flatMap((distance) => {
+    const index = curve.distance.indexOf(distance);
+    const seconds = index < 0 ? null : curve.values[index];
+    const pace = paceFromDistanceTime(distance, seconds);
+    if (seconds == null || pace === null) return [];
+    const id = curve.activity_id[index] ?? null;
+    const start = id ? curves.activities[id]?.start_date_local : null;
+    return [
+      {
+        distance_km: distance / 1000,
+        time_s: seconds,
+        pace_min_per_km: pace,
+        activity_id: id,
+        date: start ? start.slice(0, 10) : null,
+      },
+    ];
+  });
+}
+
+/** "3 km 4:25 /km (2026-06-10, i1); 10 km ...". */
+const runsText = (runs: PaceCheckRun[]) =>
+  runs
+    .map((run) => {
+      const source = [run.date, run.activity_id].filter(Boolean).join(", ");
+      return `${run.distance_km} km ${run.pace_min_per_km} /km${source ? ` (${source})` : ""}`;
+    })
+    .join("; ");
+
+/**
+ * The threshold pace check: intervals.icu's critical speed over the last 90
+ * days (never the all-time fit, which can be years old) against the setting.
+ * It flags only a setting that looks too slow, past
+ * {@link THRESHOLD_PACE_MARGIN_PCT}. It never calls one too fast: a block of
+ * easy running lowers the fit. Null for a group that does not cover running.
+ */
+export function checkThresholdPace(
+  settingMps: number | null,
+  paceCurve: PaceCurveRead,
+): ThresholdPaceCheck | null {
+  if (paceCurve.status === "not_running") return null;
+  const setting = settingMps !== null && settingMps > 0 ? settingMps : null;
+  const paceOf = (mps: number | null) =>
+    mps === null ? null : (metersPerSecToPace(mps)?.minPerKm ?? null);
+  const curves = paceCurve.status === "read" ? paceCurve.curves : null;
+  const speed =
+    criticalSpeedModel(curves?.list.find((c) => c.id === "90d"))
+      ?.criticalSpeedMetersPerSec ?? null;
+  const fasterBy =
+    setting === null || speed === null ? null : (speed / setting - 1) * 100;
+  const known = {
+    setting_speed_mps: setting,
+    setting_pace_min_per_km: paceOf(setting),
+    critical_speed_mps: speed === null ? null : round(speed, 3),
+    critical_speed_pace_min_per_km: paceOf(speed),
+    faster_by_pct: fasterBy === null ? null : round(fasterBy, 1),
+    margin_pct: THRESHOLD_PACE_MARGIN_PCT,
+    runs: curves ? paceCheckRuns(curves) : [],
+  };
+  const fit = `intervals.icu's critical speed for the last 90 days is ${known.critical_speed_pace_min_per_km} /km`;
+  const unknown = (message: string): ThresholdPaceCheck => ({
+    status: "unknown",
+    ...known,
+    message,
+  });
+
+  if (setting === null)
+    return unknown(
+      `No threshold pace is set for this sport.${speed === null ? "" : ` For reference, ${fit}. Threshold pace is normally slower than that.`}`,
+    );
+  if (paceCurve.status === "failed")
+    return unknown("Not checked: the pace curves could not be read.");
+  if (fasterBy === null)
+    return unknown(
+      "Not checked: intervals.icu has no critical speed for the last 90 days.",
+    );
+
+  const gapText =
+    fasterBy >= 0
+      ? `${round(fasterBy, 1)}% faster than`
+      : `${round(-fasterBy, 1)}% slower than`;
+  if (fasterBy > THRESHOLD_PACE_MARGIN_PCT) {
+    const check =
+      known.runs.length > 0
+        ? ` First, check the runs behind the 90-day bests for a downhill course or GPS errors: ${runsText(known.runs)}.`
+        : "";
+    return {
+      status: "above",
+      ...known,
+      message: `${fit}, ${gapText} your threshold pace of ${known.setting_pace_min_per_km} /km. Critical speed averaged 6 to 8% faster than threshold in small studies of trained runners, and runners differ, so this is a hint: your threshold pace may be out of date, and a threshold test would show it.${check}`,
+    };
+  }
+  return {
+    status: "not_above",
+    ...known,
+    message: `Not flagged: ${fit}, ${gapText} your threshold pace of ${known.setting_pace_min_per_km} /km. Only a gap over ${THRESHOLD_PACE_MARGIN_PCT}% is flagged, because critical speed is normally faster than threshold. This does not show that the setting is right.`,
+  };
+}
+
 // ---------- the payload ----------
 
 export interface AthleteZonesResponse extends ThresholdPace {
@@ -590,7 +748,11 @@ export interface AthleteZonesResponse extends ThresholdPace {
   pace_zones: AthletePaceZone[];
   ftp_watts: number | null;
   hr_bests: HrBest[];
-  threshold_checks: { lthr: ThresholdCheck; max_hr: ThresholdCheck };
+  threshold_checks: {
+    lthr: ThresholdCheck;
+    max_hr: ThresholdCheck;
+    threshold_pace: ThresholdPaceCheck | null;
+  };
   other_groups: string[][];
   warnings: string[];
   units: {
@@ -604,11 +766,12 @@ export interface AthleteZonesResponse extends ThresholdPace {
 }
 
 /** `get-athlete-zones`' structured payload, from the groups it read, the
- * resolved group and the HR curve read. */
+ * resolved group, and the HR and pace curve reads. */
 export function buildAthleteZones(
   groups: IntervalsSportSettings[],
   resolved: ResolvedSportGroup,
   hrCurve: HrCurveRead,
+  paceCurve: PaceCurveRead,
 ): AthleteZonesResponse {
   const { group } = resolved;
   const lthr = group.lthr ?? null;
@@ -623,6 +786,11 @@ export function buildAthleteZones(
   if (hrCurve.status === "failed") {
     warnings.push(
       `Heart rate curves not read: ${hrCurve.reason}. LTHR and max HR were not checked.`,
+    );
+  }
+  if (paceCurve.status === "failed") {
+    warnings.push(
+      `Pace curves not read: ${paceCurve.reason}. Threshold pace was not checked.`,
     );
   }
 
@@ -641,6 +809,10 @@ export function buildAthleteZones(
     threshold_checks: {
       lthr: checkLthr(lthr, hrCurve, maxHr),
       max_hr: checkMaxHr(maxHr, hrCurve),
+      threshold_pace: checkThresholdPace(
+        group.threshold_pace ?? null,
+        paceCurve,
+      ),
     },
     other_groups: groupTypes(groups.filter((g) => g !== group)),
     warnings,

@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handledNotFound, handledRateLimit } from "../__fixtures__";
 import hrCurvesFixture from "../__fixtures__/intervals/hr-curves.json";
+import paceCurvesFixture from "../__fixtures__/intervals/pace-curves.json";
 import sportSettingsFixture from "../__fixtures__/intervals/sport-settings.json";
 import { type AthleteZonesResponse } from "../athleteZones";
 import {
   getAthleteHrCurves,
+  getAthletePaceCurves,
   type IntervalsAthleteHrCurves,
+  type IntervalsAthletePaceCurves,
   type IntervalsSportSettings,
   listSportSettings,
 } from "../intervalsClient";
@@ -21,11 +24,13 @@ vi.mock("../intervalsClient", async () => {
     ...actual,
     listSportSettings: vi.fn(),
     getAthleteHrCurves: vi.fn(),
+    getAthletePaceCurves: vi.fn(),
   };
 });
 
 const mockedSettings = vi.mocked(listSportSettings);
 const mockedCurves = vi.mocked(getAthleteHrCurves);
+const mockedPace = vi.mocked(getAthletePaceCurves);
 
 const groups = sportSettingsFixture as unknown as IntervalsSportSettings[];
 const curves = hrCurvesFixture as unknown as IntervalsAthleteHrCurves;
@@ -45,6 +50,11 @@ beforeEach(() => {
   mockedCurves.mockReset();
   mockedSettings.mockResolvedValue(groups);
   mockedCurves.mockResolvedValue(curves);
+  mockedPace
+    .mockReset()
+    .mockResolvedValue(
+      paceCurvesFixture as unknown as IntervalsAthletePaceCurves,
+    );
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -90,6 +100,44 @@ describe("get-athlete-zones", () => {
       "Other settings groups: Ride, VirtualRide, MountainBikeRide, GravelRide, TrackRide, Cyclocross; Swim, OpenWaterSwim; Other.",
     );
     expect(text).not.toContain("FTP");
+  });
+
+  it("checks a running threshold pace on the curves race prediction reads", async () => {
+    const text = textOf(await run({ sport: "TrailRun" }));
+    expect(mockedPace).toHaveBeenCalledWith("key", {
+      type: "Run",
+      curves: ["all", "90d"],
+    });
+    expect(text).toContain("Threshold pace check: Not flagged");
+  });
+
+  it("reads a running curve for a mixed group with no Run", async () => {
+    mockedSettings.mockResolvedValue([
+      { ...groups[0]!, types: ["Hike", "TrailRun"] },
+    ]);
+    await run({ sport: "Hike" });
+    expect(mockedPace.mock.calls[0]?.[1].type).toBe("TrailRun");
+  });
+
+  it("leaves the pace check out for a swim group", async () => {
+    const result = await run({ sport: "Swim" });
+    expect(mockedPace).not.toHaveBeenCalled();
+    expect(
+      result.structuredContent?.threshold_checks.threshold_pace,
+    ).toBeNull();
+    expect(textOf(result)).not.toContain("Threshold pace check");
+  });
+
+  it("keeps the zones and warns when only the pace curves fail", async () => {
+    mockedPace.mockRejectedValue(handledRateLimit("getAthletePaceCurves"));
+    const { structuredContent: data, isError } = await run();
+    expect(isError).toBeUndefined();
+    expect(data?.pace_zones.length).toBeGreaterThan(0);
+    expect(data?.warnings).toEqual([
+      "Pace curves not read: the intervals.icu rate limit was reached. Threshold pace was not checked.",
+    ]);
+    expect(data?.threshold_checks.threshold_pace?.status).toBe("unknown");
+    expect(data?.threshold_checks.lthr.status).toBe("above");
   });
 
   it("reads the curve for the group's own spelling of the sport", async () => {
@@ -273,7 +321,11 @@ describe("formatAthleteZonesText", () => {
       pace_zones: [],
       ftp_watts: null,
       hr_bests: [],
-      threshold_checks: { lthr: unknown, max_hr: unknown },
+      threshold_checks: {
+        lthr: unknown,
+        max_hr: unknown,
+        threshold_pace: null,
+      },
       other_groups: [],
       warnings: [],
       units: {

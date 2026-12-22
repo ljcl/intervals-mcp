@@ -4,21 +4,26 @@ import {
   type AthletePaceZone,
   type AthleteZonesResponse,
   buildAthleteZones,
+  coversRunning,
   coversSwim,
   groupTypes,
   HR_CURVE_IDS,
   type HrBest,
   type HrCurveRead,
   intervalsActivityType,
+  PACE_CHECK_CURVE_IDS,
+  type PaceCurveRead,
   type ResolvedSportGroup,
   resolveSportGroup,
 } from "../athleteZones";
 import {
   getAthleteHrCurves,
+  getAthletePaceCurves,
   type IntervalsSportSettings,
   listSportSettings,
 } from "../intervalsClient";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
+import { isPaceActivity } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
 import { prefixedErrorText, toolErrorText, unavailableReason } from "./_errors";
 import { AthleteZonesOutputSchema, warnOnSchemaDrift } from "./outputs";
@@ -29,8 +34,8 @@ const description = `
 Returns the athlete's own zones and thresholds from intervals.icu sport
 settings, with units: LTHR, max HR, HR zones, threshold pace, pace zones and
 FTP. Use it for "what are my HR zones?", "is 150 bpm zone 2 for me?" or
-"what is my threshold pace?". It also compares LTHR and max HR with the
-athlete's recent heart rate bests, and says when a setting looks out of date.
+"are my pace zones still right?". It also checks LTHR, max HR and a running
+threshold pace against recent bests, and says when one looks out of date.
 
 For the time spent in each zone on one activity, use get-activity-zones. It
 uses the zone bounds recorded with that activity, which can be older than
@@ -46,13 +51,15 @@ Notes:
 - A heart rate is in the first zone whose upper bound is at or above it.
 - Pace zones are percentages of threshold speed. Pace is per km; a swim
   group also gets pace per 100 m.
-- The LTHR check uses intervals.icu's own rule: the higher of the best
-  60-minute heart rate and 98% of the best 20-minute heart rate, both in the
-  last 90 days. The max HR check uses the best 60-second heart rate of the
+- The LTHR check uses intervals.icu's rule: the higher of the best 60-minute
+  heart rate and 98% of the best 20-minute one, in the last 90 days. The max HR check uses the best 60-second heart rate of the
   last year. A check flags only a setting that looks too low. It is a hint,
   not a rule: a heart rate sensor error can cause it. A best under half of
-  max HR (sensor dropouts) is not used. If the heart rate curves cannot be
-  read, the checks are skipped with a warning and the zones still return.
+  max HR (sensor dropouts) is not used.
+- The threshold pace check uses intervals.icu's critical speed of the last 90
+  days, which is normally faster than threshold. Only a gap over 8% is
+  flagged, as a hint. Do not copy it into the setting.
+- If a curve cannot be read, its checks are skipped with a warning.
 - Power zones are not covered.
 `;
 
@@ -113,6 +120,30 @@ async function readHrCurves(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error(`${name}: HR curve read failed: ${message}`);
+    return { status: "failed", reason: unavailableReason(error) };
+  }
+}
+
+/** Reads the pace curves for a group that covers running. Never throws, like
+ * {@link readHrCurves}. */
+async function readPaceCurves(
+  apiKey: string,
+  resolved: ResolvedSportGroup,
+): Promise<PaceCurveRead> {
+  const types = resolved.group.types ?? [];
+  if (!coversRunning(types)) return { status: "not_running" };
+  try {
+    const curves = await getAthletePaceCurves(apiKey, {
+      // The setting is the whole group's, so read its Run curve when it has one.
+      type: types.includes("Run")
+        ? "Run"
+        : (types.find(isPaceActivity) ?? resolved.sport),
+      curves: [...PACE_CHECK_CURVE_IDS],
+    });
+    return { status: "read", curves };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`${name}: pace curve read failed: ${message}`);
     return { status: "failed", reason: unavailableReason(error) };
   }
 }
@@ -245,6 +276,8 @@ export function formatAthleteZonesText(response: AthleteZonesResponse): string {
   if (bests) lines.push(bests);
   lines.push(`LTHR check: ${response.threshold_checks.lthr.message}`);
   lines.push(`Max HR check: ${response.threshold_checks.max_hr.message}`);
+  const paceCheck = response.threshold_checks.threshold_pace;
+  if (paceCheck) lines.push(`Threshold pace check: ${paceCheck.message}`);
 
   if (response.other_groups.length > 0) {
     const others = response.other_groups
@@ -284,8 +317,11 @@ export const getAthleteZonesTool = {
         };
       }
 
-      const hrCurve = await readHrCurves(apiKey, resolved, progress);
-      const response = buildAthleteZones(groups, resolved, hrCurve);
+      const [hrCurve, paceCurve] = await Promise.all([
+        readHrCurves(apiKey, resolved, progress),
+        readPaceCurves(apiKey, resolved),
+      ]);
+      const response = buildAthleteZones(groups, resolved, hrCurve, paceCurve);
       warnOnSchemaDrift(name, AthleteZonesOutputSchema, response);
 
       return {

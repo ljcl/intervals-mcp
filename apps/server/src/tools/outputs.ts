@@ -13,6 +13,14 @@ function caloriesMissingField() {
     .int()
     .describe("Activities left out of calories because they report none");
 }
+function loadMissingField() {
+  return z
+    .number()
+    .int()
+    .describe(
+      "Activities that should have a training load and have none; load counts them as 0, so it is too low",
+    );
+}
 const RunTotalsSchema = z.object({
   runs: z.number().int(),
   distance_km: z.number(),
@@ -20,6 +28,7 @@ const RunTotalsSchema = z.object({
   moving_time: z.string(),
   elevation_gain_m: z.number(),
   load: z.number(),
+  load_missing: loadMissingField(),
   average_pace_min_per_km: z.string().nullable(),
   calories: caloriesTotalField(),
   calories_missing: caloriesMissingField(),
@@ -55,6 +64,7 @@ const AllSportsTotalSchema = z
     count: z.number().int(),
     moving_time_s: z.number().int(),
     load: z.number(),
+    load_missing: loadMissingField(),
     calories: caloriesTotalField(),
     calories_missing: caloriesMissingField(),
   })
@@ -821,7 +831,7 @@ export const FitnessTrendOutputSchema = z.object({
     .string()
     .nullable()
     .describe(
-      "If projected: end_date when TSB is already ≥ 0 today, else the first projected date TSB reaches 0; null if it does not",
+      "If projected: end_date when TSB is already ≥ 0 today, else the first projected date TSB reaches 0; null if it does not, or if it does only after the calendar plan ends",
     ),
   taper: TaperPlanSchema.nullable().describe(
     "Solved load taper to the requested target date, or null if none was requested",
@@ -835,13 +845,13 @@ export const FitnessTrendOutputSchema = z.object({
     .number()
     .int()
     .describe(
-      "Activities logged in the window. Whole-body: informational only (CTL/ATL is read from wellness, not summed from these). Run-only: the activities the series is built from",
+      "Activities logged in the window. Whole-body: CTL/ATL is read from wellness, which intervals.icu builds from the loads of these. Run-only: the activities the series is built from",
     ),
   activities_missing_load: z
     .number()
     .int()
     .describe(
-      "Of activities_included, how many have no icu_training_load recorded. Whole-body: informational only. Run-only: these contributed zero to the computed series",
+      "Of activities_included, how many have no icu_training_load recorded. Each counts as 0, so fatigue, and fitness for types that count toward it, can be too low from its date",
     ),
   units: z.object({
     load: z.literal("intervals.icu training load"),
@@ -3207,6 +3217,41 @@ const ThresholdCheckSchema = z.object({
   ),
   message: z.string(),
 });
+const ThresholdPaceCheckSchema = z.object({
+  status: z
+    .enum(["above", "not_above", "unknown"])
+    .describe(
+      "above: critical speed is faster than the setting by more than margin_pct, so the setting may be out of date. not_above does not show that the setting is right or too fast",
+    ),
+  setting_speed_mps: z.number().nullable(),
+  setting_pace_min_per_km: z.string().nullable(),
+  critical_speed_mps: z
+    .number()
+    .nullable()
+    .describe("intervals.icu's fit to the last 90 days; null when not known"),
+  critical_speed_pace_min_per_km: z.string().nullable(),
+  faster_by_pct: z
+    .number()
+    .nullable()
+    .describe("Critical speed above the setting, in percent; negative below"),
+  margin_pct: z
+    .number()
+    .describe(
+      "Critical speed is normally faster than threshold; only a gap over this is flagged",
+    ),
+  runs: z
+    .array(
+      z.object({
+        distance_km: z.number(),
+        time_s: z.number(),
+        pace_min_per_km: z.string(),
+        activity_id: z.string().nullable(),
+        date: z.string().nullable(),
+      }),
+    )
+    .describe("The 90-day bests at 3, 5 and 10 km, to check for errors"),
+  message: z.string(),
+});
 export const AthleteZonesOutputSchema = z.object({
   sport: z.string().describe("Activity type the settings were matched on"),
   settings_types: z
@@ -3248,6 +3293,9 @@ export const AthleteZonesOutputSchema = z.object({
     ),
     max_hr: ThresholdCheckSchema.describe(
       "The best 60-s HR of the last year against max HR",
+    ),
+    threshold_pace: ThresholdPaceCheckSchema.nullable().describe(
+      "Threshold pace against critical speed; null for a group that does not cover running",
     ),
   }),
   other_groups: z

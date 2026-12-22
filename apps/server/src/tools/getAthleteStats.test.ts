@@ -141,6 +141,7 @@ describe("aggregateRunTotals", () => {
       moving_time: "0:00",
       elevation_gain_m: 0,
       load: 0,
+      load_missing: 0,
       average_pace_min_per_km: null,
       calories: 0,
       calories_missing: 0,
@@ -182,6 +183,25 @@ describe("aggregateRunTotals", () => {
     const totals = aggregateRunTotals(activities, "2026-09-21", "2026-09-24");
 
     expect(totals.load).toBe(40);
+    expect(totals.load_missing).toBe(1);
+  });
+
+  it("counts a missing load only where there should be one, in both sets", () => {
+    const day = { start_date_local: "2026-09-21T07:00:00" };
+    const none = { ...day, icu_training_load: null };
+    const activities = [
+      run({ id: "a", ...none }),
+      run({ id: "b", ...day, icu_training_load: 0 }),
+      run({ id: "c", ...none, type: "Ride", hr_load: 30 }),
+      // Nothing to compute a load from, so none is missing.
+      run({ id: "d", ...none, type: "Walk", hr_load: null, pace_load: null }),
+      run({ id: "e", ...none, source: "STRAVA" }),
+    ];
+    const range = ["2026-09-21", "2026-09-21"] as const;
+    expect(aggregateRunTotals(activities, ...range).load_missing).toBe(1);
+    expect(aggregateSportTotals(activities, ...range).total.load_missing).toBe(
+      2,
+    );
   });
 });
 
@@ -368,6 +388,7 @@ describe("aggregateSportTotals", () => {
         count: 0,
         moving_time_s: 0,
         load: 0,
+        load_missing: 0,
         calories: 0,
         calories_missing: 0,
       },
@@ -455,6 +476,24 @@ describe("formatAthleteStatsText", () => {
 });
 
 describe("getAthleteStatsTool.execute", () => {
+  it("says in both sets that a total with a missing load is too low", async () => {
+    mockedListActivities.mockResolvedValue([
+      run({ start_date_local: "2020-05-02T07:00:00", icu_training_load: null }),
+      run({ id: "i2", start_date_local: "2020-05-03T07:00:00" }),
+    ]);
+    const { content } = await getAthleteStatsTool.execute(
+      { oldest: "2020-05-01", newest: "2020-05-31" },
+      "key",
+    );
+    const lines = content[0]!.text
+      .split("\n")
+      .filter((l) => l.startsWith("2020-05-01"));
+    expect(lines).toHaveLength(2);
+    for (const line of lines)
+      expect(line).toContain("load 40 (too low: 1 activity with no load)");
+    expect(content[0]!.text.match(/too low/g)).toHaveLength(2);
+  });
+
   beforeEach(() => {
     mockedListActivities.mockReset();
     vi.useFakeTimers();
@@ -535,6 +574,7 @@ describe("getAthleteStatsTool.execute", () => {
       moving_time: "1:11:17",
       elevation_gain_m: 156,
       load: 93,
+      load_missing: 0,
       average_pace_min_per_km: "5:04",
       calories: 1030,
       calories_missing: 0,
@@ -551,6 +591,7 @@ describe("getAthleteStatsTool.execute", () => {
       moving_time: "5:08:04",
       elevation_gain_m: 669,
       load: 406,
+      load_missing: 0,
       average_pace_min_per_km: "5:07",
       calories: 4388,
       calories_missing: 0,
@@ -580,6 +621,7 @@ describe("getAthleteStatsTool.execute", () => {
         count: 4,
         moving_time_s: 11071,
         load: 133,
+        load_missing: 0,
         calories: 1748,
         calories_missing: 0,
       },
@@ -617,6 +659,7 @@ describe("getAthleteStatsTool.execute", () => {
       count: 16,
       moving_time_s: 38377,
       load: 543,
+      load_missing: 0,
       calories: 6671,
       calories_missing: 0,
     });
@@ -707,6 +750,7 @@ describe("getAthleteStatsTool.execute", () => {
         count: 0,
         moving_time_s: 0,
         load: 0,
+        load_missing: 0,
         calories: 0,
         calories_missing: 0,
       },

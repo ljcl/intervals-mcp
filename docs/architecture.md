@@ -549,7 +549,8 @@ both call it; each only shapes the result.
 zone 1 starts at 0, and each later zone starts at the previous zone's upper
 bound. `buildZoneSet` (an activity's zone time) and `athleteZones.ts` (the
 athlete's settings: HR and pace zones) both call it. `athleteZones.ts` also
-holds the LTHR and max HR checks against intervals.icu's HR curves, used by
+holds the LTHR and max HR checks against intervals.icu's HR curves and the
+threshold pace check against its critical speed, used by
 `get-athlete-zones`. The LTHR estimate follows intervals.icu's own rule
 (`lthrEstimate`): the higher of the best 60-minute heart rate and 98% of the
 best 20-minute heart rate, both of the last 90 days.

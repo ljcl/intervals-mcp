@@ -969,6 +969,7 @@ async function checkGetAthleteZones(): Promise<void> {
       threshold_checks: {
         lthr: { status: string };
         max_hr: { status: string };
+        threshold_pace: { status: string } | null;
       };
       warnings: string[];
     };
@@ -976,7 +977,7 @@ async function checkGetAthleteZones(): Promise<void> {
     // bests are the athlete's data, not ours to print.
     ok(
       name,
-      `hr_zones=${s.hr_zones.length} pace_zones=${s.pace_zones.length} threshold_pace=${s.threshold_speed_mps === null ? "null" : "set"} hr_bests=${s.hr_bests.length} lthr_check=${s.threshold_checks.lthr.status} max_hr_check=${s.threshold_checks.max_hr.status} warnings=${s.warnings.length}`,
+      `hr_zones=${s.hr_zones.length} pace_zones=${s.pace_zones.length} threshold_pace=${s.threshold_speed_mps === null ? "null" : "set"} hr_bests=${s.hr_bests.length} lthr_check=${s.threshold_checks.lthr.status} max_hr_check=${s.threshold_checks.max_hr.status} threshold_pace_check=${s.threshold_checks.threshold_pace?.status ?? "null"} warnings=${s.warnings.length}`,
     );
   } catch (error) {
     fail(name, throwSummary(error));
