@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handledNotFound, handledRateLimit } from "../__fixtures__";
 import activitiesFixture from "../__fixtures__/intervals/activities.json";
+import activityHilly from "../__fixtures__/intervals/activity-hilly.json";
 import {
   type IntervalsActivity,
   listActivities,
@@ -241,6 +242,32 @@ describe("formatActivityListText", () => {
     expect(lines[2]).toContain("20.00 km, 40:00, 30 km/h");
   });
 
+  it("does not name 1 km auto-laps as reps", () => {
+    // Every lap of these runs is 1 km, with no recoveries (#581).
+    const activities = [
+      byId("i189757180"),
+      byId("i189757183"),
+      activityHilly as unknown as IntervalsActivity,
+    ].map(mapActivitySummary);
+    expect(activities.map((a) => a.interval_summary[0])).toEqual([
+      "5x 4m51s 164bpm",
+      "1x 5m11s 139bpm",
+      "42x 5m26s 167bpm",
+    ]);
+
+    const text = formatActivityListText({
+      oldest: "2026-08-28",
+      newest: "2026-09-24",
+      count: 3,
+      matched: 3,
+      truncated: false,
+      search: null,
+      units: LIST_UNITS,
+      activities,
+    });
+    expect(text).not.toContain("reps:");
+  });
+
   it("names the achievement types after the load, a threshold with its sport", () => {
     const run = mapActivitySummary(byId("i189807578"));
     const response = {
@@ -271,6 +298,17 @@ describe("formatActivityListText", () => {
   });
 
   it("names interval groups of 2 or more reps after the calories", () => {
+    // Invented: 10 x 1 km with a warm-up, jogs and a cool-down.
+    const session = {
+      ...byId("i189757183"),
+      distance: 17600,
+      moving_time: 5184,
+      interval_summary: [
+        "1x 11m30s 135bpm",
+        "10x 4m0s 172bpm",
+        "1x 11m30s 142bpm",
+      ],
+    };
     const lines = formatActivityListText({
       oldest: "2026-08-28",
       newest: "2026-09-24",
@@ -280,12 +318,12 @@ describe("formatActivityListText", () => {
       search: null,
       units: LIST_UNITS,
       activities: [
-        mapActivitySummary(byId("i189757183")),
+        mapActivitySummary(session),
         mapActivitySummary(byId("i189807578")),
       ],
     }).split("\n");
 
-    expect(lines[1]).toMatch(/ kcal, reps: 10x 4m57s 175bpm \[i189757183\]$/);
+    expect(lines[1]).toMatch(/ kcal, reps: 10x 4m0s 172bpm \[i189757183\]$/);
     expect(lines[2]).not.toContain("reps");
   });
 

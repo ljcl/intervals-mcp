@@ -11,7 +11,7 @@ Contract: `docs/intervals-openapi.json`, from `https://intervals.icu/api/v1/docs
 - Base: `https://intervals.icu/api/v1`.
 - Activity ids are strings such as `i12345678`. Pass through unchanged.
 - `/activity/{id}` is global, not athlete-scoped. Resolve gear against the activity's own `athlete_id`.
-- The singular `/event/` route 404s; events use `/athlete/{id}/events/{eventId}` (not used). `GET /athlete/{id}/events?oldest&newest&category=WORKOUT` is read by route suggestions (verified 2026-11-03: `id`, `start_date_local`, `type`, `name`, `description`, `distance` m, `moving_time` s; `distance` can disagree with the name). A completed planned workout carries `paired_activity_id` (the activity id, `"i206456178"`), null until then, and the activity carries the matching `paired_event_id`; an unplanned activity has null (verified 2026-11-09 on seven completed and four open planned runs). Route suggestions leave out an event with `paired_activity_id` set. Never written: RunFun owns the plan.
+- The singular `/event/` route 404s; events use `/athlete/{id}/events/{eventId}` (not used). `GET /athlete/{id}/events?oldest&newest&category=WORKOUT` is read by route suggestions and by `calendarPlan` in get-fitness-trend, for the last planned day (verified 2026-11-03: `id`, `start_date_local`, `type`, `name`, `description`, `distance` m, `moving_time` s; `distance` can disagree with the name). A completed planned workout carries `paired_activity_id` (the activity id, `"i206456178"`), null until then, and the activity carries the matching `paired_event_id`; an unplanned activity has null (verified 2026-11-09 on seven completed and four open planned runs). Route suggestions leave out an event with `paired_activity_id` set. Never written: RunFun owns the plan.
 
 ## Endpoints (verified against spec)
 Paths below are relative to the base URL above (spec lists them as `/api/v1/...`; verified 2026-09-24 against `docs/intervals-openapi.json`, `jq -r '.paths|keys[]'`).
@@ -213,8 +213,9 @@ Two reads against athlete 0 for the year to date: `GET /athlete/0/activities?old
   and Workout rows it equals `elapsed_time` on all but 4 of 105 rows. On the distance types it is
   always lower than `elapsed_time`.
 - `icu_training_load` was set, above 0 and a whole number on every row of every type. The spec
-  types it `int32`. Not verified: when it is null. get-athlete-stats adds 0 for a null load, as
-  its run totals already do.
+  types it `int32`. get-athlete-stats adds 0 for a null load, as its run totals already do.
+  It can be null while `hr_load` and `pace_load` are set, and wellness then has a load of 0 for
+  that activity (one case, read-only, #580). Not verified: why, and whether an edit restores it.
 - `total_elevation_gain` is null on every WeightTraining, Pilates, Workout, Swim and
   OpenWaterSwim row.
 - The sum of `icu_training_load` over the activities of a date range equals the sum of wellness

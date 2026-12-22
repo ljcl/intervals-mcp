@@ -35,7 +35,7 @@ export type SetScopeResult = SharedSetScopeResult<SeriesKey>;
  */
 export interface PlanInfo {
   hasPlan: boolean;
-  /** "taper plan", "rest projection" or "calendar plan projection"; absent when there is no plan to name. */
+  /** "taper plan", or `projectionLabel` in lower case; absent when there is no plan to name. */
   label?: string;
 }
 

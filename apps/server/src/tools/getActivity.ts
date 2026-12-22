@@ -27,6 +27,7 @@ import {
   listGear,
 } from "../intervalsClient";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
+import { isLoadMissing } from "../trainingLoad";
 import { findGear } from "../utils/activityWrite";
 import {
   activityCadenceSpm,
@@ -500,6 +501,15 @@ export function formatLoadLine(
   const parts: string[] = [];
   if (d.load.training_load != null)
     parts.push(`load ${Math.round(d.load.training_load)}`);
+  else if (
+    isLoadMissing({
+      type: d.type,
+      source: d.is_strava_stub ? "STRAVA" : null,
+      hr_load: d.load.hr_load,
+      pace_load: d.load.pace_load,
+    })
+  )
+    parts.push("training load missing");
   if (d.load.hr_load != null)
     parts.push(`hr load ${Math.round(d.load.hr_load)}`);
   if (d.load.pace_load != null)

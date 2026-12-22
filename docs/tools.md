@@ -506,8 +506,11 @@ activity type ("Swim LTHR up"), because a threshold belongs to one sport.
 `interval_summary` is intervals.icu's interval groups as it gives them
 (`"10x 4m57s 175bpm"`), empty when it has none; the text prints after the
 calories only the groups whose leading count is 2 or more
-(`reps: 10x 4m57s 175bpm`, several joined by `; `), skipping any whose count
-does not parse (`repeatedIntervals`). Swim and OpenWaterSwim
+(`reps: 10x 4m0s 172bpm`, several joined by `; `), skipping any whose count
+does not parse (`repeatedIntervals`), and only for a rep session.
+intervals.icu groups 1 km and 1 mile auto-laps in the same way, so a steady
+run can carry `"42x 5m26s 167bpm"` in the field; `isRepSession`
+(`repSession.ts`, below) keeps those out of the text (#581). Swim and OpenWaterSwim
 entries carry `pace_min_per_100m`, and every other sport that is not a run
 and has a distance carries `speed_kmh`. Both come from `sportSpeed`
 (`utils/running.ts`), from distance over moving time. A page that
@@ -1351,7 +1354,46 @@ are combined with Riegel's equivalent-performance formula and weighted by
 recency, extrapolation distance, and double for a run intervals.icu marks as
 a race. The confidence grade counts runs, not points, and measures an
 extrapolation against the longest distance a run covered rather than the
-point chosen for it. Each prediction lists its five heaviest contributions
+point chosen for it.
+
+A training run proves that the athlete can run at least that fast; it does not
+measure race fitness. Averaged in as if raced, a few easy long runs predicted
+a 5 km minutes slower than one run the week before (#578). So two rules apply
+before and after the average (`leaveOutEasyRuns` and `predictRace` in
+`racePrediction.ts`):
+
+- **Easy runs are left out.** Each run is compared, by Riegel's formula, with
+  the best effort of the last 90 days (after a longer layoff, of the 90 days
+  up to the newest run), never with an older PR. A run more than 10% worse is
+  easy. A longer run gets more room, because an athlete weak at endurance
+  fades faster than Riegel's 1.06: up to an exponent of 1.16, which is 15% for
+  a half marathon beside a 5 km and 24% for a marathon. With a training load
+  under 65 per moving hour, over an effort that is most of its activity, 5%
+  worse is enough. A high load proves nothing: with a low threshold setting,
+  easy long runs score as high as hard ones. A race is never left out. The
+  limits are tuned on invented efforts, not sourced, so a hard long run by an
+  athlete who fades even more is left out unless it is marked as a race.
+- **A GPS error is ignored.** An activity with an effort faster than
+  world-record level (12:35 for 5 km by Riegel's formula, at any age) is not
+  used at all, and a warning names it. As the best effort it would make every
+  real one look easy. A smaller GPS error is not caught.
+- **A recent time is a floor.** No prediction is slower than a time run at that
+  distance in the last 90 days, read from the curve points before the
+  one-point-per-run step. When that time sets the prediction it is the
+  `primary_source`, and a confidence note says so.
+
+`warnings` names the runs left out (five at most, then a count), and `sources`
+lists only the runs used. A distance that only easy runs covered counts as
+extrapolated: the grade drops, and the note gives both the longest hard effort
+and the longest run. When the best run of the last 90 days has an easy load
+(and no other has a higher one), or would look easy beside an older effort, and
+none is a race, the tool still predicts and calls the result a slow-side
+estimate. It then does not judge a faster goal as out of reach, unless the goal
+is over 6% faster than the best older effort predicts, when that one was not
+easy too. The critical-speed figure is
+intervals.icu's own and none of this changes it.
+
+Each prediction lists its five heaviest contributions
 (the consensus, spread and grade use every run), and the text lists the runs
 behind them plus a count of the rest: for a year of history with a
 half-marathon split table, `structuredContent` went from about 150 KB to
@@ -1468,18 +1510,30 @@ calendar: one wellness read extended to today plus `projectDays`, and its
 future rows' `ctl`/`atl` are the projection as given, through `ctlAtlTsb`
 and never `projectLoads` (the rows carry separate `ctlLoad` and `atlLoad`).
 `projection_source` is then `"intervals.icu calendar"` (null otherwise), the
-text labels the projection as intervals.icu's, and a calendar with no planned
-load decays like rest. It overrides `plannedLoads` (warning), is ignored with
-a warning under `runOnly` or a past `newest` (and then sets no 14-day
-default), makes no projection with an explicit `projectDays: 0`, and
+text labels the projection as intervals.icu's, and a day with no planned load
+decays like rest. A second read, of the planned workouts from tomorrow to 14
+days past the projection, finds the last planned day (a projected day with a
+load counts too, whatever put it there). When the projection runs past it, a warning
+names that day and says that later days count as rest; an empty calendar is
+named as such. The plan ends at the first gap of more than 14 days, also when a
+race or a workout comes later in the projection; the warning names that day, and
+any later stretch with nothing planned. A
+shorter gap is rest inside the plan. When the projection has nothing planned,
+a first workout more than 2 days away does not make it a plan. `tsb_positive_date` is then null unless the plan itself
+reaches TSB 0, and the warning and text give the later date as one that takes
+rest. Another warning names planned days with no load, which count as rest.
+If the calendar read fails, the projection stays and the last day with a load
+stands in, worded as less certain, and a warning always says so. It overrides `plannedLoads` (warning),
+is ignored with a warning under `runOnly` or a past `newest` (and then sets
+no 14-day default), makes no projection with an explicit `projectDays: 0`, and
 leaves a `targetDate` taper rest-based. When wellness has not synced, the gap
 warning says the calendar projection is intervals.icu's own rather than
 assuming rest for the unsynced days. The app pair takes `calendarPlan` too
-(`projectionSource` in its payload). The `race-readiness` prompt asks for it
-alongside the taper. `tsb_positive_date` (only with a projection) is
-today when TSB is already ≥ 0 today, and the text says "already positive
-today"; otherwise it is
-the first projected date TSB reaches 0, or null. `targetDate`/`targetTsb`
+(`projectionSource`, `calendarPlanEnd` and `restPositiveDate` in its
+payload). The `race-readiness` prompt asks for it alongside the taper.
+`tsb_positive_date` (only with a projection) is today when TSB is already ≥ 0
+today, and the text says "already positive today"; otherwise it is the first projected date TSB reaches 0 (on a calendar projection, only up to
+the last planned day), or null. `targetDate`/`targetTsb`
 solve a load taper landing on a target form. The plan holds the recent daily
 load (the average of the last 28 days, read past the start of a shorter
 `days` window) until the last 28 days, then solves a weekly step-down over those 28
@@ -1527,6 +1581,27 @@ way as the text tool's and the two can never disagree. The app's payload adds
 (the same `ctlDelta` value as `trend.ctl_7d_delta`, by date, so the app's
 narration and the text tool agree on a series with gaps) alongside the
 series/projection/taper it already carried.
+
+**Activities with no training load (#580).** intervals.icu can leave an
+activity's `icu_training_load` empty. Every sum counts that as 0, so a hard
+day reads like a rest day. `missingLoadWarnings` (`trainingLoad.ts`) puts it in
+the `warnings` of `get-fitness-trend` and `get-training-load`, whole-body and
+run-only. An activity should have a load when it is a run, or when
+intervals.icu computed a pace, heart rate or power load for it
+(`isLoadMissing`). The warning names the newest five (date, name, id, type and
+those part loads), counts the rest, and says that the load totals, and ATL and
+CTL from that date on, are too low. Other sports with no part load, such as a
+walk or a strength session with no heart rate, are only counted, by type, in
+one line. A load of 0 is a load, and Strava stubs are left out. Run-only also
+reads the runs in the 150 days before the window, because its CTL is built
+from them. Whole-body names only the window's activities. The warnings give no
+cause and no repair, both unknown, and no other load is put in its place.
+`activities_missing_load` in `get-fitness-trend` still counts every activity in
+the window with no load, stubs included. The fitness-trend card prints the same
+warnings; the training-load card names the activities in the week's tooltip and
+gives the model the full warnings (`missingLoad` in its payload).
+`get-activity` and `get-running-summary` print "training load missing" first on
+the load line, by the same rule without the power load, which they do not read.
 
 `get-training-load` reports weekly running volume (distance, time,
 elevation, run count) and volume-spike warnings (`computeWeekWarnings` in
@@ -1577,8 +1652,22 @@ Each week also carries `efficiency` (m/min per beat, 3 decimals) and
 whole-run `gap` and `average_heartrate` through `speedEfficiencyFactor`
 (`aerobicAnalysis.ts`), weighted by moving time (`pooledEfficiency` in
 `trainingLoad.ts`). A steady run has 20 minutes or more of moving time and
-at most one work interval in intervals.icu's `interval_summary`, since a rep
-session's average HR mixes work and recovery. A week with none reports
+is not a rep session, whose average HR mixes work and recovery. A rep
+session (`isRepSession` in `repSession.ts`, also behind the `reps:` text of
+`list-activities`) has more than one work interval in intervals.icu's
+`interval_summary`, unless those are 1 km or 1 mile auto-laps: whole laps
+that account for the run's distance (40 m per lap may be left over) and at
+least 90% of its moving time, with no repeated shorter group and at most one
+lap that is a warm-up or a float. Such a lap is over 1.25 times slower than the
+fastest repeated group, unless the elapsed times show that it holds a stop, or
+over 1.12 times slower with a heart rate at least 12% lower, on both sides of
+that group. Recoveries are
+not in the summary, so a session leaves more distance or time over, or shows
+its warm-up as slow laps. In doubt a run is steady: 1 km reps with standing
+rests and no warm-up, or with only slightly slower kilometres between them,
+look the same as auto-laps in a list row. A run over
+very uneven ground, with km times that differ by more than that, can still
+read as reps. A week with none reports
 `null`, not 0. `efficiency_trend` (`efficiencyTrend`) pools the earlier half
 of the complete weeks with a steady run against the later half (an odd count
 leaves the middle week out), null with fewer than 2 such weeks, and the text

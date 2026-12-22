@@ -8,6 +8,8 @@ import {
   getWeekStart,
   hrZoneRunsLeftOut,
   hrZoneSummary,
+  isLoadMissing,
+  missingLoadWarnings,
   pooledEfficiency,
   rollingTrend,
   selectRunWeeks,
@@ -611,6 +613,25 @@ describe("aggregateWeeks efficiency", () => {
     expect(pooledEfficiency([week!])).toEqual({ ef: 1.225, runs: 2 });
   });
 
+  it("counts a steady run with 1 km auto-laps, and leaves the same laps out inside a longer session", () => {
+    // Invented: 10.2 km steady against 10 x 1 km in a 17.6 km session (#581).
+    const laps = ["10x 5m30s 150bpm", "1x 1m6s 155bpm"];
+    const week = (distance: number, moving_time: number) =>
+      aggregateWeeks(
+        [
+          steady("2026-06-09", {
+            distance,
+            moving_time,
+            interval_summary: laps,
+          }),
+        ],
+        [],
+        "2026-06-08",
+      );
+    expect(pooledEfficiency(week(10200, 3366))).toEqual({ ef: 1.2, runs: 1 });
+    expect(pooledEfficiency(week(17600, 5808))).toBeNull();
+  });
+
   it("compares the earlier half of the weeks with a steady run against the later half", () => {
     const weeks = aggregateWeeks(
       [
@@ -685,6 +706,7 @@ describe("buildTrainingLoadData", () => {
       runOnly: true,
       current: null,
       source: null,
+      missingLoad: [],
       totals: {
         runs: 0,
         distanceKm: 0,
@@ -1169,5 +1191,149 @@ describe("typesWithLoad", () => {
 
   it("returns an empty array for no activities", () => {
     expect(typesWithLoad([])).toEqual([]);
+  });
+});
+
+describe("isLoadMissing", () => {
+  it("is true for a run with no load, whatever else it has", () => {
+    expect(isLoadMissing({ type: "Run", icu_training_load: null })).toBe(true);
+    expect(isLoadMissing({ type: "TrailRun" })).toBe(true);
+  });
+
+  it("is true for another sport only when intervals.icu computed a part load", () => {
+    expect(isLoadMissing({ type: "Ride", hr_load: 40 })).toBe(true);
+    expect(isLoadMissing({ type: "Ride", power_load: 40 })).toBe(true);
+    expect(isLoadMissing({ type: "Walk" })).toBe(false);
+    expect(isLoadMissing({ type: "WeightTraining", hr_load: 0 })).toBe(false);
+  });
+
+  it("is false for a load of 0, a set load and a Strava stub", () => {
+    expect(isLoadMissing({ type: "Run", icu_training_load: 0 })).toBe(false);
+    expect(isLoadMissing({ type: "Run", icu_training_load: 50 })).toBe(false);
+    expect(isLoadMissing({ type: "Run", source: "STRAVA" })).toBe(false);
+  });
+});
+
+describe("missingLoadWarnings", () => {
+  const WINDOW = { runOnly: false, windowStart: "2026-06-01" };
+  const missing = (
+    date: string,
+    overrides: Partial<TrainingLoadActivity> = {},
+  ): TrainingLoadActivity => ({
+    id: `i${date.slice(-2)}`,
+    name: `Run ${date.slice(-2)}`,
+    type: "Run",
+    start_date_local: `${date}T07:00:00`,
+    icu_training_load: null,
+    ...overrides,
+  });
+
+  it("names the activity, its part loads and the totals that are too low", () => {
+    expect(
+      missingLoadWarnings(
+        [
+          missing("2026-06-10", { pace_load: 71.4, hr_load: 64 }),
+          missing("2026-06-11", { icu_training_load: 50 }),
+        ],
+        WINDOW,
+      ),
+    ).toEqual([
+      '1 activity has no training load in intervals.icu and counts as 0: 2026-06-10 "Run 10" (i10, Run, pace load 71, heart rate load 64). ' +
+        "Load totals that cover it are too low. From that date on, fatigue (ATL) is too low, and so is fitness (CTL) for types that count toward it, by less as time passes. " +
+        "The part loads shown are intervals.icu's own and are not added in.",
+    ]);
+  });
+
+  it("says nothing when every load is set, a load of 0 included", () => {
+    expect(
+      missingLoadWarnings(
+        [
+          missing("2026-06-10", { icu_training_load: 0 }),
+          missing("2026-06-11", { source: "STRAVA" }),
+        ],
+        WINDOW,
+      ),
+    ).toEqual([]);
+  });
+
+  it("names the newest five and counts the rest", () => {
+    const [text] = missingLoadWarnings(
+      ["02", "03", "04", "05", "06", "07", "08"].map((d) =>
+        missing(`2026-06-${d}`),
+      ),
+      WINDOW,
+    );
+    expect(text).toMatch(/^7 activities have no training load .*count as 0: 2/);
+    expect(text).toMatch(/"Run 08".*"Run 04" \(i04, Run\), and 2 earlier\./);
+    expect(text).not.toContain("Run 03");
+    expect(text).not.toContain("part loads");
+  });
+
+  it("only counts other sports with no part load, by type", () => {
+    expect(
+      missingLoadWarnings(
+        [
+          missing("2026-06-02", { type: "Walk" }),
+          missing("2026-06-03", { type: "WeightTraining" }),
+          missing("2026-06-04", { type: "WeightTraining" }),
+          missing("2026-06-05", { type: null }),
+        ],
+        WINDOW,
+      ),
+    ).toEqual([
+      "4 activities of other types have no training load and no heart rate, pace or power load, and count as 0: WeightTraining 2, Unknown 1, Walk 1.",
+    ]);
+  });
+
+  it("says which runs before a run-only window still lower fitness", () => {
+    const options = { runOnly: true, windowStart: "2026-06-01" };
+    const [mixed] = missingLoadWarnings(
+      [missing("2026-05-20"), missing("2026-06-10")],
+      options,
+    );
+    expect(mixed).toContain("Load totals that cover them are too low.");
+    expect(mixed).toContain(
+      "the fatigue (ATL) and fitness (CTL) computed here are too low",
+    );
+    expect(mixed).toContain(
+      "1 of them is before the window (from 2026-06-01), in the earlier runs that fitness is built from.",
+    );
+
+    const [before] = missingLoadWarnings([missing("2026-05-20")], options);
+    expect(before).not.toContain("Load totals");
+    expect(before).toContain("It is before the window (from 2026-06-01)");
+  });
+
+  it("copes with an activity with no name", () => {
+    const [text] = missingLoadWarnings(
+      [missing("2026-06-10", { name: null })],
+      WINDOW,
+    );
+    expect(text).toContain("2026-06-10 unnamed (i10, Run)");
+  });
+});
+
+describe("buildTrainingLoadData with a missing load", () => {
+  it("gives the week a reason, and does not flag it as a volume spike", () => {
+    const data = buildTrainingLoadData(
+      [
+        {
+          id: "i1",
+          name: "Tempo",
+          type: "Run",
+          start_date_local: "2026-06-10T07:00:00",
+          distance: 10000,
+          pace_load: 71,
+        },
+      ],
+      trainingLoadWindow(7, "2026-06-15"),
+    );
+    const week = data.weeks[0]!;
+    expect(week.weekStarting).toBe("2026-06-08");
+    expect(week.warningReasons).toEqual([
+      'No training load for 2026-06-10 "Tempo": the load of this week is too low.',
+    ]);
+    expect(week.warning).toBe(false);
+    expect(data.weeks[1]!.warningReasons).toEqual([]);
   });
 });

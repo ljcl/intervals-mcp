@@ -1,10 +1,14 @@
 import { formatSignedTsb } from "@intervals-mcp/data";
 import {
+  finalRestAfter,
   isPastWindow,
   isPlanned,
   isPositiveToday,
   planDays,
+  planEndDoubt,
   projectionLabel,
+  restAfterDate,
+  restUntilDate,
 } from "./normalize";
 import { type FitnessTrendData } from "./types";
 
@@ -41,12 +45,23 @@ export function buildFitnessTrendContextSummary(
     );
     if (!taper.feasible && taper.note) parts.push(taper.note);
   } else if (landing && !isPlanned(data)) {
+    const restAfter = restAfterDate(data);
+    const restUntil = restUntilDate(data);
+    const finalRest = finalRestAfter(data);
+    const planEnd = plan.find((day) => day.date === restAfter);
+    // Form on the last planned day is where the plan leads; the rest of the
+    // line is not (#579).
+    const span = planEnd
+      ? `Calendar plan projection to ${planEnd.date}${planEndDoubt(data)}, at form ${formatSignedTsb(planEnd.tsb)}, then rest ${restUntil ? `until the next planned day, ${restUntil}${finalRest ? `, and again after ${finalRest}` : ""}; it ends on ${landing.date}` : `to ${landing.date}`}`
+      : `${projectionLabel(data)} to ${landing.date}`;
     parts.push(
       isPositiveToday(data)
-        ? `${projectionLabel(data)} to ${landing.date}; form is already positive today (${data.tsbPositiveDate}).`
+        ? `${span}; form is already positive today (${data.tsbPositiveDate}).`
         : data.tsbPositiveDate
-          ? `${projectionLabel(data)} to ${landing.date}; form turns positive on ${data.tsbPositiveDate}.`
-          : `${projectionLabel(data)} to ${landing.date}, reaching form ${formatSignedTsb(landing.tsb)}.`,
+          ? `${span}; form turns positive on ${data.tsbPositiveDate}.`
+          : data.restPositiveDate
+            ? `${span}; form turns positive on ${data.restPositiveDate}, only by resting.`
+            : `${span}, reaching form ${formatSignedTsb(landing.tsb)}.`,
     );
   }
 

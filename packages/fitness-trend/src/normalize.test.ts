@@ -1,11 +1,15 @@
 import { formatShortDate, formatSignedTsb } from "@intervals-mcp/data";
 import { describe, expect, it } from "vitest";
 import {
+  mockCalendarProjectionData,
+  mockEmptyCalendarData,
   mockFitnessTrendData,
   mockNoLoadData,
   mockPastFitnessTrendData,
+  mockPlanThenRestData,
   mockRestProjectionData,
 } from "./__fixtures__/trend";
+import { buildTrendA11y } from "./a11y";
 import {
   BAND_COLORS,
   BAND_LABELS,
@@ -14,12 +18,17 @@ import {
   buildSummaryStats,
   buildTrendSubtitle,
   countBandKinds,
+  finalRestAfter,
   formatTaperWeek,
   handoverDate,
   hasRecordedLoad,
   isPastWindow,
   isPlanned,
   planDays,
+  projectionDayLabel,
+  projectionLabel,
+  restAfterDate,
+  restUntilDate,
 } from "./normalize";
 
 describe("buildBaseArgs", () => {
@@ -88,6 +97,84 @@ describe("planDays / isPlanned", () => {
     };
     expect(planDays(data)).toBe(data.projection);
     expect(isPlanned(data)).toBe(false);
+  });
+});
+
+describe("a calendar projection past the end of the plan (#579)", () => {
+  it("names the plan up to its last day and rest after it", () => {
+    expect(restAfterDate(mockPlanThenRestData)).toBe("2026-07-03");
+    expect(projectionLabel(mockPlanThenRestData)).toBe(
+      "Calendar plan, then rest",
+    );
+    expect(projectionDayLabel(mockPlanThenRestData, "2026-07-03")).toBe(
+      "Calendar plan projection",
+    );
+    expect(projectionDayLabel(mockPlanThenRestData, "2026-07-04")).toBe(
+      "Rest projection",
+    );
+  });
+
+  it("ends the rest at a planned day later in the projection", () => {
+    const gap = {
+      ...mockPlanThenRestData,
+      calendarPlanEnd: {
+        date: "2026-07-03",
+        certain: true,
+        nextDate: "2026-07-12",
+      },
+    };
+    expect(restUntilDate(gap)).toBe("2026-07-12");
+    expect(projectionLabel(gap)).toBe("Calendar plan with a rest gap");
+    expect(projectionDayLabel(gap, "2026-07-11")).toBe("Rest projection");
+    expect(projectionDayLabel(gap, "2026-07-12")).toBe(
+      "Calendar plan projection",
+    );
+
+    const again = {
+      ...gap,
+      calendarPlanEnd: {
+        date: "2026-07-03",
+        certain: true,
+        nextDate: "2026-07-08",
+        laterRest: [{ after: "2026-07-08", until: null }],
+      },
+    };
+    expect(projectionDayLabel(again, "2026-07-08")).toBe(
+      "Calendar plan projection",
+    );
+    expect(projectionDayLabel(again, "2026-07-09")).toBe("Rest projection");
+    expect(finalRestAfter(again)).toBe("2026-07-08");
+    expect(finalRestAfter(gap)).toBeNull();
+    expect(buildTrendA11y(again).desc).toContain(
+      "then rest until 8 Jul 2026 and again after 8 Jul 2026",
+    );
+
+    // Past the projection it changes nothing that is drawn.
+    gap.calendarPlanEnd.nextDate = "2026-07-20";
+    expect(restUntilDate(gap)).toBeNull();
+    expect(projectionLabel(gap)).toBe("Calendar plan, then rest");
+  });
+
+  it("is rest from the handover on when nothing is planned", () => {
+    expect(restAfterDate(mockEmptyCalendarData)).toBe("2026-06-28");
+    expect(projectionLabel(mockEmptyCalendarData)).toBe("Rest projection");
+    expect(projectionDayLabel(mockEmptyCalendarData, "2026-06-29")).toBe(
+      "Rest projection",
+    );
+  });
+
+  it("leaves a covered plan, a rest projection and a taper as they were", () => {
+    expect(restAfterDate(mockCalendarProjectionData)).toBeNull();
+    expect(projectionDayLabel(mockCalendarProjectionData, "2026-07-12")).toBe(
+      "Calendar plan projection",
+    );
+    expect(restAfterDate(mockRestProjectionData)).toBeNull();
+    expect(
+      restAfterDate({
+        ...mockPlanThenRestData,
+        taper: mockFitnessTrendData.taper,
+      }),
+    ).toBeNull();
   });
 });
 
@@ -198,6 +285,14 @@ describe("buildSummaryStats", () => {
     expect(stats[3]!.value).toBe(
       formatShortDate(mockRestProjectionData.tsbPositiveDate!),
     );
+  });
+
+  it("says the fresh date takes rest when the plan does not reach it (#579)", () => {
+    const stats = buildSummaryStats(mockPlanThenRestData);
+    expect(stats[3]).toEqual({
+      label: "Fresh if resting",
+      value: formatShortDate("2026-07-05"),
+    });
   });
 
   it("says Today when form is already positive today", () => {

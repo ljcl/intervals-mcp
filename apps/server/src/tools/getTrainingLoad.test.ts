@@ -73,6 +73,31 @@ describe("get-training-load execute", () => {
     vi.useRealTimers();
   });
 
+  it.each([false, true])(
+    "names a run with no training load, runOnly %s (#580)",
+    async (runOnly) => {
+      mockedListActivities.mockResolvedValueOnce([
+        run(2, { name: "Tempo", icu_training_load: null, pace_load: 71 }),
+        run(9),
+        run(60, { name: "Old", icu_training_load: null }),
+      ]);
+      if (!runOnly) mockedWellness.mockResolvedValueOnce([]);
+
+      const result = await getTrainingLoadTool.execute(
+        { ...DEFAULT_INPUT, runOnly },
+        "test-token",
+      );
+
+      const { warnings } = result.structuredContent as { warnings: string[] };
+      const named = warnings.filter((w) => w.includes("no training load"));
+      expect(named).toHaveLength(1);
+      expect(named[0]).toContain('"Tempo" (run-2, Run, pace load 71)');
+      // The run-only fitness is built from the runs before the window too.
+      expect(named[0]!.includes('"Old"')).toBe(runOnly);
+      expect(result.content[0]!.text).toContain(named[0]);
+    },
+  );
+
   it("aggregates runs into weekly totals and structured output (whole-body)", async () => {
     mockedListActivities.mockResolvedValueOnce([run(2), run(9), run(9.5)]);
     mockedWellness.mockResolvedValueOnce([]);

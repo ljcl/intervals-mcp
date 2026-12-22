@@ -38,6 +38,7 @@ import {
   type CadenceTrendData,
   cadenceTrendLines,
 } from "./cadenceTrendData";
+import { CALENDAR_UNREAD_NOTE, calendarPlanEndNote } from "./calendarPlan";
 import { type CallFailure, type CallScope, runInCallScope } from "./callScope";
 import {
   clientSupportsFormElicitation,
@@ -1348,8 +1349,15 @@ async function loadTrainingLoadAppData(
   const days = args.days as number;
   const runOnly = args.runOnly as boolean;
 
-  const { lookback, runs, baselineRuns, loadActivities, current, source } =
-    await loadTrainingLoadInputs(apiKey, { days, runOnly, end }, progress);
+  const {
+    lookback,
+    runs,
+    baselineRuns,
+    loadActivities,
+    current,
+    source,
+    missingLoad,
+  } = await loadTrainingLoadInputs(apiKey, { days, runOnly, end }, progress);
 
   return buildTrainingLoadData(runs, lookback, {
     loadActivities,
@@ -1357,6 +1365,7 @@ async function loadTrainingLoadAppData(
     runOnly,
     current,
     source,
+    missingLoad,
   });
 }
 
@@ -1495,6 +1504,8 @@ async function loadFitnessTrendAppData(
       endsToday: loaded.endsToday,
       ctl7dDelta: loaded.ctl7dDelta,
       projectionSource: loaded.projectionSource,
+      calendarPlanEnd: loaded.calendarPlanEnd,
+      restPositiveDate: loaded.restPositiveDate,
       activitiesIncluded: loaded.activitiesIncluded,
       activitiesMissingLoad: loaded.activitiesMissingLoad,
       source: loaded.source,
@@ -1627,6 +1638,18 @@ function fitnessTrendViewLines(data: FitnessTrendAppData): string[] {
     lines.push(
       `${data.projectionSource ? "Following the intervals.icu calendar plan" : "Resting from here"}, form turns positive on ${data.tsbPositiveDate}`,
     );
+  }
+  const lastProjected = data.projection.at(-1);
+  if (!data.taper && data.calendarPlanEnd && lastProjected) {
+    lines.push(
+      calendarPlanEndNote(
+        data.calendarPlanEnd,
+        lastProjected.date,
+        data.restPositiveDate ?? null,
+      ),
+    );
+  } else if (!data.taper && data.warnings?.includes(CALENDAR_UNREAD_NOTE)) {
+    lines.push(CALENDAR_UNREAD_NOTE);
   }
   for (const flag of data.flags) {
     lines.push(`Flag: ${flag}`);

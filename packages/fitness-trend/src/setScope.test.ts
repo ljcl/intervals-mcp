@@ -3,6 +3,7 @@ import {
   mockCalendarProjectionData,
   mockFitnessTrendData,
   mockNoLoadData,
+  mockPlanThenRestData,
   mockRestProjectionData,
   mockRunOnlyFitnessTrendData,
 } from "./__fixtures__/trend";
@@ -243,6 +244,13 @@ describe("planInfo", () => {
     expect(planInfo(mockCalendarProjectionData)).toEqual({
       hasPlan: true,
       label: "calendar plan projection",
+    });
+  });
+
+  it("says a plan that ends early is followed by rest (#579)", () => {
+    expect(planInfo(mockPlanThenRestData)).toEqual({
+      hasPlan: true,
+      label: "calendar plan, then rest",
     });
   });
 

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   mockCalendarProjectionData,
+  mockEmptyCalendarData,
   mockFitnessTrendData,
   mockPastFitnessTrendData,
+  mockPlanThenRestData,
   mockRestProjectionData,
 } from "./__fixtures__/trend";
 import { buildTrendA11y } from "./a11y";
@@ -39,6 +41,31 @@ describe("buildTrendA11y", () => {
     const desc = buildTrendA11y(mockCalendarProjectionData).desc;
     expect(desc).toContain("calendar plan projection");
     expect(desc).not.toContain("rest projection");
+  });
+
+  it("narrates the days after the last planned workout as rest (#579)", () => {
+    const desc = buildTrendA11y(mockPlanThenRestData).desc;
+    expect(desc).toContain(
+      "the calendar plan to 3 Jul 2026, at form -9, then rest, reaching form +22.6",
+    );
+  });
+
+  it("narrates the planned day that ends a rest gap", () => {
+    const { desc } = buildTrendA11y({
+      ...mockPlanThenRestData,
+      calendarPlanEnd: {
+        date: "2026-07-03",
+        certain: true,
+        nextDate: "2026-07-12",
+      },
+    });
+    expect(desc).toContain("then rest until 12 Jul 2026, reaching form");
+  });
+
+  it("narrates an empty calendar as rest", () => {
+    const desc = buildTrendA11y(mockEmptyCalendarData).desc;
+    expect(desc).toContain("rest projection");
+    expect(desc).not.toContain("calendar plan");
   });
 
   it("reports the direction of the last week of fitness", () => {

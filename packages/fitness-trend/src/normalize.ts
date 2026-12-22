@@ -70,9 +70,75 @@ export function planDays(data: FitnessTrendData): TrendDay[] {
     : data.projection;
 }
 
-/** What a projection (no taper) is called: rest, or intervals.icu's calendar plan. */
+/**
+ * The last day before the drawn projection is only rest, or null when it is
+ * one thing throughout. On a calendar projection that is the last planned
+ * day, or the handover day when nothing is planned (#579).
+ */
+export function restAfterDate(data: FitnessTrendData): string | null {
+  if (isPlanned(data) || !data.projectionSource || !data.calendarPlanEnd)
+    return null;
+  return data.calendarPlanEnd.date ?? handoverDate(data);
+}
+
+/**
+ * The planned day that ends the rest after {@link restAfterDate}, when it is
+ * inside the drawn projection: a race weeks after the last workout. Null when
+ * the rest lasts to the end.
+ */
+export function restUntilDate(data: FitnessTrendData): string | null {
+  const next = data.calendarPlanEnd?.nextDate;
+  const last = planDays(data).at(-1)?.date;
+  if (restAfterDate(data) === null || !next || !last || next > last)
+    return null;
+  return next;
+}
+
+/** Whether a projected day is after the plan's end and before it resumes. */
+function isRestDay(data: FitnessTrendData, date: string): boolean {
+  const after = restAfterDate(data);
+  if (after === null) return false;
+  return [
+    { after, until: restUntilDate(data) },
+    ...(data.calendarPlanEnd?.laterRest ?? []),
+  ].some((r) => date > r.after && (r.until === null || date < r.until));
+}
+
+/** The last planned day when the plan resumes after a gap and stops again. */
+export function finalRestAfter(data: FitnessTrendData): string | null {
+  const last = planDays(data).at(-1)?.date;
+  if (restAfterDate(data) === null || !last) return null;
+  const rest = data.calendarPlanEnd?.laterRest?.at(-1);
+  return rest && (rest.until === null || rest.until > last) ? rest.after : null;
+}
+
+/** Follows the plan's end date in a sentence when the calendar could not be read. */
+export function planEndDoubt(data: FitnessTrendData): string {
+  return data.calendarPlanEnd?.certain === false
+    ? " (the last day with a load; the calendar could not be read)"
+    : "";
+}
+
+/**
+ * What a projection (no taper) is called: rest, intervals.icu's calendar plan,
+ * or the plan and then rest when it runs past the last planned day.
+ */
 export function projectionLabel(data: FitnessTrendData): string {
-  return data.projectionSource ? "Calendar plan projection" : "Rest projection";
+  if (!data.projectionSource) return "Rest projection";
+  if (!data.calendarPlanEnd) return "Calendar plan projection";
+  if (restUntilDate(data)) return "Calendar plan with a rest gap";
+  return data.calendarPlanEnd.date
+    ? "Calendar plan, then rest"
+    : "Rest projection";
+}
+
+/** The same for one projected day, so a day after the plan never reads as planned. */
+export function projectionDayLabel(
+  data: FitnessTrendData,
+  date: string,
+): string {
+  if (restAfterDate(data) === null) return projectionLabel(data);
+  return isRestDay(data, date) ? "Rest projection" : "Calendar plan projection";
 }
 
 /** True when the forward half is a solved plan rather than rest. */
@@ -203,6 +269,11 @@ export function buildSummaryStats(data: FitnessTrendData): SummaryStat[] {
       value: isPositiveToday(data)
         ? "Today"
         : formatShortDate(data.tsbPositiveDate),
+    });
+  } else if (data.restPositiveDate) {
+    stats.push({
+      label: "Fresh if resting",
+      value: formatShortDate(data.restPositiveDate),
     });
   } else {
     stats.push({ label: "Activities", value: `${data.activitiesIncluded}` });

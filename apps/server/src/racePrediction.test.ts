@@ -7,10 +7,12 @@ import {
   CS_MODEL_MIN_SECONDS,
   criticalSpeedModel,
   criticalSpeedPredict,
+  dropImpossibleEfforts,
   extrapolationWeight,
   formatRaceTime,
   gradeConfidence,
   isWithinCriticalSpeedValidity,
+  leaveOutEasyRuns,
   MIN_SOURCE_DISTANCE_M,
   NEGATIVE_SPLIT_PCT,
   paceCurveSourceEfforts,
@@ -371,6 +373,331 @@ describe("predictRace", () => {
     // and its 20 points outvoted the race. As one run, it does not.
     expect(prediction.contributions).toHaveLength(2);
     expect(prediction.primary.source.activityId).toBe("race-10k");
+  });
+});
+
+describe("leaving out easy runs (#578)", () => {
+  /** A run `days` before REFERENCE, at an even pace or in a set time. */
+  const runOf = (
+    activityId: string,
+    km: number,
+    seconds: number,
+    days: number,
+    over: Partial<SourceEffort> = {},
+  ) =>
+    effort({
+      name: `${km * 1000} m`,
+      distanceMeters: km * 1000,
+      elapsedSeconds: seconds,
+      date: addDays(REFERENCE, -days),
+      activityId,
+      activityName: activityId,
+      ...over,
+    });
+
+  const predict = (
+    efforts: SourceEffort[],
+    label: keyof typeof RACE_DISTANCES,
+  ) => {
+    const pool = leaveOutEasyRuns(
+      selectSourceEfforts(efforts, REFERENCE),
+      REFERENCE,
+    );
+    const prediction = predictRace(
+      pool.used,
+      RACE_DISTANCES[label],
+      label,
+      REFERENCE,
+      { ...pool, efforts },
+    )!;
+    return { ...pool, prediction };
+  };
+
+  const ids = (efforts: SourceEffort[]) => efforts.map((e) => e.activityId);
+
+  const HARD_5K = runOf("hard-5k", 5, 1200, 10);
+  const EASY = [12, 14, 15, 16, 18, 21].map((km, i) =>
+    runOf(`easy-${km}`, km, km * 330, 12 + i * 7),
+  );
+
+  it("predicts a 5 km no slower than last week's 20:00 beside six easy runs", () => {
+    const { used, leftOut, prediction } = predict([HARD_5K, ...EASY], "5km");
+
+    expect(ids(used)).toEqual(["hard-5k"]);
+    expect(leftOut).toHaveLength(6);
+    expect(prediction.predictedSeconds).toBe(1200);
+  });
+
+  it("grades a distance only easy runs covered low, and says how far they went", () => {
+    const { prediction } = predict([HARD_5K, ...EASY], "half marathon");
+    const notes = prediction.confidenceNotes.join(" ");
+
+    expect(prediction.confidence).toBe("low");
+    expect(notes).toContain(
+      "beyond your longest effort counted as hard (5 km)",
+    );
+    expect(notes).toContain("longest run (21 km) was left out as easy");
+    expect(notes).not.toContain("longest recorded effort");
+  });
+
+  it("says so when the only hard effort is far longer than the race", () => {
+    const { prediction } = predict(
+      [
+        runOf("hard-half", 21.0975, 5400, 10),
+        runOf("easy-5k", 5, 1500, 5),
+        runOf("easy-6k", 6, 1850, 8),
+      ],
+      "5km",
+    );
+
+    expect(prediction.confidence).not.toBe("high");
+    expect(prediction.confidenceNotes.join(" ")).toContain(
+      "No hard effort near this distance",
+    );
+  });
+
+  it.each([
+    ["a half as strong as the 5 km", 21.0975, 5580],
+    ["a half by an athlete who fades", 21.0975, 6240],
+    ["a marathon by an athlete who fades", 42.195, 13800],
+    ["a slightly slower 10 km", 10, 2650],
+  ])("keeps %s", (_, km, seconds) => {
+    const { leftOut } = predict(
+      [HARD_5K, runOf("long", km, seconds, 20)],
+      "half marathon",
+    );
+    expect(leftOut).toEqual([]);
+  });
+
+  it("uses an easy training load to settle a long run that pace alone cannot", () => {
+    // 30 km at 5:05 /km: a poor maximal effort, or a brisk easy run.
+    const long = (loadPerHour?: number) =>
+      predict(
+        [HARD_5K, runOf("long", 30, 9150, 20, { loadPerHour })],
+        "marathon",
+      ).leftOut;
+
+    expect(long()).toEqual([]);
+    expect(long(90)).toEqual([]);
+    expect(ids(long(58))).toEqual(["long"]);
+  });
+
+  it("does not drop a run at a near distance on its load alone", () => {
+    const { leftOut } = predict(
+      [HARD_5K, runOf("10k", 10, 2600, 20, { loadPerHour: 50 })],
+      "10km",
+    );
+    expect(leftOut).toEqual([]);
+  });
+
+  it("never leaves out a race, however slow", () => {
+    const { leftOut } = predict(
+      [HARD_5K, runOf("pacing", 21.0975, 7600, 20, { race: true })],
+      "half marathon",
+    );
+    expect(leftOut).toEqual([]);
+  });
+
+  it("does not judge recent runs against a PR from two years ago", () => {
+    const { used, leftOut, slowSideNote } = predict(
+      [runOf("old-pr", 5, 1050, 730), HARD_5K, runOf("10k", 10, 2520, 20)],
+      "10km",
+    );
+
+    expect(leftOut).toEqual([]);
+    expect(ids(used)).toContain("hard-5k");
+    expect(slowSideNote).toMatch(/slow-side estimate/);
+    expect(slowSideNote).toContain(addDays(REFERENCE, -730));
+  });
+
+  it("judges against the newest 90 days of running after a layoff", () => {
+    const { leftOut } = predict(
+      [
+        runOf("hard-5k", 5, 1200, 130),
+        runOf("easy-long", 18, 18 * 330, 120),
+        runOf("older", 10, 2400, 700),
+      ],
+      "10km",
+    );
+    expect(ids(leftOut)).toEqual(["easy-long"]);
+  });
+
+  it("still predicts when every recent run has an easy load, on the slow side", () => {
+    const easy = EASY.map((run) => ({ ...run, loadPerHour: 55 }));
+    const { prediction, slowSideNote } = predict(easy, "10km");
+
+    expect(prediction.predictedSeconds).toBeGreaterThan(0);
+    expect(slowSideNote).toMatch(/slow-side estimate/);
+    expect(prediction.confidence).not.toBe("high");
+    expect(prediction.confidenceNotes).toContain(slowSideNote);
+
+    // An unknown load, or one race, is not evidence that all was easy.
+    expect(predict(EASY, "10km").slowSideNote).toBeNull();
+    expect(
+      predict([{ ...easy[0]!, race: true }, ...easy.slice(1)], "10km")
+        .slowSideNote,
+    ).toBeNull();
+  });
+
+  it("reads no load as unknown, and needs an easy load on the best run", () => {
+    const easy = EASY.map((run) => ({ ...run, loadPerHour: 55 }));
+    const last = easy.length - 1;
+    // One unknown among easy runs that are no slower does not cancel the note.
+    expect(
+      predict(
+        easy.map((run, i) =>
+          i === 0 ? { ...run, loadPerHour: undefined } : run,
+        ),
+        "10km",
+      ).slowSideNote,
+    ).toMatch(/slow-side/);
+    // The best run (the longest, at an even pace) is the one that must be easy.
+    expect(
+      predict(
+        easy.map((run, i) =>
+          i === last ? { ...run, loadPerHour: undefined } : run,
+        ),
+        "10km",
+      ).slowSideNote,
+    ).toBeNull();
+  });
+
+  it("does not read a hard 5 km inside a long easy run as easy", () => {
+    const inside = { ...HARD_5K, loadPerHour: 58, activitySeconds: 5400 };
+    const { slowSideNote } = predict([inside, ...EASY], "5km");
+    expect(slowSideNote).toBeNull();
+  });
+
+  it("leaves out a slower runner's long runs when their load is easy", () => {
+    // 30:00 for 5 km, easy runs at 7:00 /km: all within 10% by Riegel.
+    const { used, prediction } = predict(
+      [
+        runOf("hard-5k", 5, 1800, 10, { loadPerHour: 105 }),
+        ...[14, 16, 18, 21].map((km) =>
+          runOf(`easy-${km}`, km, km * 420, 20, { loadPerHour: 58 }),
+        ),
+      ],
+      "10km",
+    );
+    expect(ids(used)).toEqual(["hard-5k"]);
+    expect(prediction.predictedSeconds).toBe(3753);
+  });
+
+  it("does not take a high load as proof of a hard run", () => {
+    // With a low threshold setting, easy long runs score 85 an hour.
+    const easy = EASY.map((run) => ({ ...run, loadPerHour: 85 }));
+    expect(predict([HARD_5K, ...easy], "5km").leftOut).toHaveLength(6);
+  });
+
+  it("drops a whole activity faster than world-record level, of any age", () => {
+    const real = runOf("10k", 10, 2500, 12);
+    for (const days of [5, 400]) {
+      const { efforts, impossible } = dropImpossibleEfforts([
+        runOf("bad-gps", 5, 750, days),
+        runOf("bad-gps", 10, 2000, days, { race: true }),
+        real,
+      ]);
+      expect(ids(impossible)).toEqual(["bad-gps"]);
+      expect(impossible[0]?.distanceMeters).toBe(5000);
+      expect(efforts).toEqual([real]);
+    }
+  });
+
+  it("keeps a real 5 km that is far better than every easy run", () => {
+    // 17:00 beside easy runs at 5:30 /km is over 1.5 times better.
+    const runs = [
+      runOf("hard-5k", 5, 1020, 7),
+      runOf("easy-10", 10, 3300, 10),
+      runOf("easy-16", 16, 5360, 14),
+    ];
+    const { efforts, impossible } = dropImpossibleEfforts(runs);
+    expect(impossible).toEqual([]);
+    expect(predict(efforts, "5km").prediction.predictedSeconds).toBe(1020);
+  });
+
+  it("gives no older best when the older run was easy too", () => {
+    const easy = { loadPerHour: 55 };
+    const { slowSideNote, olderBest } = predict(
+      [
+        runOf("new", 10, 3600, 10, easy),
+        runOf("newer", 8, 2896, 20, easy),
+        runOf("old", 12, 4464, 120, easy),
+      ],
+      "10km",
+    );
+    expect(slowSideNote).toMatch(/slow-side/);
+    expect(olderBest).toBeNull();
+  });
+
+  it("returns empty lists for no sources", () => {
+    expect(leaveOutEasyRuns([], REFERENCE)).toEqual({
+      used: [],
+      leftOut: [],
+      reference: null,
+      slowSideNote: null,
+      olderBest: null,
+    });
+  });
+
+  describe("the floor", () => {
+    it("never predicts slower than a time run at the distance in 90 days", () => {
+      // The 10 km race is 6% off the 5 km, and leads by its weight.
+      const { prediction } = predict(
+        [HARD_5K, runOf("race-10k", 10, 2650, 20, { race: true })],
+        "5km",
+      );
+
+      expect(prediction.predictedSeconds).toBe(1200);
+      expect(prediction.paceSecPerKm).toBe(240);
+      expect(prediction.primary.source.activityId).toBe("hard-5k");
+      expect(prediction.confidenceNotes.join(" ")).toContain(
+        `You ran this distance in 20:00 on ${HARD_5K.date}`,
+      );
+    });
+
+    it("reads the time before each run is cut to one point", () => {
+      // One race holds both points. Its 10 km is the better one, so the
+      // 5 km split survives only in the raw efforts.
+      const { used, prediction } = predict(
+        [
+          runOf("race", 5, 1230, 10, { race: true }),
+          runOf("race", 10, 2480, 10, { race: true }),
+          runOf("slow-half", 21.0975, 6900, 5, { race: true }),
+        ],
+        "5km",
+      );
+
+      expect(used.map((s) => s.distanceMeters)).toEqual([10000, 21097.5]);
+      expect(prediction.predictedSeconds).toBe(1230);
+      expect(prediction.primary.source.distanceMeters).toBe(5000);
+      const spread = prediction.spread!;
+      expect(spread.fastestSeconds).toBeLessThanOrEqual(1230);
+      expect(spread.slowestSeconds).toBeGreaterThanOrEqual(1230);
+      // The note and the spread field state the same percentage.
+      expect(prediction.confidenceNotes.join(" ")).toContain(
+        `disagree by ${Math.round((spread.rangeSeconds / 1230) * 100)}%`,
+      );
+    });
+
+    it("ignores a time older than 90 days", () => {
+      const { prediction } = predict(
+        [
+          runOf("old", 5, 1100, 91),
+          runOf("race-10k", 10, 2650, 20, { race: true }),
+        ],
+        "5km",
+      );
+      expect(prediction.predictedSeconds).toBeGreaterThan(1100);
+    });
+
+    it("does not slow a prediction that is already faster", () => {
+      const { prediction } = predict(
+        [runOf("5k", 5, 1300, 10), runOf("10k", 10, 2500, 10)],
+        "5km",
+      );
+      expect(prediction.predictedSeconds).toBeLessThan(1300);
+      expect(prediction.confidenceNotes.join(" ")).not.toContain("You ran");
+    });
   });
 });
 

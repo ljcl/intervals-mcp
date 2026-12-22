@@ -16,6 +16,7 @@ import { loadWellnessFitnessSeries } from "./fitnessTrendWellness";
 import { type IntervalsActivity, listActivities } from "./intervalsClient";
 import { NO_PROGRESS, type ReportProgress } from "./progress";
 import {
+  missingLoadWarnings,
   type TrainingLoadWindow,
   trainingLoadWindow,
   typesWithLoad,
@@ -42,6 +43,11 @@ export interface TrainingLoadInputs {
   source: "intervals.icu" | "computed";
   /** Activity types `loadActivities` was summed over. */
   activityTypesIncluded: string[];
+  /**
+   * Warnings for activities with no training load, from `missingLoadWarnings`:
+   * the window's, and run-only the runs before it that `current` is built from.
+   */
+  missingLoad: string[];
 }
 
 /**
@@ -113,6 +119,7 @@ export async function loadTrainingLoadInputs(
       current,
       source: "computed",
       activityTypesIncluded: [...RUN_TYPES],
+      missingLoad: missingLoadWarnings(runActivities, { runOnly, windowStart }),
     };
   }
 
@@ -149,5 +156,6 @@ export async function loadTrainingLoadInputs(
     current,
     source: "intervals.icu",
     activityTypesIncluded: typesWithLoad(activities),
+    missingLoad: missingLoadWarnings(activities, { runOnly, windowStart }),
   };
 }

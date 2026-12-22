@@ -140,6 +140,16 @@ describe("buildTrainingLoadContextSummary", () => {
     ).not.toContain("Hidden series");
   });
 
+  it("says which activities have no training load (#580)", () => {
+    const warning = "1 activity has no training load in intervals.icu.";
+    expect(
+      buildTrainingLoadContextSummary({
+        ...data([week("2026-06-01")]),
+        missingLoad: [warning],
+      }),
+    ).toContain(warning);
+  });
+
   it("returns null when there is no period", () => {
     expect(
       buildTrainingLoadContextSummary({ ...data([]), days: 0 }),

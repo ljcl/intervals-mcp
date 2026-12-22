@@ -12,8 +12,8 @@ interface TrendTooltipProps {
   payload?: TrendTooltipPayloadItem[];
   /** True when the forward half is a solved taper rather than rest. */
   planned?: boolean;
-  /** Names an unplanned forward day: "Rest projection" or "Calendar plan projection". */
-  projection?: string;
+  /** Names a forward day with no taper: "Rest projection" or "Calendar plan projection". */
+  projection?: (date: string) => string;
 }
 
 /**
@@ -41,7 +41,11 @@ export function TrendTooltip({
     <Tooltip timestamp={row.label ?? ""}>
       {!recorded && (
         <div className={styles.projected}>
-          {planned ? "Planned" : (projection ?? "Rest projection")}
+          {planned
+            ? "Planned"
+            : row.date && projection
+              ? projection(row.date)
+              : "Rest projection"}
         </div>
       )}
       {ctl != null && (

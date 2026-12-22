@@ -117,6 +117,8 @@ describe("race-readiness", () => {
     expect(t).toContain(
       "get-fitness-trend with targetDate=2026-10-25, targetTsb=12, calendarPlan=true and projectDays=20",
     );
+    // The plan can stop short of the race (#579).
+    expect(t).toContain("give form on the last planned day");
     expect(t).toContain(
       'get-race-prediction with raceDistance="half marathon"',
     );

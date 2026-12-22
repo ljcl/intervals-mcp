@@ -8,6 +8,8 @@
  * time weighted by how recent the effort is, how far it has to be
  * extrapolated, and whether it was a race — a 10K from last month says far
  * more about half-marathon fitness than a 1-mile PR from two years ago.
+ * Easy runs are left out first, and a time run at the distance in the last 90
+ * days caps the prediction.
  *
  * Riegel is an extrapolation, not a measurement, so the honest part of the
  * output is the spread and the confidence gate: the caller is told which
@@ -55,6 +57,45 @@ export const RACE_WEIGHT = 2;
 
 /** An effort in the last this-many days counts as a current-form sample. */
 export const RECENT_WINDOW_DAYS = 90;
+
+/**
+ * A run is left out as easy when its Riegel score is worse than the best
+ * recent one by more than this ratio (#578). Tuned on invented efforts, not a
+ * sourced value: easy pace beside a hard 5 km scores 15 to 30% worse, and two
+ * hard efforts at nearby distances rarely differ by 10%.
+ */
+const EASY_SCORE_RATIO = 1.1;
+
+/**
+ * The steepest fade with distance still read as a hard effort. An athlete
+ * weak at endurance slows more than Riegel's 1.06 allows, so a longer run
+ * gets the wider of this and {@link EASY_SCORE_RATIO}: 15% for a half
+ * marathon beside a 5 km, 24% for a marathon. Tuned like the ratio.
+ */
+const WEAK_ENDURANCE_EXPONENT = 1.16;
+
+/**
+ * Under this training load per hour a run was easy. intervals.icu's load is
+ * 100 for an hour at threshold and grows with the square of the intensity,
+ * so 65 is about 80% of threshold. There is no opposite limit: with a
+ * threshold set low, or an athlete whose heart rate runs high, easy long runs
+ * score as high as hard ones, so a high load never proves a hard effort.
+ */
+const EASY_LOAD_PER_HOUR = 65;
+
+/** With an easy load, a run this much worse than the best one was easy. */
+const EASY_LOAD_SCORE_RATIO = 1.05;
+
+/** A run's load describes an effort only when the effort is this much of it. */
+const LOAD_COVERS_SHARE = 0.8;
+
+/**
+ * World-record level, as a time for 5 km: the men's records from 1500 m to the
+ * marathon all come to about this by Riegel's formula. A faster effort is a
+ * GPS error. Nothing slower is judged: a hard 5 km really can be 1.5 times
+ * better than an athlete's easy runs, so other runs are no test of it.
+ */
+const RECORD_5K_SECONDS = 755;
 
 /** Default first-half/second-half offset for the negative-split variant. */
 export const NEGATIVE_SPLIT_PCT = 0.01;
@@ -137,6 +178,10 @@ export interface SourceEffort {
    * and the confidence grade must measure a stretch against the 42 km.
    */
   longestMeters?: number;
+  /** The whole activity's training load per moving hour, when it has one. */
+  loadPerHour?: number;
+  /** The whole activity's moving time, seconds. */
+  activitySeconds?: number;
 }
 
 /** A source effort extrapolated to one target distance. */
@@ -164,7 +209,10 @@ export interface Prediction {
   confidence: Confidence;
   /** Plain-English reasons the confidence is what it is. */
   confidenceNotes: string[];
-  /** The highest-weighted contribution — the effort driving the estimate. */
+  /**
+   * The effort driving the estimate: the highest-weighted contribution, or
+   * the recent time at this distance when that sets the prediction.
+   */
   primary: Contribution;
   /** Every contribution, highest weight first. */
   contributions: Contribution[];
@@ -323,6 +371,153 @@ export function selectSourceEfforts(
     .sort((a, b) => a.distanceMeters - b.distanceMeters);
 }
 
+/**
+ * Takes out every activity with an effort faster than world-record level. As
+ * the best effort, one such GPS error would make every real run look easy. The
+ * whole activity goes, since its other times come from the same track.
+ */
+export function dropImpossibleEfforts(efforts: readonly SourceEffort[]): {
+  efforts: SourceEffort[];
+  /** The fastest impossible effort of each activity taken out. */
+  impossible: SourceEffort[];
+} {
+  const limit = RECORD_5K_SECONDS / 5000 ** RIEGEL_EXPONENT;
+  const worst = new Map<string, SourceEffort>();
+  for (const effort of efforts) {
+    if (
+      effort.distanceMeters < MIN_SOURCE_DISTANCE_M ||
+      effort.elapsedSeconds <= 0 ||
+      riegelScore(effort) >= limit
+    )
+      continue;
+    const current = worst.get(effort.activityId);
+    if (!current || riegelScore(effort) < riegelScore(current)) {
+      worst.set(effort.activityId, effort);
+    }
+  }
+  return {
+    efforts: efforts.filter((effort) => !worst.has(effort.activityId)),
+    impossible: [...worst.values()],
+  };
+}
+
+/** What {@link leaveOutEasyRuns} decided about a set of sources. */
+export interface JudgedSources {
+  /** The sources to predict from. */
+  used: SourceEffort[];
+  /** Runs too slow to say anything about race fitness, newest first. */
+  leftOut: SourceEffort[];
+  /** The best recent effort, which the others were judged against. */
+  reference: SourceEffort | null;
+  /** Set when the recent efforts themselves look easy. */
+  slowSideNote: string | null;
+  /** The best older effort, null when there is none or it looks easy itself. */
+  olderBest: SourceEffort | null;
+}
+
+/** The load per hour, when the effort is most of the activity it is from. */
+function effortLoad(effort: SourceEffort): number | null {
+  const { loadPerHour, activitySeconds, elapsedSeconds } = effort;
+  if (loadPerHour === undefined) return null;
+  const covers =
+    activitySeconds === undefined ||
+    elapsedSeconds >= LOAD_COVERS_SHARE * activitySeconds;
+  return covers ? loadPerHour : null;
+}
+
+const hasEasyLoad = (effort: SourceEffort): boolean => {
+  const load = effortLoad(effort);
+  return load !== null && load < EASY_LOAD_PER_HOUR;
+};
+
+/** True when `effort` is too slow beside `reference` to have been hard. */
+function looksEasyBeside(
+  effort: SourceEffort,
+  reference: SourceEffort,
+): boolean {
+  const ratio = riegelScore(effort) / riegelScore(reference);
+  // Pace alone cannot tell a weak long effort from a brisk easy run. An easy
+  // load can, when the activity has one.
+  if (hasEasyLoad(effort)) return ratio > EASY_LOAD_SCORE_RATIO;
+  const fade =
+    (effort.distanceMeters / reference.distanceMeters) **
+    (WEAK_ENDURANCE_EXPONENT - RIEGEL_EXPONENT);
+  return ratio > Math.max(EASY_SCORE_RATIO, fade);
+}
+
+const strongest = (efforts: readonly SourceEffort[]): SourceEffort | null =>
+  efforts.reduce<SourceEffort | null>(
+    (best, effort) =>
+      best === null || riegelScore(effort) < riegelScore(best) ? effort : best,
+    null,
+  );
+
+/**
+ * Take the easy runs out of the sources. An easy run shows that the athlete
+ * can run at least that fast; averaged in as if raced, a few easy long runs
+ * predicted a 5 km minutes slower than one run last week (#578).
+ *
+ * A run is judged against the best effort of the last `RECENT_WINDOW_DAYS`,
+ * never against an older one: a PR from two years ago would make all current
+ * running look easy. After a layoff longer than that, the window ends at the
+ * newest run instead. A race is never left out.
+ *
+ * The best recent effort always stays, so there is always something to
+ * predict from. When it looks easy itself, `slowSideNote` says so.
+ */
+export function leaveOutEasyRuns(
+  sources: readonly SourceEffort[],
+  referenceDate: string,
+): JudgedSources {
+  const age = (effort: SourceEffort) => daysBetween(effort.date, referenceDate);
+  const newestAge = Math.min(...sources.map(age));
+  const laidOff = newestAge > RECENT_WINDOW_DAYS;
+  const maxAge = RECENT_WINDOW_DAYS + (laidOff ? newestAge : 0);
+  const isRecent = (effort: SourceEffort) => age(effort) <= maxAge;
+
+  const recent = sources.filter(isRecent);
+  const reference = strongest(recent);
+  if (!reference) {
+    return {
+      used: [],
+      leftOut: [],
+      reference: null,
+      slowSideNote: null,
+      olderBest: null,
+    };
+  }
+
+  const isEasy = (effort: SourceEffort) =>
+    effort.race !== true && looksEasyBeside(effort, reference);
+  const used = sources.filter((effort) => !isEasy(effort));
+  const leftOut = sources
+    .filter(isEasy)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  let slowSideNote: string | null = null;
+  const older = strongest(used.filter((effort) => !isRecent(effort)));
+  // After a layoff the stale-effort note already covers the doubt.
+  if (!laidOff && !recent.some((effort) => effort.race === true)) {
+    const allEasy = recent.every(
+      (effort) => effortLoad(effort) === null || hasEasyLoad(effort),
+    );
+    if (hasEasyLoad(reference) && allEasy) {
+      slowSideNote = `By training load, your best run of the last ${RECENT_WINDOW_DAYS} days was an easy one, so this is a slow-side estimate.`;
+    } else if (older && looksEasyBeside(reference, older)) {
+      const pct = (riegelScore(reference) / riegelScore(older) - 1) * 100;
+      slowSideNote = `Your best run of the last ${RECENT_WINDOW_DAYS} days is ${Math.round(pct)}% slower than your best from ${older.date}, allowing for distance. If you have only run easy since, this is a slow-side estimate.`;
+    }
+  }
+
+  return {
+    used,
+    leftOut,
+    reference,
+    slowSideNote,
+    olderBest: older && !hasEasyLoad(older) ? older : null,
+  };
+}
+
 /** Weight halving every `RECENCY_HALF_LIFE_DAYS`, floored so nothing vanishes. */
 export function recencyWeight(
   ageDays: number,
@@ -351,11 +546,20 @@ export function extrapolationWeight(
  * Sources are counted by activity, not by contribution: points from one run
  * are not independent evidence, so they can neither pass the single-source
  * check nor agree with each other.
+ *
+ * `leftOut` runs are not evidence of race fitness, so a distance only they
+ * covered counts as extrapolated, but the notes still say how far they went.
  */
 export function gradeConfidence(
   contributions: readonly Contribution[],
   targetMeters: number,
   consensusSeconds: number,
+  context: {
+    /** The contribution driving the estimate; the heaviest one if not set. */
+    primary?: Contribution;
+    leftOut?: readonly SourceEffort[];
+    slowSideNote?: string | null;
+  } = {},
 ): { confidence: Confidence; notes: string[] } {
   const notes: string[] = [];
   if (contributions.length === 0) {
@@ -371,25 +575,40 @@ export function gradeConfidence(
   const activityCount = new Set(contributions.map((c) => c.source.activityId))
     .size;
 
+  const covered = (source: SourceEffort) =>
+    source.longestMeters ?? source.distanceMeters;
+  const km = (meters: number) => `${round(meters / 1000, 1)} km`;
+  const leftOut = context.leftOut ?? [];
   const longestSource = Math.max(
-    ...contributions.map(
-      (c) => c.source.longestMeters ?? c.source.distanceMeters,
-    ),
+    ...contributions.map((c) => covered(c.source)),
   );
+  const longestLeftOut = Math.max(0, ...leftOut.map(covered));
   const stretch = targetMeters / longestSource;
+  const beyond =
+    longestLeftOut > longestSource
+      ? `beyond your longest effort counted as hard (${km(longestSource)}); your longest run (${km(longestLeftOut)}) was left out as easy`
+      : `beyond your longest recorded effort (${km(longestSource)})`;
   if (stretch > 2) {
     demoteTo("low");
     notes.push(
-      `Extrapolated ${stretch.toFixed(1)}× beyond your longest recorded effort (${round(longestSource / 1000, 1)} km): Riegel over-predicts across gaps this wide.`,
+      `Extrapolated ${stretch.toFixed(1)}× ${beyond}: Riegel over-predicts across gaps this wide.`,
     );
   } else if (stretch > 1.3) {
     demoteTo("medium");
+    notes.push(`Extrapolated ${stretch.toFixed(1)}× ${beyond}.`);
+  }
+
+  const shortestSource = Math.min(
+    ...contributions.map((c) => c.source.distanceMeters),
+  );
+  if (shortestSource / targetMeters > 2) {
+    demoteTo("medium");
     notes.push(
-      `Extrapolated ${stretch.toFixed(1)}× beyond your longest recorded effort (${round(longestSource / 1000, 1)} km).`,
+      `No hard effort near this distance: the shortest one used is ${km(shortestSource)}.`,
     );
   }
 
-  const primary = contributions[0]!;
+  const primary = context.primary ?? contributions[0]!;
   if (primary.ageDays > 180) {
     demoteTo("low");
     notes.push(
@@ -426,6 +645,11 @@ export function gradeConfidence(
     }
   }
 
+  if (context.slowSideNote) {
+    demoteTo("medium");
+    notes.push(context.slowSideNote);
+  }
+
   if (notes.length === 0) {
     notes.push(
       "Recent efforts at nearby distances agree, so this is a well-supported estimate.",
@@ -436,24 +660,51 @@ export function gradeConfidence(
 }
 
 /**
+ * The fastest time run at `targetMeters` in the last `RECENT_WINDOW_DAYS`.
+ * Takes the raw curve efforts: `selectSourceEfforts` keeps one point per run,
+ * and a run's best point is often at another distance.
+ */
+function recentTimeAt(
+  efforts: readonly SourceEffort[],
+  targetMeters: number,
+  referenceDate: string,
+): SourceEffort | null {
+  return strongest(
+    efforts.filter(
+      (effort) =>
+        Math.round(effort.distanceMeters) === Math.round(targetMeters) &&
+        effort.elapsedSeconds > 0 &&
+        daysBetween(effort.date, referenceDate) <= RECENT_WINDOW_DAYS,
+    ),
+  );
+}
+
+/**
  * Predict `targetMeters` from the selected sources. Returns null when no
  * source can produce a finite estimate.
+ *
+ * With `context.efforts`, the raw curve efforts, the prediction is never
+ * slower than a time run at that distance in the last `RECENT_WINDOW_DAYS`.
+ * When that time sets the prediction, it is the primary source too.
  */
 export function predictRace(
   sources: readonly SourceEffort[],
   targetMeters: number,
   label: string,
   referenceDate: string,
+  context: {
+    efforts?: readonly SourceEffort[];
+    leftOut?: readonly SourceEffort[];
+    slowSideNote?: string | null;
+  } = {},
 ): Prediction | null {
-  const contributions: Contribution[] = [];
-
-  for (const source of sources) {
+  const contribute = (source: SourceEffort): Contribution | null => {
     const predictedSeconds = riegelPredict(
       source.elapsedSeconds,
       source.distanceMeters,
       targetMeters,
     );
-    if (predictedSeconds === null) continue;
+    if (predictedSeconds === null) return null;
 
     const ageDays = Math.max(0, daysBetween(source.date, referenceDate));
     const recency = recencyWeight(ageDays);
@@ -462,7 +713,7 @@ export function predictRace(
       targetMeters,
     );
     const race = source.race === true ? RACE_WEIGHT : 1;
-    contributions.push({
+    return {
       source,
       predictedSeconds: Math.round(predictedSeconds),
       ageDays,
@@ -470,9 +721,10 @@ export function predictRace(
       extrapolationWeight: Math.round(extrapolation * 1000) / 1000,
       raceWeight: race,
       weight: Math.round(recency * extrapolation * race * 1000) / 1000,
-    });
-  }
+    };
+  };
 
+  const contributions = sources.map(contribute).filter((c) => c !== null);
   if (contributions.length === 0) return null;
 
   contributions.sort((a, b) => b.weight - a.weight);
@@ -489,7 +741,16 @@ export function predictRace(
       : contributions.reduce((sum, c) => sum + c.predictedSeconds, 0) /
         contributions.length;
 
-  const predictedSeconds = Math.round(consensus);
+  const averaged = Math.round(consensus);
+  const floor = recentTimeAt(
+    context.efforts ?? [],
+    targetMeters,
+    referenceDate,
+  );
+  const held =
+    floor && floor.elapsedSeconds < averaged ? contribute(floor) : null;
+  const predictedSeconds = held ? held.predictedSeconds : averaged;
+  const primary = held ?? contributions[0]!;
   const times = contributions.map((c) => c.predictedSeconds);
   const fastestSeconds = Math.min(...times);
   const slowestSeconds = Math.max(...times);
@@ -498,7 +759,14 @@ export function predictRace(
     contributions,
     targetMeters,
     predictedSeconds,
+    { ...context, primary },
   );
+  if (held) {
+    const leftOutIds = new Set(context.leftOut?.map((e) => e.activityId));
+    notes.unshift(
+      `You ran this distance in ${formatRaceTime(predictedSeconds)} on ${held.source.date}. Your efforts average out slower, so the prediction is that time.${leftOutIds.has(held.source.activityId) ? " That run was left out of the average as easy." : ""}`,
+    );
+  }
 
   return {
     label,
@@ -507,7 +775,7 @@ export function predictRace(
     paceSecPerKm: Math.round((predictedSeconds / targetMeters) * 1000),
     confidence,
     confidenceNotes: notes,
-    primary: contributions[0]!,
+    primary,
     contributions,
     spread:
       contributions.length > 1
@@ -791,6 +1059,7 @@ function sourceEffortsFromCurve(
     const activity = activities[activityId];
     const date = activity?.start_date_local?.split("T")[0];
     if (!activity || !date || !isValidCalendarDate(date)) continue;
+    const { training_load: load, moving_time: movingTime } = activity;
     efforts.push({
       name: `${Math.round(distanceMeters)} m`,
       distanceMeters,
@@ -799,6 +1068,12 @@ function sourceEffortsFromCurve(
       activityId,
       activityName: activity.name ?? "Unknown activity",
       race: activity.race === true,
+      ...(load && movingTime
+        ? {
+            loadPerHour: (load / movingTime) * 3600,
+            activitySeconds: movingTime,
+          }
+        : {}),
     });
   }
   return efforts;

@@ -288,6 +288,21 @@ describe("formatRunningSummaryText", () => {
     expect(loadLine).toMatch(/, feel 1 \(1 strongest to 5 weakest\)$/);
   });
 
+  it("says a training load is missing on the load line (#580)", () => {
+    const text = formatRunningSummaryText(
+      mapRunningSummary(
+        {
+          ...runActivityWithIntervals,
+          icu_training_load: null,
+          pace_load: 71,
+        },
+        sportSettingsRun,
+      ),
+    );
+
+    expect(text).toMatch(/^Load: training load missing, .*pace load 71/m);
+  });
+
   it("renders an open-ended top zone bound as N+ rather than N-null", () => {
     const summary = mapRunningSummary(
       multilapActivityWithIntervals,

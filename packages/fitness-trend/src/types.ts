@@ -73,6 +73,21 @@ export interface FitnessTrendBaseArgs {
   targetTsb?: number;
 }
 
+/** Where the calendar plan ends, when the projection runs past it. */
+export interface CalendarPlanEnd {
+  /** Last planned day in the projection; null when none of it is planned. */
+  date: string | null;
+  /** False when the calendar could not be read: `date` is the last day with a load. */
+  certain: boolean;
+  /**
+   * The next planned day after a gap too long to be rest, inside the
+   * projection or past it. Absent in older payloads.
+   */
+  nextDate?: string | null;
+  /** Later empty stretches in the projection. Absent in older payloads. */
+  laterRest?: { after: string; until: string | null }[];
+}
+
 /** Response from the get-fitness-trend-data tool. */
 export interface FitnessTrendData {
   /** Lookback window in days. */
@@ -86,6 +101,16 @@ export interface FitnessTrendData {
    * the planned workouts on the calendar; null or absent for a rest projection.
    */
   projectionSource?: string | null;
+  /**
+   * Set when a calendar projection runs past the last planned day: the later
+   * days are rest (#579). Null or absent when the plan covers it.
+   */
+  calendarPlanEnd?: CalendarPlanEnd | null;
+  /**
+   * First day form turns positive after that end, so only by resting;
+   * `tsbPositiveDate` is then null.
+   */
+  restPositiveDate?: string | null;
   /** Solved taper, when the caller named a target date. */
   taper: TaperPlan | null;
   current: TrendDay | null;

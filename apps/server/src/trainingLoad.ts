@@ -8,6 +8,7 @@
 import { type IntensitySplit, intensitySplit } from "@intervals-mcp/data";
 import { speedEfficiencyFactor } from "./aerobicAnalysis";
 import { RUN_TYPES } from "./fitnessTrend";
+import { isRepSession } from "./repSession";
 import { addDays, daysBetween, startOfWeekMonday } from "./utils/localDate";
 
 /** Complete weeks before a week that its recent (chronic) average reads. */
@@ -18,6 +19,8 @@ const MIN_CHRONIC_WEEKS = 3;
 const SPIKE_RATIO = 1.5;
 /** Shortest moving time a run needs for its whole-run efficiency to count. */
 const MIN_EFFICIENCY_RUN_S = 20 * 60;
+/** Most activities with no load a warning names; the rest are counted. */
+const MAX_NAMED_MISSING = 5;
 
 /**
  * The window both training-load surfaces read: `days` rounded up to whole
@@ -173,6 +176,9 @@ export function rollingTrend(values: number[], window = 3): number[] {
 /** Minimal slice of an intervals.icu activity the aggregation needs. */
 export interface TrainingLoadActivity {
   id?: string;
+  name?: string | null;
+  /** "STRAVA" marks a stub the API gives no data for. */
+  source?: string | null;
   start_date_local: string;
   start_date?: string | null;
   distance?: number | null;
@@ -180,6 +186,10 @@ export interface TrainingLoadActivity {
   total_elevation_gain?: number | null;
   type?: string | null;
   icu_training_load?: number | null;
+  /** The part loads intervals.icu computes; it picks the training load from them. */
+  hr_load?: number | null;
+  pace_load?: number | null;
+  power_load?: number | null;
   /** Ascending HR zone upper bounds recorded with the run. */
   icu_hr_zones?: number[] | null;
   /** Seconds in each HR zone, one per bound. */
@@ -210,6 +220,138 @@ export function typesWithLoad(
   ).sort();
 }
 
+type LoadFields = Pick<
+  TrainingLoadActivity,
+  | "type"
+  | "source"
+  | "icu_training_load"
+  | "hr_load"
+  | "pace_load"
+  | "power_load"
+>;
+
+/** No training load at all (null, not 0), Strava stubs left out. */
+const hasNoLoad = (a: LoadFields) =>
+  a.icu_training_load == null && a.source !== "STRAVA";
+
+/** The part loads above 0, as text: "pace load 71". */
+function partLoads(a: LoadFields): string[] {
+  const parts: [string, number | null | undefined][] = [
+    ["pace load", a.pace_load],
+    ["heart rate load", a.hr_load],
+    ["power load", a.power_load],
+  ];
+  return parts.flatMap(([label, load]) =>
+    load != null && load > 0 ? [`${label} ${Math.round(load)}`] : [],
+  );
+}
+
+/**
+ * True for an activity that should have a training load and has none (#580):
+ * a run, or any sport intervals.icu computed a part load for. A walk or a
+ * strength session with no heart rate has nothing to compute a load from, so
+ * it is not missing one. A load of 0 is a load. The one rule behind the
+ * trend tools' warnings, the training-load card's week reason and the load
+ * line of `get-activity` and `get-running-summary`, which do not read the
+ * power load.
+ */
+export function isLoadMissing(activity: LoadFields): boolean {
+  return (
+    hasNoLoad(activity) &&
+    (RUN_TYPES.includes(activity.type ?? "") || partLoads(activity).length > 0)
+  );
+}
+
+const activityDay = (a: TrainingLoadActivity) =>
+  a.start_date_local.split("T")[0]!;
+
+/** `2026-06-10 "Tempo"`, newest five first, then "and 2 earlier". */
+function nameMissing(
+  missing: TrainingLoadActivity[],
+  detail: (a: TrainingLoadActivity) => string = () => "",
+): string {
+  const named = [...missing]
+    .sort((a, b) => b.start_date_local.localeCompare(a.start_date_local))
+    .slice(0, MAX_NAMED_MISSING)
+    .map(
+      (a) =>
+        `${activityDay(a)} ${a.name ? `"${a.name}"` : "unnamed"}${detail(a)}`,
+    );
+  const rest = missing.length - named.length;
+  return named.join("; ") + (rest > 0 ? `, and ${rest} earlier` : "");
+}
+
+/**
+ * Warnings for activities with no training load, for `get-training-load`,
+ * `get-fitness-trend` and the fitness-trend card (#580). Each sum counts such
+ * an activity as 0, so without them a hard day reads as a rest day. The first
+ * warning names those that should have a load ({@link isLoadMissing}) and says
+ * what is too low; the second only counts the others by type.
+ *
+ * `activities` is every activity the numbers read. With `runOnly` that is the
+ * runs from the runway before `windowStart` too, because the locally computed
+ * CTL is built from them. No warning gives a cause or a repair: neither is
+ * known. The part loads are shown, never added in.
+ */
+export function missingLoadWarnings(
+  activities: TrainingLoadActivity[],
+  { runOnly, windowStart }: { runOnly: boolean; windowStart: string },
+): string[] {
+  const warnings: string[] = [];
+  const missing = activities.filter(isLoadMissing);
+  if (missing.length > 0) {
+    const one = missing.length === 1;
+    const before = missing.filter((a) => activityDay(a) < windowStart).length;
+    const list = nameMissing(missing, (a) => {
+      const facts = [a.id, a.type ?? "Unknown", ...partLoads(a)];
+      return ` (${facts.filter(Boolean).join(", ")})`;
+    });
+    const sentences = [
+      `${one ? "1 activity has" : `${missing.length} activities have`} no training load in intervals.icu and ${one ? "counts" : "count"} as 0: ${list}.`,
+    ];
+    if (before < missing.length) {
+      sentences.push(
+        `Load totals that cover ${one ? "it" : "them"} are too low.`,
+      );
+    }
+    const from = one ? "From that date on" : "From each date on";
+    sentences.push(
+      runOnly
+        ? `${from}, the fatigue (ATL) and fitness (CTL) computed here are too low, by less as time passes.`
+        : `${from}, fatigue (ATL) is too low, and so is fitness (CTL) for types that count toward it, by less as time passes.`,
+    );
+    if (before > 0) {
+      sentences.push(
+        `${one ? "It is" : `${before} of them ${before === 1 ? "is" : "are"}`} before the window (from ${windowStart}), in the earlier runs that fitness is built from.`,
+      );
+    }
+    if (missing.some((a) => partLoads(a).length > 0)) {
+      sentences.push(
+        "The part loads shown are intervals.icu's own and are not added in.",
+      );
+    }
+    warnings.push(sentences.join(" "));
+  }
+
+  const others = new Map<string, number>();
+  for (const a of activities) {
+    if (!hasNoLoad(a) || isLoadMissing(a)) continue;
+    const type = a.type ?? "Unknown";
+    others.set(type, (others.get(type) ?? 0) + 1);
+  }
+  if (others.size > 0) {
+    const count = [...others.values()].reduce((sum, n) => sum + n, 0);
+    const byType = [...others]
+      .sort(([a, n], [b, m]) => m - n || a.localeCompare(b))
+      .map(([type, n]) => `${type} ${n}`)
+      .join(", ");
+    warnings.push(
+      `${count === 1 ? "1 activity of another type has" : `${count} activities of other types have`} no training load and no heart rate, pace or power load, and ${count === 1 ? "counts" : "count"} as 0: ${byType}.`,
+    );
+  }
+  return warnings;
+}
+
 export interface TrainingLoadWeek {
   weekStarting: string;
   runs: number;
@@ -227,7 +369,9 @@ export interface TrainingLoadWeek {
    * off at `endDate`. Its volume is only the days read.
    */
   inProgress: boolean;
+  /** True for a volume spike only. */
   warning: boolean;
+  /** The spike reasons, then the week's activities with a missing load. */
   warningReasons: string[];
   /** Sum of `icu_training_load` over the included types this week. */
   load: number;
@@ -276,6 +420,8 @@ export interface TrainingLoadAppData {
   current: { date: string; ctl: number; atl: number; tsb: number } | null;
   /** Where `current` came from: intervals.icu wellness, or computed locally (run-only). */
   source: "intervals.icu" | "computed" | null;
+  /** Warnings for activities with no training load, as the text tool words them. */
+  missingLoad: string[];
 }
 
 /** One week's raw (unrounded) totals, keyed by Monday-start date. */
@@ -319,19 +465,14 @@ const emptyBucket = (weekStarting: string): WeekBucket => ({
 
 /**
  * The run's efficiency factor from its whole-run GAP and average HR, or null
- * when it is not a steady run of 20 minutes or more: a rep session (more than
- * one work interval in intervals.icu's `interval_summary`) averages work and
- * recovery HR together.
+ * when it is not a steady run of 20 minutes or more: a rep session
+ * ({@link isRepSession}) averages work and recovery HR together.
  */
 function steadyRunEfficiency(activity: TrainingLoadActivity): number | null {
   const { gap, average_heartrate: hr } = activity;
   if ((activity.moving_time ?? 0) < MIN_EFFICIENCY_RUN_S) return null;
   if (!gap || gap <= 0 || !hr || hr <= 0) return null;
-  const reps = (activity.interval_summary ?? []).reduce(
-    (n, entry) => n + (Number.parseInt(entry, 10) || 0),
-    0,
-  );
-  return reps > 1 ? null : speedEfficiencyFactor(gap, hr);
+  return isRepSession(activity) ? null : speedEfficiencyFactor(gap, hr);
 }
 
 export interface Efficiency {
@@ -718,6 +859,8 @@ export interface BuildTrainingLoadDataOptions {
   /** Most recent CTL/ATL/TSB, computed by the caller (async, off wellness or a run-only fitness trend). */
   current?: { date: string; ctl: number; atl: number; tsb: number } | null;
   source?: "intervals.icu" | "computed";
+  /** `missingLoadWarnings` over everything the numbers were built from. */
+  missingLoad?: string[];
 }
 
 /**
@@ -770,7 +913,12 @@ export function buildTrainingLoadData(
     : typesWithLoad(loadActivities);
 
   const weeks: TrainingLoadWeek[] = buckets.map((bucket, i) => {
-    const warningReasons = reasonsByWeek.get(bucket.weekStarting) ?? [];
+    const spikeReasons = reasonsByWeek.get(bucket.weekStarting) ?? [];
+    const missing = loadActivities.filter(
+      (a) =>
+        isLoadMissing(a) &&
+        getWeekStart(a.start_date_local) === bucket.weekStarting,
+    );
     const zones = hrZoneSummary([bucket]);
     const efficiency = pooledEfficiency([bucket]);
     return {
@@ -781,8 +929,14 @@ export function buildTrainingLoadData(
       elevationM: Math.round(bucket.elevationM),
       trendKm: i < trend.length ? Math.round(trend[i]! * 100) / 100 : null,
       inProgress: inProgress(bucket),
-      warning: warningReasons.length > 0,
-      warningReasons,
+      warning: spikeReasons.length > 0,
+      warningReasons:
+        missing.length > 0
+          ? [
+              ...spikeReasons,
+              `No training load for ${nameMissing(missing)}: the load of this week is too low.`,
+            ]
+          : spikeReasons,
       load: Math.round(bucket.load),
       loadByType: Object.fromEntries(
         Object.entries(bucket.loadByType).map(([type, load]) => [
@@ -808,6 +962,7 @@ export function buildTrainingLoadData(
     runOnly,
     current: options.current ?? null,
     source: options.source ?? null,
+    missingLoad: options.missingLoad ?? [],
     totals: {
       load: Math.round(weeks.reduce((sum, w) => sum + w.load, 0)),
       runs: weeks.reduce((sum, w) => sum + w.runs, 0),

@@ -27,7 +27,9 @@ export interface WeekSummary {
    * off at `endDate` (a past window). Its volume is only the days read.
    */
   inProgress?: boolean;
+  /** True for a volume spike only. */
   warning: boolean;
+  /** The spike reasons, then the week's activities with a missing load. */
   warningReasons: string[];
   /** Sum of icu_training_load over the included types this week. */
   load: number;
@@ -85,4 +87,6 @@ export interface TrainingLoadData {
   current: TrainingLoadCurrent | null;
   /** Where `current` came from: intervals.icu wellness, or computed locally. */
   source: "intervals.icu" | "computed" | null;
+  /** Warnings for activities with no training load. Absent in older payloads. */
+  missingLoad?: string[];
 }
