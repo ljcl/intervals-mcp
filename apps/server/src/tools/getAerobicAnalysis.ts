@@ -6,6 +6,7 @@ import {
   type AerobicStreams,
   computeAerobicAnalysis,
   interpretDecoupling,
+  REP_SESSION_DECOUPLING_NOTE,
 } from "../aerobicAnalysis";
 import {
   decouplingSensitivity,
@@ -25,6 +26,7 @@ import {
   gradeAdjustedSpeeds,
   resolveGapModel,
 } from "../hillAnalysis";
+import { lapsShowRepSession } from "../intervalAnalysis";
 import {
   getActivity,
   getSportSettings,
@@ -51,7 +53,7 @@ decoupling (the drift in output per heartbeat from the first to the second
 half of the moving time), the efficiency factor (metres per minute per beat
 on the gap and pace bases, watts per beat on the power basis) and, on the
 power basis, the intensity factor. Use it for long steady runs: "did my
-aerobic system hold up?" or "was this easy run actually easy?".
+aerobic system hold up?" or "was this easy run easy?".
 
 To compare two runs' efficiency, use compare-activities; for pacing drift
 over km splits, get-split-analysis.
@@ -59,7 +61,7 @@ over km splits, get-split-analysis.
 Notes:
 - Decoupling under +5% is excellent, +5 to +10% moderate, over +10% beyond
   current capacity for the duration; negative means the second half was
-  more efficient.
+  more efficient. A rep session gets no band.
 - The gap basis corrects speed for grade, from corrected elevation when
   the activity has it, so an out-uphill, back-downhill course is not drift.
   With no elevation data it uses raw pace and warns. The elevation source
@@ -545,7 +547,12 @@ export const getAerobicAnalysisTool = {
       const efficiencyFactor = analysis
         ? analysis.efficiencyFactor
         : (efficiencyFromApi as number);
-      const interpretation = interpretDecoupling(decouplingPct);
+      // A band beside the warning would still read as a verdict (#582).
+      const repSession = lapsShowRepSession(activity);
+      if (repSession) warnings.push(REP_SESSION_DECOUPLING_NOTE);
+      const interpretation = repSession
+        ? "not judged: a rep session"
+        : interpretDecoupling(decouplingPct);
 
       const structured = {
         activity_id: id,
@@ -693,9 +700,10 @@ export const getAerobicAnalysisTool = {
           "Breakdown not computed (both values came from intervals.icu); pass a basis or includeBreakdown: true to compute them from streams.",
         );
       }
-      lines.push(
-        "Bands: <+5% excellent, +5-10% moderate, >+10% over capacity; negative = warmed into it.",
-      );
+      if (!repSession)
+        lines.push(
+          "Bands: <+5% excellent, +5-10% moderate, >+10% over capacity; negative = warmed into it.",
+        );
       for (const warning of structured.warnings) {
         lines.push(`Warning: ${warning}`);
       }

@@ -110,7 +110,8 @@ breaking them has shipped bugs — do not work around them locally.
   the legacy `units.cadence` value. Swim SWOLF and distance
   per stroke: `swimStrokeMetrics` in `utils/running.ts`.
   Interval reps from laps: `selectCleanWorkLaps`/`repsFromLaps` in
-  `intervalAnalysis.ts`; similar-session rules: `intervalSimilarity.ts`.
+  `intervalAnalysis.ts`, `activityReps` there for a whole activity, and
+  `lapsShowRepSession` there for the run whose decoupling gets no band; similar-session rules: `intervalSimilarity.ts`.
   Rep session or 1 km/1 mile auto-laps, from a list row: `isRepSession` in
   `repSession.ts` (shared by `get-training-load` and `list-activities`).
   Running efficiency factor (m/min per beat): `speedEfficiencyFactor` in

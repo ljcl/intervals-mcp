@@ -6,12 +6,12 @@ import {
   formatSigned,
 } from "../formatters";
 import {
+  activityReps,
   computeIntervalAnalysis,
   type IntervalAnalysis,
   IntervalAnalysisError,
-  type IntervalLap,
   type IntervalStreams,
-  repsFromLaps,
+  toIntervalLap,
 } from "../intervalAnalysis";
 import { cadenceLabel, cadenceUnit } from "../intervalLaps";
 import {
@@ -30,7 +30,6 @@ import {
   getActivitiesByIds,
   getActivity,
   type IntervalsActivity,
-  type IntervalsInterval,
   searchActivitiesByIntervals,
 } from "../intervalsClient";
 import {
@@ -137,34 +136,6 @@ function repPaceText(rep: {
   return rep.speed_kmh != null ? `${rep.speed_kmh} km/h` : null;
 }
 
-/**
- * Thin adapter from one `icu_intervals` entry to the module's lap input.
- * Deliberately reads raw fields directly (distance, moving_time,
- * average_speed, average_cadence) rather than going through
- * `mapIntervalsToLaps`: that mapper's `LapEntry.average_cadence` is already
- * doubled to steps/min for a step-cadence type (display-ready), while
- * `intervalAnalysis.ts` averages/fades cadence in its raw per-leg form and
- * expects the controller to convert once for display (`cadenceSpm` below,
- * matching `getHillAnalysis.ts`'s convention). Reusing the doubled value
- * here would double-convert it for the lap path only.
- */
-function toIntervalLap(
-  interval: IntervalsInterval,
-  index: number,
-): IntervalLap {
-  return {
-    lapIndex: index + 1,
-    distanceM: interval.distance ?? 0,
-    movingTimeS: interval.moving_time ?? 0,
-    avgSpeedMs: interval.average_speed ?? null,
-    avgHr: interval.average_heartrate ?? null,
-    avgCadence: interval.average_cadence ?? null,
-    avgWatts: interval.average_watts ?? null,
-    type: interval.type ?? null,
-    intensity: interval.intensity ?? null,
-  };
-}
-
 const MAX_HR_SOURCE_TEXT = {
   athlete_max_hr: "athlete max HR",
   hr_zones: "top HR zone bound",
@@ -228,7 +199,7 @@ function bandText(search: SimilarSearchOutput): string {
  * searches only when this session has 2 or more typical reps. intervals.icu's
  * interval search gives the candidates, one bulk read gives their laps, and
  * each candidate is checked with the lap rules of the main analysis
- * (`repsFromLaps`). A failed search or bulk read degrades to `unavailable`
+ * (`activityReps`). A failed search or bulk read degrades to `unavailable`
  * with the typed cause: the main analysis is complete, and it is what the
  * athlete asked for first.
  */
@@ -327,9 +298,7 @@ async function findSimilarSessions(
     const activity = byId.get(row.id);
     if (!activity) continue;
     checked++;
-    const reps = repsFromLaps(
-      (activity.icu_intervals ?? []).map(toIntervalLap),
-    );
+    const reps = activityReps(activity);
     if (!reps) {
       skipped.no_clean_reps++;
       continue;
@@ -509,7 +478,7 @@ export const getIntervalAnalysisTool = {
           athleteMaxHr: activity.athlete_max_hr,
           hrZones: activity.icu_hr_zones,
         },
-        { indoor: isIndoor(activity) },
+        { indoor: isIndoor(activity), running: isPaceActivity(type) },
       );
       const cadenceUnitLabel = cadenceLabel(type);
       const similar = findSimilar

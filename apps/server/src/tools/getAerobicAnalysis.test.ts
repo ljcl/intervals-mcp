@@ -73,6 +73,43 @@ beforeEach(() => {
 });
 
 describe("get-aerobic-analysis", () => {
+  it("gives a rep session no band, and says why (#582)", async () => {
+    const lap = (distance: number, moving_time: number) => ({
+      distance,
+      moving_time,
+      average_speed: distance / moving_time,
+    });
+    mockedGetActivity.mockResolvedValue({
+      ...baseActivity,
+      decoupling: 6.4,
+      icu_efficiency_factor: 1.4,
+      icu_intervals: [
+        lap(2000, 720),
+        lap(1000, 240),
+        lap(400, 160),
+        lap(1000, 240),
+        lap(2000, 720),
+      ],
+    } as never);
+    const result = await getAerobicAnalysisTool.execute(
+      { id: "i1", includeBreakdown: false },
+      "key",
+    );
+    const text = result.content[0]!.text;
+    expect(text).toContain("Decoupling: +6.4%: not judged: a rep session");
+    expect(text).toContain("Warning: This is a rep session");
+    expect(text).not.toContain("Bands:");
+
+    // A ride's laps can alternate with the terrain, so its band stays.
+    const ride = await mockedGetActivity.mock.results[0]!.value;
+    mockedGetActivity.mockResolvedValue({ ...ride, type: "Ride" });
+    const other = await getAerobicAnalysisTool.execute(
+      { id: "i1", includeBreakdown: false },
+      "key",
+    );
+    expect(other.content[0]!.text).toContain("+6.4%: moderate");
+  });
+
   it("computes from streams on the base fixture (null API decoupling/EF) on the pace basis", async () => {
     mockedGetActivity.mockResolvedValue(baseActivity);
     mockedGetActivityStreams.mockResolvedValue(baseStreams);

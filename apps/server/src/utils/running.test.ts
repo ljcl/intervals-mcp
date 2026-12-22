@@ -267,31 +267,18 @@ describe("gapPace", () => {
 });
 
 describe("assessCadence", () => {
-  it("returns low assessment for cadence under 160", () => {
-    expect(assessCadence(155)).toContain("low");
-  });
+  it.each([155, 165, 175, 195])(
+    "gives %d spm no grade and no advice",
+    (spm) => {
+      const text = assessCadence(spm);
+      expect(text).toContain(`${spm} spm`);
+      expect(text).toContain("rises with pace");
+      expect(text).not.toMatch(/low|good|excellent|improve|increas/);
+    },
+  );
 
-  it("returns moderate for cadence 160-169", () => {
-    expect(assessCadence(165)).toContain("moderate");
-  });
-
-  it("returns good for cadence 170-179", () => {
-    expect(assessCadence(175)).toBe("good");
-  });
-
-  it("returns very good for cadence 180-189", () => {
-    expect(assessCadence(185)).toBe("very good");
-  });
-
-  it("returns excellent for cadence 190+", () => {
-    expect(assessCadence(195)).toBe("excellent");
-  });
-
-  it("returns null for null input", () => {
+  it("returns null without a cadence", () => {
     expect(assessCadence(null)).toBeNull();
-  });
-
-  it("returns null for undefined input", () => {
     expect(assessCadence(undefined)).toBeNull();
   });
 });

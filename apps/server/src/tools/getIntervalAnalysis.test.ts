@@ -300,9 +300,9 @@ describe("get-interval-analysis", () => {
       icu_intervals: [
         lap(2000, 700, 138, 82),
         lap(800, 190, 170, 92),
-        lap(400, 240, 148, 84),
+        lap(400, 190, 148, 84),
         lap(800, 192, 174, 92),
-        lap(400, 240, 150, 84),
+        lap(400, 190, 150, 84),
         lap(800, 191, 176, 92),
         lap(1500, 520, 142, 82),
       ],
@@ -327,6 +327,7 @@ describe("get-interval-analysis", () => {
       "test-key",
     );
 
+    expect(result.structuredContent?.reasoning).toContain("2 jog recoveries");
     const structured = result.structuredContent as {
       source: string;
       reps: Array<{ avg_cadence: number | null }>;

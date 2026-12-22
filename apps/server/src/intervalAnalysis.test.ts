@@ -9,6 +9,7 @@ import {
   IntervalAnalysisError,
   type IntervalLap,
   type IntervalStreams,
+  lapsShowRepSession,
   REST_LONG_STOP_MIN_SECONDS,
   REST_RECOVERY_MAX_SECONDS,
   REST_URBAN_MAX_SECONDS,
@@ -429,6 +430,84 @@ describe("computeIntervalAnalysis — lap path", () => {
     expect(analysis.confidence).toBe("high");
     expect(analysis.reasoning).toContain("clean structured laps");
   });
+
+  describe("recoveries and stops (#582)", () => {
+    const sixByOneKm = (jogSeconds: number) => [
+      lap(1, 2000, 720),
+      ...Array.from({ length: 6 }, (_, i) => [
+        lap(2 + 2 * i, 1000, 240),
+        // The last recovery runs into the cool-down.
+        ...(i < 5 ? [lap(3 + 2 * i, 400, jogSeconds)] : []),
+      ]).flat(),
+      lap(13, 1500, 540),
+    ];
+    const analyse = (jogSeconds: number, running = true) =>
+      computeIntervalAnalysis(
+        buildStreams([easy(600), stop(30), easy(1800)]),
+        sixByOneKm(jogSeconds),
+        {},
+        { running },
+      ).reasoning;
+
+    it("counts jog recoveries from the laps, apart from the stops", () => {
+      const reasoning = analyse(160);
+      expect(reasoning).toContain("5 jog recoveries");
+      expect(reasoning).toContain(
+        "1 stop in the whole activity, which can be inside a recovery (1 traffic lights, 0 after a fast effort",
+      );
+      expect(reasoning).not.toContain("interval recoveries");
+    });
+
+    it("does not call a walk, or another sport's recovery, a jog", () => {
+      expect(analyse(300)).toContain("5 easy recoveries");
+      expect(analyse(160, false)).toContain("5 easy recoveries");
+    });
+
+    it("counts one recovery for several slow laps in a row", () => {
+      const laps = [
+        lap(1, 2000, 720),
+        lap(2, 1000, 240),
+        lap(3, 200, 80),
+        lap(4, 200, 80),
+        lap(5, 1000, 240),
+        lap(6, 1500, 540),
+      ];
+      expect(
+        computeIntervalAnalysis(
+          buildStreams([easy(2400)]),
+          laps,
+          {},
+          { running: true },
+        ).reasoning,
+      ).toContain("1 jog recovery between");
+    });
+  });
+
+  it.each([
+    [40, "little"],
+    [200, "moderate"],
+  ])(
+    "words %d s near max HR as support once the reps are confirmed (#582)",
+    (hardSeconds, word) => {
+      const streams = buildStreams([
+        easy(2400 - hardSeconds),
+        easy(hardSeconds, { hr: 180 }),
+      ]);
+      const athlete = { athleteMaxHr: 190 };
+      const confirmed = computeIntervalAnalysis(
+        streams,
+        structuredLaps,
+        athlete,
+      );
+      expect(confirmed.isIntervals).toBe(true);
+      expect(confirmed.hrSignal?.assessment).toMatch(
+        new RegExp(`^${word} time near max HR: fits reps`),
+      );
+      const steady = computeIntervalAnalysis(streams, [], athlete);
+      expect(steady.isIntervals).toBe(false);
+      expect(steady.hrSignal?.assessment).toMatch(/ambiguous|easy continuous/);
+    },
+  );
 
   it("falls back to streams when lap speeds are corrupted", () => {
     const corrupted = [
@@ -1062,5 +1141,74 @@ describe("error handling", () => {
     for (const rep of analysis.reps) {
       expect(rep.distanceM).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("lapsShowRepSession (#582)", () => {
+  type Row = [distance: number, seconds: number, gapSeconds?: number];
+  const shows = (rows: Row[], type = "Run", labels?: string[]) =>
+    lapsShowRepSession({
+      type,
+      icu_intervals: rows.map(([distance, moving_time, gap], i) => ({
+        distance,
+        moving_time,
+        average_speed: distance / moving_time,
+        gap: gap === undefined ? null : distance / gap,
+        type: labels?.[i] ?? null,
+      })),
+    });
+  const times = <T>(n: number, ...items: T[]) =>
+    Array.from({ length: n }, () => items).flat();
+  const session: Row[] = [
+    [2000, 720],
+    ...times<Row>(6, [1000, 240], [400, 160]),
+    [1500, 540],
+  ];
+
+  it("sees a rep session on a run, and not on another sport", () => {
+    expect(shows(session)).toBe(true);
+    expect(shows(session, "Ride")).toBe(false);
+  });
+
+  it("sees short reps, and not strides after a steady run", () => {
+    expect(
+      shows([
+        [2000, 720],
+        ...times<Row>(8, [200, 40], [200, 100]),
+        [1500, 540],
+      ]),
+    ).toBe(true);
+    expect(
+      shows([
+        [7000, 2310],
+        ...times<Row>(6, [100, 20], [100, 60]),
+        [1000, 340],
+      ]),
+    ).toBe(false);
+  });
+
+  it("does not take downhill kilometres for reps", () => {
+    const rolling = [330, 300, 350, 300, 350, 300, 345, 330, 335];
+    expect(shows(rolling.map((s): Row => [1000, s, 325]))).toBe(false);
+    // Nothing to test the grade with: not called a session.
+    expect(shows(rolling.map((s): Row => [1000, s]))).toBe(false);
+    // 2 km laps are split by distance too.
+    expect(
+      shows(
+        [660, 660, 600, 660, 602, 660, 660].map((s): Row => [2000, s, 655]),
+      ),
+    ).toBe(false);
+  });
+
+  it("keeps equal-length reps that hold on grade-adjusted speed, or by label", () => {
+    const flat = [340, 240, 340, 240, 340, 240, 340];
+    expect(shows(flat.map((s): Row => [1000, s, s]))).toBe(true);
+    expect(
+      shows(
+        flat.map((s): Row => [1000, s]),
+        "Run",
+        flat.map((s) => (s === 240 ? "WORK" : "RECOVERY")),
+      ),
+    ).toBe(true);
   });
 });

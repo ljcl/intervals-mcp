@@ -1,5 +1,10 @@
 import { round } from "./formatters";
 import { hasRealSample, interpolateNulls } from "./hillAnalysis";
+import {
+  type IntervalsActivity,
+  type IntervalsInterval,
+} from "./intervalsClient";
+import { isPaceActivity } from "./utils/running";
 
 /**
  * Urban-stop-aware interval detection for `get-interval-analysis`.
@@ -427,9 +432,17 @@ function isAutoLapSet(laps: IntervalLap[]): boolean {
   return atAutoDistance / full.length >= AUTO_LAP_SHARE;
 }
 
+/**
+ * Between-rep laps at least this fast (m/s, about 8:20 /km) on a run are
+ * called a jog; slower ones may be a walk, so they are only called easy.
+ */
+const JOG_MIN_SPEED_MS = 2;
+
 export interface CleanLapSet {
   /** Work reps: runs of consecutive fast laps, in lap order. */
   blocks: IntervalLap[][];
+  /** The slower laps between block k and block k + 1, one entry per gap. */
+  recoveries: IntervalLap[][];
   /**
    * intervals.icu's WORK/RECOVERY labels against the speed split: `agree`
    * when every fast lap is WORK and every lap between blocks is RECOVERY,
@@ -547,6 +560,7 @@ export function selectCleanWorkLaps(laps: IntervalLap[]): CleanLapSet | null {
 
   return {
     blocks,
+    recoveries: gaps,
     labels,
     autoLaps,
     slivers: laps.length - valid.length,
@@ -606,6 +620,91 @@ function lapReps(laps: IntervalLap[], blocks: IntervalLap[][]): WorkRep[] {
 export function repsFromLaps(laps: IntervalLap[]): WorkRep[] | null {
   const clean = selectCleanWorkLaps(laps);
   return clean ? lapReps(laps, clean.blocks) : null;
+}
+
+/**
+ * Thin adapter from one `icu_intervals` entry to the module's lap input.
+ * Deliberately reads raw fields directly (distance, moving_time,
+ * average_speed, average_cadence) rather than going through
+ * `mapIntervalsToLaps`: that mapper's `LapEntry.average_cadence` is already
+ * doubled to steps/min for a step-cadence type (display-ready), while
+ * `intervalAnalysis.ts` averages/fades cadence in its raw per-leg form and
+ * expects the tool to convert once for display (`cadenceSpm`). Reusing the doubled value
+ * here would double-convert it for the lap path only.
+ */
+export function toIntervalLap(
+  interval: IntervalsInterval,
+  index: number,
+): IntervalLap {
+  return {
+    lapIndex: index + 1,
+    distanceM: interval.distance ?? 0,
+    movingTimeS: interval.moving_time ?? 0,
+    avgSpeedMs: interval.average_speed ?? null,
+    avgHr: interval.average_heartrate ?? null,
+    avgCadence: interval.average_cadence ?? null,
+    avgWatts: interval.average_watts ?? null,
+    type: interval.type ?? null,
+    intensity: interval.intensity ?? null,
+  };
+}
+
+/** The reps of an activity from its own `icu_intervals`; null with no clean reps. */
+export const activityReps = (
+  activity: Pick<IntervalsActivity, "icu_intervals">,
+): WorkRep[] | null =>
+  repsFromLaps((activity.icu_intervals ?? []).map(toIntervalLap));
+
+/** Least share of the lap time the reps take in a rep session. */
+const REP_SESSION_MIN_SHARE = 0.1;
+
+/** The shortest usual auto-lap: 1 km, less the tolerance. */
+const MIN_AUTO_LAP_M = 1000 * (1 - AUTO_LAP_TOLERANCE);
+
+/** True when most full laps have one length: split by distance, not by effort. */
+function isEqualLapSet(laps: IntervalLap[]): boolean {
+  const full = laps.filter((lap) => !isSliverLap(lap)).slice(0, -1);
+  if (full.length < 3) return false;
+  const length = upperMedian(full.map((lap) => lap.distanceM));
+  // 200 m on, 200 m off is a session: nobody auto-laps that short.
+  if (length < MIN_AUTO_LAP_M) return false;
+  const equal = full.filter(
+    (lap) => Math.abs(lap.distanceM - length) <= length * AUTO_LAP_TOLERANCE,
+  );
+  return equal.length / full.length >= AUTO_LAP_SHARE;
+}
+
+/**
+ * True when a run's laps show a rep session, so its decoupling gets no band
+ * (#582). Stricter than {@link activityReps}: strides after a steady run are
+ * reps, but too little of it to matter, and on laps of one length a fast lap
+ * can be a downhill km, so the reps must hold on grade-adjusted speed too.
+ * A session that only its standing rests show, or one with no cool-down lap,
+ * is not seen here. `isRepSession` (`repSession.ts`) is the test for a list
+ * row, which carries no laps.
+ */
+export function lapsShowRepSession(
+  activity: Pick<IntervalsActivity, "icu_intervals" | "type">,
+): boolean {
+  if (!isPaceActivity(activity.type ?? "")) return false;
+  const intervals = activity.icu_intervals ?? [];
+  const laps = intervals.map(toIntervalLap);
+  const clean = selectCleanWorkLaps(laps);
+  if (!clean) return false;
+  const seconds = (set: IntervalLap[]) =>
+    set.reduce((sum, lap) => sum + lap.movingTimeS, 0);
+  if (seconds(clean.blocks.flat()) < REP_SESSION_MIN_SHARE * seconds(laps))
+    return false;
+  if (clean.labels === "agree" || !isEqualLapSet(laps)) return true;
+  const graded = laps.map((lap, i) => ({
+    ...lap,
+    avgSpeedMs: intervals[i]?.gap ?? null,
+  }));
+  return (
+    graded.every(
+      (lap, i) => lap.avgSpeedMs !== null || isSliverLap(laps[i]!),
+    ) && selectCleanWorkLaps(graded) !== null
+  );
 }
 
 /** Pace/HR/cadence drift across reps: last rep vs first. */
@@ -683,10 +782,13 @@ export function resolveAthleteMaxHr(
  * ≥ 88% of the athlete's max HR. Without an athlete max HR it falls back to
  * this run's own peak, which cannot tell easy from hard (on an easy run the
  * peak is low too), so that assessment says so and makes no call.
+ * `confirmedIntervals` words the share as support: the reps already gave the
+ * verdict, so a moderate or low share is no doubt about it (#582).
  */
 export function computeHrSignal(
   streams: IntervalStreams,
   athlete: AthleteHr = {},
+  confirmedIntervals = false,
 ): HrSignal | null {
   const { time, heartrate, moving } = streams;
   if (!heartrate || heartrate.length === 0) return null;
@@ -719,9 +821,11 @@ export function computeHrSignal(
       ? "no athlete max HR recorded: time near this run's own peak cannot tell an easy run from a hard one"
       : share >= HR_HIGH_INTENSITY_SHARE
         ? "substantial time near max HR: consistent with a hard workout"
-        : share < 0.05
-          ? "little time near max HR: consistent with an easy continuous effort"
-          : "moderate time near max HR: ambiguous between tempo and intervals";
+        : confirmedIntervals
+          ? `${share < 0.05 ? "little" : "moderate"} time near max HR: fits reps that are short or below maximum effort`
+          : share < 0.05
+            ? "little time near max HR: consistent with an easy continuous effort"
+            : "moderate time near max HR: ambiguous between tempo and intervals";
   return {
     maxHr,
     maxHrSource: resolved.source,
@@ -734,7 +838,7 @@ export function computeIntervalAnalysis(
   streams: IntervalStreams,
   laps: IntervalLap[] = [],
   athlete: AthleteHr = {},
-  options: { indoor?: boolean } = {},
+  options: { indoor?: boolean; running?: boolean } = {},
 ): IntervalAnalysis {
   const indoor = options.indoor === true;
   if (
@@ -860,7 +964,7 @@ export function computeIntervalAnalysis(
     source === "laps" ? reps.length >= 2 : reps.length >= 2 && recoveries >= 1;
 
   const fade = isIntervals ? computeFade(reps) : null;
-  const hrSignal = computeHrSignal(streams, athlete);
+  const hrSignal = computeHrSignal(streams, athlete, isIntervals);
   if (hrSignal?.maxHrSource === "activity_peak") {
     warnings.push(
       "The activity has no athlete max HR or HR zones; the HR signal is measured against this run's own peak and is not used as evidence.",
@@ -890,12 +994,32 @@ export function computeIntervalAnalysis(
     confidence = "medium";
   }
 
-  const reasonBits = [
-    `${rests.length} rests detected` +
-      (rests.length > 0
-        ? ` (${counts.traffic_light} ${indoor ? "short stops" : "traffic lights"}, ${counts.recovery} interval recoveries, ${counts.long_stop} long stops, ${counts.other_stop} unclassified)`
-        : ""),
-  ];
+  const stopCounts = (recoveryWord: string) =>
+    rests.length > 0
+      ? ` (${counts.traffic_light} ${indoor ? "short stops" : "traffic lights"}, ${counts.recovery} ${recoveryWord}, ${counts.long_stop} long stops, ${counts.other_stop} unclassified)`
+      : "";
+  // With reps from laps, a recovery is a slower lap, and a stop is something
+  // else: one count of both read as "0 interval recoveries" for a session
+  // with jog recoveries (#582).
+  const reasonBits: string[] = [];
+  if (cleanLaps) {
+    const n = cleanLaps.recoveries.length;
+    const jogged =
+      options.running === true &&
+      cleanLaps.recoveries.every((gap) => blockSpeed(gap) >= JOG_MIN_SPEED_MS);
+    reasonBits.push(
+      `${n} ${jogged ? "jog" : "easy"} ${n === 1 ? "recovery" : "recoveries"} between the reps, from the laps`,
+    );
+    if (streams.moving) {
+      reasonBits.push(
+        `${rests.length} ${rests.length === 1 ? "stop" : "stops"} in the whole activity, which can be inside a recovery${stopCounts("after a fast effort")}`,
+      );
+    }
+  } else {
+    reasonBits.push(
+      `${rests.length} rests detected${stopCounts("interval recoveries")}`,
+    );
+  }
   if (standingStart) {
     reasonBits.push(
       `${Math.round(standingStart.durationS)} s standing start ignored`,
