@@ -169,6 +169,7 @@ export const getTrainingLoadTool = {
         current,
         source,
         activityTypesIncluded,
+        missingLoad,
       } = await loadTrainingLoadInputs(
         apiKey,
         { days, runOnly, end },
@@ -313,6 +314,7 @@ export const getTrainingLoadTool = {
               : "."),
         );
       }
+      warnings.push(...missingLoad);
       warnings.push(
         "Weekly volume and volume-spike warnings are computed from " +
           "Run/TrailRun/VirtualRun activities only.",

@@ -25,6 +25,7 @@ import {
   type IntervalsSportSettings,
   type IntervalsWellness,
   listActivities as listActivitiesFn,
+  listPlannedWorkouts as listPlannedWorkoutsFn,
   splitDateRangeIntoWindows,
 } from "./intervalsClient";
 import { addDays } from "./utils/localDate";
@@ -50,6 +51,8 @@ vi.mock("./intervalsClient", async (importOriginal) => {
     getWellness: vi.fn(),
     getAthleteFormAsPercent: vi.fn(async () => false),
     listActivities: vi.fn(),
+    // The calendar plan behind calendarPlan; empty unless a test plans it.
+    listPlannedWorkouts: vi.fn(async () => []),
   };
 });
 
@@ -829,6 +832,41 @@ describe("training load handlers", () => {
     ).toEqual(textWarnings);
   });
 
+  it("the cards' data names an activity with no training load (#580)", async () => {
+    const activities = [
+      intervalsRun({
+        id: "i1",
+        name: "Tempo",
+        start_date_local: "2026-05-27T07:00:00",
+        icu_training_load: null,
+        pace_load: 71,
+      }),
+    ];
+    const dataOf = async (tool: string) => {
+      mockedIntervalsList.mockResolvedValueOnce(activities);
+      mockedWellness.mockResolvedValueOnce([]);
+      const result = await dispatchToolCall(tool, { days: 28 });
+      return JSON.parse(result.content[0]?.text ?? "");
+    };
+
+    const load = (await dataOf("get-training-load-data")) as {
+      weeks: { warning: boolean; warningReasons: string[] }[];
+    };
+    expect(load.weeks[0]).toMatchObject({
+      warning: false,
+      warningReasons: [
+        'No training load for 2026-05-27 "Tempo": the load of this week is too low.',
+      ],
+    });
+
+    const fitness = (await dataOf("get-fitness-trend-data")) as {
+      warnings: string[];
+    };
+    expect(fitness.warnings.join(" ")).toContain(
+      '2026-05-27 "Tempo" (i1, Run, pace load 71)',
+    );
+  });
+
   it("get-training-load and get-training-load-data compare with the 4 weeks before the window alike (#60)", async () => {
     // TL_TODAY is a Monday: the window starts on 2026-05-04. Before it, 3
     // weeks of 40 km and a 10 km recovery week. The return to 40 km is no
@@ -1231,6 +1269,52 @@ describe("fitness trend handlers", () => {
       [inDays(2), 71],
       [inDays(3), 72],
     ]);
+  });
+
+  it("the card's payload and the view's text both end the calendar plan at its last workout (#579)", async () => {
+    mockedWellness.mockResolvedValue([
+      ...wellnessSeries(TODAY, 91, 21, 80),
+      // Form reaches 0 on day 4; the last planned workout is on day 2.
+      ...Array.from({ length: 6 }, (_, i) => ({
+        id: inDays(i + 1),
+        ctl: 60,
+        atl: 66 - i * 2,
+        ctlLoad: i < 2 ? 40 : 0,
+        atlLoad: i < 2 ? 40 : 0,
+      })),
+    ]);
+    mockedIntervalsList.mockResolvedValue([]);
+    vi.mocked(listPlannedWorkoutsFn).mockResolvedValue([
+      { id: 1, start_date_local: `${inDays(2)}T00:00:00`, type: "Run" },
+    ]);
+    const args = { calendarPlan: true, projectDays: 6 };
+
+    const data = JSON.parse(
+      (await dispatchToolCall("get-fitness-trend-data", args)).content[0]
+        ?.text ?? "",
+    );
+    const view = await dispatchToolCall("view-fitness-trend", args);
+
+    expect(data.calendarPlanEnd).toEqual({
+      date: inDays(2),
+      certain: true,
+      nextDate: null,
+      laterRest: [],
+    });
+    expect(data.tsbPositiveDate).toBeNull();
+    expect(data.restPositiveDate).toBe(inDays(4));
+    const note = `planned workouts up to ${inDays(2)}`;
+    expect(data.warnings.join(" ")).toContain(note);
+    expect(view.content[0]?.text).toContain(note);
+
+    // The view's own text, when the twin fails.
+    mockedIntervalsList.mockRejectedValueOnce(new Error("offline"));
+    const own = await dispatchToolCall("view-fitness-trend", args);
+    expect(own.content[0]?.text).toContain("Source: intervals.icu");
+    expect(own.content[0]?.text).toContain(note);
+    mockedWellness.mockReset();
+    mockedIntervalsList.mockReset();
+    vi.mocked(listPlannedWorkoutsFn).mockReset().mockResolvedValue([]);
   });
 
   it("get-fitness-trend-data solves a taper in camelCase for the app", async () => {

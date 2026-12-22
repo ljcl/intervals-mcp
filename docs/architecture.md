@@ -485,6 +485,20 @@ gave different warnings for the same weeks (#43). Only the last week can be
 partial now (the week in progress, or a week cut off at a past `newest`), and
 no rule uses it as a baseline or in an average.
 
+The weekly efficiency counts steady runs only. Which runs are steady is
+`isRepSession` in `repSession.ts`, which `list-activities` also asks before it
+names reps: intervals.icu groups 1 km auto-laps like reps, and counting groups
+left those runs out of the trend (#581).
+
+An activity with no `icu_training_load` adds 0 to every load sum, and
+intervals.icu's own `atlLoad` has nothing for it either, so whole-body ATL and
+CTL are too low as well. Which activities should have had one is
+`isLoadMissing` in `trainingLoad.ts`: a run, or any sport with a part load
+(pace, heart rate or power). `missingLoadWarnings` beside it writes the text
+for both trend tools; `buildTrainingLoadData` puts the same activities in the
+week's `warningReasons` and leaves `warning` false, because that flag means a
+volume spike (#580). The missing load is named, never estimated.
+
 The timeline and the run weeks used to stop at the last week with activity,
 so a layoff that was still going on did not count: an athlete who had not run
 for 2 weeks got the averages and a "limited data" trend of the weeks before.
@@ -655,6 +669,17 @@ reports `projection_source: "intervals.icu calendar"`. They go through
 `ctlAtlTsb` only, never `projectLoads`, which feeds one load into both CTL and
 ATL while these rows carry separate `ctlLoad` and `atlLoad`. Whole-body and
 window-ends-today only; elsewhere the option is ignored with a warning.
+
+intervals.icu has a row for every future day, planned or not, so the rows do
+not show where the plan ends (#579). `calendarPlan.ts` finds it: the last day
+with a planned workout (`listPlannedWorkouts`, read `PLAN_GAP_DAYS` past the
+projection) or with a load, unless the next workout follows within
+`PLAN_GAP_DAYS`. It also words the warnings, so the tool, the card and the
+view's own text agree. A date form turns positive after that day goes to
+`restPositiveDate`, never `tsbPositiveDate`: the output field is read as the
+plan's result, and the warning carries the later date. A failed calendar read
+degrades to the last day with a load (`certain: false`); a cancelled call
+still stops.
 
 **Past windows (#80).** `get-training-load`, `get-fitness-trend` and their
 app pairs take an optional `newest`, and `days` counts back from it: a

@@ -535,7 +535,9 @@ CTL/ATL/TSB follow `runOnly`.
   and `hrZoneRunsLeftOut`, from the same `aggregateWeeks` buckets (#395): the
   app shows the payload's split as it is (the server computed it with
   `intensitySplit`) and never re-derives it. The tooltip shows the reason as the
-  server wrote it; the narration and model context call the weeks volume
+  server wrote it. A week with an activity that has no training load has a
+  reason too, but no `warning` flag, so its bar is not coloured as a spike
+  (#580), and `missingLoad` puts the full warnings in the model context; the narration and model context call the weeks volume
   spikes, not injury risk.
 - The current week carries `inProgress: true` and `trendKm: null`: it draws
   as a light dashed bar with a "This week so far" legend key, the trend line
@@ -736,7 +738,13 @@ card's subtitle is `lookbackLabel` (`packages/data`): "Last 90 days", or
   intervals.icu's calendar plan projection when `calendarPlan` is set (the
   payload's `projectionSource`), else rest projection; legend, tooltip and
   handover label say which (`projectionLabel`), because a prescribed number
-  reading as recorded is the worst outcome. `TaperPlanList.tsx` prints weeks under the
+  reading as recorded is the worst outcome. When a calendar projection runs
+  past the last planned day (`calendarPlanEnd`), the later days are rest:
+  `restAfterDate` gives the second dashed line ("rest"), each tooltip day its
+  own name (`projectionDayLabel`), a later planned day ends the rest
+  (`restUntilDate`), and the narration and context summary the
+  form on that day. The tile then says "Fresh if resting"
+  (`restPositiveDate`). `TaperPlanList.tsx` prints weeks under the
   chart, hides with the plan toggle.
 - One legend toggle **per band kind present** (`countBandKinds`): a window
   routinely carries fatigue and ramp bands at once and reads as one smear
@@ -760,7 +768,7 @@ card's subtitle is `lookbackLabel` (`packages/data`): "Last 90 days", or
   `plan` the landing scope has no rows for (a scope still loading is given the
   benefit of the doubt), naming series by the value the schema accepts. The
   reply and the context summary list what is hidden the same way, noting what
-  the legend calls the plan ("taper plan", "calendar plan projection" or "rest projection"). The reply
+  the legend calls the plan ("taper plan", "calendar plan projection", "calendar plan, then rest", "calendar plan with a rest gap" or "rest projection"). The reply
   claims "Showing" only for a chart that is drawn (`landingFor` reads the
   landing scope's render state): a scope still loading is "Switching to ...;
   it is still loading", a failed fetch is an error carrying what the card

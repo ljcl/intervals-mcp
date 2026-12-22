@@ -609,6 +609,33 @@ describe("formatActivityDetailText", () => {
     expect(detail.feel).toBe(1);
   });
 
+  it("says a run's training load is missing beside its part loads (#580)", () => {
+    const loadLine = (overrides: Partial<IntervalsActivity>) =>
+      formatActivityDetailText(
+        mapActivityDetail(
+          {
+            ...runActivityWithIntervals,
+            icu_training_load: null,
+            hr_load: 64,
+            pace_load: 71,
+            ...overrides,
+          },
+          sportSettingsRun,
+        ),
+      )
+        .split("\n")
+        .find((l) => l.startsWith("Load:"));
+
+    expect(loadLine({})).toMatch(
+      /^Load: training load missing, hr load 64, pace load 71/,
+    );
+    expect(loadLine({ icu_training_load: 0 })).toMatch(/^Load: load 0, /);
+    expect(loadLine({ source: "STRAVA" })).not.toContain("missing");
+    expect(
+      loadLine({ type: "WeightTraining", hr_load: null, pace_load: null }),
+    ).not.toContain("missing");
+  });
+
   it("prints step length but not stride, which is the same per-step distance", () => {
     const detail = mapActivityDetail(
       runActivityWithIntervals,

@@ -1,10 +1,14 @@
 import { formatShortDate, formatSignedTsb } from "@intervals-mcp/data";
 import {
   BAND_LABELS,
+  finalRestAfter,
   isPastWindow,
   isPlanned,
   planDays,
+  planEndDoubt,
   projectionLabel,
+  restAfterDate,
+  restUntilDate,
 } from "./normalize";
 import { type FitnessTrendData, type TrendBand } from "./types";
 
@@ -97,10 +101,16 @@ export function buildTrendA11y(
   const plan = visibility.showPlan ? planDays(data) : [];
   if (plan.length > 0) {
     const landing = plan[plan.length - 1]!;
+    const restAfter = restAfterDate(data);
+    const restUntil = restUntilDate(data);
+    const finalRest = finalRestAfter(data);
+    const planEnd = plan.find((day) => day.date === restAfter);
     parts.push(
-      isPlanned(data)
-        ? `A dashed ${plan.length}-day taper plan continues the curves to ${fullDate(landing.date)}, landing on form ${formatSignedTsb(landing.tsb)}.`
-        : `A dashed ${plan.length}-day ${projectionLabel(data).toLowerCase()} continues the curves to ${fullDate(landing.date)}, reaching form ${formatSignedTsb(landing.tsb)}.`,
+      planEnd
+        ? `A dashed ${plan.length}-day projection continues the curves to ${fullDate(landing.date)}: the calendar plan to ${fullDate(planEnd.date)}${planEndDoubt(data)}, at form ${formatSignedTsb(planEnd.tsb)}, then rest${restUntil ? ` until ${fullDate(restUntil)}` : ""}${finalRest ? ` and again after ${fullDate(finalRest)}` : ""}, reaching form ${formatSignedTsb(landing.tsb)}.`
+        : isPlanned(data)
+          ? `A dashed ${plan.length}-day taper plan continues the curves to ${fullDate(landing.date)}, landing on form ${formatSignedTsb(landing.tsb)}.`
+          : `A dashed ${plan.length}-day ${projectionLabel(data).toLowerCase()} continues the curves to ${fullDate(landing.date)}, reaching form ${formatSignedTsb(landing.tsb)}.`,
     );
   }
 

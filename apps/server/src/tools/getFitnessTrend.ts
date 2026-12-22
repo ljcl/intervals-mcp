@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { restStretchesText } from "../calendarPlan";
 import { getTimeZone } from "../config";
 import {
   type FitnessTrendDay,
@@ -277,6 +278,8 @@ export const getFitnessTrendTool = {
         current,
         projection,
         tsbPositiveDate,
+        calendarPlanEnd,
+        restPositiveDate,
         projectionSource,
         taper,
         activityTypesIncluded,
@@ -330,6 +333,8 @@ export const getFitnessTrendTool = {
         daily: displaySeries,
         projection,
         projection_source: projectionSource,
+        // Null when form turns positive only after the calendar plan ends:
+        // the warning then gives that date and says that it takes rest (#579).
         tsb_positive_date: tsbPositiveDate,
         taper,
         activity_types_included: activityTypesIncluded,
@@ -374,17 +379,31 @@ export const getFitnessTrendTool = {
       }
 
       if (resolvedProjectDays > 0 && projection.length > 0) {
-        output += `**Projection (${resolvedProjectDays} days${projectionSource ? `, ${projectionSource}: intervals.icu's projection from the planned workouts` : typedPlannedLoads ? ", planned load" : ", zero load"})**\n`;
+        const nextPlanned = calendarPlanEnd?.nextDate ?? null;
+        const resumes =
+          nextPlanned !== null && nextPlanned <= projection.at(-1)!.date;
+        output += `**Projection (${resolvedProjectDays} days${projectionSource ? `, ${projectionSource}: ${calendarPlanEnd?.date === null ? `no planned load ${resumes ? `before ${calendarPlanEnd.nextDate}, so rest until then` : "found, so all rest"}` : "intervals.icu's projection from the planned workouts"}` : typedPlannedLoads ? ", planned load" : ", zero load"})**\n`;
         if (tsbPositiveDate === endDate) {
           output += `  TSB is already positive today (${endDate})\n`;
         } else if (tsbPositiveDate) {
           output += `  TSB returns positive on ${tsbPositiveDate}\n`;
+        } else if (restPositiveDate) {
+          output += `  TSB returns positive on ${restPositiveDate}, but only by resting: the plan has a gap or ends before that day\n`;
         } else {
           output += `  TSB stays negative for the whole projection\n`;
         }
+        const planEnd = projection.find(
+          (day) => day.date === calendarPlanEnd?.date,
+        );
+        if (planEnd) {
+          output += `  ${calendarPlanEnd?.certain ? "Last planned day" : "Last day with a planned load"} (${planEnd.date}): CTL ${planEnd.ctl}, TSB ${formatSigned(planEnd.tsb)}\n`;
+        }
         const last = projection[projection.length - 1];
         if (last) {
-          output += `  End of projection (${last.date}): CTL ${last.ctl}, TSB ${formatSigned(last.tsb)}\n`;
+          const rest = calendarPlanEnd
+            ? ` (all rest ${restStretchesText(calendarPlanEnd, endDate, last.date)})`
+            : "";
+          output += `  End of projection (${last.date}): CTL ${last.ctl}, TSB ${formatSigned(last.tsb)}${rest}\n`;
         }
         output += `\n`;
       }

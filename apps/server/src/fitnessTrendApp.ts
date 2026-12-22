@@ -8,6 +8,7 @@
  * carrying only what the chart draws.
  */
 
+import { type CalendarPlanEnd } from "./calendarPlan";
 import { type FitnessTrendDay, type FitnessTrendResult } from "./fitnessTrend";
 
 export interface TrendBandData {
@@ -102,6 +103,13 @@ export interface FitnessTrendAppData {
   warnings?: string[];
   /** Where `projection` came from; see {@link FitnessTrendAppMeta.projectionSource}. */
   projectionSource?: string | null;
+  /**
+   * Where the calendar plan ends, when `projection` runs past it: the later
+   * days are rest (#579). Null when the plan covers the projection.
+   */
+  calendarPlanEnd?: CalendarPlanEnd | null;
+  /** First day form turns positive after that end; `tsbPositiveDate` is then null. */
+  restPositiveDate?: string | null;
 }
 
 export interface FitnessTrendAppMeta {
@@ -127,6 +135,10 @@ export interface FitnessTrendAppMeta {
   warnings?: string[];
   /** "intervals.icu calendar" when the projection is intervals.icu's own from the plan, else null. */
   projectionSource?: string | null;
+  /** See {@link FitnessTrendAppData.calendarPlanEnd}. */
+  calendarPlanEnd?: CalendarPlanEnd | null;
+  /** See {@link FitnessTrendAppData.restPositiveDate}. */
+  restPositiveDate?: string | null;
 }
 
 /** Map a computed trend to the app's wire shape. */
@@ -180,5 +192,7 @@ export function mapFitnessTrendApp(
     activityTypesIncluded: meta.activityTypesIncluded ?? [],
     warnings: meta.warnings ?? [],
     projectionSource: meta.projectionSource ?? null,
+    calendarPlanEnd: meta.calendarPlanEnd ?? null,
+    restPositiveDate: meta.restPositiveDate ?? null,
   };
 }

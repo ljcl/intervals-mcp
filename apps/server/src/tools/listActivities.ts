@@ -8,6 +8,7 @@ import {
   searchActivities as searchActivitiesClient,
 } from "../intervalsClient";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
+import { isRepSession } from "../repSession";
 import {
   addDays,
   dateInputSchema,
@@ -236,7 +237,13 @@ function formatActivityLine(entry: ActivitySummaryEntry): string {
     parts.push(`HR ${Math.round(entry.average_hr)}`);
   if (entry.load != null) parts.push(`load ${Math.round(entry.load)}`);
   if (entry.calories != null) parts.push(`${Math.round(entry.calories)} kcal`);
-  const reps = repeatedIntervals(entry.interval_summary);
+  const reps = isRepSession({
+    distance: entry.distance_km && entry.distance_km * 1000,
+    moving_time: entry.moving_time_s,
+    interval_summary: entry.interval_summary,
+  })
+    ? repeatedIntervals(entry.interval_summary)
+    : [];
   if (reps.length > 0) parts.push(`reps: ${reps.join("; ")}`);
   const types = entry.achievement_types;
   if (types.length > 0)

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   mockCalendarProjectionData,
+  mockEmptyCalendarData,
   mockFitnessTrendData,
   mockPastFitnessTrendData,
+  mockPlanThenRestData,
   mockRestProjectionData,
   mockRunOnlyFitnessTrendData,
 } from "./__fixtures__/trend";
@@ -54,6 +56,45 @@ describe("buildFitnessTrendContextSummary", () => {
     )!;
     expect(summary).toContain("Calendar plan projection to");
     expect(summary).not.toContain("Rest projection");
+  });
+
+  it("separates form at the plan's end from the rest after it (#579)", () => {
+    const summary = buildFitnessTrendContextSummary(mockPlanThenRestData)!;
+    expect(summary).toContain(
+      "Calendar plan projection to 2026-07-03, at form -9, then rest to 2026-07-12; form turns positive on 2026-07-05, only by resting.",
+    );
+  });
+
+  it("says when the plan's end is only the last day with a load", () => {
+    const summary = buildFitnessTrendContextSummary({
+      ...mockPlanThenRestData,
+      calendarPlanEnd: { date: "2026-07-03", certain: false },
+    })!;
+    expect(summary).toContain(
+      "to 2026-07-03 (the last day with a load; the calendar could not be read), at form -9",
+    );
+  });
+
+  it("names the planned day that ends a rest gap", () => {
+    const summary = buildFitnessTrendContextSummary({
+      ...mockPlanThenRestData,
+      calendarPlanEnd: {
+        date: "2026-07-03",
+        certain: true,
+        nextDate: "2026-07-12",
+      },
+    })!;
+    expect(summary).toContain(
+      "then rest until the next planned day, 2026-07-12; it ends on 2026-07-12",
+    );
+  });
+
+  it("calls an empty calendar's projection rest", () => {
+    const summary = buildFitnessTrendContextSummary(mockEmptyCalendarData)!;
+    expect(summary).toContain(
+      "Rest projection to 2026-07-12; form turns positive on 2026-07-02, only by resting.",
+    );
+    expect(summary).not.toContain("Calendar plan projection");
   });
 
   it("says form is already positive today, not that it turns positive", () => {

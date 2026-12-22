@@ -14,6 +14,13 @@
  */
 
 import {
+  CALENDAR_UNREAD_NOTE,
+  type CalendarPlanEnd,
+  calendarPlanEndNote,
+  daysWithoutLoadNote,
+  loadCalendarPlanCoverage,
+} from "./calendarPlan";
+import {
   buildRunOnlyFitnessTrend,
   computeFlags,
   ctlDelta,
@@ -34,7 +41,7 @@ import { loadWellnessFitnessSeries } from "./fitnessTrendWellness";
 import { loadFormDisplay } from "./formDisplay";
 import { listActivities } from "./intervalsClient";
 import { NO_PROGRESS, type ReportProgress } from "./progress";
-import { typesWithLoad } from "./trainingLoad";
+import { missingLoadWarnings, typesWithLoad } from "./trainingLoad";
 import { addDays, type WindowEnd } from "./utils/localDate";
 
 /** Beyond this the solved plan is a training block, not a taper. */
@@ -82,7 +89,16 @@ export interface FitnessTrendLoadResult {
   series: FitnessTrendDay[];
   current: FitnessTrendDay | null;
   projection: FitnessTrendDay[];
+  /**
+   * `endDate` when form is positive today, else the first projected day it
+   * turns positive. On a calendar projection only a day the plan reaches
+   * counts: a later one is in `restPositiveDate`.
+   */
   tsbPositiveDate: string | null;
+  /** Where the calendar plan ends, when the projection runs past it (#579). */
+  calendarPlanEnd: CalendarPlanEnd | null;
+  /** First day form turns positive after the plan's end, so only by resting. */
+  restPositiveDate: string | null;
   /** Where `projection` came from: "intervals.icu calendar", else null (rest or plannedLoads). */
   projectionSource: string | null;
   taper: TaperPlan | null;
@@ -131,6 +147,8 @@ export async function loadFitnessTrend(
   // Calendar projection is whole-body and forward only; say so when it is not.
   const calendarPlan = !!options.calendarPlan && !runOnly && endsToday;
   let projectionSource: string | null = null;
+  let calendarPlanEnd: CalendarPlanEnd | null = null;
+  let restPositiveDate: string | null = null;
 
   let source: "intervals.icu" | "computed";
   let displaySeries: FitnessTrendDay[];
@@ -217,6 +235,7 @@ export async function loadFitnessTrend(
         `the window (from ${runwayStart}) so the 42-day CTL average has ` +
         `settled by ${windowStart}; it will not exactly match intervals.icu's ` +
         `own (whole-body) fitness page.`,
+      ...missingLoadWarnings(runActivities, { runOnly, windowStart }),
     );
   } else {
     progress(`Fetching wellness ${windowStart} to ${endDate}…`, {
@@ -287,6 +306,31 @@ export async function loadFitnessTrend(
         current?.date === endDate && current.tsb >= 0
           ? endDate
           : (planned.find((day) => day.tsb >= 0)?.date ?? null);
+      progress("Reading the planned workouts…");
+      const coverage = await loadCalendarPlanCoverage(apiKey, planned, endDate);
+      calendarPlanEnd = coverage.end;
+      if (calendarPlanEnd) {
+        // The rows go on after the last planned day, but as rest: a date
+        // there is not where the plan leads.
+        if (
+          tsbPositiveDate &&
+          tsbPositiveDate > (calendarPlanEnd.date ?? endDate)
+        ) {
+          restPositiveDate = tsbPositiveDate;
+          tsbPositiveDate = null;
+        }
+        warnings.push(
+          calendarPlanEndNote(
+            calendarPlanEnd,
+            planned.at(-1)!.date,
+            restPositiveDate,
+          ),
+        );
+      } else if (!coverage.read) {
+        warnings.push(CALENDAR_UNREAD_NOTE);
+      }
+      const noLoad = daysWithoutLoadNote(coverage.daysWithoutLoad);
+      if (noLoad) warnings.push(noLoad);
       if (planned.length < projectDays) {
         warnings.push(
           `intervals.icu returned ${planned.length} of ${projectDays} projected days; dates it has no row for are left out.`,
@@ -343,15 +387,8 @@ export async function loadFitnessTrend(
       "Some activity types (e.g. strength/weight training) may count " +
         "toward fatigue (ATL) only, not fitness (CTL), depending on this " +
         "athlete's intervals.icu settings.",
+      ...missingLoadWarnings(activities, { runOnly, windowStart }),
     );
-    if (activitiesMissingLoad > 0) {
-      warnings.push(
-        `${activitiesMissingLoad} of ${activitiesIncluded} activities in ` +
-          "the window have no training load recorded (informational only, " +
-          "since whole-body CTL/ATL comes from intervals.icu's own " +
-          "wellness data, not summed here).",
-      );
-    }
   }
 
   if (activitiesIncluded === 0) {
@@ -376,6 +413,8 @@ export async function loadFitnessTrend(
     current,
     projection,
     tsbPositiveDate,
+    calendarPlanEnd,
+    restPositiveDate,
     projectionSource,
     taper: taperPlan,
     asOf: current?.date ?? null,

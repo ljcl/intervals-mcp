@@ -309,6 +309,7 @@ describe("dispatchToolCall input validation", () => {
         hrZoneRunsLeftOut: 0,
       },
       weeks: [],
+      missingLoad: [],
     });
     const params = mockedIntervalsList.mock.calls[0]?.[1];
     // The listing starts 4 weeks early, for the volume-spike baseline.

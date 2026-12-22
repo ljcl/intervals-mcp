@@ -89,7 +89,8 @@ breaking them has shipped bugs — do not work around them locally.
   wellness: `ctlAtlTsb`; 7-day change: `ctlDelta`, sent to the app in its
   payload; form as a percentage of fitness: `formPercent`, and the band
   limits for each `FormDisplay` in `trendBands`; the athlete's setting is
-  read by `loadFormDisplay` in `formDisplay.ts`, kept for an hour). HR-zone bounds: `resolveHrZones` in `activityZones.ts`; zone
+  read by `loadFormDisplay` in `formDisplay.ts`, kept for an hour). Where a
+  calendar projection's plan ends, and its warnings: `calendarPlan.ts`. HR-zone bounds: `resolveHrZones` in `activityZones.ts`; zone
   ranges from bounds: `zoneRanges` there (shared by `buildZoneSet` and
   `athleteZones.ts`, which holds the settings zones and the LTHR/max HR
   checks). Run types: `PACE_ACTIVITY_TYPES` in `packages/data`
@@ -107,12 +108,16 @@ breaking them has shipped bugs — do not work around them locally.
   per stroke: `swimStrokeMetrics` in `utils/running.ts`.
   Interval reps from laps: `selectCleanWorkLaps`/`repsFromLaps` in
   `intervalAnalysis.ts`; similar-session rules: `intervalSimilarity.ts`.
+  Rep session or 1 km/1 mile auto-laps, from a list row: `isRepSession` in
+  `repSession.ts` (shared by `get-training-load` and `list-activities`).
   Running efficiency factor (m/min per beat): `speedEfficiencyFactor` in
   `aerobicAnalysis.ts` (shared by `get-aerobic-analysis` and
   `compare-activities`). Training-load weeks, warnings and trend:
   `trainingLoadWindow`/`aggregateWeeks`/`selectRunWeeks` in `trainingLoad.ts`
   (shared by `get-training-load` and its app feed); a week's long run and
-  HR zone seconds are summed there too. The easy/moderate/hard split of zone
+  HR zone seconds are summed there too. An activity whose training load is
+  missing: `isLoadMissing`, and its warnings `missingLoadWarnings`, there too
+  (both trend tools, the load line of `get-activity`). The easy/moderate/hard split of zone
   seconds: `intensitySplit` in `packages/data` (`zones.ts`; the activity-zones
   app and `get-training-load` import it). Speed to pace/speed, its
   label and unit in the MCP Apps: `speedDisplay` in `packages/data/src/speed.ts`;

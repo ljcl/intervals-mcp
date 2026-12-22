@@ -22,7 +22,9 @@ import {
   handoverDate,
   hasRecordedLoad,
   isPlanned,
-  projectionLabel,
+  planDays,
+  projectionDayLabel,
+  restAfterDate,
 } from "./normalize";
 import { TrendTooltip } from "./TrendTooltip";
 import { type FitnessTrendData, type TrendBand } from "./types";
@@ -84,6 +86,16 @@ export function TrendChart({
   );
   const handover = handoverDate(data);
   const planned = isPlanned(data);
+  // Where a calendar projection stops following a plan. With nothing planned
+  // that is the handover itself, whose own label then says "rest".
+  const restAfter = restAfterDate(data);
+  const restLine = restAfter !== handover ? restAfter : null;
+  // The label goes on the roomier side of the line: a plan of a few days
+  // leaves no space before it, a rest of a few days none after it.
+  const planDates = planDays(data).map((day) => day.date);
+  const restLabelRight =
+    restLine !== null &&
+    planDates.indexOf(restLine) + 1 <= planDates.length / 2;
 
   // The categorical axis is keyed on the date, so a band spans the rows of
   // its own dates; one whose dates are not charted is skipped.
@@ -211,10 +223,23 @@ export function TrendChart({
               label={{
                 value: planned
                   ? "plan"
-                  : data.projectionSource
+                  : data.projectionSource && restAfter !== handover
                     ? "calendar plan"
                     : "rest",
                 position: "insideTopRight",
+                style: { fontSize: 10, fill: "var(--color-text-tertiary)" },
+              }}
+            />
+          )}
+          {showPlan && restLine && (
+            <ReferenceLine
+              yAxisId="load"
+              x={restLine}
+              stroke="var(--color-border-primary)"
+              strokeDasharray={PLAN_DASHARRAY}
+              label={{
+                value: "rest",
+                position: restLabelRight ? "insideTopLeft" : "insideTopRight",
                 style: { fontSize: 10, fill: "var(--color-text-tertiary)" },
               }}
             />
@@ -224,7 +249,7 @@ export function TrendChart({
             content={
               <TrendTooltip
                 planned={planned}
-                projection={projectionLabel(data)}
+                projection={(date) => projectionDayLabel(data, date)}
               />
             }
           />

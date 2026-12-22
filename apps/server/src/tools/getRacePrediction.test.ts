@@ -513,6 +513,133 @@ describe("getRacePredictionTool.execute", () => {
     expect(text).toContain("1 more run with smaller weights");
   });
 
+  describe("easy long runs beside a hard 5 km (#578)", () => {
+    type Run = {
+      id: string;
+      meters: number;
+      seconds: number;
+      days: number;
+      load?: number;
+    };
+    const curvesOf = (runs: Run[]) => {
+      const curve = (id: string, maxDays: number) => {
+        const inWindow = runs.filter((r) => r.days <= maxDays);
+        return {
+          id,
+          distance: inWindow.map((r) => r.meters),
+          values: inWindow.map((r) => r.seconds),
+          activity_id: inWindow.map((r) => r.id),
+        };
+      };
+      return {
+        list: [curve("all", Number.POSITIVE_INFINITY), curve("90d", 90)],
+        activities: Object.fromEntries(
+          runs.map((r) => [
+            r.id,
+            {
+              id: r.id,
+              name: `Run ${r.id}`,
+              start_date_local: `${daysAgo(r.days)}T08:00:00`,
+              moving_time: r.seconds,
+              training_load: r.load ?? null,
+              race: false,
+            },
+          ]),
+        ),
+      } as unknown as IntervalsAthletePaceCurves;
+    };
+    const easy = (load?: number): Run[] =>
+      [12, 14, 15, 16, 18, 21].map((km, i) => ({
+        id: `e${km}`,
+        meters: km * 1000,
+        seconds: km * 330,
+        days: 12 + i * 7,
+        load,
+      }));
+    const hard: Run = { id: "h5", meters: 5000, seconds: 1200, days: 10 };
+
+    it("judges the goal against the 20:00 and names the runs left out", async () => {
+      mockedAthleteCurves.mockResolvedValueOnce(curvesOf([hard, ...easy()]));
+
+      const result = await run({ raceDistance: "5km", goalTime: "20:00" });
+      const text = result.content[0]?.text ?? "";
+
+      expect(prediction(result, "5km").predicted_seconds).toBe(1200);
+      expect(target(result).goal_assessment).toContain("right on what");
+      expect(target(result).goal_vs_predicted_seconds).toBe(0);
+      expect(payload(result).sources.map((s) => s.activity_id)).toEqual(["h5"]);
+
+      const warning = payload(result).warnings.join(" ");
+      expect(warning).toContain("Left out 6 runs as easy");
+      expect(warning).toContain("5000 m in 20:00");
+      // Newest first, five named.
+      expect(warning).toContain("Run e12 (12 km in 1:06:00");
+      expect(warning).toContain("and 1 more");
+      expect(warning).not.toContain("Run e21");
+      expect(text).toContain(warning);
+      expect(text).toContain("1 run used as inputs");
+      expect(text).toContain("6 left out as easy");
+    });
+
+    it("does not call a goal out of reach when only easy runs back the estimate", async () => {
+      mockedAthleteCurves.mockResolvedValueOnce(curvesOf(easy(60)));
+
+      const result = await run({ raceDistance: "5km", goalTime: "20:00" });
+
+      const assessment = target(result).goal_assessment;
+      expect(assessment).toContain("slow-side estimate");
+      expect(assessment).not.toContain("blowing up");
+      expect(prediction(result, "5km").confidence_notes.join(" ")).toContain(
+        "slow-side estimate",
+      );
+    });
+
+    it("names an ignored recording, and predicts from the rest", async () => {
+      mockedAthleteCurves.mockResolvedValueOnce(
+        curvesOf([
+          { id: "gps", meters: 5000, seconds: 750, days: 5 },
+          { id: "r10", meters: 10000, seconds: 2500, days: 12 },
+          { id: "r21", meters: 21097.5, seconds: 5528, days: 20 },
+        ]),
+      );
+
+      const result = await run({
+        raceDistance: "half marathon",
+        goalTime: "1:33:00",
+      });
+
+      expect(payload(result).warnings.join(" ")).toContain(
+        "Ignored 5000 m in 12:30 from Run gps",
+      );
+      expect(
+        prediction(result, "half marathon").predicted_seconds,
+      ).toBeGreaterThan(5400);
+    });
+
+    it("still calls a goal far past the best older effort out of reach", async () => {
+      mockedAthleteCurves.mockResolvedValue(
+        curvesOf([
+          { id: "old", meters: 5000, seconds: 1050, days: 730 },
+          { id: "new", meters: 5000, seconds: 1200, days: 10 },
+        ]),
+      );
+
+      const extreme = await run({ raceDistance: "5km", goalTime: "15:00" });
+      expect(target(extreme).goal_assessment).toContain("blowing up");
+      const near = await run({ raceDistance: "5km", goalTime: "17:40" });
+      expect(target(near).goal_assessment).toContain("slow-side estimate");
+    });
+
+    it("says nothing about easy runs when none was left out", async () => {
+      mockedAthleteCurves.mockResolvedValueOnce(curvesOf([hard]));
+
+      const result = await run();
+
+      expect(payload(result).warnings).toEqual([]);
+      expect(result.content[0]?.text).not.toContain("left out as easy");
+    });
+  });
+
   describe("on the one-year fixture", () => {
     // The sanitised live account behind #41: 107 pace-curve points from 6
     // runs, which made a 150 KB response that Claude Code refused to show.

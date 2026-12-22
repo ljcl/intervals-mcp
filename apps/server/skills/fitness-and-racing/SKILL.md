@@ -32,6 +32,9 @@ For a chart of the same numbers, use `view-fitness-trend`,
   which one each number is.
 - `get-athlete-stats` gives both side by side: run totals with run-only
   load, and `all_sports` with whole-body load.
+- If a warning names an activity with no training load, fitness and fatigue
+  are too low from that date. Say so before you explain a drop, and do not
+  estimate the missing load.
 
 ## Workflows
 
@@ -50,7 +53,8 @@ The `weekly-review` prompt runs this sequence.
 
 - `get-fitness-trend` with `targetDate` and `targetTsb` for race-day form
   and the taper, plus `calendarPlan` for where form lands if the athlete
-  follows the workouts planned on the intervals.icu calendar.
+  follows the workouts planned on the intervals.icu calendar. The calendar
+  often stops before race day: see the rule under fitness and taper planning.
 - `get-race-prediction` for the time.
 - `get-wellness` for the last 7 days.
 - `get-training-load` for recent load.
@@ -73,15 +77,29 @@ runs this sequence.
 Call `get-race-prediction` alone. Pass `raceDistance` for a km split table,
 or `goalTime` to pace the splits to a target instead of a prediction. It
 uses one pace-curve point per run, and it counts runs marked as races in
-intervals.icu twice. So a history of training runs only usually predicts on
-the slow side.
+intervals.icu twice.
+
+- It leaves out runs that look easy beside the best effort of the last 90
+  days, and names them in `warnings`. A race is never left out. If the athlete
+  says that a named run was a hard effort, tell them to mark it as a race in
+  intervals.icu.
+- It ignores an activity with a time faster than world-record level, as a GPS
+  error, and names it in `warnings`.
+- It never predicts slower than a time run at that distance in the last 90
+  days.
+- If a confidence note says "slow-side estimate", the recent running may all
+  have been easy. Pass that on, and do not call a faster goal unrealistic
+  because of it.
 
 ### Fitness and taper planning
 
 - `get-fitness-trend` with `targetDate` and `targetTsb` solves a taper.
 - `projectDays`/`plannedLoads` projects forward under an assumed plan.
 - `calendarPlan` projects from the workouts planned on the intervals.icu
-  calendar.
+  calendar. When the projection runs past the last planned day, a warning
+  names that day: later days are assumed rest, not the plan. Give form on that
+  day as where the plan leads. `tsb_positive_date` is then null unless the
+  plan itself reaches it; the warning has the later date, which takes rest.
 - `view-fitness-trend` shows the same thing as a chart, with a Whole body /
   Runs only toggle.
 

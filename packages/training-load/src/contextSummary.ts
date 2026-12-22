@@ -68,6 +68,8 @@ export function buildTrainingLoadContextSummary(
     parts.push("No volume-spike warnings.");
   }
 
+  parts.push(...(data.missingLoad ?? []));
+
   if (hiddenSeries.length > 0) {
     parts.push(`Hidden series: ${hiddenSeries.join(", ")}.`);
   }

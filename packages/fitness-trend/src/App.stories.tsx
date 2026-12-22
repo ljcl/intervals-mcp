@@ -10,9 +10,11 @@ import { expect, waitFor } from "storybook/test";
 import {
   mockBaseArgs,
   mockCalendarProjectionData,
+  mockEmptyCalendarData,
   mockFitnessTrendData,
   mockNoLoadData,
   mockPastFitnessTrendData,
+  mockPlanThenRestData,
   mockRestProjectionData,
   mockRunOnlyFitnessTrendData,
 } from "./__fixtures__/trend";
@@ -659,6 +661,62 @@ export const CalendarProjection = meta.story({
       expect(canvas.getByText("calendar plan")).toBeInTheDocument(),
     );
     await expect(canvas.queryByText("rest")).toBeNull();
+  },
+});
+
+/** The calendar plan ends on day 5 of 14: the later days are marked as rest (#579). */
+export const CalendarPlanEndsEarly = meta.story({
+  args: {
+    app: null,
+    data: mockPlanThenRestData,
+    baseArgs: { ...mockBaseArgs, calendarPlan: true },
+    initialRunOnly: false,
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("button", { name: "Toggle Calendar plan, then rest" }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText(/has planned workouts up to 2026-07-03/),
+    ).toBeVisible();
+    await expect(canvas.getByText("Fresh if resting")).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.getByText("calendar plan")).toBeInTheDocument(),
+    );
+    await expect(canvas.getByText("rest")).toBeInTheDocument();
+  },
+});
+
+export const CalendarPlanEndsEarlyMobile = CalendarPlanEndsEarly.extend({
+  args: { mode: "mobile" },
+  globals: {
+    viewport: { value: "claudeIosCard" },
+  },
+  parameters: { layout: "fullscreen" },
+  decorators: [
+    (StoryFn) => (
+      <MobileCardShell>
+        <StoryFn />
+      </MobileCardShell>
+    ),
+  ],
+});
+
+/** An empty calendar: the whole projection is rest, and the note says why. */
+export const CalendarWithNoPlan = meta.story({
+  args: {
+    app: null,
+    data: mockEmptyCalendarData,
+    baseArgs: { ...mockBaseArgs, calendarPlan: true },
+    initialRunOnly: false,
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("button", { name: "Toggle Rest projection" }),
+    ).toBeVisible();
+    await expect(canvas.getByText(/has no planned workouts/)).toBeVisible();
+    await waitFor(() => expect(canvas.getByText("rest")).toBeInTheDocument());
+    await expect(canvas.queryByText("calendar plan")).toBeNull();
   },
 });
 

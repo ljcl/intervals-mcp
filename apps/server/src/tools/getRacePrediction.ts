@@ -10,8 +10,10 @@ import {
   CS_MODEL_MIN_SECONDS,
   criticalSpeedModel,
   criticalSpeedPredict,
+  dropImpossibleEfforts,
   formatRaceTime,
   isWithinCriticalSpeedValidity,
+  leaveOutEasyRuns,
   NEGATIVE_SPLIT_PCT,
   paceCurveSourceEfforts,
   parseGoalTimeForDistance,
@@ -20,6 +22,7 @@ import {
   RACE_WEIGHT,
   type RaceDistanceName,
   racePace,
+  riegelPredict,
   type SourceEffort,
   type SplitPlan,
   STANDARD_TARGETS,
@@ -120,6 +123,25 @@ const UNITS = {
  * its whole source, so listing all of them made one response 150 KB.
  */
 const MAX_LISTED_CONTRIBUTIONS = 5;
+
+/** Left-out runs named in the warning, newest first. */
+const MAX_NAMED_EASY_RUNS = 5;
+
+/** The warning naming the runs left out as easy, and what they missed. */
+function easyRunsWarning(
+  leftOut: readonly SourceEffort[],
+  reference: SourceEffort,
+): string {
+  const named = leftOut
+    .slice(0, MAX_NAMED_EASY_RUNS)
+    .map(
+      (run) =>
+        `${run.activityName} (${round(run.distanceMeters / 1000, 1)} km in ${formatDuration(run.elapsedSeconds)} on ${run.date})`,
+    );
+  const more = leftOut.length - named.length;
+  if (more > 0) named.push(`and ${more} more`);
+  return `Left out ${leftOut.length} run${leftOut.length === 1 ? "" : "s"} as easy, being well slower for the distance than your best recent effort (${reference.name} in ${formatDuration(reference.elapsedSeconds)} on ${reference.date}): ${named.join(", ")}. A run marked as a race in intervals.icu is never left out.`;
+}
 
 /** The critical-speed prediction for one target distance, or `null` when no
  * model is available or the target does not exceed the model's `dPrime`. */
@@ -227,13 +249,20 @@ export const getRacePredictionTool = {
       const allCurve = curves.list.find((c) => c.id === "all");
       const recentCurve = curves.list.find((c) => c.id === "90d");
 
-      const efforts = paceCurveSourceEfforts(
-        curves.activities,
-        allCurve,
-        recentCurve,
+      const { efforts, impossible } = dropImpossibleEfforts(
+        paceCurveSourceEfforts(curves.activities, allCurve, recentCurve),
       );
       const referenceDate = todayLocal(getTimeZone());
-      const sources = selectSourceEfforts(efforts, referenceDate);
+      const {
+        used: sources,
+        leftOut,
+        reference,
+        slowSideNote,
+        olderBest,
+      } = leaveOutEasyRuns(
+        selectSourceEfforts(efforts, referenceDate),
+        referenceDate,
+      );
 
       // Prefer the 90-day curve: it reflects current fitness, where "all"
       // can be dominated by a fit fading years ago. "all" only steps in
@@ -254,6 +283,15 @@ export const getRacePredictionTool = {
         );
       }
 
+      for (const run of impossible) {
+        warnings.push(
+          `Ignored ${run.name} in ${formatDuration(run.elapsedSeconds)} from ${run.activityName} on ${run.date}: that is faster than world-record level, so it is a GPS error. No time from that activity is used.`,
+        );
+      }
+      if (reference && leftOut.length > 0) {
+        warnings.push(easyRunsWarning(leftOut, reference));
+      }
+
       // The requested race joins the standard table when it is not already in it.
       const targetNames: RaceDistanceName[] = [...STANDARD_TARGETS];
       if (raceDistance && !targetNames.includes(raceDistance)) {
@@ -263,11 +301,15 @@ export const getRacePredictionTool = {
 
       const predictions = targetNames
         .map((label) =>
-          predictRace(sources, RACE_DISTANCES[label], label, referenceDate),
+          predictRace(sources, RACE_DISTANCES[label], label, referenceDate, {
+            efforts,
+            leftOut,
+            slowSideNote,
+          }),
         )
         .filter((p) => p !== null);
 
-      const method = `Riegel T2 = T1 x (D2/D1)^1.06 over intervals.icu pace-curve points (fastest ever and fastest of the last 90 days per distance), one point per run (its best by Riegel's formula), weighted by recency (90-day half-life) and extrapolation distance, with races counted ${RACE_WEIGHT}x. Each prediction lists its ${MAX_LISTED_CONTRIBUTIONS} heaviest contributions. Assumes training appropriate to the distance. The critical-speed prediction is intervals.icu's own model: time = (distance - dPrime) / criticalSpeed, stated as valid for roughly 3 to 60 minute efforts.`;
+      const method = `Riegel T2 = T1 x (D2/D1)^1.06 over intervals.icu pace-curve points (fastest ever and fastest of the last 90 days per distance), one point per run (its best by Riegel's formula), weighted by recency (90-day half-life) and extrapolation distance, with races counted ${RACE_WEIGHT}x. Runs that look easy beside the best effort of the last 90 days are left out, races never. No prediction is slower than a time run at that distance in the last 90 days. Each prediction lists its ${MAX_LISTED_CONTRIBUTIONS} heaviest contributions. Assumes training appropriate to the distance. The critical-speed prediction is intervals.icu's own model: time = (distance - dPrime) / criticalSpeed, stated as valid for roughly 3 to 60 minute efforts.`;
 
       const criticalSpeedModelField = csModel
         ? {
@@ -341,10 +383,25 @@ export const getRacePredictionTool = {
           if (delta !== null && predicted) {
             const gap = Math.abs(delta);
             const pct = (gap / predicted.predictedSeconds) * 100;
+            // A slow-side estimate cannot rule a goal out. A goal well past
+            // the athlete's best older effort is out of reach all the same.
+            const olderSeconds =
+              olderBest &&
+              riegelPredict(
+                olderBest.elapsedSeconds,
+                olderBest.distanceMeters,
+                targetMeters,
+              );
+            const beyondOlder =
+              olderSeconds !== null &&
+              goalSeconds !== null &&
+              goalSeconds < olderSeconds * 0.94;
             if (delta > 0 && pct >= 2) {
               assessment = `Your goal is ${formatRaceTime(gap)} slower than the ${formatRaceTime(predicted.predictedSeconds)} your efforts predict, a conservative target you should be able to hold.`;
             } else if (pct < 2) {
               assessment = `Your goal is within ${formatRaceTime(gap)} of the ${formatRaceTime(predicted.predictedSeconds)} predicted, right on what your efforts support.`;
+            } else if (slowSideNote && !beyondOlder) {
+              assessment = `Your goal is ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), but your recent running may all have been easy. That makes the prediction a slow-side estimate, which cannot say whether the goal is realistic.`;
             } else if (pct < 6) {
               assessment = `Your goal is ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), a stretch that needs the race to go right.`;
             } else {
@@ -405,7 +462,7 @@ export const getRacePredictionTool = {
 
       // ---- text ----
       let output = "Race prediction\n";
-      output += `${sources.length} run${sources.length === 1 ? "" : "s"} used as inputs, one pace-curve point from each\n`;
+      output += `${sources.length} run${sources.length === 1 ? "" : "s"} used as inputs, one pace-curve point from each${leftOut.length > 0 ? `; ${leftOut.length} left out as easy` : ""}\n`;
       output += "\nEquivalent performances\n";
       for (const p of predictions) {
         const pace = racePace(p.predictedSeconds, p.distanceMeters);
