@@ -61,6 +61,7 @@ import {
   routeOsmStats,
   shoreIndex,
 } from "./osmIndex";
+import { nameDistanceMismatchM } from "./plannedWorkouts";
 import { NO_PROGRESS, type ReportProgress } from "./progress";
 import {
   climbPerKm,
@@ -292,21 +293,6 @@ export function terrainMiss(
   const low = m(Math.min(...perKm));
   const high = m(Math.max(...perKm));
   return `No route offered is ${terrain} (${band} m of climb per km); they climb ${low === high ? low : `${low}-${high}`} m per km.`;
-}
-
-/** A planned run's name may give a distance this far from its stored one before a warning. */
-const NAME_DISTANCE_TOLERANCE = 0.15;
-
-/**
- * The first distance a planned run's name gives ("6.5 km", "10K", "5 mi"),
- * in m; null with none. A rep's distance ("6x1km") is not the run's.
- */
-export function nameDistanceM(name: string): number | null {
-  const m = /(?<![\d.]|[x×]\s*)(\d+(?:\.\d+)?)\s*(km|k|mi|miles?)\b/i.exec(
-    name,
-  );
-  if (!m) return null;
-  return Number(m[1]) * (m[2]!.toLowerCase().startsWith("m") ? 1609.344 : 1000);
 }
 
 const oneOff = (date: string, distanceKm: number): PlannedRun => ({
@@ -1040,12 +1026,10 @@ export async function loadRouteSuggestions(
     const planOf = new Map<RouteCandidate, DirectionPlan>();
     // intervals.icu stores only the steps with a distance, so a name can say more.
     const named =
-      run.distance_source === "event" ? nameDistanceM(run.name) : null;
-    if (
-      named !== null &&
-      run.distance_m > 0 &&
-      Math.abs(named - run.distance_m) > named * NAME_DISTANCE_TOLERANCE
-    )
+      run.distance_source === "event"
+        ? nameDistanceMismatchM(run.name, run.distance_m)
+        : null;
+    if (named !== null)
       runWarnings.push(
         `"${run.name}" names ${km(named)} km, but the planned run is stored as ${km(run.distance_m)} km, which this plan uses; pass distanceKm to plan for the named distance.`,
       );
