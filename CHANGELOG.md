@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.3.1](https://github.com/ljcl/intervals-mcp/compare/v3.3.0...v3.3.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** bump node from 26.13.1-trixie-slim to 26.14.0-trixie-slim in /apps/server in the docker-minor-patch group ([#562](https://github.com/ljcl/intervals-mcp/issues/562)) ([9de010a](https://github.com/ljcl/intervals-mcp/commit/9de010a4b37f0336deb1b9421353602094a36eed))
+* **deps:** bump node from 26.14.0-trixie-slim to 26.15.0-trixie-slim in /apps/server in the docker-minor-patch group ([#570](https://github.com/ljcl/intervals-mcp/issues/570)) ([55ec27c](https://github.com/ljcl/intervals-mcp/commit/55ec27c685449cb8f07c331b12ddb799fcb5f0eb))
+* **deps:** bump the production-minor-patch group with 2 updates ([#565](https://github.com/ljcl/intervals-mcp/issues/565)) ([a07a88e](https://github.com/ljcl/intervals-mcp/commit/a07a88e3cd31eb595276c0b67e59a02d982cd8b1))
+* **server:** correct race predictions, plan projections, missing load and rep detection ([#633](https://github.com/ljcl/intervals-mcp/issues/633)) ([1cc65f6](https://github.com/ljcl/intervals-mcp/commit/1cc65f628b665d26b018c0cd40a2de2fcdf07bb7))
+
 ## [3.3.0](https://github.com/ljcl/intervals-mcp/compare/v3.2.0...v3.3.0) (2026-12-12)
 
 
