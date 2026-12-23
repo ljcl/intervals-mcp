@@ -36,6 +36,7 @@ import {
   type IntervalsSportSettings,
 } from "../intervalsClient";
 import { IntervalsStreamsUnavailableError } from "../intervalsStreams";
+import { planOfActivity, type WorkoutPlan } from "../plannedWorkouts";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import {
   assessCadence,
@@ -45,6 +46,7 @@ import {
 import { READ_ONLY } from "./_annotations";
 import { notARunText, toolErrorText } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
+import { loadPairedWorkout } from "./_pairedWorkout";
 import { fitListToBudget } from "./_responseBudget";
 import {
   type ActivityDetail,
@@ -68,8 +70,9 @@ const name = "get-running-summary";
 const description = `
 Returns a run-focused summary of one intervals.icu activity: get-activity's
 detail plus a cadence assessment, HR zone time and percent, ground contact
-time and vertical oscillation assessments, and the lap table. The best single
-call for "how was my run?".
+time and vertical oscillation assessments, the lap table, and the planned
+workout when the run is paired with one. The best single call for "how was my
+run?" and "what was this run meant to be?".
 
 It already includes the laps and HR zone time, so skip get-activity-laps and
 get-activity-zones. Use get-running-dynamics for per-interval dynamics, the
@@ -83,6 +86,9 @@ Notes:
 - When intervals.icu has no decoupling or efficiency factor, both are
   computed from the streams on the grade-adjusted basis and marked
   computed, as get-aerobic-analysis computes them.
+- planned gives the plan, not whether its paces were hit: use
+  get-interval-analysis for that. load_vs_planned_pct compares training load
+  only.
 - Weather: temperature, and humidity and dew point from the FIT file when
   it has them.
 - HR zones use the activity's own bounds, else the Run sport settings; the
@@ -143,7 +149,29 @@ export interface RunningSummary extends Omit<ActivityDetail, "intervals"> {
   hr_zone_summary: HrZoneSummary | null;
   hr_zone_note: string | null;
   dynamics_assessment: DynamicsAssessment | null;
+  planned?: RunPlan;
   laps: LapEntry[];
+}
+
+/** What the run was meant to be, or why that is not known (#587). */
+export interface RunPlan {
+  status: "found" | "not_paired" | "unavailable";
+  reason: string | null;
+  workout: WorkoutPlan | null;
+}
+
+async function loadRunPlan(
+  apiKey: string,
+  activity: IntervalsActivity,
+): Promise<RunPlan> {
+  const plan = await loadPairedWorkout(apiKey, activity, name);
+  return plan.status === "found"
+    ? {
+        status: "found",
+        reason: null,
+        workout: planOfActivity(plan.event, activity),
+      }
+    : { status: plan.status, reason: plan.reason, workout: null };
 }
 
 type AerobicSource = "intervals.icu" | "computed";
@@ -304,6 +332,7 @@ export function mapRunningSummary(
   gearName: string | null = activity.gear?.name ?? null,
   computedAerobic: ComputedAerobic | null = null,
   weather?: ActivityWeather | null,
+  planned?: RunPlan,
 ): RunningSummary {
   const type = activity.type ?? "Workout";
   // `intervals` is dropped: `laps` below carries the same icu_intervals
@@ -347,6 +376,7 @@ export function mapRunningSummary(
     hr_zone_summary: hrZoneSummary,
     hr_zone_note: hrZoneNote,
     dynamics_assessment: dynamicsAssessment,
+    ...(planned && { planned }),
     laps,
   };
 }
@@ -427,6 +457,42 @@ function formatDynamicsAssessmentLine(d: RunningSummary): string | null {
   return `Dynamics assessment: ${parts.join("; ")}`;
 }
 
+const TARGET_TEXT: Record<WorkoutPlan["target_source"], string | null> = {
+  steps: null,
+  some_steps: "Some main steps have no set target",
+  text: "No main step has a set target; any target is in the text",
+  none: "No target is set for the main steps",
+};
+
+/** The plan on one line, with its load ratio named as load. */
+function formatPlanLine(plan: RunPlan, runDate: string): string {
+  const w = plan.workout;
+  if (!w)
+    return plan.status === "not_paired"
+      ? "Planned: not linked to a planned workout"
+      : `Planned: ${plan.reason}`;
+  const amounts = [
+    w.planned_distance_km === null ? null : `${w.planned_distance_km} km`,
+    w.planned_time_s === null ? null : formatDuration(w.planned_time_s),
+    w.planned_load === null ? null : `load ${Math.round(w.planned_load)}`,
+    w.load_vs_planned_pct === null
+      ? null
+      : `actual load was ${w.load_vs_planned_pct}% of planned (load only, not pace)`,
+  ].filter((part) => part !== null);
+  const moved =
+    w.date === runDate.slice(0, 10) ? "" : ` (planned for ${w.date})`;
+  return [
+    `Planned: "${w.name}"${moved}${amounts.length > 0 ? `, ${amounts.join(", ")}` : ""}`,
+    w.steps.length > 0 ? `Steps: ${w.steps.join("; ")}` : null,
+    TARGET_TEXT[w.target_source],
+    w.description && `Plan description: "${w.description}"`,
+    w.warning,
+  ]
+    .filter(Boolean)
+    .map((part) => part!.replace(/\.$/, ""))
+    .join(". ");
+}
+
 /** Builds the tool's text response. Exported for direct testing. */
 export function formatRunningSummaryText(
   d: RunningSummary,
@@ -437,6 +503,8 @@ export function formatRunningSummaryText(
   if (d.indoor) lines.push(INDOOR_NOTE);
 
   lines.push(formatMetricsLine(d));
+
+  if (d.planned) lines.push(formatPlanLine(d.planned, d.date));
 
   const achievementsLine = formatAchievementsLine(d);
   if (achievementsLine) lines.push(achievementsLine);
@@ -528,12 +596,13 @@ export const getRunningSummaryTool = {
       // read. The streams are read only when intervals.icu lacks decoupling
       // or the efficiency factor.
       progress(
-        `Reading gear, weather and streams for "${activity.name ?? id}"`,
+        `Reading gear, weather, the plan and streams for "${activity.name ?? id}"`,
       );
-      const [gearName, computedAerobic, weather] = await Promise.all([
+      const [gearName, computedAerobic, weather, planned] = await Promise.all([
         resolveActivityGearName(apiKey, activity),
         computeMissingAerobic(apiKey, id, activity, sportSettingsResult),
         loadActivityWeather(apiKey, id, activity),
+        loadRunPlan(apiKey, activity),
       ]);
       const summary = mapRunningSummary(
         activity,
@@ -541,6 +610,7 @@ export const getRunningSummaryTool = {
         gearName,
         computedAerobic,
         weather,
+        planned,
       );
       warnOnSchemaDrift(name, RunningSummaryOutputSchema, summary);
 

@@ -249,6 +249,31 @@ const ultraLaps = () =>
     ).flat(),
   }));
 
+/** The same, completing a planned workout with many steps and much text. */
+const ultraLapsWithPlan = () => {
+  const text = "Hold the effort, relax the shoulders, keep the cadence light";
+  vi.mocked(client.getActivity).mockImplementation(async (_key, id) => ({
+    ...multilapActivity,
+    id,
+    paired_event_id: 5,
+    icu_intervals: Array.from(
+      { length: 9 },
+      () => multilapActivity.icu_intervals ?? [],
+    ).flat(),
+  }));
+  vi.mocked(client.listPlannedWorkouts).mockResolvedValue([
+    {
+      id: 5,
+      start_date_local: multilapActivity.start_date_local,
+      name: "Long",
+      description: "Long text. ".repeat(200),
+      workout_doc: {
+        steps: Array.from({ length: 40 }, () => ({ distance: 1000, text })),
+      },
+    } as client.IntervalsEvent,
+  ]);
+};
+
 /**
  * The fromLap the text names for `tool`, and the rows (`key`) that call
  * returns, so a check can prove the pointer really returns the rest.
@@ -491,6 +516,12 @@ const CASES: Record<string, SizeCase[]> = {
   "get-running-summary": [
     { label: "multi-lap", args: { id: ID } },
     { label: "162 laps", args: { id: ID }, setup: ultraLaps, check: lapsCut },
+    {
+      label: "162 laps and a long plan",
+      args: { id: ID },
+      setup: ultraLapsWithPlan,
+      check: lapsCut,
+    },
   ],
   "get-running-dynamics": [
     { label: "multi-lap", args: { id: ID } },

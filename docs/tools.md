@@ -104,7 +104,7 @@ descriptions.
 | `get-wellness` | Daily wellness (HRV, resting HR, sleep, weight, VO2max, steps, CTL/ATL/TSB, how the athlete feels) for a date or range; ranges past 90 days (max 366) return weekly averages that leave out CTL/ATL/TSB, ramp, sleep score, SpO2, respiration and comments (use `get-fitness-trend` for load) |
 | `search-wellness-comments` | Days whose wellness comments contain a word or phrase (case-insensitive), each with the full comment and that day's 1 to 4 scores; the 366 days to today by default, up to 20 years, or `allHistory`; `match_count` and `truncated` say when the list was cut |
 | `get-activity-laps` | Laps of an activity, derived from its intervals, with sport-aware pace/speed, GAP, HR, power, cadence |
-| `get-running-summary` | get-activity's detail fields for a run plus cadence, HR zone, and running-dynamics assessments, a lap breakdown, the weather with humidity and dew point from the FIT file, and decoupling and efficiency factor computed from the streams when intervals.icu has none |
+| `get-running-summary` | get-activity's detail fields for a run plus cadence, HR zone, and running-dynamics assessments, a lap breakdown, the planned workout, the weather with humidity and dew point from the FIT file, and decoupling and efficiency factor computed from the streams when intervals.icu has none |
 | `get-running-dynamics` | Ground contact time, vertical oscillation/ratio, step length, and cadence for a run, with VO/GCT target assessments and a per-WORK-interval breakdown |
 | `get-activity-zones` | Time spent in each HR zone and, for a run, each pace zone for an activity, from the activity's own recorded zone bounds |
 | `get-athlete-zones` | The athlete's own LTHR, max HR, HR and pace zones, threshold pace and FTP from sport settings, with a check of LTHR and max HR against recent heart rate bests, and of a running threshold pace against critical speed |
@@ -808,6 +808,16 @@ with it, and `dew_point_c` is computed from the two (Magnus formula). A
 failed file read is logged and leaves the humidity out; it never fails the
 call. `hr_recovery` stays intervals.icu's only: a watch's "cardio recovery"
 is measured after the workout ends, past the streams.
+
+`planned` says what the run was meant to be (#587): the paired planned workout's
+name, distance, time, load, step lines and, when a main step has no target, its
+description, through the mapper of `get-planned-workouts` (`planOfActivity`).
+`loadPairedWorkout` (`tools/_pairedWorkout.ts`), shared with
+get-interval-analysis, reads it beside the gear and weather. An unpaired run
+sends no read and says that it is not linked to a planned workout; a failed read
+gives `unavailable` with the cause, and the summary still comes back.
+`load_vs_planned_pct` is intervals.icu's `compliance`, a load ratio, and is null
+when the run has no load.
 
 `get-running-dynamics` takes the `id` from `list-activities` plus an
 optional `includeIntervals` (default `true`) and returns one activity's
@@ -2097,7 +2107,7 @@ Reusable multi-step workflows a host can offer as slash commands or starters.
 | `weekly-review` | `weeks` (optional, 1-52, default 4) | Reviews recent training (load trend, key workouts across the whole window, cadence patterns), ending with focus points for next week |
 | `annotate-last-run` | `id` (optional, defaults to the newest Run, TrailRun or VirtualRun; `activity_id` still accepted) | Analyses a run and appends a short coaching note to its activity description. Confirms before writing |
 | `race-readiness` | `raceDate` (required, after today, at most 180 days ahead), `distance` (optional), `targetTsb` (optional, default 10) | Race-day form, the taper that lands on it and the form the calendar plan reaches, predicted time, last 7 days of recovery, recent load; ends with a ready / nearly / not-yet verdict |
-| `run-debrief` | `id` (optional, defaults to the newest run) | The run summary, then the one analysis that fits the session (intervals with `findSimilar`, splits, hills or aerobic), plus that day's wellness |
+| `run-debrief` | `id` (optional, defaults to the newest run) | The run summary with its plan, then the one analysis that fits the session (intervals with `findSimilar`, splits, hills or aerobic), plus that day's wellness |
 | `injury-check` | none | Volume-spike warnings, the 4-week HRV and resting-HR trend, form flags and shoe mileage (the athlete's gear reminders first); ends with a risk read and what to change, not a diagnosis |
 
 In Claude Desktop and Claude Code these appear in the prompt picker once the

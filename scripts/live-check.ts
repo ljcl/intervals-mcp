@@ -526,10 +526,11 @@ async function checkGetRunningSummary(): Promise<void> {
     const d = result.structuredContent as {
       laps: unknown[];
       hr_zone_summary: { total_seconds: number } | null;
+      planned?: { status: string };
     };
     ok(
       name,
-      `laps=${d.laps.length} hr_zone_total_s=${d.hr_zone_summary?.total_seconds ?? "n/a"}`,
+      `laps=${d.laps.length} hr_zone_total_s=${d.hr_zone_summary?.total_seconds ?? "n/a"} planned=${d.planned?.status}`,
     );
   } catch (error) {
     fail(name, throwSummary(error));

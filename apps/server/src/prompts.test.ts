@@ -208,6 +208,9 @@ describe("run-debrief", () => {
       expect(t).toContain(tool);
     expect(t).toContain("call only that one");
     expect(t).toContain("get-interval-analysis with findSimilar: true");
+    expect(t).toContain("structured reps in the plan");
+    expect(t).toContain("did the pace and HR zones stay as easy as planned?");
+    expect(t).toContain("do not guess the intent");
     expect(t).toContain("get-wellness with date set to the run's date");
   });
 

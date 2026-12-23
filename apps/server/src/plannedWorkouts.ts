@@ -234,6 +234,38 @@ function mapWorkout(
   };
 }
 
+/** The parts of a planned workout that say what one run was meant to be. */
+export type WorkoutPlan = Pick<
+  PlannedWorkout,
+  | "event_id"
+  | "date"
+  | "name"
+  | "planned_distance_km"
+  | "planned_time_s"
+  | "planned_load"
+  | "steps"
+  | "target_source"
+  | "description"
+  | "load_vs_planned_pct"
+  | "warning"
+>;
+
+/** `event` as the plan of `activity`, the run that completed it (#587). */
+export function planOfActivity(
+  event: IntervalsEvent,
+  activity: IntervalsActivity,
+): WorkoutPlan {
+  const {
+    type: _type,
+    status: _status,
+    activity_id: _id,
+    done: _done,
+    ...plan
+  } = mapWorkout(event, activity.id, activity, eventDate(event));
+  // With a target on every main step the steps say it all.
+  return plan.target_source === "steps" ? { ...plan, description: null } : plan;
+}
+
 /** Joins `events` and `activities` over `oldest` to `newest` (inclusive). */
 export function planAgainstDone({
   events,
