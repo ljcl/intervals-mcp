@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.5.0](https://github.com/ljcl/intervals-mcp/compare/v3.4.0...v3.5.0) (2026-12-23)
+
+
+### Features
+
+* **server:** compare planned steps with the laps that ran them ([#639](https://github.com/ljcl/intervals-mcp/issues/639)) ([3d1ac6c](https://github.com/ljcl/intervals-mcp/commit/3d1ac6ced0e8ca0dde8668cec95a44b5f99ff647))
+* **server:** follow one target pace across a training block ([#642](https://github.com/ljcl/intervals-mcp/issues/642)) ([ddf4b87](https://github.com/ljcl/intervals-mcp/commit/ddf4b875217d803ccf78fe8fd1459fa21d0e8210))
+* **server:** say what a run was meant to be in the run summary ([#641](https://github.com/ljcl/intervals-mcp/issues/641)) ([a415ab3](https://github.com/ljcl/intervals-mcp/commit/a415ab30dccaf2953bdfeae7ed49eb8c769a41e5))
+
+
+### Bug Fixes
+
+* **server:** stop judging rep sessions by steady-run rules ([#638](https://github.com/ljcl/intervals-mcp/issues/638)) ([cb1c1a1](https://github.com/ljcl/intervals-mcp/commit/cb1c1a18505d8d6e478c7602cc9f59367994ee2a)), closes [#582](https://github.com/ljcl/intervals-mcp/issues/582)
+
 ## [3.4.0](https://github.com/ljcl/intervals-mcp/compare/v3.3.1...v3.4.0) (2026-12-22)
 
 
