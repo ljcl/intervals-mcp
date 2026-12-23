@@ -762,7 +762,8 @@ takes two or three calls (#312).
 `get-running-summary` takes the `id` from `list-activities` and is a thin
 wrapper over `get-activity`'s mapper: every field `get-activity` returns
 (gear name, achievements and HR recovery included; the text prints the last
-two after the metrics and load lines), plus a `cadence_assessment` (from `average_cadence_spm`), an `hr_zone_summary`
+two after the metrics and load lines), plus a `cadence_assessment` (the average and no grade, because cadence rises
+with pace: `assessCadence`), an `hr_zone_summary`
 (time and percent per zone), a `dynamics_assessment` (vertical oscillation
 and ground contact time against the 100 mm / 200-260 ms targets, only when
 `running_dynamics` is present), and `laps` (from the same interval mapper as
@@ -783,7 +784,14 @@ get-aerobic-analysis uses, with its warm-up and cool-down exclusions. It fills o
 missing ones. `decoupling_source` and `efficiency_factor_source` say
 `intervals.icu` or `computed`, `aerobic_basis` is `gap` (or `pace` with no
 elevation data), and `aerobic_note` says why a missing value was not
-computed (no streams, no heart rate) or carries the analysis' warnings. The
+computed (no streams, no heart rate) or carries the analysis' warnings. On a rep
+session (`lapsShowRepSession`: clean reps in the run's laps that take at least
+10% of the time, and on laps of one length hold on grade-adjusted speed too, so
+strides or downhill kilometres do not count) the decoupling
+number stays, but it gets no band word and `aerobic_note` says why: the pace
+changes by design, so a longer cool-down alone moves the number
+(`REP_SESSION_DECOUPLING_NOTE`, which get-aerobic-analysis gives as a warning,
+#582). The
 load line prints only intervals.icu's values; computed ones get their own
 `Aerobic (computed from the streams, grade-adjusted; intervals.icu has
 none):` line. Only a genuine no-streams result degrades; a rate limit on the

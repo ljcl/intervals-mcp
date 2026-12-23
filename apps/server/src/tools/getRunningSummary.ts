@@ -5,7 +5,11 @@ import {
   loadActivityWeather,
 } from "../activityWeather";
 import { hrZoneRangeText, resolveHrZones } from "../activityZones";
-import { AerobicAnalysisError, interpretDecoupling } from "../aerobicAnalysis";
+import {
+  AerobicAnalysisError,
+  interpretDecoupling,
+  REP_SESSION_DECOUPLING_NOTE,
+} from "../aerobicAnalysis";
 import {
   type ElevationSource,
   elevationSourcePhrase,
@@ -18,6 +22,7 @@ import {
   STRAVA_STUB_NOTE,
 } from "../formatters";
 import { type GapModel } from "../hillAnalysis";
+import { lapsShowRepSession } from "../intervalAnalysis";
 import {
   formatLapLine,
   LAP_MOVING_TIME_NOTE,
@@ -126,7 +131,7 @@ export interface RunningSummary extends Omit<ActivityDetail, "intervals"> {
   efficiency_factor_source: AerobicSource | null;
   /** The basis of the computed values ("pace" without elevation data). */
   aerobic_basis: "gap" | "pace" | null;
-  /** Why a missing value was not computed, or a warning on a computed one. */
+  /** Why a missing value was not computed, or a warning on one that is there. */
   aerobic_note: string | null;
   /** The altitude stream the computed values read; null when none did. */
   elevation_source: ElevationSource | null;
@@ -192,6 +197,7 @@ async function computeMissingAerobic(
 function aerobicFields(
   detail: Pick<ActivityDetail, "decoupling_pct" | "efficiency_factor">,
   computed: ComputedAerobic | null,
+  repSession: boolean,
 ): Pick<
   RunningSummary,
   | "decoupling_pct"
@@ -218,6 +224,8 @@ function aerobicFields(
   const warnings = result
     ? [...result.warnings, ...result.analysis.warnings]
     : [];
+  if (repSession && decoupling != null)
+    warnings.push(REP_SESSION_DECOUPLING_NOTE);
   return {
     decoupling_pct: decoupling,
     decoupling_source:
@@ -236,7 +244,15 @@ function aerobicFields(
     aerobic_basis:
       usedComputed && result && result.basis !== "power" ? result.basis : null,
     aerobic_note:
-      computed?.note ?? (warnings.length > 0 ? warnings.join(" ") : null),
+      [
+        // A sentence only when another one follows it.
+        computed?.note && warnings.length > 0
+          ? `${computed.note.replace(/\.$/, "")}.`
+          : computed?.note,
+        ...warnings,
+      ]
+        .filter(Boolean)
+        .join(" ") || null,
     // Named only for values this tool computed: intervals.icu does not say
     // what its own decoupling and efficiency factor read.
     elevation_source: usedComputed ? result.elevationSource : null,
@@ -326,7 +342,7 @@ export function mapRunningSummary(
 
   return {
     ...detail,
-    ...aerobicFields(detail, computedAerobic),
+    ...aerobicFields(detail, computedAerobic, lapsShowRepSession(activity)),
     cadence_assessment: assessCadence(detail.average_cadence_spm),
     hr_zone_summary: hrZoneSummary,
     hr_zone_note: hrZoneNote,
@@ -367,13 +383,20 @@ const GAP_MODEL_TEXT: Record<GapModel, string> = {
 /**
  * The computed decoupling and efficiency factor, on their own line so they
  * never read as intervals.icu's (the load line has those), or why a missing
- * one was not computed. Null when intervals.icu has both.
+ * one was not computed. Only the note, if there is one, when intervals.icu has
+ * both.
  */
 function formatComputedAerobicLine(d: RunningSummary): string | null {
   const parts: string[] = [];
+  // No band on a rep session: the note says why (#582).
+  const band =
+    d.decoupling_pct == null ||
+    d.aerobic_note?.includes(REP_SESSION_DECOUPLING_NOTE)
+      ? null
+      : interpretDecoupling(d.decoupling_pct).split(":")[0];
   if (d.decoupling_source === "computed" && d.decoupling_pct != null)
     parts.push(
-      `decoupling ${formatSigned(d.decoupling_pct, 1)}% (${interpretDecoupling(d.decoupling_pct).split(":")[0]})`,
+      `decoupling ${formatSigned(d.decoupling_pct, 1)}%${band ? ` (${band})` : ""}`,
     );
   if (d.efficiency_factor_source === "computed" && d.efficiency_factor != null)
     parts.push(`EF ${d.efficiency_factor} m/min per beat`);

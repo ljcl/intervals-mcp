@@ -244,6 +244,16 @@ be older. HR zone tools need the activity's own recorded zone bounds or a
 matching Run sport-settings group. Without either, the HR zone data is empty
 rather than wrong.
 
+#### Decoupling and cadence on a run
+
+- Decoupling is for steady runs. When the laps show a rep session,
+  `get-running-summary` and `get-aerobic-analysis` give the number with no
+  band and say why. `get-activity` and `compare-activities` give the bare
+  number. Do not judge fitness by it on any rep session, also one that only
+  `get-interval-analysis` finds.
+- Do not tell the athlete to raise cadence from one average: it rises with
+  pace.
+
 #### Other sports
 
 - Pace fields (`pace_min_per_km`, `gap_min_per_km`) are filled only for

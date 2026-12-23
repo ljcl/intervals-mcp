@@ -133,8 +133,10 @@ describe("mapRunningSummary", () => {
     expect(summary.average_cadence_spm).toBe(166);
     expect(summary.hr_zones).toHaveLength(5);
 
-    // Run-specific additions. 166 spm sits in the 160-169 "moderate" band.
-    expect(summary.cadence_assessment).toBe("moderate - room for improvement");
+    // Run-specific additions.
+    expect(summary.cadence_assessment).toBe(
+      "166 spm on average; cadence rises with pace, so this is not a grade",
+    );
     expect(summary.dynamics_assessment).toEqual({
       // average_vertical_oscillation 108.36414 -> 108mm, at/above the 100mm target.
       vertical_oscillation: "high - at or above the 100 mm target",
@@ -212,7 +214,9 @@ describe("mapRunningSummary", () => {
     );
 
     expect(summary.laps).toHaveLength(18);
-    expect(summary.cadence_assessment).toBe("moderate - room for improvement");
+    expect(summary.cadence_assessment).toBe(
+      "168 spm on average; cadence rises with pace, so this is not a grade",
+    );
     expect(summary.dynamics_assessment).toEqual({
       vertical_oscillation: "high - at or above the 100 mm target",
       ground_contact_time: "good - within the 200-260 ms target range",
@@ -249,7 +253,7 @@ describe("formatRunningSummaryText", () => {
 
     const text = formatRunningSummaryText(padded);
 
-    expect(text).toContain("Cadence assessment: moderate");
+    expect(text).toContain("Cadence assessment: 168 spm on average");
     expect(text).toContain("Dynamics assessment: VO high");
     expect(text).toContain("HR zones: Z1 up to 142");
     expect(text).toContain(
@@ -403,6 +407,78 @@ describe("getRunningSummaryTool.execute", () => {
     expect(mockedGetActivityFile).not.toHaveBeenCalled();
     expect(result.structuredContent?.weather).toBeNull();
     expect(result.content[0]?.text).not.toContain("Weather:");
+  });
+
+  describe("decoupling on a rep session (#582)", () => {
+    const interval = (distance: number, moving_time: number) =>
+      ({
+        distance,
+        moving_time,
+        average_speed: distance / moving_time,
+      }) as unknown as IntervalsInterval;
+    const easy = interval(2000, 720);
+    const jog = interval(400, 160);
+    const rep = interval(1000, 240);
+    const summaryOf = async (
+      icu_intervals: IntervalsInterval[],
+      extra: Partial<IntervalsActivity> = {},
+    ) => {
+      mockedGetActivity.mockResolvedValueOnce({
+        ...runActivityWithIntervals,
+        ...extra,
+        icu_intervals,
+      });
+      mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
+      const result = await getRunningSummaryTool.execute(
+        { id: "i189807578" },
+        "key",
+      );
+      return {
+        text: result.content[0]?.text ?? "",
+        data: result.structuredContent,
+      };
+    };
+    const session = [easy, rep, jog, rep, jog, rep, easy];
+
+    it("keeps the number, drops the band word and says why", async () => {
+      const { text, data } = await summaryOf(session);
+      expect(data?.decoupling_pct).toEqual(expect.any(Number));
+      expect(data?.aerobic_note).toContain("This is a rep session");
+      expect(text).toMatch(/decoupling [+-]?\d+(\.\d)?%, EF/);
+      expect(text).toContain("This is a rep session");
+    });
+
+    it("says it beside intervals.icu's own number too", async () => {
+      const { text } = await summaryOf(session, {
+        decoupling: 6.4,
+        icu_efficiency_factor: 1.4,
+      });
+      expect(text).toMatch(/^Aerobic: This is a rep session/m);
+    });
+
+    it("says it next to why the efficiency factor is missing", () => {
+      const summary = mapRunningSummary(
+        {
+          ...runActivityWithIntervals,
+          icu_intervals: session,
+          decoupling: 6.4,
+        },
+        sportSettingsRun,
+        null,
+        { result: null, note: "not computed: the activity has no streams" },
+      );
+      expect(summary.aerobic_note).toMatch(
+        /^not computed: the activity has no streams\. This is a rep session/,
+      );
+    });
+
+    it("keeps the band on a steady run with 1 km auto-laps", async () => {
+      const { text, data } = await summaryOf(
+        [300, 296, 304, 299, 301, 270].map((s) => interval(1000, s)),
+      );
+      expect(text).toMatch(/decoupling [+-]?\d+(\.\d)?% \(\w+\)/);
+      expect(data?.aerobic_note ?? "").not.toContain("rep session");
+    });
   });
 
   it("computes decoupling and efficiency factor from the streams when intervals.icu has none, marked computed", async () => {
@@ -591,7 +667,7 @@ describe("getRunningSummaryTool.execute", () => {
     expect(result.structuredContent?.id).toBe("i189807578");
     expect(result.structuredContent?.laps).toHaveLength(2);
     expect(result.structuredContent?.cadence_assessment).toBe(
-      "moderate - room for improvement",
+      "166 spm on average; cadence rises with pace, so this is not a grade",
     );
   });
 

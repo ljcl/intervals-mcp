@@ -319,26 +319,12 @@ export function gapPace(
 }
 
 /**
- * Cadence assessment for running.
+ * What an average running cadence says, without a grade: cadence rises with
+ * pace, so an average is no reason to change it (#582).
  */
 export function assessCadence(spm: number | null | undefined): string | null {
-  if (spm === null || spm === undefined) {
-    return null;
-  }
-
-  if (spm < 160) {
-    return "low - consider increasing for efficiency";
-  }
-  if (spm < 170) {
-    return "moderate - room for improvement";
-  }
-  if (spm < 180) {
-    return "good";
-  }
-  if (spm < 190) {
-    return "very good";
-  }
-  return "excellent";
+  if (spm === null || spm === undefined) return null;
+  return `${spm} spm on average; cadence rises with pace, so this is not a grade`;
 }
 
 /**
