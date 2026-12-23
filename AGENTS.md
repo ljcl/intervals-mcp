@@ -158,7 +158,8 @@ breaking them has shipped bugs — do not work around them locally.
   (`resolveBothElevations`), its summed gain (`streamGainM`) and the
   sensitivity warnings, whose thresholds are `ELEVATION_SENSITIVITY` there.
   Weather, dew point and the weather note: `activityWeather.ts` (FIT
-  humidity read by `fitWeather.ts`). Two runs' per-km difference and its
+  humidity read by `fitWeather.ts`); the temperature of two halves of a
+  block, on one source: `compareTemperatures` there. Two runs' per-km difference and its
   drift verdict: `compareKmSplits` in `kmComparison.ts`, on the splits of
   `loadSplitAnalysis` (`get-split-analysis`). Stream decoupling/EF:
   `streamAerobicAnalysis` (`get-aerobic-analysis`, `get-running-summary`).

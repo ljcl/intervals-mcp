@@ -122,14 +122,24 @@ describe("schemas align with the real tool rawObjects", () => {
           runs: 3,
           from_week: "2026-04-13",
           to_week: "2026-04-27",
+          temperature_c: 11,
+          temperature_source: "file",
+          temperature_runs: 3,
         },
         later: {
           ef: 1.25,
           runs: 2,
           from_week: "2026-05-04",
           to_week: "2026-05-11",
+          temperature_c: null,
+          temperature_source: null,
+          temperature_runs: 0,
         },
         change_pct: 4.2,
+        temperature_change_c: null,
+        temperature_not_compared:
+          "The temperatures cannot be compared: no run in the later half has one.",
+        weather_note: null,
       },
       weekly_breakdown: [
         {

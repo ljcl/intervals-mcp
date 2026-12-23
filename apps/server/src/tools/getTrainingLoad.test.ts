@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RUN_ONLY_RUNWAY_DAYS, RUN_TYPES } from "../fitnessTrend";
 import {
+  getActivityFile,
   getWellness,
   type IntervalsActivity,
   type IntervalsWellness,
@@ -17,7 +18,12 @@ vi.mock("../intervalsClient", async () => {
     await vi.importActual<typeof import("../intervalsClient")>(
       "../intervalsClient",
     );
-  return { ...actual, getWellness: vi.fn(), listActivities: vi.fn() };
+  return {
+    ...actual,
+    getActivityFile: vi.fn(),
+    getWellness: vi.fn(),
+    listActivities: vi.fn(),
+  };
 });
 vi.mock("../config", async () => {
   const actual = await vi.importActual<typeof import("../config")>("../config");
@@ -583,14 +589,24 @@ describe("get-training-load execute", () => {
         runs: 1,
         from_week: "2026-06-01",
         to_week: "2026-06-01",
+        temperature_c: null,
+        temperature_source: null,
+        temperature_runs: 0,
       },
       later: {
         ef: 1.25,
         runs: 1,
         from_week: "2026-06-15",
         to_week: "2026-06-15",
+        temperature_c: null,
+        temperature_source: null,
+        temperature_runs: 0,
       },
       change_pct: 4.2,
+      temperature_change_c: null,
+      temperature_not_compared:
+        "The temperatures cannot be compared: no run in either half has one.",
+      weather_note: null,
     });
 
     const text = result.content[0]?.text ?? "";
@@ -599,6 +615,86 @@ describe("get-training-load execute", () => {
         "1.2 in weeks 2026-06-01 to 2026-06-01 (1 run), 1.25 in weeks 2026-06-15 to 2026-06-15 (1 run), +4.2%",
     );
     expect(text).toContain("load 60, efficiency 1.25 (1 run)");
+  });
+
+  describe("temperature behind the efficiency trend", () => {
+    // Steady runs in the weeks of 06-01 (25 days ago) and 06-15 (10 days ago).
+    const trendFor = async (
+      earlier: Partial<IntervalsActivity>,
+      later: Partial<IntervalsActivity>,
+    ) => {
+      mockedListActivities.mockResolvedValueOnce([
+        run(25, {
+          gap: 3,
+          average_heartrate: 150,
+          file_type: "fit",
+          ...earlier,
+        }),
+        run(10, { gap: 3, average_heartrate: 144, ...later }),
+      ]);
+      mockedWellness.mockResolvedValueOnce([]);
+      const calls = mockedListActivities.mock.calls.length;
+      const result = await getTrainingLoadTool.execute(
+        DEFAULT_INPUT,
+        "test-token",
+      );
+      expect(mockedListActivities.mock.calls.length - calls).toBe(1);
+      expect(vi.mocked(getActivityFile)).not.toHaveBeenCalled();
+      const { efficiency_trend } = TrainingLoadOutputSchema.parse(
+        result.structuredContent,
+      );
+      // The weather explains the figures; it never changes them.
+      expect(efficiency_trend).toMatchObject({
+        earlier: { ef: 1.2 },
+        later: { ef: 1.25 },
+        change_pct: 4.2,
+      });
+      return { trend: efficiency_trend!, text: result.content[0]?.text ?? "" };
+    };
+
+    it("says a warmer later half can hide a gain", async () => {
+      const { trend, text } = await trendFor(
+        { average_temp: 11 },
+        { average_temp: 18.5 },
+      );
+      expect(trend.earlier).toMatchObject({
+        temperature_c: 11,
+        temperature_source: "file",
+        temperature_runs: 1,
+      });
+      expect(trend.temperature_change_c).toBe(7.5);
+      expect(trend.weather_note).toMatch(
+        /^The later half was 7\.5 °C warmer: .*can hide a gain in fitness\. This is temperature only/,
+      );
+      expect(text).toContain(
+        `Temperature on those runs: 11 °C from 1 of 1 run (activity file), then 18.5 °C from 1 of 1 run (activity file), +7.5 °C. ${trend.weather_note}\n`,
+      );
+    });
+
+    it("says a cooler later half can flatter it", async () => {
+      const { trend } = await trendFor(
+        { average_weather_temp: 24 },
+        { average_weather_temp: 12 },
+      );
+      expect(trend.later.temperature_source).toBe("intervals.icu");
+      expect(trend.weather_note).toMatch(
+        /^The later half was 12 °C cooler: .*look better than it is/,
+      );
+    });
+
+    it("does not compare a source that changes mid-window", async () => {
+      const { trend, text } = await trendFor(
+        { average_temp: 11 },
+        { average_weather_temp: 25 },
+      );
+      expect(trend.earlier.temperature_source).toBe("file");
+      expect(trend.later.temperature_source).toBe("intervals.icu");
+      expect(trend.temperature_change_c).toBeNull();
+      expect(trend.weather_note).toBeNull();
+      expect(text).toContain(
+        "(intervals.icu weather). The temperatures cannot be compared: they come from a different source in each half.",
+      );
+    });
   });
 
   it("says when efficiency has too few weeks for a trend", async () => {

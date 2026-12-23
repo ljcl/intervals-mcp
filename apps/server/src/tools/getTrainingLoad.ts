@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatTemperatureAverage } from "../activityWeather";
 import { getTimeZone } from "../config";
 import { RUN_ONLY_RUNWAY_DAYS } from "../fitnessTrend";
 import { formatDuration, formatSigned } from "../formatters";
@@ -37,8 +38,8 @@ Returns weekly running volume (distance, time, elevation, run count) with a
 trend and volume-spike warnings, each week's long run, time in HR zones
 (easy/moderate/hard), efficiency, weekly intervals.icu training load, and
 current CTL/ATL/TSB. Use it for "how is my volume trending?", "am I running
-my easy days easy?", "am I faster at the same HR?" or "how has my long run
-built?", or with newest for a past block.
+my easy days easy?", "am I faster at the same HR, or is it the weather?" or
+"how has my long run built?", or with newest for a past block.
 
 For the day-by-day CTL/ATL/TSB trend, a projection or a taper, use
 get-fitness-trend. For plain totals (this week, month, year), use
@@ -52,14 +53,13 @@ Notes:
 - days is rounded up to whole weeks (Monday start, athlete's time zone), and
   the current week so far is added. Averages and the trend use complete
   weeks only.
-- With newest, CTL/ATL/TSB are as of its last day with data, and a
-  partial last week counts like the current one.
+- With newest, CTL/ATL/TSB are as of its last day with data.
 - Weeks with no runs count as zero weeks, an ongoing layoff too.
 - Zones 1-2 count as easy, 3 moderate, 4+ hard. Runs with no zone times, or
-  a different zone count from the newest run's, are left out and counted; a
-  week with none reports null, not 0%.
+  another zone count than the newest run's, are left out and counted.
 - Efficiency is whole-run grade-adjusted pace over average HR on steady
-  runs of 20+ min, not get-aerobic-analysis's stream figure.
+  runs of 20+ min, not get-aerobic-analysis's stream figure. weather_note
+  says when temperature (not humidity) may explain its trend.
 - A warning fires when a week's distance is over 1.5 times the average of
   the 4 complete weeks before it (needs 3, and the 4 weeks before the
   window count). It marks a sharp rise, not a measured injury risk. The
@@ -279,6 +279,9 @@ export const getTrainingLoadTool = {
         runs: h.runs,
         from_week: h.fromWeek,
         to_week: h.toWeek,
+        temperature_c: h.temperature?.temperatureC ?? null,
+        temperature_source: h.temperature?.source ?? null,
+        temperature_runs: h.temperature?.runs ?? 0,
       });
       const [earlier1, earlier2, recent1, recent2] = trend.weeks;
       const trendBasis =
@@ -370,6 +373,9 @@ export const getTrainingLoadTool = {
           earlier: efHalf(efTrend.earlier),
           later: efHalf(efTrend.later),
           change_pct: efTrend.changePct,
+          temperature_change_c: efTrend.weather.changeC,
+          temperature_not_compared: efTrend.weather.notCompared,
+          weather_note: efTrend.weather.note,
         },
         weekly_breakdown: sortedWeeks,
         warnings,
@@ -437,7 +443,20 @@ export const getTrainingLoadTool = {
           efTrend
             ? `${half(efTrend.earlier)}, ${half(efTrend.later)}, ${formatSigned(efTrend.changePct)}%`
             : "needs 2 complete weeks with a steady run"
-        }\n\n`;
+        }\n`;
+        if (efTrend) {
+          const { earlier, later, weather } = efTrend;
+          const change =
+            weather.changeC === null
+              ? ""
+              : `, ${formatSigned(weather.changeC, 1)} °C`;
+          const temperatures =
+            earlier.temperature || later.temperature
+              ? `${formatTemperatureAverage(earlier.temperature, earlier.runs)}, then ${formatTemperatureAverage(later.temperature, later.runs)}${change}.`
+              : null;
+          output += `Temperature on those runs: ${[temperatures, weather.notCompared, weather.note].filter(Boolean).join(" ")}\n`;
+        }
+        output += `\n`;
 
         if (result.warnings.length > 0) {
           output += `Warnings\n`;

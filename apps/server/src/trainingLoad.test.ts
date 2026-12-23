@@ -267,6 +267,7 @@ function bucket(
     efWeighted: 0,
     efSeconds: 0,
     efRuns: 0,
+    efTemperatures: [],
   };
 }
 
@@ -649,16 +650,50 @@ describe("aggregateWeeks efficiency", () => {
         runs: 1,
         fromWeek: "2026-06-01",
         toWeek: "2026-06-01",
+        temperature: null,
       },
       later: {
         ef: 1.25,
         runs: 1,
         fromWeek: "2026-06-22",
         toWeek: "2026-06-22",
+        temperature: null,
       },
       changePct: 4.2,
+      weather: {
+        changeC: null,
+        notCompared:
+          "The temperatures cannot be compared: no run in either half has one.",
+        note: null,
+      },
     });
     expect(efficiencyTrend(weeks.slice(0, 2))).toBeNull();
+  });
+
+  it("gives each half the temperature of its steady runs only", () => {
+    const trend = efficiencyTrend(
+      aggregateWeeks(
+        [
+          steady("2026-06-01", { average_temp: 10 }),
+          steady("2026-06-02", { average_temp: 14, moving_time: 1200 }),
+          // Not steady, indoors, and in the middle week: none counts.
+          steady("2026-06-03", { average_temp: 40, moving_time: 600 }),
+          steady("2026-06-04", { average_temp: 40, trainer: true }),
+          steady("2026-06-08", { average_temp: 40 }),
+          steady("2026-06-15", { average_temp: 20 }),
+        ],
+        [],
+        "2026-06-15",
+      ),
+    )!;
+    // (10 * 3600 + 14 * 1200) / 4800
+    expect(trend.earlier).toMatchObject({
+      runs: 3,
+      temperature: { temperatureC: 11, source: "file", runs: 2 },
+    });
+    expect(trend.later.temperature?.temperatureC).toBe(20);
+    expect(trend.weather.changeC).toBe(9);
+    expect(trend.changePct).toBe(0);
   });
 });
 

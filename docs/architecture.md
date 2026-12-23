@@ -753,7 +753,11 @@ Garmin's `weather_conditions` messages and never throws). The dew point
 (`dewPointC`, Magnus formula) comes from the file's own temperature and
 humidity, never from one source's temperature and another's humidity. The
 comparison's weather difference and its note (`weatherDifference`,
-`weatherNote`, more than 5 °C of dew point) live there too.
+`weatherNote`, more than 5 °C of dew point) live there too. So does the
+temperature of an earlier half of a block against a later one
+(`compareTemperatures`, for the efficiency trend of `get-training-load`):
+list rows only, one source for both halves, and no comparison when none
+covers both.
 
 **Where two runs' difference starts has one home.** `compareKmSplits` in
 `kmComparison.ts` pairs two runs' 1 km splits, which come from

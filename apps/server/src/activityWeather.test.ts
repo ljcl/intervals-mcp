@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   buildActivityWeather,
+  compareTemperatures,
   dewPointC,
+  formatTemperatureAverage,
   formatWeatherLine,
+  temperatureReading,
   weatherDifference,
   weatherNote,
 } from "./activityWeather";
@@ -141,5 +144,84 @@ describe("weatherNote", () => {
       weatherNote(weatherDifference(weather(18, null), weather(20, null))),
     ).toBeNull();
     expect(weatherNote(weatherDifference(null, weather(20, 10)))).toBeNull();
+  });
+});
+
+describe("compareTemperatures", () => {
+  const file = (average_temp: number, seconds = 3600) =>
+    temperatureReading({ average_temp }, seconds);
+  const service = (average_weather_temp: number) =>
+    temperatureReading({ average_weather_temp }, 3600);
+  const both = (average_weather_temp: number, average_temp: number) =>
+    temperatureReading({ average_weather_temp, average_temp }, 3600);
+
+  it("weights by seconds, and notes only a change above 5 °C", () => {
+    const at = (later: number) =>
+      compareTemperatures([file(10, 3600), file(14, 1200)], [file(later)]);
+    expect(at(16)).toEqual({
+      earlier: { temperatureC: 11, source: "file", runs: 2 },
+      later: { temperatureC: 16, source: "file", runs: 1 },
+      changeC: 5,
+      notCompared: null,
+      note: null,
+    });
+    expect(at(16.1).note).toMatch(/5\.1 °C warmer/);
+    expect(at(5.9).note).toMatch(/5\.1 °C cooler/);
+  });
+
+  it("stays on one source when the weather service starts mid-window", () => {
+    const found = compareTemperatures(
+      [file(20), file(20)],
+      [both(12, 21), both(12, 21)],
+    );
+    expect(found.later).toEqual({ temperatureC: 21, source: "file", runs: 2 });
+    expect(found.changeC).toBe(1);
+  });
+
+  it("takes the source with more runs in its thinner half, else the weather service", () => {
+    const source = (...halves: Parameters<typeof compareTemperatures>) =>
+      compareTemperatures(...halves).earlier?.source;
+    expect(source([both(12, 20), file(20)], [both(12, 20), file(20)])).toBe(
+      "file",
+    );
+    expect(source([both(12, 20)], [both(12, 20)])).toBe("intervals.icu");
+  });
+
+  it("never compares two sources, and says which half has no temperature", () => {
+    expect(compareTemperatures([file(10)], [service(30)])).toMatchObject({
+      earlier: { source: "file" },
+      later: { source: "intervals.icu" },
+      changeC: null,
+      notCompared: expect.stringContaining("a different source in each half"),
+      note: null,
+    });
+    const indoors = temperatureReading(
+      { average_temp: 24, average_weather_temp: 9, trainer: true },
+      3600,
+    );
+    expect(compareTemperatures([indoors], [file(10)])).toMatchObject({
+      earlier: null,
+      notCompared: expect.stringContaining("no run in the earlier half"),
+    });
+    expect(compareTemperatures([file(10)], [indoors]).notCompared).toContain(
+      "no run in the later half",
+    );
+    expect(compareTemperatures([], []).notCompared).toContain(
+      "no run in either half",
+    );
+  });
+
+  it("reads a run's temperature as buildActivityWeather gives it", () => {
+    const row = { average_temp: 17.283783 };
+    expect(temperatureReading(row, 3600).temperatures.file).toBe(17.3);
+    expect(buildActivityWeather(row, null)?.temperature_c).toBe(17.3);
+  });
+
+  it("prints a half with its coverage and source", () => {
+    const { earlier } = compareTemperatures([file(10)], [file(10)]);
+    expect(formatTemperatureAverage(earlier, 3)).toBe(
+      "10 °C from 1 of 3 runs (activity file)",
+    );
+    expect(formatTemperatureAverage(null, 3)).toBe("unknown");
   });
 });

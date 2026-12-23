@@ -11,7 +11,7 @@ description: Use for questions about today's planned session and the week agains
 | ---- | ------- | ---------- |
 | `get-planned-workouts` | What am I running today? How is this week going against the plan? What did I do of last week's plan? | `oldest`, `newest` (default Monday of this week to 6 days after today, at most 42 days) |
 | `get-fitness-trend` | Am I fresh or fatigued? What if I taper for a race? | `days`, `newest`, `runOnly`, `projectDays`/`plannedLoads`/`calendarPlan`, `targetDate`/`targetTsb` |
-| `get-training-load` | Weekly volume, volume-spike flags, long run, HR zone split, weekly load | `days`, `newest`, `runOnly` |
+| `get-training-load` | Weekly volume, volume-spike flags, long run, HR zone split, weekly load; am I faster at the same heart rate, or is it the weather? | `days`, `newest`, `runOnly` |
 | `get-athlete-stats` | Run totals with the longest run, and totals for every sport (strength sessions, swim distance), for this week, month and year to date, last year to date, and any date range | `oldest`, `newest` (an optional range) |
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
 | `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime` |
@@ -175,6 +175,19 @@ A week is flagged when its distance is more than 1.5 times the average of
 the 4 complete weeks before it. The reason gives the ratio. A normal week
 after a recovery or taper week is not flagged. The flag marks a sharp rise,
 not a measured injury risk: say so, and do not present it as a diagnosis.
+
+### The efficiency trend can be the weather
+
+`efficiency_trend` in `get-training-load` compares steady runs in the earlier
+and later weeks. Heat raises heart rate at the same pace.
+
+- When `weather_note` is set, give it with the change. A warmer later half can
+  hide a gain, and a cooler one can make fitness look better than it is.
+- When `temperature_not_compared` is set, do not compare the two temperatures
+  yourself: say that the weather is unknown.
+- It is temperature only, with no humidity, and the efficiency figures are not
+  corrected for it. Look at `temperature_runs` against `runs` too: a few runs
+  may not speak for the half.
 
 ### The threshold checks are hints
 
