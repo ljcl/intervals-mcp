@@ -228,7 +228,7 @@ sequence, and adds that day's wellness from `get-wellness`.
 | `get-hill-analysis` | How did the climbs go, and did I fade on them late? | `id`, `elevationSource` (`corrected` by default, `barometric`, or `both` for each source's climbs side by side) |
 | `get-split-analysis` | Did I positive-split, or was that the hills? | `id`, `elevationSource` |
 | `get-aerobic-analysis` | Did I decouple? What is my efficiency factor? | `id`, `basis` (`gap`, `pace` or `power`; `gap` corrects for hills), `elevationSource` (`both` shows decoupling on each elevation source and warns when they disagree) |
-| `get-interval-analysis` | Pace and HR per rep, and did the reps fade? Did I hit my target paces? Am I faster than the last times I did this workout? | `id`, `findSimilar` |
+| `get-interval-analysis` | Pace and HR per rep, and did the reps fade? Did I hit my target paces? Am I faster than the last times I did this workout? Are my threshold sessions getting better? | `id`, `findSimilar`, `similarBy` |
 | `compare-activities` | How does this run compare with that one? Was the gap there from km 1 (conditions) or did it grow (fatigue)? Was the weather different? Am I getting faster on my usual loop? | `activityId1` and `activityId2`, or `activityId1` with `sameRoute: true` |
 
 ### Rules for reading the numbers
@@ -298,6 +298,18 @@ sessions whose laps show clean reps. A workout with no lap per rep (1 km
 auto-laps only) is skipped and counted in `skipped`, not found. An empty
 `sessions` list always comes with a `reason`. Quote it, rather than saying
 the athlete never did the workout.
+
+#### One target pace across a block
+
+`similarBy: "target"` finds the sessions of the last 12 weeks planned at this
+session's pace range, whatever the reps, so 6 x 1 km, 4 x 2 km and 3 x 3 km at
+one pace come back together. Use it for "are my threshold sessions getting
+better?" and start from the newest session of that kind. Quote `progress`, which
+compares with the earliest session that it can, with its notes on rep length,
+hills, treadmill and heat. Two sessions are a change, not a trend: look at the
+rows between them.
+It needs a planned workout with a pace range, so for a run without one use
+`findSimilar: true`.
 
 #### Strava stubs
 

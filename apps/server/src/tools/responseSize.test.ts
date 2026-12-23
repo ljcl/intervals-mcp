@@ -939,3 +939,70 @@ it("get-interval-analysis lists the planned steps that fit, and judges them all"
   expect(planned.steps.length + planned.steps_left_out).toBe(2 * reps);
   expect(planned.work_steps_in_range).toBe(reps);
 });
+
+it("get-interval-analysis with 20 sessions at one target stays in the budget", async () => {
+  const reps = 20;
+  const name = "Threshold session with a long name for the club run";
+  const day = (i: number) => addDays("2026-09-01", -3 * i);
+  const event = (id: number, date: string) =>
+    ({
+      id,
+      type: "Run",
+      start_date_local: `${date}T00:00:00`,
+      name,
+      paired_activity_id: `i${id}`,
+      workout_doc: {
+        steps: Array.from({ length: reps }, (_, i) => [
+          {
+            distance: 400 + 10 * i,
+            intensity: "interval",
+            pace: { start: 235, end: 245, units: "secs/km" },
+          },
+          { duration: 60, intensity: "recovery" },
+        ]).flat(),
+      },
+    }) as client.IntervalsEvent;
+  const activity = (id: number, date: string) =>
+    ({
+      ...multilapActivity,
+      id: `i${id}`,
+      type: "Run",
+      name,
+      start_date_local: `${date}T07:00:00`,
+      paired_event_id: id,
+      icu_intervals: Array.from({ length: reps }, (_, i) => [
+        {
+          type: "WORK",
+          distance: 400 + 10 * i,
+          moving_time: Math.round((400 + 10 * i) * 0.24),
+          average_speed: 4.17,
+          average_heartrate: 170,
+        },
+        {
+          type: "RECOVERY",
+          distance: 150,
+          moving_time: 60,
+          average_speed: 2.5,
+        },
+      ]).flat(),
+    }) as unknown as client.IntervalsActivity;
+  const ids = Array.from({ length: 21 }, (_, i) => i);
+  vi.mocked(client.getActivity).mockResolvedValue(activity(0, day(0)));
+  vi.mocked(client.listPlannedWorkouts).mockResolvedValue(
+    ids.map((i) => event(i, day(i))).reverse(),
+  );
+  vi.mocked(client.getActivitiesByIds).mockResolvedValue(
+    ids.slice(1).map((i) => activity(i, day(i))),
+  );
+  const result = await dispatchToolCall("get-interval-analysis", {
+    id: ID,
+    similarBy: "target",
+  });
+  expect(
+    responseSize(result.content[0]?.text ?? "", result.structuredContent),
+  ).toBeLessThanOrEqual(RESPONSE_BUDGET_CHARS);
+  expect(
+    (result.structuredContent as { same_target: { sessions: unknown[] } })
+      .same_target.sessions,
+  ).toHaveLength(20);
+});

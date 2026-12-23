@@ -1375,6 +1375,29 @@ never found. If the search or the bulk read fails, the analysis still comes
 back, with `similar.status: "unavailable"` and the cause. The cost is up to two
 more requests.
 
+`similarBy: "target"` follows one target pace across a block instead (#588), in
+`same_target`; `similar` is unchanged. `planTargets` (`intervalSimilarity.ts`)
+lists the pace ranges of the main steps of 60 s or more, so strides are never a
+target, and the one with the most planned work time is this session's. An
+earlier session matches when any of its ranges, such as the finish of a long
+run, has its middle within 2% (`sameTarget`, `TARGET_MATCH_TOLERANCE`). That
+allows for a small change of zones, and keeps out the next zone's range, which
+can touch this one. After a larger change of zones, earlier sessions count as
+`different_target`. The tool reads the planned workouts of the 12 weeks before
+(`TARGET_DAYS_BACK`) and 7 days after, for a session that was brought forward,
+then the newest 20 matches in one bulk read: two requests
+beyond the ones the analysis makes. `planVsLaps.ts` finds the reps in each
+session's laps, and `targetProgress.ts` sums the judged ones: work pace, reps in
+range, heart rate, m/min per beat and the temperature on the activity record (no
+file is read). `skipped` counts what was left out and why. `progress` compares
+this session with the earliest one that has heart rate on every rep and reps of
+3 minutes or more, on pace, heart rate and m/min per beat together. It adds a
+sentence for each condition that moves those numbers by itself: reps over 25%
+longer or shorter, a treadmill on one side only, a grade-adjusted change that is
+more than 3 s/km from the pace change, and a temperature more than 5 °C apart. It
+states a change,
+not a trend or a cause.
+
 `get-best-efforts` reports best times at standard distances (400m, 1km,
 1 mile, 3km, 5km, 10km, 15km, 10 mile, half marathon, marathon by default, or
 a subset via `distances`). The metres come from the one table in

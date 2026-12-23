@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ignoreWarnings } from "../activityIgnore";
+import { CallCancelledError } from "../callScope";
 import {
   activityDisplayName,
   formatDuration,
@@ -15,21 +16,27 @@ import {
 } from "../intervalAnalysis";
 import { cadenceLabel, cadenceUnit } from "../intervalLaps";
 import {
+  type PlanTarget,
   pickCandidates,
+  planTargets,
   type RepStructure,
   SEARCH_LIMIT,
   SIMILAR_CANDIDATES_MAX,
   SIMILAR_SESSIONS_MAX,
   type SimilarSearchBand,
   sameRepStructure,
+  sameTarget,
   similarSearchBand,
   summariseTypicalReps,
+  TARGET_DAYS_BACK,
   typicalReps,
 } from "../intervalSimilarity";
 import {
   getActivitiesByIds,
   getActivity,
   type IntervalsActivity,
+  type IntervalsEvent,
+  listPlannedWorkouts,
   searchActivitiesByIntervals,
 } from "../intervalsClient";
 import {
@@ -43,6 +50,8 @@ import {
   type PlannedStepResult,
 } from "../planVsLaps";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
+import { summariseTargetSession, targetProgressText } from "../targetProgress";
+import { addDays } from "../utils/localDate";
 import {
   cadenceSpm,
   formatPaceSeconds,
@@ -53,11 +62,16 @@ import {
 import { READ_ONLY } from "./_annotations";
 import { noteToolFailure, toolErrorText, unavailableReason } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
-import { loadPairedWorkout } from "./_pairedWorkout";
+import {
+  loadPairedWorkout,
+  type PairedWorkout,
+  PLAN_DAYS_AROUND,
+} from "./_pairedWorkout";
 import { fitListToBudget } from "./_responseBudget";
 import {
   IntervalAnalysisOutputSchema,
   type SimilarSessionsOutput,
+  type TargetProgressOutput,
   warnOnSchemaDrift,
 } from "./outputs";
 
@@ -69,32 +83,31 @@ pace, HR, cadence and power per rep, fade across reps, and a verdict with a
 confidence and a reasoning trail. Use it for "how did my intervals go?" or
 "was this a workout at all?". When the run is paired with a planned workout,
 each planned step is set beside its lap: "did I hit my target paces?". With
-findSimilar it adds earlier sessions with the same reps: "am I getting
-faster at my 1 km repeats?".
+findSimilar it adds earlier sessions with the same reps: "am I faster at my
+1 km repeats?". With similarBy "target" it follows one target pace over 12
+weeks, whatever the reps: "are my threshold sessions getting better?".
 
 For laps exactly as recorded, use get-activity-laps; for continuous pacing,
 get-split-analysis.
 
 Notes:
-- planned judges a pace over 60 s or more only, and never the training load.
-  A step with no lap was not necessarily skipped. With no set target, quote
+- planned judges a pace over 60 s or more only. A step with no lap was not
+  necessarily skipped. With no set target, quote
   the description; do not work out a pace.
 - Clean intervals.icu laps are preferred; they also catch jog-recovery
   sessions. Consecutive fast laps make one rep, and it takes 2 reps with
-  slower laps between. Sliver laps are ignored. A last rep much slower than
+  slower laps between. A last rep much slower than
   the others is dropped. Laps that fail a consistency check use the streams.
   On 1 km or 1 mile auto-laps a fast lap may be a downhill km, so they need
   WORK/RECOVERY labels or 3 clearly faster reps.
 - In the streams, stops are classified before they count: under 60 s with no
   fast effort before it is a traffic light (ignored), up to 3 min after a
-  fast effort is a recovery, over 5 min is a long stop (ignored). A stop
-  before any movement is a standing start (ignored).
-- Streams show only rests where you stopped: a jog-recovery workout needs laps.
+  fast effort is a recovery, over 5 min is a long stop (ignored). 
+- Streams show only rests where you stopped; jog recoveries need laps.
 
 - The HR signal measures time at 88% or more of the athlete's max HR
   (athlete_max_hr, else the top HR zone bound), not the run's own peak.
-- findSimilar skips a session whose laps show no clean reps, even if it was a
-  real workout.
+- Both searches skip a session whose laps do not show the reps.
 `;
 
 const inputSchema = z.object({
@@ -104,6 +117,12 @@ const inputSchema = z.object({
     .default(false)
     .describe(
       "Also find up to 5 earlier sessions of the same sport with the same reps (typical rep time within 15%, similar rep count, similar interval intensity) and compare their rep pace and HR with this session's. Default false.",
+    ),
+  similarBy: z
+    .enum(["reps", "target"])
+    .optional()
+    .describe(
+      "Which search to run; findSimilar need not be set. reps: the findSimilar search. target: instead of it, earlier sessions of the last 12 weeks planned at the same pace range, whatever the rep length, oldest first; needs a paired planned workout.",
     ),
 });
 
@@ -432,17 +451,199 @@ function similarLines(
   return lines;
 }
 
-/** The planned workout this activity completed, against its laps (#586). */
-async function comparePlan(
+/**
+ * Earlier sessions planned at this session's target pace, whatever their reps
+ * (#588): one read of the calendar for the block, one bulk read of the
+ * activities. A failed read costs only this part.
+ */
+async function followTarget(
   apiKey: string,
   activity: IntervalsActivity,
+  plan: PairedWorkout,
   progress: ReportProgress,
-): Promise<PlanComparison> {
-  if (activity.paired_event_id != null) progress("Reading the planned workout");
-  const plan = await loadPairedWorkout(apiKey, activity, name);
-  return plan.status === "found"
-    ? comparePlanWithLaps(plan.event, activity)
-    : noPlanComparison(plan.status, plan.reason);
+): Promise<TargetProgressOutput> {
+  const day = activity.start_date_local.slice(0, 10);
+  const oldest = addDays(day, -TARGET_DAYS_BACK);
+  const empty: TargetProgressOutput = {
+    status: "not_comparable",
+    reason: null,
+    this_session: null,
+    sessions: [],
+    progress: null,
+    searched_from: null,
+    skipped: {
+      different_target: 0,
+      no_pace_target: 0,
+      reps_not_in_laps: 0,
+      not_read: 0,
+    },
+  };
+  if (plan.status !== "found")
+    return {
+      ...empty,
+      status: plan.status === "unavailable" ? "unavailable" : "not_comparable",
+      reason: plan.reason,
+    };
+  const target = isPaceActivity(activity.type ?? "")
+    ? planTargets(plan.event)[0]
+    : undefined;
+  if (!target)
+    return {
+      ...empty,
+      reason:
+        "The planned workout has no pace range set on a main step of 60 s or more, so there is no target to follow.",
+    };
+  const current = summariseTargetSession(plan.event, activity, target);
+  if (!current)
+    return {
+      ...empty,
+      reason:
+        "The laps of this activity do not show the planned reps, so there is nothing to compare. Try another session at this target.",
+    };
+
+  progress("Reading the planned workouts of the last 12 weeks");
+  const skipped = { ...empty.skipped };
+  const sessions: TargetProgressOutput["sessions"] = [];
+  try {
+    const events = await listPlannedWorkouts(apiKey, {
+      oldest,
+      // A session moved forward was run before this one and planned after it.
+      newest: addDays(day, PLAN_DAYS_AROUND),
+    });
+    const matches: {
+      id: string;
+      event: IntervalsEvent;
+      target: PlanTarget;
+    }[] = [];
+    for (const event of events) {
+      if (
+        event.id === plan.event.id ||
+        event.paired_activity_id == null ||
+        !isPaceActivity(event.type ?? "")
+      )
+        continue;
+      const targets = planTargets(event);
+      // Any block at this pace counts, such as the finish of a long run.
+      const other = targets.find((t) => sameTarget(target, t));
+      if (!other) {
+        // One planned later was most likely run later: not left out, not due.
+        if (event.start_date_local.slice(0, 10) > day) continue;
+        if (targets.length === 0) skipped.no_pace_target++;
+        else skipped.different_target++;
+      } else
+        matches.push({
+          id: String(event.paired_activity_id),
+          event,
+          target: other,
+        });
+    }
+    const toRead = matches.slice(-SIMILAR_CANDIDATES_MAX);
+    skipped.not_read = matches.length - toRead.length;
+    if (toRead.length > 0)
+      progress(`Reading ${toRead.length} sessions at the same target`);
+    const byId = new Map(
+      (
+        await getActivitiesByIds(
+          apiKey,
+          toRead.map(({ id }) => id),
+          { intervals: true },
+        )
+      ).map((a) => [a.id, a]),
+    );
+    // By when it was run: a moved session keeps its planned day.
+    const ranAt = ({ id }: { id: string }) =>
+      byId.get(id)?.start_date_local ?? "";
+    toRead.sort((a, b) => ranAt(a).localeCompare(ranAt(b)));
+    for (const match of toRead) {
+      const other = byId.get(match.id);
+      if (!other) {
+        skipped.not_read++;
+        continue;
+      }
+      if (other.start_date_local >= activity.start_date_local) continue;
+      const session = summariseTargetSession(match.event, other, match.target);
+      if (session) sessions.push(session);
+      else skipped.reps_not_in_laps++;
+    }
+  } catch (error) {
+    // A cancelled call must stop here, not report missing sessions.
+    if (error instanceof CallCancelledError) throw error;
+    console.error(
+      `${name}: sessions at the same target could not be read: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return {
+      ...empty,
+      status: "unavailable",
+      reason: `The earlier sessions could not be read: ${unavailableReason(error)}.`,
+      this_session: current,
+      searched_from: oldest,
+    };
+  }
+
+  const found = sessions.length > 0;
+  return {
+    status: found ? "found" : "none_found",
+    reason: found
+      ? null
+      : `No earlier session since ${oldest} was planned at this pace and shows its reps in the laps.`,
+    this_session: current,
+    sessions,
+    progress: found ? targetProgressText(sessions, current) : null,
+    searched_from: oldest,
+    skipped,
+  };
+}
+
+/** The text block for `same_target`. */
+function targetLines(found: TargetProgressOutput): string[] {
+  const mine = found.this_session;
+  if (!mine) return [`Sessions at the same target pace: ${found.reason}`];
+  const range = (s: typeof mine) =>
+    `${formatPaceSeconds(s.target_low_sec_per_km)} to ${formatPaceSeconds(s.target_high_sec_per_km)} /km`;
+  const line = (s: typeof mine, label: string) =>
+    `  ${joinParts([
+      `${label}: ${s.structure}`,
+      s.rest && `${s.rest} recovery`,
+      range(s) === range(mine) ? null : `target ${range(s)}`,
+      `${s.work_pace_min_per_km} /km over ${formatDuration(s.work_time_s)} of work`,
+      s.work_gap_sec_per_km !== null &&
+      Math.abs(s.work_gap_sec_per_km - s.work_pace_sec_per_km) > 3
+        ? `GAP ${formatPaceSeconds(s.work_gap_sec_per_km)} /km`
+        : null,
+      `${s.reps_in_range} of ${s.reps_judged} reps in range`,
+      s.reps_judged < s.reps_planned
+        ? `${s.reps_planned - s.reps_judged} planned reps not judged`
+        : null,
+      s.avg_hr === null ? "no HR" : `${s.avg_hr} bpm`,
+      s.efficiency_factor === null
+        ? null
+        : `${s.efficiency_factor} m/min per beat`,
+      s.temperature_c === null ? null : `${s.temperature_c} °C`,
+      s.indoor ? "treadmill" : null,
+    ])}`;
+  const { skipped } = found;
+  const left = joinParts([
+    skipped.different_target > 0
+      ? `${skipped.different_target} at a different target pace`
+      : null,
+    skipped.no_pace_target > 0
+      ? `${skipped.no_pace_target} with no pace target`
+      : null,
+    skipped.reps_not_in_laps > 0
+      ? `${skipped.reps_not_in_laps} whose laps do not show the reps`
+      : null,
+    skipped.not_read > 0 ? `${skipped.not_read} not read` : null,
+  ]);
+  return [
+    `Sessions at the same target pace (${range(mine)}) since ${found.searched_from}, oldest first:`,
+    ...found.sessions.map((s) =>
+      line(s, `${s.date} "${s.name}" (${s.activity_id})`),
+    ),
+    line(mine, `This session ${mine.date}`),
+    ...(found.progress ? [`  ${found.progress}`] : []),
+    ...(found.reason ? [`  ${found.reason}`] : []),
+    ...(left ? [`  Left out: ${left}.`] : []),
+  ];
 }
 
 /** "3 s/km faster than the range", or why there is no judgement. */
@@ -521,7 +722,7 @@ export const getIntervalAnalysisTool = {
   annotations: READ_ONLY,
   outputSchema: IntervalAnalysisOutputSchema,
   execute: async (
-    { id, findSimilar }: GetIntervalAnalysisInput,
+    { id, findSimilar, similarBy }: GetIntervalAnalysisInput,
     apiKey: string,
     progress: ReportProgress = NO_PROGRESS,
   ) => {
@@ -571,22 +772,33 @@ export const getIntervalAnalysisTool = {
         { indoor: isIndoor(activity), running: isPaceActivity(type) },
       );
       const cadenceUnitLabel = cadenceLabel(type);
-      const similar = findSimilar
-        ? await findSimilarSessions(
-            apiKey,
-            // The API's own `i`-prefixed id, as the search rows carry it: the
-            // `id` input may be bare digits.
-            {
-              id: activity.id,
-              type,
-              startDateLocal: activity.start_date_local,
-            },
-            analysis,
-            progress,
-          )
-        : undefined;
+      const byTarget = similarBy === "target";
+      const similar =
+        (findSimilar || similarBy === "reps") && !byTarget
+          ? await findSimilarSessions(
+              apiKey,
+              // The API's own `i`-prefixed id, as the search rows carry it: the
+              // `id` input may be bare digits.
+              {
+                id: activity.id,
+                type,
+                startDateLocal: activity.start_date_local,
+              },
+              analysis,
+              progress,
+            )
+          : undefined;
 
-      const planned = await comparePlan(apiKey, activity, progress);
+      if (activity.paired_event_id != null)
+        progress("Reading the planned workout");
+      const plan = await loadPairedWorkout(apiKey, activity, name);
+      const planned =
+        plan.status === "found"
+          ? comparePlanWithLaps(plan.event, activity)
+          : noPlanComparison(plan.status, plan.reason);
+      const sameTargetSessions = byTarget
+        ? await followTarget(apiKey, activity, plan, progress)
+        : undefined;
 
       const build = (shownSteps: number) => {
         const structured = {
@@ -648,6 +860,7 @@ export const getIntervalAnalysisTool = {
             ...ignoreWarnings(activity, { hr: true, pace: true }),
           ],
           ...(similar ? { similar } : {}),
+          ...(sameTargetSessions ? { same_target: sameTargetSessions } : {}),
           planned: {
             ...planned,
             steps: planned.steps.slice(0, shownSteps),
@@ -705,6 +918,11 @@ export const getIntervalAnalysisTool = {
         if (similar) {
           if (lines[lines.length - 1] !== "") lines.push("");
           lines.push(...similarLines(similar, structured.date));
+        }
+
+        if (sameTargetSessions) {
+          if (lines[lines.length - 1] !== "") lines.push("");
+          lines.push(...targetLines(sameTargetSessions));
         }
 
         if (lines[lines.length - 1] !== "") lines.push("");

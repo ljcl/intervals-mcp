@@ -473,7 +473,7 @@ function outside(
 }
 
 /** Metres in the unit of a pace target; null when it is not a time per km or mile. */
-function paceUnitM(target: StepTarget): number | null {
+export function paceUnitM(target: StepTarget): number | null {
   const unit = /^secs?\/(\w+)$/.exec(target.units?.toLowerCase() ?? "")?.[1];
   return (unit && PACE_UNIT_M[unit]) || null;
 }
@@ -658,6 +658,7 @@ const wholeRun = (activity: IntervalsActivity): Lap => ({
 export function comparePlanWithLaps(
   event: IntervalsEvent,
   activity: IntervalsActivity,
+  maxSteps = MAX_PLAN_STEPS,
 ): PlanComparison {
   const tree = readWorkoutSteps(event.workout_doc);
   const steps = expandWorkoutSteps(tree);
@@ -767,7 +768,7 @@ export function comparePlanWithLaps(
     work_steps_judged: judged.length,
     work_steps_in_range: judged.filter((s) => s.result === "in_range").length,
     verdict: `${verdictOf(workSteps)}${textTarget ? "; some work steps have no set target, which can be in the step text or description" : ""}`,
-    steps: results.slice(0, MAX_PLAN_STEPS),
-    steps_left_out: Math.max(0, results.length - MAX_PLAN_STEPS),
+    steps: results.slice(0, maxSteps),
+    steps_left_out: Math.max(0, results.length - maxSteps),
   };
 }

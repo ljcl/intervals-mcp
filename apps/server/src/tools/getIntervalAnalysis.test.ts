@@ -14,6 +14,7 @@ import activityMultilapIntervals from "../__fixtures__/intervals/activity-multil
 import activityRepeats from "../__fixtures__/intervals/activity-repeats.json";
 import intervalSearchRows from "../__fixtures__/intervals/interval-search.json";
 import streamsMultilap from "../__fixtures__/intervals/streams-multilap.json";
+import { CallCancelledError } from "../callScope";
 import { formatSigned } from "../formatters";
 import { SEARCH_LIMIT } from "../intervalSimilarity";
 import {
@@ -1099,5 +1100,488 @@ describe("the planned workout (#586)", () => {
 
     mockedEvents.mockResolvedValueOnce([workout(1, [])]);
     expect((await run(2)).planned?.reason).toContain("within 7 days");
+  });
+});
+
+describe("one target pace across a block (#588)", () => {
+  // Invented sessions: 2 km warm-up, reps at a pace range, open cool-down.
+  const TARGET = [285, 295] as const;
+  const plan = (
+    id: number,
+    day: string,
+    reps: number,
+    metres: number,
+    [start, end]: readonly [number, number] = TARGET,
+    extra: object = {},
+  ) => ({
+    id,
+    type: "Run",
+    start_date_local: `${day}T00:00:00`,
+    name: `${reps} x ${metres}`,
+    paired_activity_id: `i${id}`,
+    workout_doc: {
+      steps: [
+        { distance: 2000, intensity: "warmup" },
+        {
+          reps,
+          steps: [
+            {
+              distance: metres,
+              intensity: "interval",
+              pace: { start, end, units: "secs/km" },
+            },
+            { duration: 120, intensity: "recovery" },
+          ],
+        },
+        { until_lap_press: true, intensity: "cooldown" },
+      ],
+    },
+    ...extra,
+  });
+  const lap = (
+    type: string,
+    distance: number,
+    seconds: number,
+    hr: number | null = 140,
+  ) => ({
+    type,
+    distance,
+    moving_time: seconds,
+    elapsed_time: seconds,
+    average_speed: distance / seconds,
+    average_heartrate: hr,
+  });
+  const done = (
+    id: number,
+    day: string,
+    reps: number,
+    metres: number,
+    secPerKm: number,
+    hr: number | null,
+    extra: object = {},
+  ) =>
+    ({
+      id: `i${id}`,
+      type: "Run",
+      name: `${reps} x ${metres}`,
+      start_date_local: `${day}T07:00:00`,
+      paired_event_id: id,
+      average_temp: 18,
+      icu_intervals: [
+        lap("WORK", 2000, 700),
+        ...Array.from({ length: reps }, () => [
+          lap("WORK", metres, (metres / 1000) * secPerKm, hr),
+          lap("RECOVERY", 320, 120),
+        ]).flat(),
+        lap("WORK", 1500, 560),
+      ],
+      ...extra,
+    }) as unknown as IntervalsActivity;
+
+  const SOURCE = plan(9, "2026-06-20", 3, 3000);
+  const run = async (
+    events: object[],
+    activities: IntervalsActivity[],
+    source: IntervalsActivity = done(9, "2026-06-20", 3, 3000, 286, 171),
+    sourceEvent: object = SOURCE,
+  ) => {
+    mockedGetActivity.mockResolvedValue(source);
+    mockedGetActivityStreams.mockResolvedValue(multilapStreams);
+    mockedEvents.mockReset();
+    mockedEvents.mockResolvedValueOnce([sourceEvent] as never);
+    mockedEvents.mockResolvedValueOnce([...events, sourceEvent] as never);
+    mockedGetActivitiesByIds.mockResolvedValue(activities);
+    const result = await getIntervalAnalysisTool.execute(
+      { id: "i9", findSimilar: false, similarBy: "target" },
+      "key",
+    );
+    expect(result.isError).toBeUndefined();
+    const structured = IntervalAnalysisOutputSchema.parse(
+      result.structuredContent,
+    );
+    return {
+      text: result.content[0]!.text,
+      found: structured.same_target!,
+      similar: structured.similar,
+    };
+  };
+
+  it("brings 6 x 1 km, 4 x 2 km and 3 x 3 km together, oldest first", async () => {
+    const { found, text, similar } = await run(
+      [
+        plan(1, "2026-05-10", 6, 1000),
+        // The zones were set again: 1% faster than this session's range.
+        plan(2, "2026-05-30", 4, 2000, [288, 298]),
+        plan(3, "2026-06-05", 5, 800, [255, 265]),
+        { ...plan(4, "2026-06-07", 1, 1000), workout_doc: { steps: [] } },
+        { ...plan(5, "2026-06-10", 4, 2000), paired_activity_id: null },
+      ],
+      // Not in date order: the tool sorts them.
+      [
+        done(2, "2026-05-30", 4, 2000, 290, 172),
+        done(1, "2026-05-10", 6, 1000, 294, 172, { average_temp: 10 }),
+      ],
+    );
+    expect(similar).toBeUndefined();
+    expect(mockedEvents).toHaveBeenCalledTimes(2);
+    expect(mockedEvents).toHaveBeenLastCalledWith("key", {
+      oldest: "2026-03-28",
+      newest: "2026-06-27",
+    });
+    expect(mockedGetActivitiesByIds).toHaveBeenCalledExactlyOnceWith(
+      "key",
+      ["i1", "i2"],
+      { intervals: true },
+    );
+    expect(found.status).toBe("found");
+    expect(found.sessions.map((s) => s.structure)).toEqual([
+      "6 x 1 km",
+      "4 x 2 km",
+    ]);
+    expect(found.this_session).toEqual({
+      activity_id: "i9",
+      name: "3 x 3000",
+      date: "2026-06-20",
+      structure: "3 x 3 km",
+      rest: "2 min",
+      target_low_sec_per_km: 285,
+      target_high_sec_per_km: 295,
+      reps_judged: 3,
+      reps_planned: 3,
+      reps_in_range: 3,
+      work_time_s: 2574,
+      work_pace_sec_per_km: 286,
+      work_pace_min_per_km: "4:46",
+      work_gap_sec_per_km: null,
+      avg_hr: 171,
+      efficiency_factor: 1.227,
+      temperature_c: 18,
+      indoor: false,
+    });
+    expect(found.skipped).toEqual({
+      different_target: 1,
+      no_pace_target: 1,
+      reps_not_in_laps: 0,
+      not_read: 0,
+    });
+    expect(found.progress).toBe(
+      "Against 2026-05-10: work pace 8 s/km faster, at a similar heart rate (172 then, 171 now); 1.187 m/min per beat then, 1.227 now (+3.4%; higher is better). The reps were longer this time, which alone raises average heart rate. It was 8 °C warmer this time, which alone changes heart rate and pace.",
+    );
+    expect(text).toContain(
+      '2026-05-30 "4 x 2000" (i2): 4 x 2 km, 2 min recovery, target 4:48 to 4:58 /km, 4:50 /km over 38:40 of work, 4 of 4 reps in range, 172 bpm',
+    );
+    expect(text).toContain(
+      "Left out: 1 at a different target pace, 1 with no pace target.",
+    );
+  });
+
+  it("never gives the pace without m/min per beat", async () => {
+    // 1 s/km faster at 3 bpm more is less for each beat, not progress.
+    const { found } = await run(
+      [plan(1, "2026-05-10", 3, 3000)],
+      [done(1, "2026-05-10", 3, 3000, 287, 168)],
+    );
+    expect(found.progress).toBe(
+      "Against 2026-05-10: work pace 1 s/km faster, at a similar heart rate (168 then, 171 now); 1.244 m/min per beat then, 1.227 now (-1.4%; higher is better).",
+    );
+  });
+
+  it("names hills and a treadmill that change the pace by themselves", async () => {
+    const earlier = done(1, "2026-05-10", 3, 3000, 286, 171);
+    const withGap = (activity: IntervalsActivity, secPerKm: number) => ({
+      ...activity,
+      icu_intervals: activity.icu_intervals!.map((l) => ({
+        ...l,
+        gap: 1000 / secPerKm,
+      })),
+    });
+    const hills = await run(
+      [plan(1, "2026-05-10", 3, 3000)],
+      [withGap(earlier, 286)],
+      withGap(done(9, "2026-06-20", 3, 3000, 295, 171), 280),
+    );
+    expect(hills.found.progress).toContain(
+      "work pace 9 s/km slower, at a similar heart rate",
+    );
+    expect(hills.found.progress).toContain(
+      "The hills differ: grade-adjusted, the work pace was 6 s/km faster.",
+    );
+    expect(hills.text).toContain("GAP 4:40 /km");
+    const treadmill = await run([plan(1, "2026-05-10", 3, 3000)], [earlier], {
+      ...done(9, "2026-06-20", 3, 3000, 286, 171),
+      trainer: true,
+    });
+    expect(treadmill.found.progress).toContain(
+      "This session was on a treadmill and the other was not",
+    );
+  });
+
+  it("gives no heart rate when a rep has none, since the pace has that rep", async () => {
+    const source = done(9, "2026-06-20", 3, 3000, 286, 171);
+    source.icu_intervals![1]!.average_heartrate = null;
+    const { found } = await run(
+      [plan(1, "2026-05-10", 3, 3000)],
+      [done(1, "2026-05-10", 3, 3000, 290, 171)],
+      source,
+    );
+    expect(found.this_session).toMatchObject({
+      reps_judged: 3,
+      avg_hr: null,
+      efficiency_factor: null,
+    });
+    expect(found.progress).toContain("No change is given");
+  });
+
+  it("matches any block at the pace, by the middle of its range", async () => {
+    const block = (metres: number, start: number, end: number) => ({
+      distance: metres,
+      intensity: "active",
+      pace: { start, end, units: "secs/km" },
+    });
+    const withSteps = (id: number, day: string, steps: object[]) => ({
+      ...plan(id, day, 1, 1000),
+      workout_doc: { steps },
+    });
+    const { found } = await run(
+      [
+        // A long run that finishes at this pace.
+        withSteps(1, "2026-05-10", [
+          block(16_000, 340, 370),
+          block(6000, 285, 295),
+        ]),
+        // Overlaps this range, but its middle is 4% away.
+        withSteps(2, "2026-05-12", [block(6000, 293, 309)]),
+        // A single pace inside it.
+        withSteps(3, "2026-05-14", [block(6000, 291, 291)]),
+      ],
+      [
+        {
+          ...done(1, "2026-05-10", 1, 1000, 290, 170),
+          icu_intervals: [
+            lap("WORK", 16_000, 5680),
+            lap("WORK", 6000, 1740, 170),
+          ],
+        } as unknown as IntervalsActivity,
+        {
+          ...done(3, "2026-05-14", 1, 1000, 290, 170),
+          icu_intervals: [lap("WORK", 6000, 1740, 170)],
+        } as unknown as IntervalsActivity,
+      ],
+    );
+    expect(found.sessions).toMatchObject([
+      { structure: "6 km", work_pace_sec_per_km: 290, avg_hr: 170 },
+      { structure: "6 km" },
+    ]);
+    expect(found.skipped.different_target).toBe(1);
+  });
+
+  it("takes the range with the most work as this session's target", async () => {
+    const steps = [
+      {
+        distance: 1000,
+        intensity: "interval",
+        pace: { start: 235, end: 245, units: "secs/km" },
+      },
+      ...SOURCE.workout_doc.steps,
+    ];
+    const source = done(9, "2026-06-20", 3, 3000, 286, 171);
+    const { found } = await run(
+      [],
+      [],
+      {
+        ...source,
+        icu_intervals: [
+          lap("WORK", 1000, 240),
+          ...source.icu_intervals!,
+        ] as never,
+      },
+      { ...SOURCE, workout_doc: { steps } },
+    );
+    expect(found.this_session).toMatchObject({
+      structure: "3 x 3 km",
+      target_low_sec_per_km: 285,
+    });
+  });
+
+  it("finds a session brought forward, and orders one day's two by time", async () => {
+    const at = (activity: IntervalsActivity, time: string) => ({
+      ...activity,
+      start_date_local: `${activity.start_date_local.slice(0, 10)}T${time}`,
+    });
+    const { found } = await run(
+      [
+        plan(2, "2026-06-18", 4, 2000),
+        plan(1, "2026-06-22", 4, 2000),
+        plan(4, "2026-06-24", 5, 800, [255, 265]),
+      ],
+      [
+        at(done(2, "2026-06-18", 4, 2000, 286, 171), "17:00:00"),
+        at(done(1, "2026-06-18", 4, 2000, 294, 171), "07:00:00"),
+      ],
+    );
+    expect(found.sessions.map((s) => s.activity_id)).toEqual(["i1", "i2"]);
+    expect(found.skipped.different_target).toBe(0);
+  });
+
+  it("counts every rep of a session with more steps than the plan lists", async () => {
+    const { found } = await run(
+      [],
+      [],
+      done(9, "2026-06-20", 40, 400, 290, 171),
+      plan(9, "2026-06-20", 40, 400),
+    );
+    expect(found.this_session).toMatchObject({
+      reps_judged: 40,
+      reps_planned: 40,
+      work_time_s: 4640,
+    });
+  });
+
+  it("reads the newest 20 matches and counts the rest", async () => {
+    const days = Array.from({ length: 21 }, (_, i) => ({
+      id: 100 + i,
+      day: `2026-05-${String(i + 1).padStart(2, "0")}`,
+    }));
+    const { found } = await run(
+      days.map(({ id, day }) => plan(id, day, 4, 2000)),
+      days.slice(1).map(({ id, day }) => done(id, day, 4, 2000, 290, 170)),
+    );
+    expect(mockedGetActivitiesByIds.mock.calls.at(-1)?.[1]).toEqual(
+      days.slice(1).map(({ id }) => `i${id}`),
+    );
+    expect(found.sessions).toHaveLength(20);
+    expect(found.skipped.not_read).toBe(1);
+  });
+
+  it("stops when the call is cancelled, and does not report missing sessions", async () => {
+    mockedGetActivity.mockResolvedValue(
+      done(9, "2026-06-20", 3, 3000, 286, 171),
+    );
+    mockedGetActivityStreams.mockResolvedValue(multilapStreams);
+    mockedEvents.mockReset();
+    mockedEvents.mockResolvedValueOnce([SOURCE] as never);
+    mockedEvents.mockRejectedValueOnce(new CallCancelledError("events"));
+    const result = await getIntervalAnalysisTool.execute(
+      { id: "i9", findSimilar: false, similarBy: "target" },
+      "key",
+    );
+    expect(result.isError).toBe(true);
+  });
+
+  it("runs the rep search for similarBy reps alone", async () => {
+    mockedGetActivity.mockResolvedValue(
+      done(9, "2026-06-20", 3, 3000, 286, 171),
+    );
+    mockedGetActivityStreams.mockResolvedValue(multilapStreams);
+    mockedEvents.mockReset();
+    mockedEvents.mockResolvedValue([SOURCE] as never);
+    mockedSearch.mockResolvedValue([]);
+    const result = await getIntervalAnalysisTool.execute(
+      { id: "i9", findSimilar: false, similarBy: "reps" },
+      "key",
+    );
+    expect(result.structuredContent).toHaveProperty("similar");
+    expect(mockedSearch).toHaveBeenCalledOnce();
+    expect(result.structuredContent).not.toHaveProperty("same_target");
+  });
+
+  it("states no change from short reps or without heart rate", async () => {
+    for (const [reps, metres, hr] of [
+      [10, 400, 165],
+      [4, 2000, null],
+    ] as const) {
+      const { found } = await run(
+        [plan(1, "2026-05-10", reps, metres)],
+        [done(1, "2026-05-10", reps, metres, 290, hr)],
+      );
+      expect(found.status).toBe("found");
+      expect(found.progress).toContain("No change is given");
+    }
+  });
+
+  it("does not take strides for the target of a tempo", async () => {
+    const tempo = {
+      ...SOURCE,
+      workout_doc: {
+        steps: [
+          {
+            reps: 6,
+            steps: [
+              {
+                duration: 20,
+                intensity: "interval",
+                pace: { start: 225, end: 255, units: "secs/km" },
+              },
+              { duration: 60, intensity: "recovery" },
+            ],
+          },
+        ],
+      },
+    };
+    const { found, text } = await run([], [], undefined, tempo);
+    expect(found).toMatchObject({ status: "not_comparable", sessions: [] });
+    expect(found.reason).toContain("no pace range set");
+    expect(text).toContain("Sessions at the same target pace: The planned");
+    // No target, so the block is not read.
+    expect(mockedEvents).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives a reason for an unpaired run, and for laps with no reps", async () => {
+    const source = done(9, "2026-06-20", 3, 3000, 286, 171);
+    const unpaired = await run([], [], { ...source, paired_event_id: null });
+    expect(unpaired.found.reason).toContain("not paired");
+    const noLaps = await run([], [], {
+      ...source,
+      icu_intervals: Array.from({ length: 13 }, () =>
+        lap("WORK", 1000, 300),
+      ) as never,
+    });
+    expect(noLaps.found.reason).toContain("do not show the planned reps");
+  });
+
+  it("counts sessions it could not use, and says when none is left", async () => {
+    const { found, text } = await run(
+      [
+        plan(1, "2026-05-10", 4, 2000),
+        plan(2, "2026-05-20", 4, 2000),
+        plan(3, "2026-06-19", 4, 2000),
+      ],
+      [
+        done(1, "2026-05-10", 4, 2000, 290, 170, { icu_intervals: [] }),
+        // Planned before this session, but run after it.
+        done(3, "2026-06-22", 4, 2000, 290, 170),
+      ],
+    );
+    expect(found).toMatchObject({
+      status: "none_found",
+      sessions: [],
+      progress: null,
+      skipped: { reps_not_in_laps: 1, not_read: 1 },
+    });
+    expect(text).toContain("No earlier session since 2026-03-28");
+  });
+
+  it("keeps the analysis when the block cannot be read", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedGetActivity.mockResolvedValue(
+      done(9, "2026-06-20", 3, 3000, 286, 171),
+    );
+    mockedGetActivityStreams.mockResolvedValue(multilapStreams);
+    mockedEvents.mockReset();
+    mockedEvents.mockResolvedValueOnce([SOURCE] as never);
+    mockedEvents.mockRejectedValueOnce(handledRateLimit("events"));
+    const result = await getIntervalAnalysisTool.execute(
+      { id: "i9", findSimilar: true, similarBy: "target" },
+      "key",
+    );
+    expect(result.isError).toBeUndefined();
+    expect(result.structuredContent?.same_target).toMatchObject({
+      status: "unavailable",
+      this_session: { structure: "3 x 3 km" },
+    });
+    expect(result.structuredContent?.planned).toMatchObject({
+      status: "matched",
+    });
+    errorSpy.mockRestore();
   });
 });
