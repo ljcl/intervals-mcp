@@ -17,6 +17,13 @@ analysis that fits what the run was:
 | Hilly for its distance | `get-hill-analysis` |
 | A long, easy, steady run | `get-aerobic-analysis`, for decoupling |
 
+When `planned` has a workout, let it choose: repeats in the plan mean
+`get-interval-analysis`, whatever the laps look like. Judge an easy run by
+whether it stayed easy (pace and HR zones against the planned effort), not by
+how fast it was. `load_vs_planned_pct` is training load, never a pace or an
+accuracy score. When the run is not linked to a planned workout, say so and do
+not guess what it was meant to be.
+
 For other sports, use `get-activity`. The `run-debrief` prompt runs this
 sequence, and adds that day's wellness from `get-wellness`.
 
@@ -24,7 +31,7 @@ sequence, and adds that day's wellness from `get-wellness`.
 
 | Tool | Answers | Key inputs |
 | ---- | ------- | ---------- |
-| `get-running-summary` | One readout for a run: metrics, HR zones, cadence, dynamics, laps, weather (with humidity and dew point when the FIT file has them), and decoupling and efficiency factor (computed from the streams when intervals.icu has none) | `id` |
+| `get-running-summary` | One readout for a run: what was planned, metrics, HR zones, cadence, dynamics, laps, weather (with humidity and dew point when the FIT file has them), and decoupling and efficiency factor (computed from the streams when intervals.icu has none) | `id` |
 | `get-activity-laps` | What were the lap splits? | `id`, `fromLap` |
 | `get-running-dynamics` | Ground contact time, vertical oscillation and ratio, step length | `id`, `includeIntervals`, `fromLap` |
 | `get-activity-zones` | Time in each HR zone and, for a run, each pace zone (GAP when the activity uses it). Power zones are not reported yet | `id` |

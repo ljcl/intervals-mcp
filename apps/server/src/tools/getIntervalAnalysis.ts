@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { ignoreWarnings } from "../activityIgnore";
-import { CallCancelledError } from "../callScope";
 import {
   activityDisplayName,
   formatDuration,
@@ -31,7 +30,6 @@ import {
   getActivitiesByIds,
   getActivity,
   type IntervalsActivity,
-  listPlannedWorkouts,
   searchActivitiesByIntervals,
 } from "../intervalsClient";
 import {
@@ -45,7 +43,6 @@ import {
   type PlannedStepResult,
 } from "../planVsLaps";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
-import { addDays } from "../utils/localDate";
 import {
   cadenceSpm,
   formatPaceSeconds,
@@ -56,6 +53,7 @@ import {
 import { READ_ONLY } from "./_annotations";
 import { noteToolFailure, toolErrorText, unavailableReason } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
+import { loadPairedWorkout } from "./_pairedWorkout";
 import { fitListToBudget } from "./_responseBudget";
 import {
   IntervalAnalysisOutputSchema,
@@ -434,49 +432,17 @@ function similarLines(
   return lines;
 }
 
-/** A session can be moved within its week and stay paired with its planned day. */
-const PLAN_DAYS_AROUND = 7;
-
-/**
- * The planned workout this activity completed, against its laps (#586). An
- * unpaired activity sends no request, and a failed read costs only this part.
- */
+/** The planned workout this activity completed, against its laps (#586). */
 async function comparePlan(
   apiKey: string,
   activity: IntervalsActivity,
   progress: ReportProgress,
 ): Promise<PlanComparison> {
-  const eventId = activity.paired_event_id;
-  if (eventId == null)
-    return noPlanComparison(
-      "not_paired",
-      "This activity is not paired with a planned workout in intervals.icu.",
-    );
-  progress("Reading the planned workout");
-  const day = activity.start_date_local.slice(0, 10);
-  try {
-    const events = await listPlannedWorkouts(apiKey, {
-      oldest: addDays(day, -PLAN_DAYS_AROUND),
-      newest: addDays(day, PLAN_DAYS_AROUND),
-    });
-    const event = events.find((e) => e.id === eventId);
-    return event
-      ? comparePlanWithLaps(event, activity)
-      : noPlanComparison(
-          "unavailable",
-          `The paired calendar event is not a planned workout within ${PLAN_DAYS_AROUND} days of this activity.`,
-        );
-  } catch (error) {
-    // A cancelled call must stop here, not report a missing plan.
-    if (error instanceof CallCancelledError) throw error;
-    console.error(
-      `${name}: planned workout read failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    return noPlanComparison(
-      "unavailable",
-      `The planned workout could not be read: ${unavailableReason(error)}.`,
-    );
-  }
+  if (activity.paired_event_id != null) progress("Reading the planned workout");
+  const plan = await loadPairedWorkout(apiKey, activity, name);
+  return plan.status === "found"
+    ? comparePlanWithLaps(plan.event, activity)
+    : noPlanComparison(plan.status, plan.reason);
 }
 
 /** "3 s/km faster than the range", or why there is no judgement. */

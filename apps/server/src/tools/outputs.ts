@@ -2967,6 +2967,42 @@ const AerobicSourceSchema = z
   .describe(
     "intervals.icu: its own value (basis not reported); computed: from the streams, as get-aerobic-analysis computes it, because intervals.icu has none; null when there is no value",
   );
+const LOAD_VS_PLANNED_TEXT =
+  "intervals.icu's compliance: actual load as a percentage of planned load. Not a measure of pace";
+const RunPlanSchema = z.object({
+  status: z
+    .enum(["found", "not_paired", "unavailable"])
+    .describe(
+      "not_paired: intervals.icu links no planned workout to this run. unavailable: it could not be read",
+    ),
+  reason: z.string().nullable().describe("Set unless status is found"),
+  workout: z
+    .object({
+      event_id: z.number(),
+      date: z
+        .string()
+        .describe("The planned day, which can differ from the day it was run"),
+      name: z.string(),
+      planned_distance_km: z.number().nullable(),
+      planned_time_s: z.number().nullable(),
+      planned_load: z.number().nullable(),
+      steps: z
+        .array(z.string())
+        .describe("One line per step; a repeat is one line with its count"),
+      target_source: z
+        .string()
+        .describe(
+          "Where the targets of the main steps are: steps, some_steps, text (the step text or description) or none",
+        ),
+      description: z
+        .string()
+        .nullable()
+        .describe("Null when every main step has a target"),
+      load_vs_planned_pct: z.number().nullable().describe(LOAD_VS_PLANNED_TEXT),
+      warning: z.string().nullable(),
+    })
+    .nullable(),
+});
 export const RunningSummaryOutputSchema = ActivityDetailOutputSchema.omit({
   intervals: true,
   interval_count: true,
@@ -3022,6 +3058,9 @@ export const RunningSummaryOutputSchema = ActivityDetailOutputSchema.omit({
     })
     .nullable()
     .describe("Only set when running_dynamics is present"),
+  planned: RunPlanSchema.optional().describe(
+    "What the run was meant to be; get-interval-analysis sets its steps against the laps",
+  ),
   laps: z.array(IntervalsLapEntrySchema).describe("From mapIntervalsToLaps"),
 });
 
@@ -3148,12 +3187,7 @@ const PlannedWorkoutSchema = z.object({
     .describe(
       "The activity that completed it; null when not done, or when it was not among the activities read",
     ),
-  load_vs_planned_pct: z
-    .number()
-    .nullable()
-    .describe(
-      "intervals.icu's compliance: actual load as a percentage of planned load. Not a measure of pace",
-    ),
+  load_vs_planned_pct: z.number().nullable().describe(LOAD_VS_PLANNED_TEXT),
   warning: z.string().nullable(),
 });
 const PlannedWeekSchema = z.object({

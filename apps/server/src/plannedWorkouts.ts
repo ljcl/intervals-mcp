@@ -222,9 +222,11 @@ function mapWorkout(
     description,
     activity_id: pairedId,
     done,
-    // With no load on the activity, intervals.icu's figure has nothing behind it (#580).
+    // With no load on either side, intervals.icu's figure has nothing behind it (#580).
     load_vs_planned_pct:
-      done?.load != null && activity?.compliance != null
+      done?.load != null &&
+      orNull(event.icu_training_load) !== null &&
+      activity?.compliance != null
         ? round(activity.compliance)
         : null,
     warning:
@@ -232,6 +234,38 @@ function mapWorkout(
         ? `The name says ${km(named)} km, but intervals.icu stores ${km(distance)} km for this workout. The planned totals use the stored distance.`
         : null,
   };
+}
+
+/** The parts of a planned workout that say what one run was meant to be. */
+export type WorkoutPlan = Pick<
+  PlannedWorkout,
+  | "event_id"
+  | "date"
+  | "name"
+  | "planned_distance_km"
+  | "planned_time_s"
+  | "planned_load"
+  | "steps"
+  | "target_source"
+  | "description"
+  | "load_vs_planned_pct"
+  | "warning"
+>;
+
+/** `event` as the plan of `activity`, the run that completed it (#587). */
+export function planOfActivity(
+  event: IntervalsEvent,
+  activity: IntervalsActivity,
+): WorkoutPlan {
+  const {
+    type: _type,
+    status: _status,
+    activity_id: _id,
+    done: _done,
+    ...plan
+  } = mapWorkout(event, activity.id, activity, eventDate(event));
+  // With a target on every main step the steps say it all.
+  return plan.target_source === "steps" ? { ...plan, description: null } : plan;
 }
 
 /** Joins `events` and `activities` over `oldest` to `newest` (inclusive). */

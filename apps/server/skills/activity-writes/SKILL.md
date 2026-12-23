@@ -54,8 +54,9 @@ what the data shows now, and write again only if the change is not there.
 - Get the id from `list-activities`. Pass it as a quoted string
   (`"i189807578"`). `update-activity` does not take `"latest"`: resolve the
   run with `list-activities` first.
-- **Annotating a run:** read `get-running-summary` (it has the laps), draft a
-  short note from what the data shows, show it, then send it with
+- **Annotating a run:** read `get-running-summary` (it has the laps
+  and the planned workout), draft a short note from what the data shows against
+  the plan, show it, then send it with
   `descriptionMode: "append"`. This is also what the `annotate-last-run`
   prompt does.
 - **A description needs a mode when one already exists.** If the activity has

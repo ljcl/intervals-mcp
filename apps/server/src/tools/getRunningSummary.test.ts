@@ -22,6 +22,7 @@ import {
   type IntervalsSportSettings,
   type IntervalsStream,
   listGear,
+  listPlannedWorkouts,
 } from "../intervalsClient";
 import {
   formatRunningSummaryText,
@@ -42,6 +43,7 @@ vi.mock("../intervalsClient", async () => {
     getActivityStreams: vi.fn(),
     getSportSettings: vi.fn(),
     listGear: vi.fn(),
+    listPlannedWorkouts: vi.fn(),
   };
 });
 
@@ -60,6 +62,7 @@ const HEALTHFIT_FILE = buildFitFile([
 ]);
 const mockedGetSportSettings = vi.mocked(getSportSettings);
 const mockedListGear = vi.mocked(listGear);
+const mockedEvents = vi.mocked(listPlannedWorkouts);
 
 /** Synthetic gear list: the run fixture's gear id, owned by its athlete "i0". */
 const GEAR: IntervalsGear[] = [
@@ -334,6 +337,7 @@ describe("getRunningSummaryTool.execute", () => {
     mockedGetActivity.mockReset();
     mockedGetSportSettings.mockReset();
     mockedListGear.mockReset();
+    mockedEvents.mockReset();
     mockedListGear.mockResolvedValue(GEAR);
     mockedGetActivityStreams.mockReset();
     mockedGetActivityStreams.mockResolvedValue(
@@ -341,6 +345,125 @@ describe("getRunningSummaryTool.execute", () => {
     );
     mockedGetActivityFile.mockReset();
     mockedGetActivityFile.mockResolvedValue(HEALTHFIT_FILE);
+  });
+
+  describe("the planned workout (#587)", () => {
+    const run = async (extra: Partial<IntervalsActivity>) => {
+      mockedGetActivity.mockResolvedValueOnce({
+        ...runActivityWithIntervals,
+        start_date_local: "2026-03-05T07:00:00",
+        ...extra,
+      });
+      mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
+      const result = await getRunningSummaryTool.execute({ id: "i1" }, "key");
+      expect(result.isError).toBeUndefined();
+      const text = result.content[0]!.text;
+      return {
+        text,
+        line: text.split("\n").filter((l) => l.startsWith("Planned:")),
+        planned: RunningSummaryOutputSchema.parse(result.structuredContent)
+          .planned,
+      };
+    };
+    const workout = (extra: object = {}) => ({
+      id: 7,
+      start_date_local: "2026-03-05T00:00:00",
+      type: "Run",
+      name: "Easy 10 km",
+      description: "Keep it easy, 5:40 to 6:10.",
+      distance: 10_000,
+      moving_time: 3600,
+      icu_training_load: 50,
+      workout_doc: { steps: [{ distance: 10_000, intensity: "active" }] },
+      ...extra,
+    });
+
+    it("gives the plan on one line, with the load ratio named as load", async () => {
+      mockedEvents.mockResolvedValue([workout({ id: 6 }), workout()]);
+      const { line, planned } = await run({
+        paired_event_id: 7,
+        compliance: 119.6,
+        icu_training_load: 60,
+      });
+      expect(mockedEvents).toHaveBeenCalledExactlyOnceWith("key", {
+        oldest: "2026-02-26",
+        newest: "2026-03-12",
+      });
+      expect(line).toEqual([
+        'Planned: "Easy 10 km", 10 km, 1:00:00, load 50, actual load was 120% of planned (load only, not pace). Steps: 10 km. No main step has a set target; any target is in the text. Plan description: "Keep it easy, 5:40 to 6:10."',
+      ]);
+      expect(planned).toMatchObject({
+        status: "found",
+        reason: null,
+        workout: {
+          event_id: 7,
+          planned_distance_km: 10,
+          target_source: "text",
+          load_vs_planned_pct: 120,
+          warning: null,
+        },
+      });
+    });
+
+    it("names the planned day of a moved run, and a distance that disagrees with the name", async () => {
+      mockedEvents.mockResolvedValue([
+        workout({
+          start_date_local: "2026-03-03T00:00:00",
+          distance: 6000,
+          workout_doc: {
+            steps: [
+              {
+                distance: 6000,
+                intensity: "active",
+                pace: { start: 340, end: 370, units: "secs/km" },
+              },
+            ],
+          },
+        }),
+      ]);
+      const { line, planned } = await run({
+        paired_event_id: 7,
+        icu_training_load: null,
+        compliance: 0,
+      });
+      expect(line[0]).toContain('"Easy 10 km" (planned for 2026-03-03), 6 km');
+      expect(line[0]).toContain("The name says 10 km");
+      // Every main step has a target, so the description adds nothing; with no
+      // load on the run, a ratio of 0 would be false.
+      expect(planned?.workout).toMatchObject({
+        description: null,
+        load_vs_planned_pct: null,
+      });
+      expect(line[0]).not.toContain("of planned");
+    });
+
+    it("gives no load ratio when the workout has no planned load", async () => {
+      mockedEvents.mockResolvedValue([workout({ icu_training_load: null })]);
+      const { line, planned } = await run({
+        paired_event_id: 7,
+        icu_training_load: 60,
+        compliance: 0,
+      });
+      expect(planned?.workout?.load_vs_planned_pct).toBeNull();
+      expect(line[0]).not.toContain("actual load");
+    });
+
+    it("sends no calendar read for a run with no paired workout", async () => {
+      const { line, planned } = await run({ paired_event_id: null });
+      expect(mockedEvents).not.toHaveBeenCalled();
+      expect(line).toEqual(["Planned: not linked to a planned workout"]);
+      expect(planned).toMatchObject({ status: "not_paired", workout: null });
+    });
+
+    it("keeps the summary when the calendar read fails", async () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockedEvents.mockRejectedValue(handledRateLimit("listPlannedWorkouts"));
+      const { line, text, planned } = await run({ paired_event_id: 7 });
+      expect(planned?.status).toBe("unavailable");
+      expect(line[0]).toContain("rate limit was reached");
+      expect(text).toContain("HR zones:");
+      errorSpy.mockRestore();
+    });
   });
 
   it("reports the temperature, and the humidity and dew point from the FIT file", async () => {

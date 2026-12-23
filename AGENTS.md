@@ -94,7 +94,8 @@ breaking them has shipped bugs — do not work around them locally.
   workout's steps, their text and whether any has a target: `workoutSteps.ts`;
   planned against done, and a planned name that disagrees with its stored
   distance: `plannedWorkouts.ts`; planned steps against the laps that ran them:
-  `planVsLaps.ts`. HR-zone bounds: `resolveHrZones` in `activityZones.ts`; zone
+  `planVsLaps.ts`; the calendar read of an activity's paired workout:
+  `loadPairedWorkout` in `tools/_pairedWorkout.ts`. HR-zone bounds: `resolveHrZones` in `activityZones.ts`; zone
   ranges from bounds: `zoneRanges` there (shared by `buildZoneSet` and
   `athleteZones.ts`, which holds the settings zones and the LTHR, max HR
   and threshold pace checks). Run types: `PACE_ACTIVITY_TYPES` in `packages/data`
