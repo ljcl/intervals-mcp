@@ -10,12 +10,19 @@ import {
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import { isRepSession } from "../repSession";
 import {
+  emptyWindowsNote,
+  HISTORY_WINDOW_DAYS,
+  MAX_HISTORY_WINDOWS,
+  readHistoryWindows,
+} from "../utils/historyWindows";
+import {
   addDays,
   dateInputSchema,
   todayLocal,
   validateRange,
 } from "../utils/localDate";
 import {
+  isIndoor,
   isPaceActivity,
   matchesTypeFilter,
   paceFromDistanceTime,
@@ -30,9 +37,9 @@ const name = "list-activities";
 
 const description = `
 Lists intervals.icu activities in a local date range, newest first, for
-"what did I do last week?", "which runs did I do this month?" or "what is
-that run's id?". Start
-here: each entry carries the activity id that every per-activity tool needs,
+"what did I do last week?", "which runs did I do this month?", "every run
+over 25 km", "which races have I done?", "my five longest runs" or "what is
+that run's id?". Start here: each entry carries the activity id that every per-activity tool needs,
 plus distance, time, pace (per km for runs, per 100 m for swims) or speed
 (km/h for other sports), heart rate, training load, interval reps, and the
 types of any best or threshold rise intervals.icu marked (get-activity has
@@ -46,22 +53,31 @@ search finds activities by name or #tag across all history, beyond the
 textContains finds text in the name or the description inside the date
 window (for example "which runs did I note knee pain in?"); a match in the
 description comes with an excerpt.
+allHistory reads back year by year instead of a window, until two years in a
+row are empty (history_note says where it stopped). Use it with the distance,
+race, gear and indoor filters, or sort "longest" with a limit, rather than
+paging and filtering rows yourself. For the fastest, use get-best-efforts.
 
 For totals over any dates, for runs or for every sport, use
 get-athlete-stats instead of adding up this list; for weekly volume trends,
 get-training-load.
 
 Notes:
-- Without search, defaults to the last 28 days ending today, and a range cannot exceed 366 days.
+- Without search or allHistory, defaults to the last 28 days ending today,
+  and a range cannot exceed 366 days.
+- race finds only activities marked as a race in intervals.icu.
 - An activity synced from Strava (source STRAVA) is a stub: intervals.icu has
   no more detail for it through this API.
 `;
+
+const DEFAULT_LIMIT = 30;
+const MAX_LIMIT = 200;
 
 const inputSchema = z.object({
   oldest: dateInputSchema
     .optional()
     .describe(
-      "Inclusive lower bound (YYYY-MM-DD). Defaults to newest minus 27 days.",
+      "Inclusive lower bound (YYYY-MM-DD). Defaults to newest minus 27 days. Cannot be combined with allHistory.",
     ),
   newest: dateInputSchema
     .optional()
@@ -93,18 +109,66 @@ const inputSchema = z.object({
     .describe(
       'Search all history instead of a date window: a name substring (case-insensitive), or "#tag" for an exact tag. type, oldest and newest still filter the matches.',
     ),
+  allHistory: z
+    .boolean()
+    .default(false)
+    .describe(
+      "Read back from newest instead of from oldest, until two years in a row have no activity (at most 20 years). search already covers all history.",
+    ),
+  minDistanceKm: z
+    .number()
+    .min(0)
+    .optional()
+    .describe(
+      "Only activities at least this long, km. An activity with no distance never matches.",
+    ),
+  maxDistanceKm: z
+    .number()
+    .positive()
+    .optional()
+    .describe(
+      "Only activities at most this long, km. An activity with no distance never matches.",
+    ),
+  race: z
+    .boolean()
+    .optional()
+    .describe(
+      "true for races only, false to leave races out. Omit for both. A race is one marked as a race in intervals.icu.",
+    ),
+  gearId: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe(
+      "Only activities with this gear (shoes or bike): a gear id from list-gear.",
+    ),
+  indoor: z
+    .boolean()
+    .optional()
+    .describe(
+      "true for indoor activities only (treadmill, trainer), false for outdoor only. Omit for both.",
+    ),
+  sort: z
+    .enum(["newest", "longest"])
+    .default("newest")
+    .describe(
+      'Order of the list: "newest" first, or "longest" distance first over the whole window or history.',
+    ),
   limit: z
     .number()
     .int()
     .min(1)
-    .max(200)
-    .default(30)
-    .describe("Max activities to return, 1 to 200 (default 30)."),
+    .max(MAX_LIMIT)
+    .default(DEFAULT_LIMIT)
+    .describe(
+      `Max activities to return, 1 to ${MAX_LIMIT} (default ${DEFAULT_LIMIT}).`,
+    ),
 });
 
-type ListActivitiesInput = z.infer<typeof inputSchema>;
+type ListActivitiesInput = z.input<typeof inputSchema>;
+type ListSort = z.infer<typeof inputSchema>["sort"];
 
-const MAX_RANGE_DAYS = 366;
 /** The most matches search-full is asked for, and the cap the text warns about. */
 const SEARCH_RESULT_CAP = 200;
 /** Characters of description kept on each side of a textContains match. */
@@ -137,14 +201,17 @@ export interface ActivitySummaryEntry {
   description_excerpt?: string;
 }
 
+/** Distance in km at 2 dp, null for none: the figure listed and filtered on. */
+function distanceKmOf(a: IntervalsActivity): number | null {
+  const distanceM = a.distance ?? 0;
+  return distanceM > 0 ? Math.round((distanceM / 1000) * 100) / 100 : null;
+}
+
 /** Maps one raw intervals.icu activity to the compact list entry. Exported for direct testing. */
 export function mapActivitySummary(a: IntervalsActivity): ActivitySummaryEntry {
   const type = a.type ?? "Workout";
   const distanceM = a.distance ?? 0;
   const movingTimeS = a.moving_time ?? 0;
-
-  const distanceKm =
-    distanceM > 0 ? Math.round((distanceM / 1000) * 100) / 100 : null;
 
   const pace = isPaceActivity(type)
     ? paceFromDistanceTime(distanceM, movingTimeS)
@@ -157,7 +224,7 @@ export function mapActivitySummary(a: IntervalsActivity): ActivitySummaryEntry {
     start_local: a.start_date_local,
     type,
     name: a.name ?? type,
-    distance_km: distanceKm,
+    distance_km: distanceKmOf(a),
     moving_time_s: movingTimeS,
     moving_time: formatDuration(movingTimeS),
     pace_min_per_km: pace,
@@ -183,6 +250,11 @@ interface ActivityListResponse {
   matched: number;
   truncated: boolean;
   search: string | null;
+  sort: ListSort;
+  /** Only with allHistory: how far back the read went and why it stopped. */
+  history_note: string | null;
+  /** Strava stubs left out because they lack a field a filter needs. */
+  strava_unchecked: number;
   units: {
     distance: "km";
     pace: "min/km";
@@ -263,14 +335,50 @@ interface ListTextOptions {
   windowLabel?: string;
   /** The caller gave `oldest` with a search, so a paging hint keeps it. */
   keepOldest?: boolean;
-  /** The `type` filter in effect, repeated in the paging hint. */
-  typeFilter?: string;
-  /** The `nameContains` filter in effect, repeated in the paging hint. */
-  nameContains?: string;
-  /** The `textContains` filter in effect, repeated in the paging hint. */
-  textContains?: string;
+  /** The list read all history, so a paging hint keeps `allHistory`. */
+  allHistory?: boolean;
+  /** Every filter in effect as `name: value`, repeated in the paging hint. */
+  filters?: string[];
+  /** The page is at the largest `limit`, so a hint cannot raise it. */
+  atMaxLimit?: boolean;
   /** Extra lines after the activities, before the budget and paging lines. */
   notes?: string[];
+}
+
+/** The line that names the call for the matches a cut page left out. */
+function pagingHint(
+  response: ActivityListResponse,
+  options: ListTextOptions,
+  last: ActivitySummaryEntry,
+): string {
+  const { search, sort, oldest, count, matched } = response;
+  const filters = [
+    ...(search ? [`search: ${JSON.stringify(search)}`] : []),
+    ...(options.filters ?? []),
+    ...(options.allHistory ? ["allHistory: true"] : []),
+  ];
+
+  if (sort === "longest") {
+    // A date cannot page this order, so none is named.
+    const ways = [
+      ...(options.budgetCut || options.atMaxLimit
+        ? []
+        : [`raise limit (up to ${MAX_LIMIT})`]),
+      last.distance_km == null
+        ? "narrow the filters"
+        : "narrow the filters (a lower maxDistanceKm reaches the shorter ones)",
+    ];
+    return `The ${matched - count} matches not shown are no longer than these. To see them, ${ways.join(" or ")}, over the same dates, with ${[...filters, 'sort: "longest"'].join(", ")}.`;
+  }
+
+  // Newest first, so what was cut is older.
+  const keepOldest = search ? options.keepOldest : !options.allHistory;
+  const call = [
+    ...filters,
+    ...(keepOldest ? [`oldest: ${oldest}`] : []),
+    `newest: ${last.date}`,
+  ].join(", ");
+  return `For the ${matched - count} older matches, call again with ${call}.`;
 }
 
 /** Builds the tool's text response. Exported for direct testing. */
@@ -285,45 +393,161 @@ export function formatActivityListText(
   const scope = response.search
     ? `Activities matching ${JSON.stringify(response.search)} (${options.windowLabel ?? "all history"})`
     : `Activities ${oldest} to ${newest}`;
-  const lines = [`${scope}: ${summary}`];
+  const order = response.sort === "longest" ? ", longest first" : "";
+  const lines = [`${scope}${order}: ${summary}`];
+
+  if (matched === 0 && options.filters?.length)
+    lines.push(`No activity matched ${options.filters.join(", ")}.`);
 
   for (const entry of response.activities)
     lines.push(formatActivityLine(entry));
 
+  if (response.history_note) lines.push(response.history_note);
   for (const note of options.notes ?? []) lines.push(note);
 
   if (options.budgetCut)
     lines.push(
       "Fewer than limit were returned to stay under the response size limit.",
     );
-  // Newest first, so what was cut is older; name the call that fetches it.
-  const oldestShown = response.activities.at(-1)?.date;
-  if (truncated && oldestShown) {
-    const typePart = options.typeFilter
-      ? `type: ${JSON.stringify(options.typeFilter)}, `
-      : "";
-    const namePart = `${
-      options.nameContains
-        ? `nameContains: ${JSON.stringify(options.nameContains)}, `
-        : ""
-    }${
-      options.textContains
-        ? `textContains: ${JSON.stringify(options.textContains)}, `
-        : ""
-    }`;
-    const call = response.search
-      ? `search: ${JSON.stringify(response.search)}, ${typePart}${options.keepOldest ? `oldest: ${oldest}, ` : ""}newest: ${oldestShown}`
-      : `${typePart}${namePart}oldest: ${oldest}, newest: ${oldestShown}`;
-    lines.push(
-      `For the ${matched - count} older matches, call again with ${call}.`,
-    );
-  }
+  const last = response.activities.at(-1);
+  if (truncated && last) lines.push(pagingHint(response, options, last));
 
   if (response.activities.some((entry) => entry.is_strava_stub)) {
     lines.push(STRAVA_STUB_NOTE);
   }
 
   return lines.join("\n");
+}
+
+type RowFilters = Pick<
+  ListActivitiesInput,
+  | "type"
+  | "nameContains"
+  | "textContains"
+  | "minDistanceKm"
+  | "maxDistanceKm"
+  | "race"
+  | "gearId"
+  | "indoor"
+>;
+
+/** The filters in effect as `name: value`, for the hint and the no-match line. */
+function describeFilters(filters: RowFilters): string[] {
+  return Object.entries(filters).flatMap(([key, value]) =>
+    value === undefined || value === ""
+      ? []
+      : [`${key}: ${JSON.stringify(value)}`],
+  );
+}
+
+/**
+ * Applies every filter; `excerpts` holds the description matches by id. A
+ * Strava stub that lacks a field a filter needs is neither a match nor a
+ * miss: it is left out and counted in `stravaUnchecked`.
+ */
+function filterActivities(
+  activities: IntervalsActivity[],
+  filters: RowFilters,
+): {
+  filtered: IntervalsActivity[];
+  excerpts: Map<string, string>;
+  stravaUnchecked: number;
+} {
+  const { type, minDistanceKm, maxDistanceKm, race, gearId, indoor } = filters;
+  const nameNeedle = filters.nameContains?.toLowerCase();
+  const textNeedle = filters.textContains && foldText(filters.textContains);
+  const excerpts = new Map<string, string>();
+  let stravaUnchecked = 0;
+
+  const filtered = activities.filter((a) => {
+    let unknown = false;
+    const fails = (field: unknown, passes: boolean): boolean => {
+      if (field == null && a.source === "STRAVA") {
+        unknown = true;
+        return false;
+      }
+      return !passes;
+    };
+    if (type && fails(a.type, matchesTypeFilter(a.type ?? "", type)))
+      return false;
+    if (minDistanceKm != null || maxDistanceKm != null) {
+      const km = distanceKmOf(a);
+      const inBand =
+        km != null &&
+        km >= (minDistanceKm ?? 0) &&
+        km <= (maxDistanceKm ?? Number.POSITIVE_INFINITY);
+      if (fails(km, inBand)) return false;
+    }
+    if (race != null && fails(a.race, (a.race ?? false) === race)) return false;
+    if (gearId && fails(a.gear?.id, a.gear?.id === gearId)) return false;
+    if (indoor != null && fails(a.trainer, isIndoor(a) === indoor))
+      return false;
+    const name = a.name ?? "";
+    if (nameNeedle && fails(a.name, name.toLowerCase().includes(nameNeedle)))
+      return false;
+    if (textNeedle && !foldText(name).includes(textNeedle)) {
+      const excerpt = textExcerpt(a.description ?? "", textNeedle);
+      if (fails(a.description, excerpt != null)) return false;
+      if (excerpt != null) excerpts.set(a.id, excerpt);
+    }
+    if (unknown) stravaUnchecked += 1;
+    return !unknown;
+  });
+  return { filtered, excerpts, stravaUnchecked };
+}
+
+/** Reads all history back from `newest`, with what the read covered. */
+async function readAllHistory(
+  apiKey: string,
+  newest: string,
+  progress: ReportProgress,
+): Promise<{
+  activities: IntervalsActivity[];
+  oldestRead: string;
+  note: string;
+}> {
+  const { rows, oldestRead, reason } = await readHistoryWindows(
+    newest,
+    null,
+    (window) => {
+      progress(`Listing activities ${window.oldest} to ${window.newest}`);
+      return listActivitiesClient(apiKey, window);
+    },
+  );
+  // Each window comes newest first, so the last row is the earliest.
+  const earliest = rows.at(-1)?.start_date_local.slice(0, 10);
+  const note =
+    reason === "cap"
+      ? `Stopped at the ${MAX_HISTORY_WINDOWS}-year cap, so days before ${oldestRead} were not read. For them, call again with newest ${addDays(oldestRead, -1)}.`
+      : earliest
+        ? emptyWindowsNote(oldestRead, earliest, "activity")
+        : `No activities from ${oldestRead} to ${newest}.`;
+  return { activities: rows, oldestRead, note };
+}
+
+/** Why the inputs cannot be used together, or null. */
+function inputConflict(
+  {
+    oldest,
+    newest,
+    allHistory,
+    minDistanceKm,
+    maxDistanceKm,
+  }: ListActivitiesInput,
+  today: string,
+): string | null {
+  if (allHistory && oldest)
+    return "allHistory cannot be combined with oldest. Drop oldest to read all history, or drop allHistory to list from oldest.";
+  // Empty windows after today would end the read before it began.
+  if (allHistory && newest && newest > today)
+    return `newest ${newest} is after today (${today}). With allHistory, use today or an earlier date.`;
+  if (
+    minDistanceKm != null &&
+    maxDistanceKm != null &&
+    minDistanceKm > maxDistanceKm
+  )
+    return `minDistanceKm (${minDistanceKm}) is more than maxDistanceKm (${maxDistanceKm}). Swap them or drop one.`;
+  return null;
 }
 
 export const listActivitiesTool = {
@@ -334,30 +558,47 @@ export const listActivitiesTool = {
   annotations: READ_ONLY,
   outputSchema: ActivityListOutputSchema,
   execute: async (
-    {
+    input: ListActivitiesInput,
+    apiKey: string,
+    progress: ReportProgress = NO_PROGRESS,
+  ) => {
+    const {
       oldest: rawOldest,
       newest: rawNewest,
       type,
       nameContains,
       textContains,
       search,
-      limit,
-    }: ListActivitiesInput,
-    apiKey: string,
-    progress: ReportProgress = NO_PROGRESS,
-  ) => {
-    const tz = getTimeZone();
-    const today = todayLocal(tz);
+      minDistanceKm,
+      maxDistanceKm,
+      race,
+      gearId,
+      indoor,
+      sort = "newest",
+      limit = DEFAULT_LIMIT,
+    } = input;
+    // search reaches all history on its own.
+    const allHistory = Boolean(input.allHistory) && !search;
+    const today = todayLocal(getTimeZone());
     const notes: string[] = [];
     let oldest: string;
     let newest: string;
     let windowLabel: string | undefined;
 
+    const conflict = inputConflict(input, today);
     let rangeError: { message: string } | null;
-    if (!search) {
+    if (conflict) {
+      oldest = newest = today;
+      rangeError = { message: conflict };
+    } else if (allHistory) {
+      // Provisional: the read sets how far back it went.
+      newest = rawNewest ?? today;
+      oldest = newest;
+      rangeError = null;
+    } else if (!search) {
       newest = rawNewest ?? today;
       oldest = rawOldest ?? addDays(newest, -27);
-      rangeError = validateRange(oldest, newest, MAX_RANGE_DAYS);
+      rangeError = validateRange(oldest, newest, HISTORY_WINDOW_DAYS);
     } else {
       // Provisional: a search sets the real span once the matches are known.
       oldest = rawOldest ?? today;
@@ -382,6 +623,7 @@ export const listActivitiesTool = {
 
     try {
       let activities: IntervalsActivity[];
+      let historyNote: string | null = null;
       if (search) {
         // The window and nameContains do not apply: search reaches all
         // history, and oldest/newest only filter what it found.
@@ -391,7 +633,7 @@ export const listActivitiesTool = {
           );
         if (textContains)
           notes.push(
-            `textContains is ignored with search, which matches names and tags only. To find text in descriptions, call without search, with textContains and a date window (oldest/newest, up to ${MAX_RANGE_DAYS} days).`,
+            `textContains is ignored with search, which matches names and tags only. To find text in descriptions, call without search, with textContains and a date window (oldest/newest, up to ${HISTORY_WINDOW_DAYS} days) or allHistory: true.`,
           );
         progress(`Searching activities for ${JSON.stringify(search)}`);
         const found = await searchActivitiesClient(
@@ -401,7 +643,7 @@ export const listActivitiesTool = {
         );
         if (found.length >= SEARCH_RESULT_CAP)
           notes.push(
-            `search returns at most ${SEARCH_RESULT_CAP} matches, the most recent first; narrow the query, or list a date window without search (oldest/newest, up to ${MAX_RANGE_DAYS} days) with nameContains to reach older ones.`,
+            `search returns at most ${SEARCH_RESULT_CAP} matches, the most recent first; narrow the query, or call without search, with nameContains and allHistory: true, to reach older ones.`,
           );
         activities = found.filter((a) => {
           const date = a.start_date_local.slice(0, 10);
@@ -410,6 +652,11 @@ export const listActivitiesTool = {
             (!rawNewest || date <= rawNewest)
           );
         });
+      } else if (allHistory) {
+        const read = await readAllHistory(apiKey, newest, progress);
+        activities = read.activities;
+        oldest = read.oldestRead;
+        historyNote = read.note;
       } else {
         progress(`Fetching activities ${oldest} to ${newest}`);
         activities = await listActivitiesClient(
@@ -419,12 +666,23 @@ export const listActivitiesTool = {
         );
       }
 
-      let filtered = activities;
-      if (type) {
-        filtered = filtered.filter((a) =>
-          matchesTypeFilter(a.type ?? "", type),
+      const rowFilters: RowFilters = {
+        type,
+        ...(search ? {} : { nameContains, textContains }),
+        minDistanceKm,
+        maxDistanceKm,
+        race,
+        gearId,
+        indoor,
+      };
+      const { filtered, excerpts, stravaUnchecked } = filterActivities(
+        activities,
+        rowFilters,
+      );
+      if (stravaUnchecked > 0)
+        notes.push(
+          `${stravaUnchecked} ${stravaUnchecked === 1 ? "activity" : "activities"} synced from Strava could not be checked against the filters and ${stravaUnchecked === 1 ? "is" : "are"} not listed: intervals.icu does not give the data for them here.`,
         );
-      }
       if (search) {
         // With no window given, the span is what the matches cover.
         const dates = filtered.map((a) => a.start_date_local.slice(0, 10));
@@ -433,24 +691,9 @@ export const listActivitiesTool = {
         windowLabel =
           rawOldest || rawNewest ? `${oldest} to ${newest}` : "all history";
       }
-      if (nameContains && !search) {
-        const needle = nameContains.toLowerCase();
-        filtered = filtered.filter((a) =>
-          (a.name ?? "").toLowerCase().includes(needle),
-        );
-      }
-
-      const excerpts = new Map<string, string>();
-      if (textContains && !search) {
-        const needle = foldText(textContains);
-        filtered = filtered.filter((a) => {
-          if (foldText(a.name ?? "").includes(needle)) return true;
-          const excerpt = textExcerpt(a.description ?? "", needle);
-          if (excerpt == null) return false;
-          excerpts.set(a.id, excerpt);
-          return true;
-        });
-      }
+      // Stable, so equal distances stay newest first; no distance goes last.
+      if (sort === "longest")
+        filtered.sort((a, b) => (b.distance ?? 0) - (a.distance ?? 0));
 
       const matched = filtered.length;
       const entries = filtered.map((a) => {
@@ -469,6 +712,9 @@ export const listActivitiesTool = {
           matched,
           truncated: matched > page.length,
           search: search ?? null,
+          sort,
+          history_note: historyNote,
+          strava_unchecked: stravaUnchecked,
           units: {
             distance: "km",
             pace: "min/km",
@@ -486,14 +732,15 @@ export const listActivitiesTool = {
       // page by the measured overshoot.
       let size = limit;
       let response = build(size);
-      let text = formatActivityListText(response, {
+      const textOptions: ListTextOptions = {
         windowLabel,
         notes,
         keepOldest: Boolean(rawOldest),
-        typeFilter: type,
-        nameContains,
-        textContains,
-      });
+        allHistory,
+        filters: describeFilters(rowFilters),
+        atMaxLimit: limit >= MAX_LIMIT,
+      };
+      let text = formatActivityListText(response, textOptions);
       for (let pass = 0; pass < 5; pass += 1) {
         const chars = responseSize(text, response);
         if (chars <= RESPONSE_BUDGET_CHARS || size <= 1) break;
@@ -506,13 +753,8 @@ export const listActivitiesTool = {
         );
         response = build(size);
         text = formatActivityListText(response, {
+          ...textOptions,
           budgetCut: true,
-          windowLabel,
-          notes,
-          keepOldest: Boolean(rawOldest),
-          typeFilter: type,
-          nameContains,
-          textContains,
         });
       }
 
@@ -530,7 +772,9 @@ export const listActivitiesTool = {
             text: toolErrorText(error, {
               context: search
                 ? `search activities for ${JSON.stringify(search)}`
-                : `list activities from ${oldest} to ${newest}`,
+                : allHistory
+                  ? "list activities across all history"
+                  : `list activities from ${oldest} to ${newest}`,
             }),
           },
         ],

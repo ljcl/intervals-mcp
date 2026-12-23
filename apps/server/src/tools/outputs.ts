@@ -1824,7 +1824,7 @@ export const ActivityListOutputSchema = z.object({
   oldest: z
     .string()
     .describe(
-      "ISO date YYYY-MM-DD, inclusive lower bound: the window, or with search and no window the span the matches cover",
+      "ISO date YYYY-MM-DD, inclusive lower bound: the window, or with search and no window the span the matches cover, or with allHistory the first day read",
     ),
   newest: z
     .string()
@@ -1834,7 +1834,22 @@ export const ActivityListOutputSchema = z.object({
   search: z
     .string()
     .nullable()
-    .describe("The search query, or null for a date-window listing"),
+    .describe("The search query, or null for a listing by date"),
+  sort: z
+    .enum(["newest", "longest"])
+    .describe("Order of activities: newest first, or longest distance first"),
+  history_note: z
+    .string()
+    .nullable()
+    .describe(
+      "With allHistory, the first day read, why the read stopped there and the newest to send for anything older; null otherwise",
+    ),
+  strava_unchecked: z
+    .number()
+    .int()
+    .describe(
+      "Activities synced from Strava left out because they lack the data a filter needs, so they may or may not match",
+    ),
   count: z.number().int().describe("Activities included in this response"),
   matched: z
     .number()

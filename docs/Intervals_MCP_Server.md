@@ -45,11 +45,20 @@ chart (an MCP App) for the same data.
 
 | Tool | Answers | Key inputs |
 | ---- | ------- | ---------- |
-| `list-activities` | What did I do recently? What is this activity's id? When did I last do X? Each entry has `tags`, `race` and `achievement_types` (a best or a threshold rise) | `oldest`/`newest` (YYYY-MM-DD, default the last 28 days), `type` (`runs` for Run/TrailRun/VirtualRun, one type, or a comma list), `nameContains`, `textContains` (name or description, in the window; "which runs did I note knee pain in?"), `search` (all history: a name substring or `#tag`), `limit` |
+| `list-activities` | What did I do recently? What is this activity's id? When did I last do X? Which runs were over 25 km, which were races, what are my longest runs? Each entry has `tags`, `race` and `achievement_types` (a best or a threshold rise) | `oldest`/`newest` (YYYY-MM-DD, default the last 28 days), `type` (`runs` for Run/TrailRun/VirtualRun, one type, or a comma list), `nameContains`, `textContains` (name or description, in the window; "which runs did I note knee pain in?"), `search` (all history: a name substring or `#tag`), `minDistanceKm`/`maxDistanceKm`, `race`, `gearId`, `indoor`, `allHistory` (every year; not with `oldest`), `sort` (`newest` or `longest`), `limit` |
 | `get-activity` | Full detail on one activity: gear name, swim pace per 100 m, HR recovery, and any best or threshold rise intervals.icu marked (an LTHR_UP is its estimate, not a changed setting; for a run PB, use `get-best-efforts`) | `id` |
 | `list-gear` | What shoes or bikes do I have, their mileage, reminders and auto-assign rules? | `includeRetired` |
 | `get-wellness` | HRV, resting HR, sleep, weight, CTL/ATL/TSB and how I felt, for a day or a range, and whether HRV, resting HR and sleep are in my usual range | `date`, or `oldest`/`newest` (up to 366 days; past 90 days it gives weekly averages without the usual range, CTL/ATL/TSB, ramp, sleep score, SpO2, respiration or comments) |
 | `search-wellness-comments` | When did I mention my knee? Which days did I note a cold? Each matching day with the full comment and its injury, soreness and fatigue scores | `query`, `oldest`/`newest` (default the last 366 days, up to 20 years) or `allHistory`, `limit` |
+
+Let `list-activities` filter and sort; do not page through years of rows.
+"Every run over 25 km" is `type: "runs"`, `minDistanceKm: 25`,
+`allHistory: true`. "My five longest runs" is `type: "runs"`,
+`sort: "longest"`, `allHistory: true`, `limit: 5`. "Which races have I done?"
+is `race: true`, `allHistory: true`; it finds only activities marked as a race
+in intervals.icu. `allHistory` stops after two empty years in a row:
+`history_note` names the call for anything older, so make it when the athlete
+may have trained before that gap. For the fastest, use `get-best-efforts`.
 
 ### Activity ids
 
