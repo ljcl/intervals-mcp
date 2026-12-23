@@ -1491,6 +1491,76 @@ const PlanComparisonSchema = z.object({
   steps: z.array(PlannedStepSchema),
   steps_left_out: z.number().int().describe("Steps after the last one listed"),
 });
+const TargetSessionSchema = z.object({
+  activity_id: z.string(),
+  name: z.string(),
+  date: z.string(),
+  structure: z.string().describe("The planned reps, e.g. 3 x 2 km"),
+  rest: z
+    .string()
+    .nullable()
+    .describe("Planned recovery between reps; varied when they differ"),
+  target_low_sec_per_km: z.number().describe("The faster end"),
+  target_high_sec_per_km: z.number(),
+  reps_judged: z
+    .number()
+    .int()
+    .describe(
+      "Reps with a lap of their own; the pace, HR and time below cover only these",
+    ),
+  reps_planned: z.number().int(),
+  reps_in_range: z.number().int(),
+  work_time_s: z.number(),
+  work_pace_sec_per_km: z.number(),
+  work_pace_min_per_km: z.string(),
+  work_gap_sec_per_km: z
+    .number()
+    .nullable()
+    .describe("Grade-adjusted; null when a rep has none"),
+  avg_hr: z
+    .number()
+    .nullable()
+    .describe("Null when a judged rep has no heart rate"),
+  efficiency_factor: z
+    .number()
+    .nullable()
+    .describe("m/min per beat over the reps; higher is better"),
+  temperature_c: z.number().nullable(),
+  indoor: z.boolean(),
+});
+const TargetProgressSchema = z.object({
+  status: z
+    .enum(["found", "none_found", "not_comparable", "unavailable"])
+    .describe(
+      "not_comparable: this activity has no paired plan, no pace target or no laps that show the reps",
+    ),
+  reason: z.string().nullable().describe("Set unless status is found"),
+  this_session: TargetSessionSchema.nullable(),
+  sessions: z
+    .array(TargetSessionSchema)
+    .describe("Earlier sessions at the same target pace, oldest first"),
+  progress: z
+    .string()
+    .nullable()
+    .describe("This session against the earliest comparable one"),
+  searched_from: z.string().nullable(),
+  skipped: z
+    .object({
+      different_target: z.number().int(),
+      no_pace_target: z
+        .number()
+        .int()
+        .describe("Easy runs and others with no pace range of 60 s or more"),
+      reps_not_in_laps: z.number().int(),
+      not_read: z
+        .number()
+        .int()
+        .describe("Older than the newest 20, or deleted"),
+    })
+    .describe("Completed planned runs that were left out"),
+});
+export type TargetProgressOutput = z.infer<typeof TargetProgressSchema>;
+
 export const IntervalAnalysisOutputSchema = z.object({
   activity_id: z.union([z.string(), z.number()]),
   name: z.string(),
@@ -1552,6 +1622,9 @@ export const IntervalAnalysisOutputSchema = z.object({
   warnings: z.array(z.string()),
   similar: SimilarSessionsSchema.optional().describe(
     "Present only with findSimilar: true",
+  ),
+  same_target: TargetProgressSchema.optional().describe(
+    'Present only with similarBy: "target"',
   ),
   planned: PlanComparisonSchema.optional().describe(
     "Each step of the planned workout this activity is paired with, beside the lap that ran it",

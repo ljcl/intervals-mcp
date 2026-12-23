@@ -741,6 +741,32 @@ async function checkGetIntervalAnalysis(): Promise<void> {
   }
 }
 
+async function checkIntervalTarget(): Promise<void> {
+  const name = "get-interval-analysis similarBy target";
+  try {
+    const result = (await getIntervalAnalysisTool.execute(
+      { id: activityId, findSimilar: false, similarBy: "target" },
+      apiKey,
+      NO_PROGRESS,
+    )) as {
+      structuredContent?: Record<string, unknown>;
+      isError?: boolean;
+      content?: Array<{ text?: unknown }>;
+    };
+    if (result.isError || !result.structuredContent) {
+      fail(name, errorSummary(result));
+      return;
+    }
+    const d = result.structuredContent.same_target as {
+      status: string;
+      sessions: unknown[];
+    };
+    ok(name, `status=${d.status} sessions=${d.sessions.length}`);
+  } catch (error) {
+    fail(name, throwSummary(error));
+  }
+}
+
 async function checkGetBestEfforts(): Promise<void> {
   const name = "get-best-efforts";
   try {
@@ -1522,6 +1548,7 @@ await checkSuggestRunRoute();
 await checkGetSplitAnalysis();
 await checkGetAerobicAnalysis();
 await checkGetIntervalAnalysis();
+await checkIntervalTarget();
 await checkGetBestEfforts();
 await checkGetBestEffortsActivity();
 await checkGetRacePrediction();

@@ -1,6 +1,17 @@
 import { computeFade, type WorkRep } from "./intervalAnalysis";
-import { type IntervalsIntervalSearchQuery } from "./intervalsClient";
+import {
+  type IntervalsEvent,
+  type IntervalsIntervalSearchQuery,
+} from "./intervalsClient";
+import { MIN_PACE_JUDGED_S, paceUnitM } from "./planVsLaps";
 import { PACE_ACTIVITY_TYPES } from "./utils/running";
+import {
+  expandWorkoutSteps,
+  isMainStep,
+  readWorkoutSteps,
+  type SingleStep,
+  stepAmount,
+} from "./workoutSteps";
 
 /**
  * The rules that decide whether an earlier session has the same interval
@@ -215,4 +226,79 @@ export function pickCandidates<
     else candidates.push(row);
   }
   return { candidates, later, otherSport };
+}
+
+/**
+ * Two target ranges are one kind of session when their middles are within this
+ * fraction. A range moves a little when the athlete's zones are set again; the
+ * next zone's range can touch this one, but its middle is further away.
+ */
+export const TARGET_MATCH_TOLERANCE = 0.02;
+/** Days before the session searched for others at its target: a training block. */
+export const TARGET_DAYS_BACK = 84;
+
+/** One pace range of a planned workout, and the steps set at it. */
+export interface PlanTarget {
+  /** Seconds per km; `low` is the faster end. */
+  low: number;
+  high: number;
+  /** Each step at this range, with its 1-based place in the whole workout. */
+  steps: { number: number; step: SingleStep }[];
+  /** The step after each of them but the last; "varied" when they differ, null with none. */
+  rest: string | null;
+}
+
+/**
+ * The pace ranges of a planned workout's main steps, the one with the most
+ * planned work time first, so the first is the session's own target. A step
+ * under `MIN_PACE_JUDGED_S` (a stride) cannot be judged on pace and does not
+ * count. Empty when no main step has a closed pace range.
+ */
+export function planTargets(event: IntervalsEvent): PlanTarget[] {
+  const steps = expandWorkoutSteps(readWorkoutSteps(event.workout_doc));
+  const groups = new Map<string, PlanTarget & { seconds: number }>();
+  steps.forEach((step, i) => {
+    const pace = step.targets.find((target) => target.kind === "pace");
+    const metres = pace && paceUnitM(pace);
+    if (!isMainStep(step) || !metres || pace.low === null || pace.high === null)
+      return;
+    const low = Math.round((pace.low * 1000) / metres);
+    const high = Math.round((pace.high * 1000) / metres);
+    const seconds =
+      step.distance_m === null
+        ? (step.duration_s ?? 0)
+        : (step.distance_m / 1000) * ((low + high) / 2);
+    if (seconds < MIN_PACE_JUDGED_S) return;
+    const key = `${low}-${high}`;
+    const group = groups.get(key) ?? {
+      low,
+      high,
+      steps: [],
+      rest: null,
+      seconds: 0,
+    };
+    group.steps.push({ number: i + 1, step });
+    group.seconds += seconds;
+    groups.set(key, group);
+  });
+  return [...groups.values()]
+    .sort((a, b) => b.seconds - a.seconds)
+    .map(({ seconds: _seconds, ...target }) => {
+      const rests = new Set(
+        target.steps.slice(0, -1).map(({ number }) => {
+          const next = steps[number]!;
+          return isMainStep(next) ? null : (stepAmount(next) ?? "open");
+        }),
+      );
+      return {
+        ...target,
+        rest: rests.size > 1 ? "varied" : ([...rests][0] ?? null),
+      };
+    });
+}
+
+/** Whether two ranges are the same pace, whatever the reps run at it. */
+export function sameTarget(a: PlanTarget, b: PlanTarget): boolean {
+  const middle = (target: PlanTarget) => (target.low + target.high) / 2;
+  return Math.abs(middle(a) - middle(b)) <= middle(a) * TARGET_MATCH_TOLERANCE;
 }

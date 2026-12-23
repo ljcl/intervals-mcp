@@ -246,14 +246,18 @@ const INTENSITY_LABEL: Record<string, string> = {
   rest: "rest",
 };
 
-function singleStepText(step: SingleStep): string {
+/** "2 km" or "2:30 min"; null for a step with neither. */
+export function stepAmount(step: SingleStep): string | null {
   // A step with both is a distance step: its duration is intervals.icu's estimate.
-  const amount =
-    step.distance_m !== null
-      ? stepDistance(step.distance_m)
-      : step.duration_s !== null
-        ? stepDuration(step.duration_s)
-        : null;
+  return step.distance_m !== null
+    ? stepDistance(step.distance_m)
+    : step.duration_s !== null
+      ? stepDuration(step.duration_s)
+      : null;
+}
+
+function singleStepText(step: SingleStep): string {
+  const amount = stepAmount(step);
   const text =
     step.text && step.text.length > STEP_TEXT_CHARS
       ? `${step.text.slice(0, STEP_TEXT_CHARS).trimEnd()}...`
