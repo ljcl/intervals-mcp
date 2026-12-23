@@ -221,6 +221,8 @@ const IntervalsActivitySchema = z
     icu_hr_zones: z.array(z.number()).nullable().optional(),
     /** The athlete's max HR setting when the activity was processed. */
     athlete_max_hr: z.number().nullable().optional(),
+    /** The athlete's LTHR when the activity was recorded. */
+    lthr: z.number().nullable().optional(),
     icu_power_zones: z.array(z.number()).nullable().optional(),
     icu_zone_times: z.array(IntervalsZoneTimeSchema).nullable().optional(),
     /** Percentages of `threshold_pace` (a speed in m/s), 999 the open top,

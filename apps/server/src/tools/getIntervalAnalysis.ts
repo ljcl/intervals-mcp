@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ignoreWarnings } from "../activityIgnore";
+import { CallCancelledError } from "../callScope";
 import {
   activityDisplayName,
   formatDuration,
@@ -30,13 +31,21 @@ import {
   getActivitiesByIds,
   getActivity,
   type IntervalsActivity,
+  listPlannedWorkouts,
   searchActivitiesByIntervals,
 } from "../intervalsClient";
 import {
   IntervalsStreamsUnavailableError,
   loadIntervalsStreams,
 } from "../intervalsStreams";
+import {
+  comparePlanWithLaps,
+  noPlanComparison,
+  type PlanComparison,
+  type PlannedStepResult,
+} from "../planVsLaps";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
+import { addDays } from "../utils/localDate";
 import {
   cadenceSpm,
   formatPaceSeconds,
@@ -47,6 +56,7 @@ import {
 import { READ_ONLY } from "./_annotations";
 import { noteToolFailure, toolErrorText, unavailableReason } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
+import { fitListToBudget } from "./_responseBudget";
 import {
   IntervalAnalysisOutputSchema,
   type SimilarSessionsOutput,
@@ -59,33 +69,34 @@ const description = `
 Decides whether one activity was an interval session and analyses its reps:
 pace, HR, cadence and power per rep, fade across reps, and a verdict with a
 confidence and a reasoning trail. Use it for "how did my intervals go?" or
-"was this a workout at all?". With findSimilar it also compares the reps
-with earlier sessions of the same structure: "am I getting faster at my 1 km
-repeats?".
+"was this a workout at all?". When the run is paired with a planned workout,
+each planned step is set beside its lap: "did I hit my target paces?". With
+findSimilar it adds earlier sessions with the same reps: "am I getting
+faster at my 1 km repeats?".
 
 For laps exactly as recorded, use get-activity-laps; for continuous pacing,
 get-split-analysis.
 
 Notes:
-- Clean intervals.icu laps (icu_intervals) are preferred; they also catch
-  jog-recovery sessions. Consecutive fast laps make one rep, and it takes 2
-  reps with slower laps between. Sliver laps (under 50 m, or 15 s with no
-  label) are ignored; a WORK lap is kept. A slow warm-up or cool-down lap
-  next to the first or last rep is not part of a rep, and a last rep much
-  slower than the others is dropped. Laps that fail a consistency check use
-  the streams. On 1 km or 1 mile auto-laps a fast lap may be a
-  downhill km, so they need WORK/RECOVERY labels or 3 clearly faster reps.
+- planned judges a pace over 60 s or more only, and never the training load.
+  A step with no lap was not necessarily skipped. With no set target, quote
+  the description; do not work out a pace.
+- Clean intervals.icu laps are preferred; they also catch jog-recovery
+  sessions. Consecutive fast laps make one rep, and it takes 2 reps with
+  slower laps between. Sliver laps are ignored. A last rep much slower than
+  the others is dropped. Laps that fail a consistency check use the streams.
+  On 1 km or 1 mile auto-laps a fast lap may be a downhill km, so they need
+  WORK/RECOVERY labels or 3 clearly faster reps.
 - In the streams, stops are classified before they count: under 60 s with no
   fast effort before it is a traffic light (ignored), up to 3 min after a
   fast effort is a recovery, over 5 min is a long stop (ignored). A stop
   before any movement is a standing start (ignored).
-- Stream-based detection only sees rests where you stopped, so a
-  jog-recovery workout needs laps.
+- Streams show only rests where you stopped: a jog-recovery workout needs laps.
+
 - The HR signal measures time at 88% or more of the athlete's max HR
   (athlete_max_hr, else the top HR zone bound), not the run's own peak.
-- findSimilar finds candidates with intervals.icu's interval search, then
-  checks each one from its own laps. A session whose laps show no clean reps
-  is skipped, even if it was a real workout.
+- findSimilar skips a session whose laps show no clean reps, even if it was a
+  real workout.
 `;
 
 const inputSchema = z.object({
@@ -423,6 +434,119 @@ function similarLines(
   return lines;
 }
 
+/** A session can be moved within its week and stay paired with its planned day. */
+const PLAN_DAYS_AROUND = 7;
+
+/**
+ * The planned workout this activity completed, against its laps (#586). An
+ * unpaired activity sends no request, and a failed read costs only this part.
+ */
+async function comparePlan(
+  apiKey: string,
+  activity: IntervalsActivity,
+  progress: ReportProgress,
+): Promise<PlanComparison> {
+  const eventId = activity.paired_event_id;
+  if (eventId == null)
+    return noPlanComparison(
+      "not_paired",
+      "This activity is not paired with a planned workout in intervals.icu.",
+    );
+  progress("Reading the planned workout");
+  const day = activity.start_date_local.slice(0, 10);
+  try {
+    const events = await listPlannedWorkouts(apiKey, {
+      oldest: addDays(day, -PLAN_DAYS_AROUND),
+      newest: addDays(day, PLAN_DAYS_AROUND),
+    });
+    const event = events.find((e) => e.id === eventId);
+    return event
+      ? comparePlanWithLaps(event, activity)
+      : noPlanComparison(
+          "unavailable",
+          `The paired calendar event is not a planned workout within ${PLAN_DAYS_AROUND} days of this activity.`,
+        );
+  } catch (error) {
+    // A cancelled call must stop here, not report a missing plan.
+    if (error instanceof CallCancelledError) throw error;
+    console.error(
+      `${name}: planned workout read failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return noPlanComparison(
+      "unavailable",
+      `The planned workout could not be read: ${unavailableReason(error)}.`,
+    );
+  }
+}
+
+/** "3 s/km faster than the range", or why there is no judgement. */
+function stepResultText(step: PlannedStepResult): string {
+  if (step.result === "no_lap") return "no lap found";
+  if (step.result === "not_judged") return `not judged: ${step.reason}`;
+  const pace = step.outside_sec_per_km;
+  const bpm = step.outside_bpm;
+  // One target needs no name; with two, each says which it is.
+  const both = pace !== null && bpm !== null;
+  return joinParts([
+    pace === null
+      ? null
+      : pace === 0
+        ? both || step.reason
+          ? "pace in range"
+          : "in range"
+        : `${pace} s/km ${step.result} than the range`,
+    bpm === null
+      ? null
+      : bpm === 0
+        ? both || step.reason
+          ? "heart rate in range"
+          : "in range"
+        : step.result === "higher" || step.result === "lower"
+          ? `${bpm} bpm ${step.result} than the range`
+          : `heart rate ${bpm} bpm outside its range`,
+    step.reason && `other target not judged: ${step.reason}`,
+  ]);
+}
+
+const GOAL_TEXT = { short: "cut short", long: "longer than planned" };
+
+function planLines(plan: PlanComparison): string[] {
+  const about = plan.name
+    ? ` "${plan.name}" (planned ${plan.planned_date})`
+    : "";
+  const text = plan.description ? [`  Description: "${plan.description}"`] : [];
+  if (plan.status !== "matched")
+    return [`Against the plan${about}: ${plan.reason}`, ...text];
+  const lines = [`Against the plan${about}: ${plan.verdict}.`];
+  if (plan.match_basis === "goal_order")
+    lines.push(
+      "  The laps are not one per step, so they were lined up by distance and time.",
+    );
+  if (plan.match_basis === "whole_run")
+    lines.push("  One planned step, compared with the whole run.");
+  for (const step of plan.steps) {
+    const did = joinParts([
+      step.last_lap_index === null
+        ? null
+        : `laps ${step.lap_index} to ${step.last_lap_index}`,
+      step.distance_m === null ? null : `${step.distance_m} m`,
+      step.time_s === null ? null : formatDuration(step.time_s),
+      step.pace_min_per_km && `${step.pace_min_per_km} /km`,
+      step.gap_min_per_km && `GAP ${step.gap_min_per_km} /km`,
+      step.avg_hr === null ? null : `${step.avg_hr} bpm`,
+      step.goal === "short" || step.goal === "long"
+        ? GOAL_TEXT[step.goal]
+        : null,
+    ]);
+    lines.push(
+      `  ${step.step}. ${step.work_step === null ? "" : `[work ${step.work_step}] `}${step.planned}: ${did ? `${did}; ` : ""}${stepResultText(step)}`,
+    );
+  }
+  if (plan.steps_left_out > 0)
+    lines.push(`  and ${plan.steps_left_out} more steps`);
+  return [...lines, ...text];
+}
+
 export const getIntervalAnalysisTool = {
   name,
   title: "Interval analysis",
@@ -496,123 +620,141 @@ export const getIntervalAnalysisTool = {
           )
         : undefined;
 
-      const structured = {
-        activity_id: id,
-        name: displayName,
-        date: activity.start_date_local,
-        type,
-        is_intervals: analysis.isIntervals,
-        source: analysis.source,
-        confidence: analysis.confidence,
-        reasoning: analysis.reasoning,
-        reps: analysis.reps.map((rep) => ({
-          index: rep.index,
-          start_km: rep.startKm,
-          distance_m: rep.distanceM,
-          moving_time_s: rep.movingTimeS,
-          moving_time_formatted: formatDuration(rep.movingTimeS),
-          ...repPace(rep.paceSecPerKm, type),
-          avg_hr: rep.avgHr,
-          avg_cadence: cadenceSpm(rep.avgCadence, type),
-          avg_watts: rep.avgWatts,
-          intensity_pct: rep.intensityPct,
-        })),
-        rests: analysis.rests.map((rest) => ({
-          start_time_s: rest.startTimeS,
-          at_km: rest.atKm,
-          duration_s: rest.durationS,
-          kind: rest.kind,
-          reason: rest.reason,
-        })),
-        fade: analysis.fade
-          ? {
-              pace_drift_pct: analysis.fade.paceDriftPct,
-              hr_drift_bpm: analysis.fade.hrDriftBpm,
-              cadence_drift_pct: analysis.fade.cadenceDriftPct,
-              summary: analysis.fade.summary,
-            }
-          : null,
-        hr_signal: analysis.hrSignal
-          ? {
-              max_hr: analysis.hrSignal.maxHr,
-              max_hr_source: analysis.hrSignal.maxHrSource,
-              high_intensity_share_pct:
-                Math.round(analysis.hrSignal.highIntensityShare * 1000) / 10,
-              assessment: analysis.hrSignal.assessment,
-            }
-          : null,
-        units: {
-          distance: "km" as const,
-          pace: "min/km" as const,
-          time: "s" as const,
-          hr: "bpm" as const,
-          cadence: cadenceUnit(type),
-          cadence_label: cadenceUnitLabel,
-          power: "W" as const,
-        },
-        warnings: [
-          ...analysis.warnings,
-          ...ignoreWarnings(activity, { hr: true, pace: true }),
-        ],
-        ...(similar ? { similar } : {}),
-      };
-      warnOnSchemaDrift(name, IntervalAnalysisOutputSchema, structured);
+      const planned = await comparePlan(apiKey, activity, progress);
 
-      const lines = [
-        `Interval Analysis: ${structured.name} (${structured.date})`,
-        structured.is_intervals
-          ? `Verdict: interval session, ${structured.reps.length} work reps (confidence: ${structured.confidence})`
-          : `Verdict: not an interval session (confidence: ${structured.confidence})`,
-        `Reasoning: ${structured.reasoning}`,
-        "",
-      ];
+      const build = (shownSteps: number) => {
+        const structured = {
+          activity_id: id,
+          name: displayName,
+          date: activity.start_date_local,
+          type,
+          is_intervals: analysis.isIntervals,
+          source: analysis.source,
+          confidence: analysis.confidence,
+          reasoning: analysis.reasoning,
+          reps: analysis.reps.map((rep) => ({
+            index: rep.index,
+            start_km: rep.startKm,
+            distance_m: rep.distanceM,
+            moving_time_s: rep.movingTimeS,
+            moving_time_formatted: formatDuration(rep.movingTimeS),
+            ...repPace(rep.paceSecPerKm, type),
+            avg_hr: rep.avgHr,
+            avg_cadence: cadenceSpm(rep.avgCadence, type),
+            avg_watts: rep.avgWatts,
+            intensity_pct: rep.intensityPct,
+          })),
+          rests: analysis.rests.map((rest) => ({
+            start_time_s: rest.startTimeS,
+            at_km: rest.atKm,
+            duration_s: rest.durationS,
+            kind: rest.kind,
+            reason: rest.reason,
+          })),
+          fade: analysis.fade
+            ? {
+                pace_drift_pct: analysis.fade.paceDriftPct,
+                hr_drift_bpm: analysis.fade.hrDriftBpm,
+                cadence_drift_pct: analysis.fade.cadenceDriftPct,
+                summary: analysis.fade.summary,
+              }
+            : null,
+          hr_signal: analysis.hrSignal
+            ? {
+                max_hr: analysis.hrSignal.maxHr,
+                max_hr_source: analysis.hrSignal.maxHrSource,
+                high_intensity_share_pct:
+                  Math.round(analysis.hrSignal.highIntensityShare * 1000) / 10,
+                assessment: analysis.hrSignal.assessment,
+              }
+            : null,
+          units: {
+            distance: "km" as const,
+            pace: "min/km" as const,
+            time: "s" as const,
+            hr: "bpm" as const,
+            cadence: cadenceUnit(type),
+            cadence_label: cadenceUnitLabel,
+            power: "W" as const,
+          },
+          warnings: [
+            ...analysis.warnings,
+            ...ignoreWarnings(activity, { hr: true, pace: true }),
+          ],
+          ...(similar ? { similar } : {}),
+          planned: {
+            ...planned,
+            steps: planned.steps.slice(0, shownSteps),
+            steps_left_out:
+              planned.steps_left_out + planned.steps.length - shownSteps,
+          },
+        };
 
-      if (structured.reps.length > 0) {
-        lines.push("Reps:");
-        for (const rep of structured.reps) {
-          const parts = [
-            `${rep.distance_m} m in ${rep.moving_time_formatted}`,
-            repPaceText(rep),
-            rep.avg_hr != null ? `${rep.avg_hr} bpm` : null,
-            rep.avg_cadence != null
-              ? `${rep.avg_cadence} ${cadenceUnitLabel}`
-              : null,
-            rep.avg_watts != null ? `${rep.avg_watts} W` : null,
-          ].filter(Boolean);
-          lines.push(`  ${rep.index}. km ${rep.start_km}: ${parts.join(", ")}`);
+        const lines = [
+          `Interval Analysis: ${structured.name} (${structured.date})`,
+          structured.is_intervals
+            ? `Verdict: interval session, ${structured.reps.length} work reps (confidence: ${structured.confidence})`
+            : `Verdict: not an interval session (confidence: ${structured.confidence})`,
+          `Reasoning: ${structured.reasoning}`,
+          "",
+        ];
+
+        if (structured.reps.length > 0) {
+          lines.push("Reps:");
+          for (const rep of structured.reps) {
+            const parts = [
+              `${rep.distance_m} m in ${rep.moving_time_formatted}`,
+              repPaceText(rep),
+              rep.avg_hr != null ? `${rep.avg_hr} bpm` : null,
+              rep.avg_cadence != null
+                ? `${rep.avg_cadence} ${cadenceUnitLabel}`
+                : null,
+              rep.avg_watts != null ? `${rep.avg_watts} W` : null,
+            ].filter(Boolean);
+            lines.push(
+              `  ${rep.index}. km ${rep.start_km}: ${parts.join(", ")}`,
+            );
+          }
+          lines.push("");
         }
-        lines.push("");
-      }
 
-      if (structured.fade) {
-        lines.push(`Fade: ${structured.fade.summary}`, "");
-      }
-
-      if (structured.rests.length > 0) {
-        lines.push("Rests:");
-        for (const rest of structured.rests) {
-          lines.push(`  km ${rest.at_km}: ${rest.reason}`);
+        if (structured.fade) {
+          lines.push(`Fade: ${structured.fade.summary}`, "");
         }
-        lines.push("");
-      }
 
-      if (structured.hr_signal) {
-        lines.push(
-          `HR signal: ${structured.hr_signal.assessment} (${structured.hr_signal.high_intensity_share_pct}% of moving time at ≥88% of ${structured.hr_signal.max_hr} bpm, ${MAX_HR_SOURCE_TEXT[structured.hr_signal.max_hr_source]})`,
-        );
-      }
+        if (structured.rests.length > 0) {
+          lines.push("Rests:");
+          for (const rest of structured.rests) {
+            lines.push(`  km ${rest.at_km}: ${rest.reason}`);
+          }
+          lines.push("");
+        }
 
-      if (similar) {
+        if (structured.hr_signal) {
+          lines.push(
+            `HR signal: ${structured.hr_signal.assessment} (${structured.hr_signal.high_intensity_share_pct}% of moving time at ≥88% of ${structured.hr_signal.max_hr} bpm, ${MAX_HR_SOURCE_TEXT[structured.hr_signal.max_hr_source]})`,
+          );
+        }
+
+        if (similar) {
+          if (lines[lines.length - 1] !== "") lines.push("");
+          lines.push(...similarLines(similar, structured.date));
+        }
+
         if (lines[lines.length - 1] !== "") lines.push("");
-        lines.push(...similarLines(similar, structured.date));
-      }
+        lines.push(...planLines(structured.planned));
 
-      for (const warning of structured.warnings) {
-        lines.push(`Warning: ${warning}`);
-      }
+        for (const warning of structured.warnings) {
+          lines.push(`Warning: ${warning}`);
+        }
 
+        return { text: lines.join("\n"), structured };
+      };
+      // A long workout lists as many steps as fit; the verdict covers them all.
+      const { text, structured } = fitListToBudget(planned.steps.length, build);
+      warnOnSchemaDrift(name, IntervalAnalysisOutputSchema, structured);
       return {
-        content: [{ type: "text" as const, text: lines.join("\n") }],
+        content: [{ type: "text" as const, text }],
         structuredContent: structured,
       };
     } catch (error) {

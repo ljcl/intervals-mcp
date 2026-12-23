@@ -729,10 +729,11 @@ async function checkGetIntervalAnalysis(): Promise<void> {
       source: string;
       confidence: string;
       similar?: { status: string; sessions: unknown[] };
+      planned?: { status: string; match_basis: string | null };
     };
     ok(
       name,
-      `reps=${d.reps.length} source=${d.source} confidence=${d.confidence} similar=${d.similar?.status} sessions=${d.similar?.sessions.length ?? 0}`,
+      `reps=${d.reps.length} source=${d.source} confidence=${d.confidence} similar=${d.similar?.status} sessions=${d.similar?.sessions.length ?? 0} planned=${d.planned?.status} basis=${d.planned?.match_basis ?? "null"}`,
     );
   } catch (error) {
     fail(name, throwSummary(error));

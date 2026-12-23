@@ -55,8 +55,8 @@ Notes:
   still "to do" today.
 - When main steps have no target, it can be in the step text or description.
   Quote that; do not work out a pace.
-- load_vs_planned_pct compares training load only. It does not say whether
-  the target paces were hit.
+- load_vs_planned_pct compares training load only. For whether the target
+  paces were hit, use get-interval-analysis.
 - The calendar can hold less than the full plan: the reply gives its last
   planned day. Races and notes on the calendar are not read.
 - It never changes the plan. That is done in the app that writes it, such as

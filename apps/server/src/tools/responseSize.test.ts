@@ -849,3 +849,57 @@ describe("response size budget", () => {
     },
   );
 });
+
+it("get-interval-analysis lists the planned steps that fit, and judges them all", async () => {
+  const reps = 45;
+  const text =
+    "Hold the pace, relax the shoulders, and keep the cadence quick and light";
+  vi.mocked(client.getActivity).mockImplementation(async (_key, id) => ({
+    ...multilapActivity,
+    id,
+    paired_event_id: 5,
+    icu_intervals: Array.from({ length: reps }, () => [
+      { type: "WORK", distance: 400, moving_time: 96, average_speed: 4.17 },
+      { type: "RECOVERY", distance: 150, moving_time: 60, average_speed: 2.5 },
+    ]).flat(),
+  }));
+  vi.mocked(client.listPlannedWorkouts).mockResolvedValue([
+    {
+      id: 5,
+      start_date_local: `${multilapActivity.start_date_local.slice(0, 10)}T00:00:00`,
+      name: "Many reps",
+      description: "Long text. ".repeat(200),
+      workout_doc: {
+        steps: [
+          {
+            reps,
+            steps: [
+              {
+                distance: 400,
+                intensity: "interval",
+                text,
+                pace: { start: 235, end: 245, units: "secs/km" },
+              },
+              { duration: 60, intensity: "recovery", text },
+            ],
+          },
+        ],
+      },
+    } as client.IntervalsEvent,
+  ]);
+  const result = await dispatchToolCall("get-interval-analysis", { id: ID });
+  const planned = (
+    result.structuredContent as {
+      planned: {
+        steps: unknown[];
+        steps_left_out: number;
+        work_steps_in_range: number;
+      };
+    }
+  ).planned;
+  expect(
+    responseSize(result.content[0]?.text ?? "", result.structuredContent),
+  ).toBeLessThanOrEqual(RESPONSE_BUDGET_CHARS);
+  expect(planned.steps.length + planned.steps_left_out).toBe(2 * reps);
+  expect(planned.work_steps_in_range).toBe(reps);
+});

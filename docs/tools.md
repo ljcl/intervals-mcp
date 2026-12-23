@@ -112,7 +112,7 @@ descriptions.
 | `get-hill-analysis` | Climb/descent detection with GAP and early-vs-late climb effort drift |
 | `get-split-analysis` | Even km splits with a two-halves pacing verdict stated on the clock and grade-adjusted |
 | `get-aerobic-analysis` | Aerobic decoupling and efficiency factor on a grade-adjusted, pace or power basis from streams, with intervals.icu's own values labelled apart |
-| `get-interval-analysis` | Interval detection with urban-stop-aware rest classification and rep fade; with findSimilar, earlier sessions with the same reps |
+| `get-interval-analysis` | Interval detection with urban-stop-aware rest classification and rep fade; the steps of the paired planned workout beside the laps that ran them; with findSimilar, earlier sessions with the same reps |
 | `get-best-efforts` | Best times at standard running distances, or pool swim distances with pace per 100 m: over your history from intervals.icu's pace curves (optionally by month, quarter or year, with critical speed), or inside one run with where each started |
 | `get-race-prediction` | Predicted race times from intervals.icu pace-curve points (Riegel) alongside intervals.icu's own critical-speed model, with confidence, source point, and km goal-pace splits |
 | `get-athlete-stats` | Run totals and totals for every sport (count, moving time, distance, whole-body load and calories per activity type) for this week, the last 4 weeks, this month and YTD, plus last year to date (totals only for all sports) and any `oldest`/`newest` range, each run set naming its longest run, aggregated from list-activities data |
@@ -1303,6 +1303,41 @@ the activity's `athlete_max_hr`, else the top `icu_hr_zones` bound
 the peak is low, so an easy zone 2 run read as "a hard workout" (#47). When
 the activity has neither, the peak is a last resort: the response warns,
 and the signal makes no call and does not change the verdict.
+
+When the activity has a `paired_event_id`, `planned` sets each step of that
+planned workout beside the lap that ran it (`planVsLaps.ts`, #586). The tool
+reads the planned workouts from 7 days before to 7 days after the activity,
+since a moved session keeps its planned day, and takes the event by id. An
+unpaired activity sends no read (`not_paired`); a failed read gives
+`unavailable` with the cause, and the rest of the analysis still comes back.
+Steps are matched to the raw laps, not to the reps above, which merge and drop
+laps. One lap per step, in order, is `match_basis: "index"`. Otherwise the two
+lists are lined up by distance and time (`goal_order`), so a missing lap or a
+rep cut short stays in its place and does not shift the steps after it. A step
+that ran over several laps gets their sum (`last_lap_index`). A lap that holds
+several steps, after a missed button press, is named on each of them and judged
+for none, because the recovery is in its pace. A step beside a lap that no step
+took is not judged when its own lap missed the goal. A lap
+within 5% of the goal (or 20 m, or 5 s) met it. When under half of the steps
+with a goal have such a lap, nothing is matched and the reason says so; the same goes for 1 km or 1 mile
+auto-laps, which would pass for 1 km reps. Laps of 1 km that are one per step
+with every goal met are judged when a lap of another length, or a goal on every
+step, shows that they are not auto-laps. A one-step workout is compared with
+its own lap or laps, else with the whole run (`whole_run`).
+What was run over 1.25 times a step is not judged. When blocks of one length
+have different targets, as in a progression run, and one has no lap, none is
+judged, because it could be any of them; a run that ended early is not affected. Each step gets
+`in_range`, `faster` or `slower` with the seconds per km outside the range, or
+`higher` or `lower` in bpm for a heart rate target (`%lthr` through the
+activity's `lthr`). A single-value target allows 5 s/km or 3 bpm. A step
+with both kinds is in range only when each one that could be judged is.
+Steps that do not fit the response budget are counted in `steps_left_out`; the
+verdict covers them all. A pace over
+less than `MIN_PACE_JUDGED_S` (60 s) is not judged: a watch places a lap within
+about 10 m, which over 60 s is as wide as a usual target range. Heart rate
+needs `MIN_HR_JUDGED_S` (180 s). A target in any other unit, or none, is "not
+judged" with the reason, and the workout's description comes along to quote.
+intervals.icu's `compliance` is not used: it follows training load.
 
 With `findSimilar: true`, `get-interval-analysis` also finds earlier
 sessions with the same reps, to track progress on a repeated workout. It

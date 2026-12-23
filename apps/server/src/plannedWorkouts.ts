@@ -165,7 +165,11 @@ function doneActivity(a: IntervalsActivity): DoneActivity {
   };
 }
 
-function shorten(text: string | null | undefined, max: number): string | null {
+/** One line of at most `max` characters, marked when it was cut. */
+export function shortenText(
+  text: string | null | undefined,
+  max: number,
+): string | null {
   const flat = text?.replace(/\s+/g, " ").trim();
   if (!flat) return null;
   return flat.length > max ? `${flat.slice(0, max).trimEnd()}... (cut)` : flat;
@@ -184,7 +188,7 @@ function mapWorkout(
   const steps = readWorkoutSteps(event.workout_doc);
   const lines = steps.map(workoutStepLine);
   const targets = stepTargets(steps);
-  const description = shorten(
+  const description = shortenText(
     event.description,
     targets === "all" ? DESCRIPTION_CHARS : TARGET_DESCRIPTION_CHARS,
   );

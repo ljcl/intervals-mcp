@@ -37,7 +37,7 @@ sequence, and adds that day's wellness from `get-wellness`.
 | `get-hill-analysis` | How did the climbs go, and did I fade on them late? | `id`, `elevationSource` (`corrected` by default, `barometric`, or `both` for each source's climbs side by side) |
 | `get-split-analysis` | Did I positive-split, or was that the hills? | `id`, `elevationSource` |
 | `get-aerobic-analysis` | Did I decouple? What is my efficiency factor? | `id`, `basis` (`gap`, `pace` or `power`; `gap` corrects for hills), `elevationSource` (`both` shows decoupling on each elevation source and warns when they disagree) |
-| `get-interval-analysis` | Pace and HR per rep, and did the reps fade? Am I faster than the last times I did this workout? | `id`, `findSimilar` |
+| `get-interval-analysis` | Pace and HR per rep, and did the reps fade? Did I hit my target paces? Am I faster than the last times I did this workout? | `id`, `findSimilar` |
 | `compare-activities` | How does this run compare with that one? Was the gap there from km 1 (conditions) or did it grow (fatigue)? Was the weather different? Am I getting faster on my usual loop? | `activityId1` and `activityId2`, or `activityId1` with `sameRoute: true` |
 
 ## Rules for reading the numbers
@@ -59,6 +59,15 @@ Each pace's `moving_time_source` says which one it is (`intervals.icu`,
 be older. HR zone tools need the activity's own recorded zone bounds or a
 matching Run sport-settings group. Without either, the HR zone data is empty
 rather than wrong.
+
+### Planned steps against the laps
+
+`get-interval-analysis` sets each step of the paired planned workout beside
+the lap that ran it (`planned`). Lead with the verdict, then the pattern: which
+reps were fast or slow, cut short or without a lap. A step with no lap was not
+necessarily skipped: a button press can be missed. Strides and other steps
+under 60 s are not judged on pace. When no step has a target, quote the
+description, and do not work out a pace.
 
 ### Decoupling and cadence on a run
 
