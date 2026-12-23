@@ -520,7 +520,12 @@ const CASES: Record<string, SizeCase[]> = {
       label: "162 laps and a long plan",
       args: { id: ID },
       setup: ultraLapsWithPlan,
-      check: lapsCut,
+      check: async (result) => {
+        expect(result.structuredContent).toMatchObject({
+          planned: { status: "found" },
+        });
+        await lapsCut(result);
+      },
     },
   ],
   "get-running-dynamics": [

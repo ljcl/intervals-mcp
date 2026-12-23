@@ -224,7 +224,7 @@ const PROMPTS: PromptDefinition[] = [
         "   - a long easy run: get-aerobic-analysis, for decoupling",
         "3. Call get-wellness with date set to the run's date, for how I came into it (sleep, HRV, resting HR, soreness).",
         "",
-        "Finish with: what the run shows, how it compares with the planned workout (for an easy run: did the pace and HR zones stay as easy as planned?), and one thing to carry into the next run. With no planned workout, say so and do not guess the intent. Keep it grounded in the numbers you fetched.",
+        "Finish with: what the run shows, how it compares with the planned workout (for an easy run: did the pace and HR zones stay as easy as planned?), and one thing to carry into the next run. If no planned workout is linked, or it could not be read, say which and do not guess the intent. Keep it grounded in the numbers you fetched.",
       ].join("\n"),
   },
   {

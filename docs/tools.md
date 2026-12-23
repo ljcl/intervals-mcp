@@ -817,7 +817,7 @@ get-interval-analysis, reads it beside the gear and weather. An unpaired run
 sends no read and says that it is not linked to a planned workout; a failed read
 gives `unavailable` with the cause, and the summary still comes back.
 `load_vs_planned_pct` is intervals.icu's `compliance`, a load ratio, and is null
-when the run has no load.
+when the run or the workout has no load.
 
 `get-running-dynamics` takes the `id` from `list-activities` plus an
 optional `includeIntervals` (default `true`) and returns one activity's

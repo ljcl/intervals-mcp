@@ -222,9 +222,11 @@ function mapWorkout(
     description,
     activity_id: pairedId,
     done,
-    // With no load on the activity, intervals.icu's figure has nothing behind it (#580).
+    // With no load on either side, intervals.icu's figure has nothing behind it (#580).
     load_vs_planned_pct:
-      done?.load != null && activity?.compliance != null
+      done?.load != null &&
+      orNull(event.icu_training_load) !== null &&
+      activity?.compliance != null
         ? round(activity.compliance)
         : null,
     warning:

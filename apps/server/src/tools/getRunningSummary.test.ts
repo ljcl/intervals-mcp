@@ -437,6 +437,17 @@ describe("getRunningSummaryTool.execute", () => {
       expect(line[0]).not.toContain("of planned");
     });
 
+    it("gives no load ratio when the workout has no planned load", async () => {
+      mockedEvents.mockResolvedValue([workout({ icu_training_load: null })]);
+      const { line, planned } = await run({
+        paired_event_id: 7,
+        icu_training_load: 60,
+        compliance: 0,
+      });
+      expect(planned?.workout?.load_vs_planned_pct).toBeNull();
+      expect(line[0]).not.toContain("actual load");
+    });
+
     it("sends no calendar read for a run with no paired workout", async () => {
       const { line, planned } = await run({ paired_event_id: null });
       expect(mockedEvents).not.toHaveBeenCalled();
