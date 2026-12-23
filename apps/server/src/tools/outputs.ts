@@ -1393,6 +1393,104 @@ const SimilarSessionsSchema = z.object({
   sessions: z.array(SimilarSessionSchema).describe("Up to 5, newest first"),
 });
 export type SimilarSessionsOutput = z.infer<typeof SimilarSessionsSchema>;
+const PlannedStepSchema = z.object({
+  step: z
+    .number()
+    .int()
+    .describe("Its place in the workout, repeats written out"),
+  work_step: z
+    .number()
+    .int()
+    .nullable()
+    .describe(
+      "Its number among the work steps; null for a warm-up, recovery or cool-down",
+    ),
+  planned: z.string().describe("The step with its target, as text"),
+  lap_index: z
+    .number()
+    .int()
+    .nullable()
+    .describe(
+      "The lap that ran it, as get-activity-laps numbers them; null with no lap, or for the whole run",
+    ),
+  last_lap_index: z
+    .number()
+    .int()
+    .nullable()
+    .describe(
+      "The last lap, when the step ran over several in a row, added up here",
+    ),
+  goal: z
+    .enum(["met", "short", "long"])
+    .nullable()
+    .describe("Whether the lap reached the step's distance or time"),
+  distance_m: z.number().nullable(),
+  time_s: z.number().nullable(),
+  pace_min_per_km: z.string().nullable(),
+  gap_min_per_km: z.string().nullable(),
+  avg_hr: z.number().nullable(),
+  result: z
+    .enum([
+      "in_range",
+      "faster",
+      "slower",
+      "higher",
+      "lower",
+      "not_judged",
+      "no_lap",
+    ])
+    .describe(
+      "Against the target range: faster or slower for a pace, higher or lower for a heart rate. no_lap: no lap was found for it, which does not prove that it was skipped",
+    ),
+  outside_sec_per_km: z
+    .number()
+    .nullable()
+    .describe(
+      "Seconds per km outside a pace range; 0 inside it. With two targets, each has its own number",
+    ),
+  outside_bpm: z
+    .number()
+    .nullable()
+    .describe("bpm outside a heart rate range; 0 inside it"),
+  reason: z
+    .string()
+    .nullable()
+    .describe("Why it, or one of its two targets, was not judged"),
+});
+const PlanComparisonSchema = z.object({
+  status: z.enum([
+    "matched",
+    "not_matched",
+    "no_steps",
+    "not_paired",
+    "unavailable",
+  ]),
+  reason: z
+    .string()
+    .nullable()
+    .describe("Why there is no comparison; null when matched"),
+  event_id: z.number().nullable(),
+  name: z.string().nullable(),
+  planned_date: z.string().nullable(),
+  description: z
+    .string()
+    .nullable()
+    .describe(
+      "The workout's text; it can hold a target that no step has. Quote it, do not work out a pace",
+    ),
+  match_basis: z
+    .enum(["index", "goal_order", "whole_run"])
+    .nullable()
+    .describe(
+      "index: one lap per step, in order. goal_order: laps lined up by distance or time, because one was missing or extra. whole_run: a one-step workout against the whole run",
+    ),
+  work_steps: z.number().int(),
+  work_steps_judged: z.number().int(),
+  work_steps_in_range: z.number().int(),
+  verdict: z.string().nullable(),
+  steps: z.array(PlannedStepSchema),
+  steps_left_out: z.number().int().describe("Steps after the last one listed"),
+});
 export const IntervalAnalysisOutputSchema = z.object({
   activity_id: z.union([z.string(), z.number()]),
   name: z.string(),
@@ -1454,6 +1552,9 @@ export const IntervalAnalysisOutputSchema = z.object({
   warnings: z.array(z.string()),
   similar: SimilarSessionsSchema.optional().describe(
     "Present only with findSimilar: true",
+  ),
+  planned: PlanComparisonSchema.optional().describe(
+    "Each step of the planned workout this activity is paired with, beside the lap that ran it",
   ),
 });
 

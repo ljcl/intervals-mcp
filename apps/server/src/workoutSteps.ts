@@ -134,15 +134,37 @@ const EASY_INTENSITIES = new Set(["warmup", "cooldown", "recovery", "rest"]);
 const flatten = (steps: WorkoutStep[]): SingleStep[] =>
   steps.flatMap((step) => ("reps" in step ? flatten(step.steps) : [step]));
 
+/** Steps a repeat may expand to in all; a longer list is not a real workout. */
+const MAX_EXPANDED_STEPS = 500;
+
+/** Every step in the order it is run, each repeat written out. */
+export function expandWorkoutSteps(steps: WorkoutStep[]): SingleStep[] {
+  const out: SingleStep[] = [];
+  const add = (list: WorkoutStep[]) => {
+    for (const step of list) {
+      if (!("reps" in step)) {
+        if (out.length < MAX_EXPANDED_STEPS) out.push(step);
+        continue;
+      }
+      for (let i = 0; i < step.reps && out.length < MAX_EXPANDED_STEPS; i++)
+        add(step.steps);
+    }
+  };
+  add(steps);
+  return out;
+}
+
+/** True for a step that is the session's own work, not a warm-up, cool-down or recovery. */
+export const isMainStep = (step: SingleStep): boolean =>
+  !EASY_INTENSITIES.has(step.intensity ?? "");
+
 /**
  * How many of the main steps have a pace, heart rate or power target. A
  * warm-up, cool-down or recovery does not count: its target says nothing
  * about the session's own.
  */
 export function stepTargets(steps: WorkoutStep[]): "all" | "some" | "none" {
-  const main = flatten(steps).filter(
-    (step) => !EASY_INTENSITIES.has(step.intensity ?? ""),
-  );
+  const main = flatten(steps).filter(isMainStep);
   const withTarget = main.filter((step) => step.targets.length > 0).length;
   if (withTarget === 0) return "none";
   return withTarget === main.length ? "all" : "some";

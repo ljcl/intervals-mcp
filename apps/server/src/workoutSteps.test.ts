@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  expandWorkoutSteps,
   hasStepText,
   readWorkoutSteps,
   stepTargets,
@@ -166,5 +167,21 @@ describe("readWorkoutSteps", () => {
       hasStepText(readWorkoutSteps({ steps: [{ reps: 2, steps: [step] }] }));
     expect(text({ duration: 60, text: "at 4:30 /km" })).toBe(true);
     expect(text({ duration: 60 })).toBe(false);
+  });
+});
+
+describe("expandWorkoutSteps", () => {
+  it("writes repeats out in order, nested ones too, and stops at a cap", () => {
+    const step = (distance: number) => ({ distance });
+    const lengths = (steps: unknown[]) =>
+      expandWorkoutSteps(readWorkoutSteps({ steps })).map((s) => s.distance_m);
+    expect(
+      lengths([
+        step(1),
+        { reps: 2, steps: [step(2), { reps: 2, steps: [step(3)] }] },
+        step(4),
+      ]),
+    ).toEqual([1, 2, 3, 3, 2, 3, 3, 4]);
+    expect(lengths([{ reps: 1e9, steps: [step(1)] }])).toHaveLength(500);
   });
 });

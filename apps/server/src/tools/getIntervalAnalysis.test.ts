@@ -23,6 +23,7 @@ import {
   type IntervalsActivity,
   type IntervalsInterval,
   type IntervalsStream,
+  listPlannedWorkouts,
   searchActivitiesByIntervals,
 } from "../intervalsClient";
 import { getIntervalAnalysisTool } from "./getIntervalAnalysis";
@@ -42,6 +43,7 @@ vi.mock("../intervalsClient", async () => {
     getActivityStreams: vi.fn(),
     searchActivitiesByIntervals: vi.fn(),
     getActivitiesByIds: vi.fn(),
+    listPlannedWorkouts: vi.fn(),
   };
 });
 
@@ -49,6 +51,7 @@ const mockedGetActivity = vi.mocked(getActivity);
 const mockedGetActivityStreams = vi.mocked(getActivityStreams);
 const mockedSearch = vi.mocked(searchActivitiesByIntervals);
 const mockedGetActivitiesByIds = vi.mocked(getActivitiesByIds);
+const mockedEvents = vi.mocked(listPlannedWorkouts);
 
 /** The full activity object (type, name, start_date_local) for the multi-lap run. */
 const multilapActivity = activityMultilap as unknown as IntervalsActivity;
@@ -64,6 +67,7 @@ beforeEach(() => {
   mockedGetActivityStreams.mockReset();
   mockedSearch.mockReset();
   mockedGetActivitiesByIds.mockReset();
+  mockedEvents.mockReset();
 });
 
 /**
@@ -1011,5 +1015,89 @@ describe("get-interval-analysis findSimilar (#84)", () => {
       checked: 0,
     });
     consoleError.mockRestore();
+  });
+});
+
+describe("the planned workout (#586)", () => {
+  const run = async (paired_event_id: number | null) => {
+    mockedGetActivity.mockResolvedValue({
+      ...multilapActivity,
+      paired_event_id,
+      icu_intervals: [
+        {
+          type: "WORK",
+          distance: 5000,
+          moving_time: 1500,
+          average_speed: 3.33,
+          average_heartrate: 165,
+          gap: 3.4,
+        },
+      ],
+    } as IntervalsActivity);
+    mockedGetActivityStreams.mockResolvedValue(multilapStreams);
+    const result = await getIntervalAnalysisTool.execute(
+      { id: "i189757183", findSimilar: false },
+      "key",
+    );
+    return {
+      text: result.content[0]!.text,
+      planned: result.structuredContent?.planned,
+      isError: result.isError,
+    };
+  };
+  const workout = (id: number, steps: unknown[]) => ({
+    id,
+    start_date_local: "2026-09-17T00:00:00",
+    name: "Tempo 5 km",
+    description: "Hold it",
+    workout_doc: { steps },
+  });
+
+  it("sets the paired workout's steps beside the laps", async () => {
+    mockedEvents.mockResolvedValue([
+      workout(1, []),
+      workout(2, [
+        {
+          distance: 5000,
+          intensity: "active",
+          pace: { start: 285, end: 295, units: "secs/km" },
+        },
+      ]),
+    ]);
+    const { text, planned } = await run(2);
+    // The day it was run, a week each way: a moved session keeps its planned day.
+    expect(mockedEvents).toHaveBeenCalledWith("key", {
+      oldest: "2026-09-12",
+      newest: "2026-09-26",
+    });
+    expect(planned).toMatchObject({ status: "matched", event_id: 2 });
+    expect(text).toContain(
+      'Against the plan "Tempo 5 km" (planned 2026-09-17): 0 of 1 judged work steps in the target range; 1 slower than the range (work step 1).',
+    );
+    expect(text).toMatch(
+      /1\. \[work 1\] 5 km at 4:45 to 4:55 \/km: 5000 m, 25:00, 5:00 \/km, GAP 4:54 \/km, 165 bpm; 5 s\/km slower than the range/,
+    );
+  });
+
+  it("sends no calendar read for an unpaired run, and says so", async () => {
+    const { text, planned } = await run(null);
+    expect(mockedEvents).not.toHaveBeenCalled();
+    expect(planned?.status).toBe("not_paired");
+    expect(text).toContain("Against the plan: This activity is not paired");
+  });
+
+  it("keeps the analysis when the calendar read fails or the event is not there", async () => {
+    mockedEvents.mockRejectedValueOnce(handledRateLimit("listPlannedWorkouts"));
+    const failed = await run(2);
+    expect(failed.isError).toBeUndefined();
+    expect(failed.planned).toMatchObject({
+      status: "unavailable",
+      reason:
+        "The planned workout could not be read: the intervals.icu rate limit was reached.",
+    });
+    expect(failed.text).toContain("Verdict:");
+
+    mockedEvents.mockResolvedValueOnce([workout(1, [])]);
+    expect((await run(2)).planned?.reason).toContain("within 7 days");
   });
 });
