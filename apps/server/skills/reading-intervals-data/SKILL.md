@@ -27,7 +27,7 @@ chart (an MCP App) for the same data.
 | `list-activities` | What did I do recently? What is this activity's id? When did I last do X? Each entry has `tags`, `race` and `achievement_types` (a best or a threshold rise) | `oldest`/`newest` (YYYY-MM-DD, default the last 28 days), `type` (`runs` for Run/TrailRun/VirtualRun, one type, or a comma list), `nameContains`, `textContains` (name or description, in the window; "which runs did I note knee pain in?"), `search` (all history: a name substring or `#tag`), `limit` |
 | `get-activity` | Full detail on one activity: gear name, swim pace per 100 m, HR recovery, and any best or threshold rise intervals.icu marked (an LTHR_UP is its estimate, not a changed setting; for a run PB, use `get-best-efforts`) | `id` |
 | `list-gear` | What shoes or bikes do I have, their mileage, reminders and auto-assign rules? | `includeRetired` |
-| `get-wellness` | HRV, resting HR, sleep, weight, CTL/ATL/TSB and how I felt, for a day or a range | `date`, or `oldest`/`newest` (up to 366 days; past 90 days it gives weekly averages without CTL/ATL/TSB, ramp, sleep score, SpO2, respiration or comments) |
+| `get-wellness` | HRV, resting HR, sleep, weight, CTL/ATL/TSB and how I felt, for a day or a range, and whether HRV, resting HR and sleep are in my usual range | `date`, or `oldest`/`newest` (up to 366 days; past 90 days it gives weekly averages without the usual range, CTL/ATL/TSB, ramp, sleep score, SpO2, respiration or comments) |
 | `search-wellness-comments` | When did I mention my knee? Which days did I note a cold? Each matching day with the full comment and its injury, soreness and fatigue scores | `query`, `oldest`/`newest` (default the last 366 days, up to 20 years) or `allHistory`, `limit` |
 
 ## Activity ids
@@ -72,7 +72,7 @@ matching read tool (for example `get-fitness-trend` or `get-training-load`).
 | `view-compare-activities` | `get-compare-activities-data` | Two activities' streams overlaid, with a delta summary |
 | `view-activity-zones` | `get-activity-zones-data` | Time in zone as bars, for HR and, for a run, pace zones |
 | `view-fitness-trend` | `get-fitness-trend-data` | CTL/ATL/TSB over time with fatigue and freshness bands, and a taper plan or a calendar plan projection (`calendarPlan`). It toggles between whole body and runs only. `newest` shows a past block, with no projection |
-| `view-wellness` | `get-wellness-trend-data` | HRV, resting HR and sleep on one date axis, with gaps where nothing was recorded. `oldest`/`newest` (default the last 30 days); weekly averages past 90 days |
+| `view-wellness` | `get-wellness-trend-data` | HRV, resting HR and sleep on one date axis, with gaps where nothing was recorded and my usual range shaded. `oldest`/`newest` (default the last 30 days); weekly averages past 90 days |
 
 When a chart is open, change it with that chart's own tool. Each reply says
 what the card now shows.

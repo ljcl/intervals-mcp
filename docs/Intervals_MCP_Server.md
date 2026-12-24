@@ -48,7 +48,7 @@ chart (an MCP App) for the same data.
 | `list-activities` | What did I do recently? What is this activity's id? When did I last do X? Each entry has `tags`, `race` and `achievement_types` (a best or a threshold rise) | `oldest`/`newest` (YYYY-MM-DD, default the last 28 days), `type` (`runs` for Run/TrailRun/VirtualRun, one type, or a comma list), `nameContains`, `textContains` (name or description, in the window; "which runs did I note knee pain in?"), `search` (all history: a name substring or `#tag`), `limit` |
 | `get-activity` | Full detail on one activity: gear name, swim pace per 100 m, HR recovery, and any best or threshold rise intervals.icu marked (an LTHR_UP is its estimate, not a changed setting; for a run PB, use `get-best-efforts`) | `id` |
 | `list-gear` | What shoes or bikes do I have, their mileage, reminders and auto-assign rules? | `includeRetired` |
-| `get-wellness` | HRV, resting HR, sleep, weight, CTL/ATL/TSB and how I felt, for a day or a range | `date`, or `oldest`/`newest` (up to 366 days; past 90 days it gives weekly averages without CTL/ATL/TSB, ramp, sleep score, SpO2, respiration or comments) |
+| `get-wellness` | HRV, resting HR, sleep, weight, CTL/ATL/TSB and how I felt, for a day or a range, and whether HRV, resting HR and sleep are in my usual range | `date`, or `oldest`/`newest` (up to 366 days; past 90 days it gives weekly averages without the usual range, CTL/ATL/TSB, ramp, sleep score, SpO2, respiration or comments) |
 | `search-wellness-comments` | When did I mention my knee? Which days did I note a cold? Each matching day with the full comment and its injury, soreness and fatigue scores | `query`, `oldest`/`newest` (default the last 366 days, up to 20 years) or `allHistory`, `limit` |
 
 ### Activity ids
@@ -93,7 +93,7 @@ matching read tool (for example `get-fitness-trend` or `get-training-load`).
 | `view-compare-activities` | `get-compare-activities-data` | Two activities' streams overlaid, with a delta summary |
 | `view-activity-zones` | `get-activity-zones-data` | Time in zone as bars, for HR and, for a run, pace zones |
 | `view-fitness-trend` | `get-fitness-trend-data` | CTL/ATL/TSB over time with fatigue and freshness bands, and a taper plan or a calendar plan projection (`calendarPlan`). It toggles between whole body and runs only. `newest` shows a past block, with no projection |
-| `view-wellness` | `get-wellness-trend-data` | HRV, resting HR and sleep on one date axis, with gaps where nothing was recorded. `oldest`/`newest` (default the last 30 days); weekly averages past 90 days |
+| `view-wellness` | `get-wellness-trend-data` | HRV, resting HR and sleep on one date axis, with gaps where nothing was recorded and my usual range shaded. `oldest`/`newest` (default the last 30 days); weekly averages past 90 days |
 
 When a chart is open, change it with that chart's own tool. Each reply says
 what the card now shows.
@@ -329,7 +329,7 @@ flagged (`is_strava_stub`). Do not expect streams or laps for it.
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
 | `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime` |
 | `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
-| `get-wellness` | HRV, resting HR, sleep, soreness and how I felt, for a day or a range | `date`, or `oldest`/`newest` |
+| `get-wellness` | HRV, resting HR, sleep, soreness and how I felt, for a day or a range. Is my HRV low, or normal for me? | `date`, or `oldest`/`newest` |
 
 For a chart of the same numbers, use `view-fitness-trend`,
 `view-training-load` or `view-wellness`.
@@ -355,14 +355,21 @@ For a chart of the same numbers, use `view-fitness-trend`,
 
 ### Last night, and how recovered I am
 
-`get-wellness` with no date reads today. The record for a date holds the
-night that ended on it.
+`get-wellness` with no date reads today.
 
 - When the text says that today has not synced yet, say so. It is not a night
   with no data. Give `last_synced_day` with its date, and do not call it last
   night.
 - A score the athlete logged today still shows, since it does not come from
   the device.
+- For "is that low?", use `baseline`: the 7-day average is below, within or
+  above the athlete's usual range (the 60 days before, plus or minus 1
+  standard deviation). Do not work out another average, and do not judge one
+  night against it.
+- A status is a description, not a warning. It often lasts only a few
+  days. Do not call it illness, strain or poor recovery, and do
+  not compare the values with published norms.
+- A null status has too few days. Say how many it has.
 
 ### The plan, against what was done
 
@@ -416,7 +423,7 @@ The `race-readiness` prompt runs this sequence.
 
 - `get-training-load` volume-spike warnings (a sharp rise on recent volume,
   not an injury measure).
-- The HRV and resting-HR trend from `get-wellness`.
+- The HRV and resting-HR trend from `get-wellness`, with its `baseline`.
 - `get-fitness-trend` flags.
 - Shoe mileage from `list-gear` (the athlete's own reminders first).
 

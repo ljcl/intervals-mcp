@@ -1,3 +1,4 @@
+import { usualRangeText } from "@intervals-mcp/data";
 import { z } from "zod";
 import { getTimeZone } from "../config";
 import { ctlAtlTsb } from "../fitnessTrend";
@@ -21,6 +22,12 @@ import {
   type WellnessScore,
   wellnessScoreLabel,
 } from "../utils/wellnessWrite";
+import {
+  baselineOldest,
+  toUsualRange,
+  type WellnessBaseline,
+  wellnessBaseline,
+} from "../wellnessBaseline";
 import { READ_ONLY } from "./_annotations";
 import { toolErrorText } from "./_errors";
 import { fitListToBudget } from "./_responseBudget";
@@ -34,30 +41,31 @@ Returns daily wellness from intervals.icu for a day or a date range: HRV
 CTL/ATL/TSB, and the
 subjective scores the athlete or a device logged (readiness, soreness,
 fatigue, stress, mood, motivation, injury, sleep quality, SpO2,
-respiration, comments). Use it to explain how a run felt or to check
-recovery. To log how the athlete feels, use update-wellness.
+respiration, comments). It also says whether HRV, resting HR and sleep are
+low, high or normal for this athlete. Use it to explain how a run felt or
+to check recovery. To log how the athlete feels, use update-wellness.
 
-For form trends, a projection or a taper, use get-fitness-trend; this tool
-reports each day's recorded values only. To find the days whose comments
-mention a word ("knee", "cold") over a long range or all history, use
-search-wellness-comments.
+For form trends, a projection or a taper, use get-fitness-trend. To find
+the days whose comments mention a word ("knee", "cold") over a long range or
+all history, use search-wellness-comments.
 
 Notes:
 - With no date, oldest or newest, it returns today only. When today has no
   HRV, resting HR or sleep yet, the text says it has not synced and
   last_synced_day holds the latest of the 7 days before that has: give its
-  date, and do not call it last night. A date after today is refused. A range can span 366 days. Past 90 days it returns weekly
-  averages (Monday start, with the day count) in weeks instead of daily rows
-  in days. Weeks carry HRV, resting HR, sleep, weight, VO2max, steps and
-  the scores, but no
-  CTL/ATL/TSB, ramp, sleep score, SpO2, respiration or comments; use
+  date, and do not call it last night. A date after today is refused.
+- A range can span 366 days. Past 90 days it returns weekly averages (Monday
+  start, with the day count) in weeks instead of daily rows in days. Weeks
+  carry HRV, resting HR, sleep, weight, VO2max, steps and the scores, but no
+  baseline, CTL/ATL/TSB, ramp, sleep score, SpO2, respiration or comments; use
   get-fitness-trend for load.
+- With daily rows, baseline compares the 7-day average to the last day with
+  the athlete's usual range (average of the 60 days before, plus or minus 1
+  standard deviation). Do not read it as illness or strain.
 - A daily range with long comments keeps the newest days that fit the
   response size limit; count stays the full count and the text names the
   call for the rest.
-- The HRV measure depends on the athlete's device. rMSSD and SDNN are
-  different measures, so compare each only with its own norms. hrv_note in
-  the response says which ones the days have.
+- rMSSD and SDNN are different measures; hrv_note says which the days have.
 `;
 
 const inputSchema = z.object({
@@ -79,8 +87,40 @@ type GetWellnessInput = z.infer<typeof inputSchema>;
 const MAX_RANGE_DAYS = 366;
 /** A range longer than this returns weekly averages: 90 daily rows with
  * steps and VO2max synced measure about 43,600 characters, so the 40,000
- * character response budget keeps the newest 78 (with the cut note). */
+ * character response budget keeps the newest 75 or so (with the baseline and
+ * the cut note). */
 export const DAILY_MAX_DAYS = 90;
+
+/**
+ * The raw keys a read asks for: the ones `mapWellnessDay` maps, as a daily
+ * read spans at least 67 days. Every caller of `loadWellness` sends the same
+ * list, so the card and its text share one cache entry.
+ */
+const WELLNESS_FIELDS = [
+  "id",
+  "ctl",
+  "atl",
+  "rampRate",
+  "weight",
+  "vo2max",
+  "steps",
+  "restingHR",
+  "hrv",
+  "hrvSDNN",
+  "sleepSecs",
+  "sleepScore",
+  "readiness",
+  "soreness",
+  "fatigue",
+  "stress",
+  "mood",
+  "motivation",
+  "injury",
+  "sleepQuality",
+  "spO2",
+  "respiration",
+  "comments",
+] as const satisfies (keyof IntervalsWellness)[];
 
 /** A range line's comments are cut here, so 90 commented days fit the text. */
 const COMMENT_MAX_CHARS = 80;
@@ -114,7 +154,7 @@ export interface WellnessDayEntry {
 
 /**
  * Maps one raw intervals.icu wellness record to the compact entry, with HRV
- * as recorded. Averages read these; {@link mapWellnessDay} is the entry to show.
+ * and sleep as recorded. Averages read these; {@link mapWellnessDay} is the entry to show.
  */
 function mapUnroundedDay(w: IntervalsWellness): WellnessDayEntry {
   // CTL/ATL/TSB come from `ctlAtlTsb`, the one home get-fitness-trend reads
@@ -127,7 +167,7 @@ function mapUnroundedDay(w: IntervalsWellness): WellnessDayEntry {
     hrv_sdnn_ms: w.hrvSDNN ?? null,
     hrv_rmssd_ms: w.hrv ?? null,
     resting_hr: w.restingHR ?? null,
-    sleep_hours: w.sleepSecs != null ? round(w.sleepSecs / 3600, 1) : null,
+    sleep_hours: w.sleepSecs != null ? w.sleepSecs / 3600 : null,
     sleep_score: w.sleepScore ?? null,
     weight_kg: w.weight ?? null,
     vo2max: w.vo2max ?? null,
@@ -150,18 +190,19 @@ function mapUnroundedDay(w: IntervalsWellness): WellnessDayEntry {
   };
 }
 
-/** HRV to 1 decimal; intervals.icu sends up to 6. */
-function roundHrv(d: WellnessDayEntry): WellnessDayEntry {
+/** HRV and sleep hours to 1 decimal, to show. */
+function roundForDisplay(d: WellnessDayEntry): WellnessDayEntry {
   return {
     ...d,
     hrv_sdnn_ms: d.hrv_sdnn_ms != null ? round(d.hrv_sdnn_ms, 1) : null,
     hrv_rmssd_ms: d.hrv_rmssd_ms != null ? round(d.hrv_rmssd_ms, 1) : null,
+    sleep_hours: d.sleep_hours != null ? round(d.sleep_hours, 1) : null,
   };
 }
 
 /** Maps one raw intervals.icu wellness record to the entry a tool returns. */
 export function mapWellnessDay(w: IntervalsWellness): WellnessDayEntry {
-  return roundHrv(mapUnroundedDay(w));
+  return roundForDisplay(mapUnroundedDay(w));
 }
 
 /** How far before today {@link lastSyncedDay} looks. */
@@ -233,6 +274,11 @@ export interface WellnessResponse {
    * of the 7 before it that has, or null when none has.
    */
   last_synced_day?: WellnessDayEntry | null;
+  /**
+   * The athlete's usual range to the range's last day. Set with daily rows,
+   * and for a today that has no row yet.
+   */
+  baseline?: WellnessBaseline;
   /** Set with `weeks` when the range is past 90 days; `days` is then empty. */
   granularity?: "weekly";
   weeks?: WellnessWeekEntry[];
@@ -437,6 +483,25 @@ function formatWellnessAverages(days: WellnessDayEntry[]): string {
   return `Averages: ${parts.length > 0 ? parts.join(", ") : "no data"}`;
 }
 
+/** The 7-day average of each recorded measure against its usual range. */
+function formatBaseline(b: WellnessBaseline): string {
+  const measures = [
+    { label: "HRV rMSSD", unit: "ms", measure: b.hrv_rmssd_ms },
+    { label: "HRV SDNN", unit: "ms", measure: b.hrv_sdnn_ms },
+    { label: "Resting HR", unit: "bpm", measure: b.resting_hr },
+    { label: "Sleep", unit: "h", measure: b.sleep_hours },
+  ].filter(({ measure }) => measure.days_7d + measure.days_60d > 0);
+  if (measures.length === 0)
+    return `No usual range: no HRV, resting HR or sleep from ${b.usual_oldest} to ${b.recent_newest}.`;
+  return [
+    `Your usual range is the average of ${b.usual_oldest} to ${b.usual_newest}, plus or minus 1 standard deviation. The 7-day average is ${b.recent_oldest} to ${b.recent_newest}.`,
+    ...measures.map(
+      ({ label, unit, measure }) =>
+        `${label}: ${usualRangeText(toUsualRange(measure), unit)}`,
+    ),
+  ].join("\n");
+}
+
 /**
  * Builds the tool's text response. `allDays` is every day in range, newest
  * first; `response.days` may hold only the newest of them (the response
@@ -445,6 +510,16 @@ function formatWellnessAverages(days: WellnessDayEntry[]): string {
 export function formatWellnessText(
   response: WellnessResponse,
   allDays: WellnessDayEntry[] = response.days,
+): string {
+  const rows = formatWellnessRows(response, allDays);
+  return response.baseline
+    ? `${rows}\n\n${formatBaseline(response.baseline)}`
+    : rows;
+}
+
+function formatWellnessRows(
+  response: WellnessResponse,
+  allDays: WellnessDayEntry[],
 ): string {
   const { oldest, newest, days, count, weeks } = response;
 
@@ -517,10 +592,11 @@ export function resolveWellnessRange({
 
 /**
  * Reads and maps one range: `days` is every day in it, newest first, with HRV
- * unrounded for averages, and `response` the whole get-wellness payload
- * (weekly past 90 days), before any response-budget cut. A one-day read of
- * today starts 7 days earlier in the same request, for `last_synced_day`. The one home get-wellness and the wellness-trend
- * app build their numbers from, so the chart and the text cannot disagree.
+ * and sleep unrounded for averages, and `response` the whole get-wellness
+ * payload (weekly past 90 days), before any response-budget cut. A daily read starts at
+ * least 66 days before `newest` in the same request, for `baseline` and
+ * `last_synced_day`. The one home get-wellness and the wellness-trend app
+ * build their numbers from, so the chart and the text cannot disagree.
  */
 export async function loadWellness(
   apiKey: string,
@@ -530,10 +606,16 @@ export async function loadWellness(
 ): Promise<{ response: WellnessResponse; days: WellnessDayEntry[] }> {
   progress(`Fetching wellness ${oldest} to ${newest}`);
   const todayOnly = oldest === newest && newest === todayLocal(getTimeZone());
-  const records = await getWellnessClient(apiKey, {
-    oldest: todayOnly ? addDays(oldest, -SYNC_LOOKBACK_DAYS) : oldest,
-    newest,
-  });
+  const weekly = daysBetween(oldest, newest) + 1 > DAILY_MAX_DAYS;
+  const baselineStart = baselineOldest(newest);
+  const records = await getWellnessClient(
+    apiKey,
+    {
+      oldest: !weekly && baselineStart < oldest ? baselineStart : oldest,
+      newest,
+    },
+    { fields: [...WELLNESS_FIELDS] },
+  );
   const read = records
     .map(mapUnroundedDay)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
@@ -541,7 +623,6 @@ export async function loadWellness(
   const unsynced = todayOnly && !isWellnessSynced(days[0]);
   const synced = unsynced ? lastSyncedDay(read, newest) : null;
 
-  const weekly = daysBetween(oldest, newest) + 1 > DAILY_MAX_DAYS;
   const response: WellnessResponse = {
     oldest,
     newest,
@@ -555,8 +636,12 @@ export async function loadWellness(
       respiration: "breaths/min",
     },
     hrv_note: unsynced ? buildUnsyncedHrvNote(synced) : buildHrvNote(days),
-    days: weekly ? [] : days.map(roundHrv),
-    ...(unsynced && { last_synced_day: synced && roundHrv(synced) }),
+    days: weekly ? [] : days.map(roundForDisplay),
+    ...(unsynced && { last_synced_day: synced && roundForDisplay(synced) }),
+    ...(!weekly &&
+      (days.length > 0 || unsynced) && {
+        baseline: wellnessBaseline(records, newest),
+      }),
     ...(weekly && {
       granularity: "weekly" as const,
       weeks: aggregateWellnessWeeks(days),

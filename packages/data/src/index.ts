@@ -45,6 +45,16 @@ export {
   speedSport,
 } from "./speed";
 export {
+  MIN_RECENT_DAYS,
+  MIN_USUAL_DAYS,
+  RECENT_DAYS,
+  USUAL_DAYS,
+  type UsualRange,
+  usualRangeText,
+  type WellnessTrendData,
+  type WellnessTrendPoint,
+} from "./wellness";
+export {
   dominantBucket,
   hrZoneRangeText,
   type IntensitySplit,
@@ -56,7 +66,3 @@ export {
   type ZoneBucket,
   type ZoneSet,
 } from "./zones";
-export type {
-  WellnessTrendData,
-  WellnessTrendPoint,
-} from "./wellness";

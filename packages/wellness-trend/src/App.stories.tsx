@@ -11,7 +11,7 @@ import { App } from "./App";
 
 const meta = preview.meta({ component: App });
 
-/** 30 days with whole-day gaps on 7-8 and 19 Oct: three panels, one date axis. */
+/** 30 days with whole-day gaps on 7-8 and 19 Oct: three panels, one date axis, with the usual range shaded. */
 export const Default = meta.story({
   args: { app: null, data: dailyData },
   play: async ({ canvas, canvasElement }) => {
@@ -24,6 +24,21 @@ export const Default = meta.story({
         canvasElement.querySelectorAll(".recharts-line-curve"),
       ).toHaveLength(3),
     );
+    // HRV and resting HR shade a usual range; sleep has too few days for one.
+    // The span is the caption: the SVG narration holds the same words.
+    await expect(
+      canvasElement.querySelectorAll(".recharts-reference-area"),
+    ).toHaveLength(2);
+    await expect(
+      canvas.getByText(/above your usual range 44\.9 to 52\.3 ms/, {
+        selector: "span",
+      }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText(/no usual range yet \(19 of 60 days/, {
+        selector: "span",
+      }),
+    ).toBeVisible();
   },
 });
 

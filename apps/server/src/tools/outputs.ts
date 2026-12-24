@@ -2116,6 +2116,32 @@ const WellnessWeekEntrySchema = z.object({
   injury: z.number().nullable().describe("Mean 1 to 4 score, 1 dp"),
   sleep_quality: z.number().nullable().describe("Mean 1 to 4 score, 1 dp"),
 });
+const WellnessBaselineMeasureSchema = z.object({
+  avg_7d: z
+    .number()
+    .nullable()
+    .describe("Average of the recent days, 1 dp; null under 4 days"),
+  days_7d: z.number().int().describe("Recent days with a value, of 7"),
+  avg_60d: z
+    .number()
+    .nullable()
+    .describe("Average of the usual days, 1 dp; null under 30 days"),
+  days_60d: z.number().int().describe("Usual days with a value, of 60"),
+  usual_low: z
+    .number()
+    .nullable()
+    .describe("avg_60d minus 1 standard deviation of the daily values, 1 dp"),
+  usual_high: z
+    .number()
+    .nullable()
+    .describe("avg_60d plus 1 standard deviation of the daily values, 1 dp"),
+  status: z
+    .enum(["below", "within", "above"])
+    .nullable()
+    .describe(
+      "avg_7d against the usual range, compared before rounding; null when either has too few days",
+    ),
+});
 export const WellnessOutputSchema = z.object({
   oldest: z.string().describe("ISO date YYYY-MM-DD, inclusive lower bound"),
   newest: z.string().describe("ISO date YYYY-MM-DD, inclusive upper bound"),
@@ -2136,6 +2162,21 @@ export const WellnessOutputSchema = z.object({
     .optional()
     .describe(
       "Present only for a one-day read of today with no HRV, resting HR or sleep yet: the latest of the 7 days before that has any, or null when none has",
+    ),
+  baseline: z
+    .object({
+      recent_oldest: z.string().describe("First of the 7 days averaged"),
+      recent_newest: z.string().describe("Last of them: the range's last day"),
+      usual_oldest: z.string().describe("First of the 60 days before those 7"),
+      usual_newest: z.string(),
+      hrv_rmssd_ms: WellnessBaselineMeasureSchema,
+      hrv_sdnn_ms: WellnessBaselineMeasureSchema,
+      resting_hr: WellnessBaselineMeasureSchema,
+      sleep_hours: WellnessBaselineMeasureSchema,
+    })
+    .optional()
+    .describe(
+      "The athlete's own usual range and where the 7-day average sits; absent past 90 days",
     ),
   granularity: z
     .literal("weekly")

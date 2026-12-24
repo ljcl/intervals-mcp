@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import wellnessFixture from "../__fixtures__/intervals/wellness.json";
 import { getWellness, type IntervalsWellness } from "../intervalsClient";
+import { addDays } from "../utils/localDate";
 import {
   formatWellnessText,
   getWellnessTool,
@@ -30,6 +31,10 @@ const byId = (id: string): IntervalsWellness => {
   if (!found) throw new Error(`fixture missing ${id}`);
   return found;
 };
+
+/** The text above the usual-range lines, for a test of the rows alone. */
+const rowsText = (text: string | undefined) =>
+  text?.split(/\n\n(?:Your|No) usual range/)[0];
 
 describe("mapWellnessDay", () => {
   it("maps the Task 1 fixture (2026-09-10): HRV SDNN set, rMSSD null, sleep hours from secs", () => {
@@ -302,11 +307,12 @@ describe("getWellnessTool.execute", () => {
 
     const result = await getWellnessTool.execute({}, "key");
 
-    // The 7 days before today, for last_synced_day, in the same request.
-    expect(mockedGetWellness).toHaveBeenCalledExactlyOnceWith("key", {
-      oldest: "2026-09-17",
-      newest: "2026-09-24",
-    });
+    // The 67 days the baseline and last_synced_day read, in one request.
+    expect(mockedGetWellness).toHaveBeenCalledExactlyOnceWith(
+      "key",
+      { oldest: "2026-07-20", newest: "2026-09-24" },
+      { fields: expect.arrayContaining(["id", "hrvSDNN", "sleepSecs"]) },
+    );
     expect(result.structuredContent?.oldest).toBe("2026-09-24");
     expect(result.structuredContent?.newest).toBe("2026-09-24");
     expect(result.isError).toBeUndefined();
@@ -339,10 +345,11 @@ describe("getWellnessTool.execute", () => {
       "key",
     );
 
-    expect(mockedGetWellness).toHaveBeenCalledWith("key", {
-      oldest: "2026-09-10",
-      newest: "2026-09-24",
-    });
+    expect(mockedGetWellness).toHaveBeenCalledExactlyOnceWith(
+      "key",
+      { oldest: "2026-07-20", newest: "2026-09-24" },
+      expect.anything(),
+    );
     expect(result.structuredContent?.count).toBe(fixture.length);
   });
 
@@ -439,11 +446,12 @@ describe("getWellnessTool.execute", () => {
 
     const result = await getWellnessTool.execute({ date: "2026-09-24" }, "key");
 
-    // The 7 days before today, for last_synced_day, in the same request.
-    expect(mockedGetWellness).toHaveBeenCalledExactlyOnceWith("key", {
-      oldest: "2026-09-17",
-      newest: "2026-09-24",
-    });
+    // The 67 days the baseline and last_synced_day read, in one request.
+    expect(mockedGetWellness).toHaveBeenCalledExactlyOnceWith(
+      "key",
+      { oldest: "2026-07-20", newest: "2026-09-24" },
+      { fields: expect.arrayContaining(["id", "hrvSDNN", "sleepSecs"]) },
+    );
     expect(result.structuredContent?.count).toBe(1);
   });
 
@@ -468,7 +476,7 @@ describe("getWellnessTool.execute", () => {
       tsb: 10.1,
       ramp_rate: -2.7,
     });
-    expect(result.content[0]?.text).toBe(
+    expect(rowsText(result.content[0]?.text)).toBe(
       "Wellness 2026-09-23\nCTL 41.0, ATL 31.0, TSB 10.1, ramp -2.7",
     );
   });
@@ -537,7 +545,7 @@ describe("getWellnessTool.execute when today has not synced (#590)", () => {
       { id: TODAY, ctl: 40, atl: 35 },
     ]);
 
-    expect(text).toBe(
+    expect(rowsText(text)).toBe(
       [
         "Today (2026-09-24) has not synced yet: it has no HRV, resting HR or sleep. The latest day with any of them is 2026-09-22; its values are for that date, not today.",
         "Wellness 2026-09-24\nCTL 40.0, ATL 35.0, TSB 5.0",
@@ -569,7 +577,7 @@ describe("getWellnessTool.execute when today has not synced (#590)", () => {
 
   it("says when none of the 7 days before has synced either", async () => {
     const { text, data } = await run([{ id: "2026-09-20", ctl: 40, atl: 35 }]);
-    expect(text).toBe(
+    expect(rowsText(text)).toBe(
       "Today (2026-09-24) has not synced yet: it has no HRV, resting HR or sleep. None of the 7 days before it has any of them.",
     );
     expect(data.days).toEqual([]);
@@ -581,13 +589,14 @@ describe("getWellnessTool.execute when today has not synced (#590)", () => {
       { id: "2026-09-23", hrvSDNN: 40 },
       { id: TODAY, sleepSecs: 27000 },
     ]);
-    expect(text).toBe("Wellness 2026-09-24\nsleep 7.5 h");
+    expect(rowsText(text)).toBe("Wellness 2026-09-24\nsleep 7.5 h");
     expect(data).not.toHaveProperty("last_synced_day");
   });
 
   it("a past date with no record keeps its no-data text", async () => {
     const { text, data } = await run([], { date: "2026-09-20" });
     expect(text).toBe("No wellness data for 2026-09-20.");
+    expect(data).not.toHaveProperty("baseline");
     expect(data).not.toHaveProperty("last_synced_day");
   });
 
@@ -600,12 +609,12 @@ describe("getWellnessTool.execute when today has not synced (#590)", () => {
   });
 });
 
-describe("loadWellness HRV rounding", () => {
+describe("loadWellness rounding", () => {
   it("rounds each day to 1 decimal and averages the recorded values", async () => {
     mockedGetWellness.mockReset();
     mockedGetWellness.mockResolvedValueOnce([
-      { id: "2026-09-22", hrvSDNN: 40.04 },
-      { id: "2026-09-23", hrvSDNN: 40.14 },
+      { id: "2026-09-22", hrvSDNN: 40.04, sleepSecs: 27144 },
+      { id: "2026-09-23", hrvSDNN: 40.14, sleepSecs: 27504 },
     ] as IntervalsWellness[]);
     const { response, days } = await loadWellness(
       "key",
@@ -614,6 +623,8 @@ describe("loadWellness HRV rounding", () => {
     );
     expect(response.days.map((d) => d.hrv_sdnn_ms)).toEqual([40.1, 40]);
     expect(days.map((d) => d.hrv_sdnn_ms)).toEqual([40.14, 40.04]);
+    expect(response.days.map((d) => d.sleep_hours)).toEqual([7.6, 7.5]);
+    expect(days.map((d) => d.sleep_hours)).toEqual([7.64, 7.54]);
   });
 });
 
@@ -631,7 +642,7 @@ describe("getWellnessTool.execute HRV by measure", () => {
     mockedGetWellness.mockResolvedValueOnce(records);
     const result = await getWellnessTool.execute({ oldest, newest }, "key");
     return {
-      text: result.content[0]?.text,
+      text: rowsText(result.content[0]?.text),
       note: result.structuredContent?.hrv_note,
     };
   }
@@ -745,6 +756,130 @@ describe("getWellnessTool.execute HRV by measure", () => {
 
     const empty = await run([], "2026-09-24");
     expect(empty.note).toBe("No HRV recorded.");
+  });
+});
+
+describe("getWellnessTool.execute usual range (#591)", () => {
+  const NEWEST = "2026-09-24";
+
+  /** SDNN and resting HR for 67 days, sleep for the last 20 only. */
+  const history = Array.from({ length: 67 }, (_, ago) => ({
+    id: addDays(NEWEST, -ago),
+    hrvSDNN: (ago < 7 ? 35 : 45) + (ago % 2),
+    restingHR: 50 + (ago % 3),
+    sleepSecs: ago < 20 ? 27000 : null,
+  })) as IntervalsWellness[];
+
+  beforeEach(() => {
+    mockedGetWellness.mockReset();
+    mockedGetWellness.mockResolvedValue(history);
+  });
+
+  it("a one-day call returns its row alone, and the usual range from one request", async () => {
+    const result = await getWellnessTool.execute({ date: NEWEST }, "key");
+
+    expect(mockedGetWellness).toHaveBeenCalledTimes(1);
+    const data = result.structuredContent!;
+    expect(data.days.map((d) => d.date)).toEqual([NEWEST]);
+    expect(data.count).toBe(1);
+    expect(data.baseline).toMatchObject({
+      recent_oldest: "2026-09-18",
+      recent_newest: NEWEST,
+      usual_oldest: "2026-07-20",
+      usual_newest: "2026-09-17",
+      hrv_sdnn_ms: { avg_7d: 35.4, days_7d: 7, days_60d: 60, status: "below" },
+      resting_hr: { status: "within" },
+      sleep_hours: { days_7d: 7, days_60d: 13, status: null },
+    });
+    expect(result.content[0]?.text).toBe(
+      [
+        "Wellness 2026-09-24",
+        "HRV SDNN 35.0 ms, resting HR 50, sleep 7.5 h",
+        "",
+        "Your usual range is the average of 2026-07-20 to 2026-09-17, plus or minus 1 standard deviation. The 7-day average is 2026-09-18 to 2026-09-24.",
+        "HRV SDNN: 7-day average 35.4 ms (7 of 7 days), below your usual range 45.0 to 46.0 ms (60-day average 45.5 ms, 60 of 60 days)",
+        "Resting HR: 7-day average 50.9 bpm (7 of 7 days), within your usual range 50.2 to 51.8 bpm (60-day average 51.0 bpm, 60 of 60 days)",
+        "Sleep: 7-day average 7.5 h (7 of 7 days); no usual range yet (13 of 60 days have a value, 30 needed)",
+      ].join("\n"),
+    );
+  });
+
+  it("a range keeps its own rows and averages, and ends its baseline on newest", async () => {
+    const result = await getWellnessTool.execute(
+      { oldest: "2026-09-23", newest: NEWEST },
+      "key",
+    );
+    expect(result.structuredContent?.days).toHaveLength(2);
+    expect(result.structuredContent?.baseline?.recent_newest).toBe(NEWEST);
+    expect(result.content[0]?.text).toContain("Averages: HRV SDNN 35.5 ms");
+  });
+
+  it("a 7-day range gives one sleep average, from the recorded values", async () => {
+    // 7.54 h six times and 7.64 h once: 7.55 h, but 7.51 h from rounded days.
+    mockedGetWellness.mockResolvedValue(
+      Array.from({ length: 7 }, (_, ago) => ({
+        id: addDays(NEWEST, -ago),
+        sleepSecs: ago === 0 ? 27504 : 27144,
+      })) as IntervalsWellness[],
+    );
+    const result = await getWellnessTool.execute(
+      { oldest: "2026-09-18", newest: NEWEST },
+      "key",
+    );
+    const text = result.content[0]?.text;
+    expect(text).toContain("Averages: sleep 7.6 h");
+    expect(text).toContain("Sleep: 7-day average 7.6 h");
+  });
+
+  it("does not widen a range that already covers the 67 days", async () => {
+    await getWellnessTool.execute(
+      { oldest: "2026-07-01", newest: NEWEST },
+      "key",
+    );
+    expect(mockedGetWellness).toHaveBeenCalledWith(
+      "key",
+      { oldest: "2026-07-01", newest: NEWEST },
+      expect.anything(),
+    );
+  });
+
+  it("past 90 days it reads the range alone and gives no baseline", async () => {
+    const result = await getWellnessTool.execute(
+      { oldest: "2026-06-01", newest: NEWEST },
+      "key",
+    );
+    expect(mockedGetWellness).toHaveBeenCalledWith(
+      "key",
+      { oldest: "2026-06-01", newest: NEWEST },
+      expect.anything(),
+    );
+    expect(result.structuredContent).not.toHaveProperty("baseline");
+    expect(result.content[0]?.text).not.toContain("usual range");
+  });
+
+  it("says so when no day has any of the three", async () => {
+    mockedGetWellness.mockResolvedValue([
+      { id: NEWEST, soreness: 2 },
+    ] as IntervalsWellness[]);
+    const result = await getWellnessTool.execute({ date: NEWEST }, "key");
+    expect(result.content[0]?.text).toContain(
+      "No usual range: no HRV, resting HR or sleep from 2026-07-20 to 2026-09-24.",
+    );
+  });
+
+  it("asks for every key the rows are mapped from", async () => {
+    await getWellnessTool.execute({ date: NEWEST }, "key");
+    const fields = mockedGetWellness.mock.calls[0]?.[2]?.fields ?? [];
+    const read = new Set<string>();
+    mapWellnessDay(
+      new Proxy({} as IntervalsWellness, {
+        get: (_target, key) => {
+          read.add(String(key));
+          return 1;
+        },
+      }),
+    );
+    expect([...fields].sort()).toEqual([...read].sort());
   });
 });
 
