@@ -344,6 +344,7 @@ strongest feeling and 5 the weakest, as `update-activity`'s tool description say
 - Athlete id `0` works on `GET /athlete/0/activities/search-full?q=&limit=` and `/activities/search`.
 - `search-full` returns full Activity rows (185 keys) so the list mapper applies.
 - Name match is case-insensitive and not bounded by date ("RUN" matched 78 activities back to 2024-09-26).
+- The match covers the description too, although the spec says "name search" (2026-12-24, live read-only): a phrase that is only in a description returned that activity. Not checked: whether a very long description is matched in full.
 - Without `limit` it returns 30.
 - `search-full` returns the most recent matches first: a `limit=5` probe returned the 5 newest runs (2026-10-01 back to 2026-09-10), and `limit=200` returned all 78 newest first.
 - `/activities/search` returns light rows (`id,name,start_date_local,type,race,distance,moving_time,tags,description`).

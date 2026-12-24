@@ -37,7 +37,8 @@ no inputs.
 
 It returns today's planned sessions, each done or to do, and the next two
 planned days; the newest synced HRV, resting HR and sleep, with the 7-day
-average against the athlete's usual range; whole-body form (TSB) and its 7-day
+average against the athlete's usual range; the sleep score and readiness that
+a device or app gave today; whole-body form (TSB) and its 7-day
 change; the last 3 days of activities in every sport, with load and, for runs,
 time in the hard HR zones; soreness, fatigue and injury scores and comments of
 those days; a sharp rise in run volume; and the best time for today's run from
@@ -53,6 +54,8 @@ Notes:
 - missing names each input that was absent or could not be read. Say so when it
   matters to the answer; never fill it in.
 - When today has not synced, recovery.date is an earlier day: name it.
+  today_scores can still have values. They are another app's own scores with no
+  usual range here, and can change when the night syncs.
 - Races and notes on the calendar are not read. A day with no workout can still
   be race day: ask, or look at the plan.
 - A newest injury score of 2 or more, or a comment about pain or illness, means ease
@@ -128,6 +131,16 @@ function recoveryLines({ recovery }: DailyBrief): string[] {
   return [`Recovery (${day}):`, ...lines];
 }
 
+function todayScoreLines({ today_scores: scores }: DailyBrief): string[] {
+  if (scores === null) return [];
+  return [
+    `Scores for today from the athlete's device or app: ${present([
+      scores.sleep_score !== null && `sleep score ${scores.sleep_score}`,
+      scores.readiness !== null && `readiness ${scores.readiness}`,
+    ])}.`,
+  ];
+}
+
 function formLines({ form }: DailyBrief): string[] {
   if (form === null) return [];
   const change =
@@ -197,6 +210,7 @@ function renderText(b: DailyBrief): string {
     ...planLines(b),
     ...bestTimeLines(b),
     ...recoveryLines(b),
+    ...todayScoreLines(b),
     ...formLines(b),
     ...activityLines(b),
     ...(b.logged_scores ?? []).map(
@@ -318,6 +332,7 @@ async function loadBrief(
     next_sessions: plan.value?.next_sessions ?? null,
     plan_read_to: planTo,
     recovery: wellness.value?.recovery ?? null,
+    today_scores: wellness.value?.today_scores ?? null,
     form: wellness.value?.form ?? null,
     recent_from: recentFrom(today),
     recent_activities: activities.value?.recent_activities ?? null,

@@ -817,6 +817,16 @@ describe("get-training-load execute", () => {
       expect(text).not.toContain("  Drift: ");
     });
 
+    it("says which run an odd count leaves out of both halves", async () => {
+      const line =
+        "  The middle run (2026-06-14) is in neither half, so that both have the same number of runs.\n";
+      const odd = await ok([longRun(3), longRun(2), longRun(1)]);
+      expect(odd.text).toContain(line);
+      const even = await ok([longRun(4), longRun(3), longRun(2), longRun(1)]);
+      expect(even.text).toContain("Earlier (2 runs");
+      expect(even.text).not.toContain("middle run");
+    });
+
     it("rounds temperatures, and prints a small distance change in full", async () => {
       const { text, data, byId } = await ok([
         longRun(2, { distance: 16_250, average_temp: 17.283783 }),

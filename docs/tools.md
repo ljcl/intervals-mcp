@@ -518,14 +518,15 @@ with `type` (`runs` for Run, TrailRun and VirtualRun, or a comma-separated
 list such as `Run, Hike`; for the most recent run, pass `id: "latest"` to
 the per-activity tool instead) or
 `nameContains` (case-insensitive substring), and cap the page with `limit`
-(1-200, default 30). `search` (a name substring or `#tag`) reaches all
+(1-200, default 30). `search` (text in the name or description, or `#tag`) reaches all
 history through `search-full`, beyond the 366-day window, with `type`,
 `oldest` and `newest` as post-filters and `nameContains` ignored.
 `textContains` (1 to 100 characters, trimmed) matches the name or the
 `description` inside the date window, case-insensitive, with any run of
-spaces or line breaks counted as one space; search-full matches names and
-tags only, so with `search` it is ignored and the text says to use a window.
-An entry that matched in its description (not its name) carries
+spaces or line breaks counted as one space; search-full matches
+descriptions too, so with `search` it is ignored and the text says to put the
+text in `search`. With either, an entry that matched in its description (not
+its name) carries
 `description_excerpt`, up to 60 characters each side of the first match
 with `...` on a cut side (`textExcerpt`), and the text prints it on an
 indented `description:` line; the paging hint keeps `textContains`. The
@@ -553,8 +554,9 @@ would overrun the response size budget (a year of daily activities at limit
 truncated, the text names the `oldest`/`newest` call that fetches the older
 matches. A truncated search names the call with `search` and `newest` (and
 `oldest` when one was given). A search returns at most 200 matches; when it
-hits that cap the text says to narrow the query or to use `nameContains` with
-`allHistory`.
+hits that cap the text says to narrow the query or to use `textContains` with
+`allHistory`. For a `#tag` search it says only to narrow the query, because
+`textContains` does not read tags.
 
 `minDistanceKm`, `maxDistanceKm`, `race`, `gearId` and `indoor` (`isIndoor`)
 filter a window, `allHistory` and `search` alike. The distance bounds test the
@@ -738,8 +740,8 @@ steps, each over the days that have it) cover every day, and the text names the
 (max 366 calendar days inclusive); supplying `date` together with a range is
 a validation error. With nothing supplied it defaults to today in the
 server's time zone. A one-day read of today with no HRV, resting HR or sleep
-has not synced (`isWellnessSynced`; a logged score or comment does not count,
-#590): the text says so first, and `last_synced_day` holds the latest of the 7
+hours has not synced (`isWellnessSynced`; a sleep score, readiness, a logged
+score or a comment does not count, #590): the text says so first, and `last_synced_day` holds the latest of the 7
 days before that has any of the three, or null, from the same request. A past
 date with no record is "No wellness data", as before. A `date` or `newest` after today is refused before any
 request: intervals.icu's rows past today hold its projection from planned
@@ -1046,6 +1048,7 @@ about 4,000, because it repeats the field names for each session and activity.
 | ---- | ---- | ---- |
 | `sessions_today`, `next_sessions` | `planAgainstDone` | Sessions of today and of the next two days that have any, over 14 days. Workouts only: races and notes are not read, and `missing` says so on a day with no workout. Only today's have steps, and a description when a main step has no target |
 | `recovery` | `loadWellness` | The newest synced day of today and the 7 before, each measure with the baseline of `get-wellness` for today |
+| `today_scores` | the same rows | Today's sleep score and readiness, also when today has not synced. They are another app's scores with no baseline here, so they are shown and not judged. Null when today has neither |
 | `form` | the same rows, `ctlDelta` and `tsbDelta` | Whole-body, the default of `get-fitness-trend`, on the newest day that has it. `state` says which of the two is higher, and is no verdict. TSB only: the percentage some athletes see would cost one more request |
 | `recent_activities` | `loadWindowActivities`, `intensitySeconds` | Every sport, 3 days with today. Time in HR zone 4 and above for runs only |
 | `logged_scores`, `care_note` | the same wellness rows | Soreness, fatigue, injury and comments of those 3 days. `care_note` is set when the newest injury score of those days is 2 (Niggle) or more |
@@ -1804,6 +1807,8 @@ defaults to today). Its rules live in `runningRecap.ts`:
   `complete: false`, and a streak is cut at the edge. A streak of weeks needs
   one run in each week. The latest of equal streaks is given.
 - A month with no runs is a row of zeros. Months after today are left out.
+- Races are the runs marked as a race in intervals.icu. With runs and none
+  marked, the text says so, and that an unmarked race is not counted.
 - `load_missing` counts runs with no training load. The text says that the load
   is too low.
 - `bests` reads the all-time curve, the period and the period before in one
@@ -2060,7 +2065,8 @@ the call.
 against the later half: average distance, pooled efficiency, average drift and
 the temperature, with the same `weather_note` as the efficiency trend. Races,
 rep sessions and the partial week's run are listed and marked but not compared,
-an odd count leaves the middle run out, and fewer than 2 runs give null. The
+an odd count leaves the middle run out (the text names its date), and fewer
+than 2 runs give null. The
 temperatures come only from the runs behind the change they may explain, which
 `temperature_basis` names: the runs with a drift when drift is compared, else
 those with an efficiency.

@@ -48,11 +48,11 @@ the detail).
 For the most recent run, pass id "latest" to the per-activity tool instead
 of listing first; type "runs" lists runs only.
 
-search finds activities by name or #tag across all history, beyond the
-366-day window (for example "when did I last run the club 10K?").
+search finds activities by text in the name or description, or by #tag,
+across all history (for example "when did I last run the club 10K?").
 textContains finds text in the name or the description inside the date
-window (for example "which runs did I note knee pain in?"); a match in the
-description comes with an excerpt.
+window (for example "which runs did I note knee pain in?"). With either, a match
+in the description comes with an excerpt.
 allHistory reads back year by year instead of a window, until two years in a
 row are empty (history_note says where it stopped). Use it with the distance,
 race, gear and indoor filters, or sort "longest" with a limit, rather than
@@ -107,7 +107,7 @@ const inputSchema = z.object({
     .max(100)
     .optional()
     .describe(
-      'Search all history instead of a date window: a name substring (case-insensitive), or "#tag" for an exact tag. type, oldest and newest still filter the matches.',
+      'Search all history instead of a date window: text in the name or description (case-insensitive), or "#tag" for an exact tag. type, oldest and newest still filter the matches.',
     ),
   allHistory: z
     .boolean()
@@ -171,7 +171,7 @@ type ListSort = z.infer<typeof inputSchema>["sort"];
 
 /** The most matches search-full is asked for, and the cap the text warns about. */
 const SEARCH_RESULT_CAP = 200;
-/** Characters of description kept on each side of a textContains match. */
+/** Characters of description kept on each side of a match. */
 const EXCERPT_CONTEXT_CHARS = 60;
 
 export interface ActivitySummaryEntry {
@@ -196,8 +196,8 @@ export interface ActivitySummaryEntry {
   race: boolean;
   achievement_types: string[];
   interval_summary: string[];
-  /** Set only with textContains when the description matched: the text
-   * around the first match. */
+  /** Set with textContains or a text search when the description has the text
+   * and the name does not: the text around the first match. */
   description_excerpt?: string;
 }
 
@@ -496,6 +496,26 @@ function filterActivities(
   return { filtered, excerpts, stravaUnchecked };
 }
 
+/**
+ * Why each found row matched when its name does not show it: search-full
+ * reads the description too (docs/api-notes.md). A row with the text in
+ * neither keeps its place with no excerpt, and a tag search has none.
+ */
+function searchExcerpts(
+  found: IntervalsActivity[],
+  search: string,
+): Map<string, string> {
+  const needle = foldText(search).trim();
+  if (!needle || needle.startsWith("#")) return new Map();
+  return new Map(
+    found.flatMap((a): [string, string][] => {
+      if (foldText(a.name ?? "").includes(needle)) return [];
+      const excerpt = textExcerpt(a.description ?? "", needle);
+      return excerpt === null ? [] : [[a.id, excerpt]];
+    }),
+  );
+}
+
 /** Reads all history back from `newest`, with what the read covered. */
 async function readAllHistory(
   apiKey: string,
@@ -633,7 +653,7 @@ export const listActivitiesTool = {
           );
         if (textContains)
           notes.push(
-            `textContains is ignored with search, which matches names and tags only. To find text in descriptions, call without search, with textContains and a date window (oldest/newest, up to ${HISTORY_WINDOW_DAYS} days) or allHistory: true.`,
+            "textContains is ignored with search, which already matches names and descriptions; put the text in search.",
           );
         progress(`Searching activities for ${JSON.stringify(search)}`);
         const found = await searchActivitiesClient(
@@ -643,7 +663,10 @@ export const listActivitiesTool = {
         );
         if (found.length >= SEARCH_RESULT_CAP)
           notes.push(
-            `search returns at most ${SEARCH_RESULT_CAP} matches, the most recent first; narrow the query, or call without search, with nameContains and allHistory: true, to reach older ones.`,
+            // textContains does not read tags, so it cannot continue a #tag search.
+            search.startsWith("#")
+              ? `search returns at most ${SEARCH_RESULT_CAP} matches, the most recent first; narrow the query to reach older ones.`
+              : `search returns at most ${SEARCH_RESULT_CAP} matches, the most recent first; narrow the query, or call without search, with textContains and allHistory: true, to reach older ones.`,
           );
         activities = found.filter((a) => {
           const date = a.start_date_local.slice(0, 10);
@@ -675,10 +698,16 @@ export const listActivitiesTool = {
         gearId,
         indoor,
       };
-      const { filtered, excerpts, stravaUnchecked } = filterActivities(
-        activities,
-        rowFilters,
-      );
+      const {
+        filtered,
+        excerpts: textExcerpts,
+        stravaUnchecked,
+      } = filterActivities(activities, rowFilters);
+      const excerpts = search ? searchExcerpts(filtered, search) : textExcerpts;
+      if (race === true && filtered.length === 0)
+        notes.push(
+          "Only activities marked as a race in intervals.icu count, and a race may not be marked. Look for it by name with search and no race filter, or mark it in intervals.icu.",
+        );
       if (stravaUnchecked > 0)
         notes.push(
           `${stravaUnchecked} ${stravaUnchecked === 1 ? "activity" : "activities"} synced from Strava could not be checked against the filters and ${stravaUnchecked === 1 ? "is" : "are"} not listed: intervals.icu does not give the data for them here.`,

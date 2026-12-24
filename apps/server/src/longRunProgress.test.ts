@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  longRunHalves,
   longRunRows,
   longRunsToRead,
   longRunTemperatureSource,
@@ -64,6 +65,20 @@ describe("a long run cut by walk breaks", () => {
       runs: 1,
       efficiency: { ef: 1.2, runs: 1 },
     });
+  });
+});
+
+describe("longRunHalves", () => {
+  it("names the run that an odd count leaves out, and none for an even one", () => {
+    const odd = [
+      sunday(0),
+      sunday(1, { race: true }),
+      sunday(2),
+      sunday(3, { race: true }),
+      sunday(4),
+    ];
+    expect(longRunHalves(rowsOf(odd))!.middle?.id).toBe("w2");
+    expect(longRunHalves(rowsOf([...odd, sunday(5)]))!.middle).toBeNull();
   });
 });
 

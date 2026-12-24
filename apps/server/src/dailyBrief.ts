@@ -159,19 +159,18 @@ export function wellnessPart(
   today: string,
 ) {
   const missing: string[] = [];
-  const syncedToday = isWellnessSynced(
-    days[0]?.date === today ? days[0] : undefined,
-  );
+  const todayRow = days[0]?.date === today ? days[0] : undefined;
+  const syncedToday = isWellnessSynced(todayRow);
   const newest = syncedToday ? days[0]! : lastSyncedDay(days, today);
   if (!syncedToday)
     missing.push(
-      `Today's HRV, resting HR and sleep: not synced yet. ${newest ? `The newest day with any is ${newest.date}: do not call it last night.` : "None of the 7 days before has any."}`,
+      `Today's HRV, resting HR and sleep hours: not synced yet. ${newest ? `The newest day with any is ${newest.date}: do not call it last night.` : "None of the 7 days before has any."}`,
     );
   if (newest) {
     const absent = [
       newest.hrv_rmssd_ms === null && newest.hrv_sdnn_ms === null && "HRV",
       newest.resting_hr === null && "resting HR",
-      newest.sleep_hours === null && "sleep",
+      newest.sleep_hours === null && "sleep hours",
     ].filter(Boolean);
     if (absent.length > 0)
       missing.push(`${absent.join(" and ")}: none on ${newest.date}.`);
@@ -191,6 +190,13 @@ export function wellnessPart(
     resting_hr: measure("resting_hr"),
     sleep_hours: measure("sleep_hours"),
   };
+
+  // Another app's own scores: shown as they are, and no sign of a sync.
+  const { sleep_score = null, readiness = null } = todayRow ?? {};
+  const todayScores: DailyBrief["today_scores"] =
+    sleep_score === null && readiness === null
+      ? null
+      : { sleep_score, readiness };
 
   const series = days
     .flatMap(({ date, ctl, atl, tsb }) =>
@@ -247,6 +253,7 @@ export function wellnessPart(
   const hurt = injuryDay(logged);
   return {
     recovery,
+    today_scores: todayScores,
     form,
     logged_scores: logged,
     care_note: hurt
@@ -419,7 +426,7 @@ function recoveryClause({ recovery }: DailyBrief): string {
       : `there are too few days to compare HRV, resting heart rate or sleep with your usual range`;
   return recovery.synced_today
     ? averages
-    : `last night has not synced yet, and ${averages}`;
+    : `last night's HRV, resting heart rate and sleep hours have not synced yet, and ${averages}`;
 }
 
 function formClause({ form, today }: DailyBrief): string {

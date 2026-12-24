@@ -51,7 +51,7 @@ all history, use search-wellness-comments.
 
 Notes:
 - With no date, oldest or newest, it returns today only. When today has no
-  HRV, resting HR or sleep yet, the text says it has not synced and
+  HRV, resting HR or sleep hours yet, the text says it has not synced and
   last_synced_day holds the latest of the 7 days before that has: give its
   date, and do not call it last night. A date after today is refused.
 - A range can span 366 days. Past 90 days it returns weekly averages (Monday
@@ -210,8 +210,8 @@ const SYNC_LOOKBACK_DAYS = 7;
 
 /**
  * Whether the device's night has reached intervals.icu: any of HRV, resting
- * HR or sleep. The row exists before that, with CTL/ATL (docs/api-notes.md),
- * and a logged score or comment does not count.
+ * HR or sleep hours. The row exists before that, with CTL/ATL (docs/api-notes.md),
+ * and a sleep score, a logged score or a comment does not count.
  */
 export function isWellnessSynced(day: WellnessDayEntry | undefined): boolean {
   return (
@@ -413,7 +413,7 @@ function formatUnsyncedToday(
   day: WellnessDayEntry | undefined,
   lastSynced: WellnessDayEntry | null,
 ): string {
-  const missing = `Today (${today}) has not synced yet: it has no HRV, resting HR or sleep.`;
+  const missing = `Today (${today}) has not synced yet: it has no HRV, resting HR or sleep hours.`;
   const blocks = [
     lastSynced
       ? `${missing} The latest day with any of them is ${lastSynced.date}; its values are for that date, not today.`
@@ -431,6 +431,7 @@ function formatWellnessLine(d: WellnessDayEntry): string {
   if (d.hrv_sdnn_ms != null) parts.push(`HRV SDNN ${d.hrv_sdnn_ms.toFixed(1)}`);
   if (d.resting_hr != null) parts.push(`RHR ${d.resting_hr}`);
   if (d.sleep_hours != null) parts.push(`sleep ${d.sleep_hours.toFixed(1)}h`);
+  if (d.sleep_score != null) parts.push(`sleep score ${d.sleep_score}`);
   if (d.weight_kg != null) parts.push(`wt ${d.weight_kg}kg`);
   if (d.vo2max != null) parts.push(`VO2max ${d.vo2max.toFixed(1)}`);
   if (d.steps != null) parts.push(`steps ${d.steps}`);

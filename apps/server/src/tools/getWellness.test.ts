@@ -265,6 +265,20 @@ describe("formatWellnessText range lines", () => {
     );
   });
 
+  it("gives the sleep score on a range line", async () => {
+    mockedGetWellness.mockResolvedValue([
+      { id: "2026-09-09", sleepSecs: 25_200, sleepScore: 88 },
+      { id: "2026-09-10", sleepSecs: 25_200 },
+    ] as IntervalsWellness[]);
+    const result = await getWellnessTool.execute(
+      { oldest: "2026-09-09", newest: "2026-09-10" },
+      "test-token",
+    );
+    const lines = result.content[0]!.text.split("\n");
+    expect(lines).toContain("2026-09-09: sleep 7.0h, sleep score 88");
+    expect(lines).toContain("2026-09-10: sleep 7.0h");
+  });
+
   it("says how many days it kept and names the call for the rest; averages cover every day", () => {
     const all = [
       { id: "2026-10-03", restingHR: 50 },
@@ -547,7 +561,7 @@ describe("getWellnessTool.execute when today has not synced (#590)", () => {
 
     expect(rowsText(text)).toBe(
       [
-        "Today (2026-09-24) has not synced yet: it has no HRV, resting HR or sleep. The latest day with any of them is 2026-09-22; its values are for that date, not today.",
+        "Today (2026-09-24) has not synced yet: it has no HRV, resting HR or sleep hours. The latest day with any of them is 2026-09-22; its values are for that date, not today.",
         "Wellness 2026-09-24\nCTL 40.0, ATL 35.0, TSB 5.0",
         "Wellness 2026-09-22\nHRV SDNN 41.2 ms, resting HR 51, sleep 7.5 h",
       ].join("\n\n"),
@@ -578,7 +592,7 @@ describe("getWellnessTool.execute when today has not synced (#590)", () => {
   it("says when none of the 7 days before has synced either", async () => {
     const { text, data } = await run([{ id: "2026-09-20", ctl: 40, atl: 35 }]);
     expect(rowsText(text)).toBe(
-      "Today (2026-09-24) has not synced yet: it has no HRV, resting HR or sleep. None of the 7 days before it has any of them.",
+      "Today (2026-09-24) has not synced yet: it has no HRV, resting HR or sleep hours. None of the 7 days before it has any of them.",
     );
     expect(data.days).toEqual([]);
     expect(data.last_synced_day).toBeNull();

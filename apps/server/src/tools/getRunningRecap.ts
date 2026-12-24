@@ -43,9 +43,9 @@ year of running?", "what was my biggest month?", "how did this month
 compare with last month?", "what is my longest running streak this year?".
 Returns the totals and the change on the period before, one row per calendar
 month, the biggest month and week, active days, the longest day and week
-streaks, the longest and hilliest run, races, and the best times set in the
-period from 400 m to marathon, each marked when it is still the all-time
-best.
+streaks, the longest and hilliest run, runs marked as a race, and the best
+times set in the period from 400 m to marathon, each marked when it is still
+the all-time best.
 
 For totals of every sport, or a range over ${MAX_RECAP_DAYS} days, use get-athlete-stats.
 For weekly volume trends and volume-spike warnings, use get-training-load.
@@ -65,7 +65,7 @@ Notes:
 - Runs only (Run, TrailRun, VirtualRun), with run-only load. Runs with no
   training load are counted in load_missing, and that load is too low.
 - A month with no runs is a row of zeros. Activities synced from Strava are
-  left out: intervals.icu gives no data for them through this API.
+  left out: intervals.icu gives no data for them here.
 - Month distance and climb are rounded: sums can differ from the total.
 `;
 
@@ -318,6 +318,10 @@ export function formatRecapText(r: RunningRecapOutput): string {
         `Showing the newest ${r.races.length}. For the rest, call list-activities with type "runs", race true, oldest ${period.oldest}, newest ${period.read_through} and limit 200; its text names the next page.`,
       );
     }
+  } else if (totals.runs > 0) {
+    lines.push(
+      "Races: none marked as a race in intervals.icu. A race that was not marked there is not counted.",
+    );
   }
   lines.push(...bestLines(r));
 

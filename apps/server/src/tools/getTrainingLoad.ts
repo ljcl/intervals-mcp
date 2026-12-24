@@ -520,6 +520,11 @@ export const getTrainingLoadTool = {
           `${plural(h.runs, "run")}, ${h.fromDate} to ${h.toDate}`;
         const lines = [
           `Earlier (${side(earlier)}) against later (${side(later)}):`,
+          ...(longTrend.middleDate === null
+            ? []
+            : [
+                `  The middle run (${longTrend.middleDate}) is in neither half, so that both have the same number of runs.`,
+              ]),
           `  Average distance: ${earlier.km} km, then ${later.km} km (${formatSigned(longTrend.changeKm)} km)`,
         ];
         const { efficiency: before } = earlier;

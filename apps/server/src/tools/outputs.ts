@@ -2023,7 +2023,7 @@ const ActivitySummarySchema = z.object({
     .string()
     .optional()
     .describe(
-      "Only with textContains, when the description matched: the text around the first match",
+      "With textContains or search, when the name does not have the text and the description does: the text around the first match",
     ),
 });
 export const ActivityListOutputSchema = z.object({
@@ -4145,6 +4145,15 @@ export const DailyBriefOutputSchema = z.object({
     })
     .nullable()
     .describe("A measure with no value in the last 67 days is null"),
+  today_scores: z
+    .object({
+      sleep_score: z.number().nullable(),
+      readiness: z.number().nullable(),
+    })
+    .nullable()
+    .describe(
+      "Today's scores as the athlete's device or app gave them, set even when synced_today is false. No usual range, and they can change when the night syncs. Null when today has neither",
+    ),
   form: z
     .object({
       as_of: z.string(),
