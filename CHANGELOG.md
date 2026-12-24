@@ -1,5 +1,27 @@
 # Changelog
 
+## [3.6.0](https://github.com/ljcl/intervals-mcp/compare/v3.5.0...v3.6.0) (2026-12-24)
+
+
+### Features
+
+* **server:** answer "should I run hard today?" in one call ([#651](https://github.com/ljcl/intervals-mcp/issues/651)) ([1ada926](https://github.com/ljcl/intervals-mcp/commit/1ada926a6c18e8646552b4170e9739d3ebb1e66e)), closes [#593](https://github.com/ljcl/intervals-mcp/issues/593)
+* **server:** filter and sort list-activities, across all history ([#647](https://github.com/ljcl/intervals-mcp/issues/647)) ([0d5b2de](https://github.com/ljcl/intervals-mcp/commit/0d5b2de98868b209832999a21476652dfb6f5f3f)), closes [#600](https://github.com/ljcl/intervals-mcp/issues/600)
+* **server:** find the best time to run from the forecast ([#650](https://github.com/ljcl/intervals-mcp/issues/650)) ([953a005](https://github.com/ljcl/intervals-mcp/commit/953a0054e6d211577389cddd9013bb71fb6568c4)), closes [#592](https://github.com/ljcl/intervals-mcp/issues/592)
+* **server:** keep the track of every outdoor run for route history ([#652](https://github.com/ljcl/intervals-mcp/issues/652)) ([06b6b1b](https://github.com/ljcl/intervals-mcp/commit/06b6b1b44562f3d0a06cf973f2a23ea3de998416)), closes [#602](https://github.com/ljcl/intervals-mcp/issues/602)
+* **server:** map everywhere the athlete has run ([#654](https://github.com/ljcl/intervals-mcp/issues/654)) ([a068a92](https://github.com/ljcl/intervals-mcp/commit/a068a92053f9589cde891d8cd44be7c5fcc77c6b)), closes [#605](https://github.com/ljcl/intervals-mcp/issues/605)
+* **server:** recap a month or a year of running in one call ([#648](https://github.com/ljcl/intervals-mcp/issues/648)) ([3e3374b](https://github.com/ljcl/intervals-mcp/commit/3e3374b1ae872db7c159e0f8d73e09b9bdb79f59)), closes [#601](https://github.com/ljcl/intervals-mcp/issues/601)
+* **server:** say when an efficiency change may be the weather ([#645](https://github.com/ljcl/intervals-mcp/issues/645)) ([19cd2cf](https://github.com/ljcl/intervals-mcp/commit/19cd2cf9d35ae8304972fb7e80d08b55b2dd3af0)), closes [#594](https://github.com/ljcl/intervals-mcp/issues/594)
+* **server:** say whether HRV, resting HR and sleep are usual for me ([#644](https://github.com/ljcl/intervals-mcp/issues/644)) ([6823056](https://github.com/ljcl/intervals-mcp/commit/6823056c2c935757aec86e77d48606e77120762f)), closes [#591](https://github.com/ljcl/intervals-mcp/issues/591)
+* **server:** show how the long runs of a block progressed ([#646](https://github.com/ljcl/intervals-mcp/issues/646)) ([2287cc8](https://github.com/ljcl/intervals-mcp/commit/2287cc8ec0c449f27428bd958023074baa9cbacc)), closes [#599](https://github.com/ljcl/intervals-mcp/issues/599)
+* **server:** show wind and rain, and how much of each half was into the wind ([#649](https://github.com/ljcl/intervals-mcp/issues/649)) ([8c29283](https://github.com/ljcl/intervals-mcp/commit/8c292839fc6c7fa66e463280cf38f05d0adc01b0)), closes [#595](https://github.com/ljcl/intervals-mcp/issues/595)
+* **server:** time every run over a saved corridor ([#653](https://github.com/ljcl/intervals-mcp/issues/653)) ([d5ba3d1](https://github.com/ljcl/intervals-mcp/commit/d5ba3d109535c3d9d3196123a667a3982245eae6)), closes [#603](https://github.com/ljcl/intervals-mcp/issues/603)
+
+
+### Bug Fixes
+
+* **server:** say when today's wellness has not synced yet ([#643](https://github.com/ljcl/intervals-mcp/issues/643)) ([90940fb](https://github.com/ljcl/intervals-mcp/commit/90940fbe4b93f21b3ac88cd47de5bb1567406ec8)), closes [#590](https://github.com/ljcl/intervals-mcp/issues/590)
+
 ## [3.5.0](https://github.com/ljcl/intervals-mcp/compare/v3.4.0...v3.5.0) (2026-12-23)
 
 
