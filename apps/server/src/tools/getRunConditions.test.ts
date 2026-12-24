@@ -236,6 +236,41 @@ describe("get-run-conditions windows", () => {
     );
   });
 
+  it("shows the cold end of feels-like, which decides on a cold day", async () => {
+    const cold: Record<string, number> = {
+      "06": -8,
+      "09": 6,
+      "12": 2,
+      "15": 2,
+    };
+    forecasts.mockResolvedValue([
+      {
+        ...forecast,
+        hourly: forecast.hourly!.map((h) => ({
+          ...h,
+          feels_like: cold[h.id!.slice(11, 13)] ?? 2,
+        })),
+      },
+    ]);
+    const { data, text } = await call({
+      date: "2031-03-05",
+      durationMin: 180,
+      earliestStart: "06:00",
+      latestStart: "12:00",
+    });
+    expect(data.windows[0]).toMatchObject({ feels_like_min_c: 2 });
+    expect(text).toContain("Best time. Start 09:00, end 12:00: feels like");
+    const lines = text.split("\n").filter((line) => /Start \d/.test(line));
+    expect(lines).toHaveLength(data.windows.length);
+    expect(data.windows.some((w) => w.feels_like_min_c === -8)).toBe(true);
+    for (const [i, w] of data.windows.entries())
+      expect(lines[i]).toContain(
+        w.feels_like_min_c === w.feels_like_max_c
+          ? `feels like ${w.feels_like_max_c} °C (`
+          : `feels like between ${w.feels_like_min_c} and ${w.feels_like_max_c} °C (`,
+      );
+  });
+
   it("uses the first location with rows, and names the others", async () => {
     forecasts.mockResolvedValue([
       { label: "Broken", error: "secret place", hourly: forecast.hourly },

@@ -5,6 +5,7 @@ import {
   type IntervalsForecastStep,
 } from "./intervalsClient";
 import {
+  feelsLikeText,
   forecastDay,
   forecastDifferenceNote,
   heatNote,
@@ -207,6 +208,87 @@ describe("rankRunWindows", () => {
     expect(best).toMatchObject({ start_from: "12:00", gust_max_kmh: 15 });
   });
 
+  describe("feels-like within 1 °C", () => {
+    type Slot = [feels: number | null, gust: number, rain?: number];
+    /**
+     * Three starts 6 hours apart, each judged on its own two rows. Gusts are
+     * m/s. Sunset is before the last one ends.
+     */
+    const order = (...slots: [Slot, Slot, Slot]) =>
+      rank({
+        steps: slots.flatMap(([feels_like, wind_gust, rain = 0], i) =>
+          [6 + i * 6, 9 + i * 6].map((hour) =>
+            step(`${String(hour).padStart(2, "0")}:00`, {
+              feels_like,
+              temp: feels_like,
+              wind_gust,
+              rain,
+            }),
+          ),
+        ),
+        days: [day({ sunset: "20:30" })],
+        earliest: "06:00",
+        latest: "18:00",
+        durationMin: 180,
+      })
+        .map((w) => w.start_from)
+        .filter((start) => ["06:00", "12:00", "18:00"].includes(start));
+
+    it.each([
+      [22.6, 21.8],
+      [22.3, 21.5],
+    ])("lets the gust decide between %d and %d", (calm, gusty) => {
+      expect(order([28, 4], [calm, 6], [gusty, 7])).toEqual([
+        "12:00",
+        "18:00",
+        "06:00",
+      ]);
+    });
+
+    it("lets daylight decide when the gust is the same too", () => {
+      expect(order([28, 4], [22.6, 6], [21.8, 6])[0]).toBe("12:00");
+    });
+
+    it("does not call a gap of exactly 1 °C equal", () => {
+      expect(order([28, 4], [22.8, 6], [21.8, 7])[0]).toBe("18:00");
+    });
+
+    it("does the same on the cold side", () => {
+      expect(order([-9, 4], [-0.6, 6], [0.2, 9])[0]).toBe("12:00");
+    });
+
+    it("does not let a chain of small gaps lift the furthest time", () => {
+      expect(order([22.8, 4], [21.9, 6], [21, 7])).toEqual([
+        "12:00",
+        "18:00",
+        "06:00",
+      ]);
+    });
+
+    it("takes the closest when gust and daylight are the same", () => {
+      expect(order([16, 4], [15.5, 4], [28, 4])[0]).toBe("12:00");
+    });
+
+    it("puts an unknown feels-like last among times as wet", () => {
+      expect(order([null, 2], [28, 9], [15, 4, 3])).toEqual([
+        "12:00",
+        "06:00",
+        "18:00",
+      ]);
+    });
+
+    it("measures the same distance on both sides of 10 °C", () => {
+      expect(order([4, 4], [14, 9], [28, 4])[0]).toBe("12:00");
+    });
+
+    it("is what the rule says", () => {
+      expect(RANKING_RULE).toContain("the mildest on a cold one");
+      expect(RANKING_RULE).toContain(
+        "Times less than 1 °C further from it than the closest one left count as equal",
+      );
+    });
+  });
+
   it("takes the first step when the run starts before the forecast does", () => {
     const [best] = rank({
       date: "2031-03-03",
@@ -295,6 +377,20 @@ describe("rankRunWindows", () => {
     expect(rank({ steps })).toEqual([]);
     expect(lastStep(steps)).toBeNull();
     expect(lastStep(hourly)).toBe("2031-03-08 06:00");
+  });
+});
+
+describe("feelsLikeText", () => {
+  it.each([
+    [12, 20.8, "feels like up to 20.8 °C"],
+    [10, 10, "feels like up to 10 °C"],
+    [-8, 6, "feels like between -8 and 6 °C"],
+    [4, 4, "feels like 4 °C"],
+    [null, null, null],
+  ])("says %s to %s", (min, max, text) => {
+    expect(
+      feelsLikeText({ feels_like_min_c: min, feels_like_max_c: max }),
+    ).toBe(text);
   });
 });
 

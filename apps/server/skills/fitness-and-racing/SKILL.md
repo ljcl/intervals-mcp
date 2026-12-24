@@ -128,6 +128,7 @@ forecast, for the run that is planned.
 - Each value is the worst of the 3-hour steps around the whole run. For a long
   run, say how it feels at the end too: `feels_like_end_from_c` to
   `feels_like_end_to_c`, for the first and the last start of the range.
+  On a cold day, give the coldest step, `feels_like_min_c`: it decides the order.
 - When no time is dry, `warnings` says so. Say it before you give the best time.
 - The order is in `ranking`. It knows nothing of the athlete's day: a time in the
   dark, or one that does not suit them, can lead. Offer the next one. Feels-like

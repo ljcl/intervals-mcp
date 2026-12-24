@@ -39,13 +39,15 @@ const WET_BANDS_MM = [2.5, 7.5];
  * endurance races are run best. A rule of thumb, not the athlete's own.
  */
 const IDEAL_FEELS_LIKE_C = 10;
+/** A smaller gap than this is within the error of a forecast, °C. */
+const FEELS_LIKE_TIE_C = 1;
 /** From here on a run is by effort, not by pace, °C. Rules of thumb. */
 const HOT_FEELS_LIKE_C = 25;
 const HUMID_DEW_POINT_C = 18;
 /** intervals.icu sends the provider's m/s, whatever the athlete's setting. */
 const KMH_PER_MPS = 3.6;
 
-export const RANKING_RULE = `Dry times first (under ${DRY_BELOW_MM} mm of rain or snow in each 3-hour step), then wet times by their wettest step (under ${WET_BANDS_MM.join(" mm, under ")} mm, then more), then those with unknown rain. Within each, the feels-like temperature that stays closest to ${IDEAL_FEELS_LIKE_C} °C through the whole run (the coolest time on a warm day), then the lowest gust, then more daylight, then the earliest. Differences under about 1 °C or 1 km/h count as equal. Feels-like leaves out the wind, so read wind and gusts too.`;
+export const RANKING_RULE = `Dry times first (under ${DRY_BELOW_MM} mm of rain or snow in each 3-hour step), then wet times by their wettest step (under ${WET_BANDS_MM.join(" mm, under ")} mm, then more), then those with unknown rain. Within each, the feels-like temperature that stays closest to ${IDEAL_FEELS_LIKE_C} °C through the whole run (the coolest time on a warm day, the mildest on a cold one). Times less than ${FEELS_LIKE_TIE_C} °C further from it than the closest one left count as equal: then the lowest gust in whole km/h, then more daylight, then the closest feels-like, then the earliest. Feels-like leaves out the wind, so read wind and gusts too.`;
 
 export type Daylight = "all" | "part" | "none";
 
@@ -218,34 +220,62 @@ function wetRank(rain: number | null, snow: number | null): number {
 }
 
 /**
- * Lower is better in every place; see {@link RANKING_RULE}. Feels-like and gust
- * are whole numbers: a smaller gap is within the error of a forecast, and would
- * keep the later places from ever deciding.
+ * What the ranking compares, lower is better: only values the result shows, so
+ * a reader can check the order. An unknown value is Infinity.
  */
-function rankKey(
-  rows: Row[],
-  wet: number,
-  daylight: Daylight | null,
-  start: number,
-): number[] {
-  const offIdeal = worst(rows, (step) => {
-    const c = feelsLike(step);
-    return c == null ? null : Math.abs(c - IDEAL_FEELS_LIKE_C);
-  });
-  return [
-    wet,
-    offIdeal === null ? Number.POSITIVE_INFINITY : round(offIdeal),
-    toKmh(worst(rows, (step) => step.wind_gust)) ?? Number.POSITIVE_INFINITY,
-    daylight === "all" ? 0 : daylight === "part" ? 1 : 2,
-    start,
-  ];
+interface RankKey {
+  wet: number;
+  /** How far feels-like gets from the ideal during the run, °C. */
+  offIdeal: number;
+  gust: number;
+  dark: number;
+  start: number;
 }
 
-function compareKeys(a: number[], b: number[]): number {
-  for (const [i, value] of a.entries()) {
-    if (value !== b[i]) return value - b[i]!;
+function rankKey(window: RunWindow, wet: number, start: number): RankKey {
+  const { feels_like_max_c: max, feels_like_min_c: min, daylight } = window;
+  return {
+    wet,
+    offIdeal:
+      max === null || min === null
+        ? Number.POSITIVE_INFINITY
+        : round(
+            Math.max(max - IDEAL_FEELS_LIKE_C, IDEAL_FEELS_LIKE_C - min),
+            1,
+          ),
+    gust: window.gust_max_kmh ?? Number.POSITIVE_INFINITY,
+    dark: daylight === "all" ? 0 : daylight === "part" ? 1 : 2,
+    start,
+  };
+}
+
+/**
+ * Best first by {@link RANKING_RULE}, one pick at a time. Not a sort: A can tie
+ * with B and B with C while A and C differ, so no comparator can hold the rule.
+ */
+function bestFirst<T extends { key: RankKey }>(items: T[]): T[] {
+  const left = [...items];
+  const ranked: T[] = [];
+  while (left.length > 0) {
+    let tied = left;
+    const keepLowest = (place: keyof RankKey, tieBelow = 0) => {
+      const best = Math.min(...tied.map(({ key }) => key[place]));
+      tied = tied.filter(
+        ({ key }) =>
+          key[place] === best || round(key[place] - best, 1) < tieBelow,
+      );
+    };
+    keepLowest("wet");
+    keepLowest("offIdeal", FEELS_LIKE_TIE_C);
+    keepLowest("gust");
+    keepLowest("dark");
+    keepLowest("offIdeal");
+    keepLowest("start");
+    const pick = tied[0]!;
+    ranked.push(pick);
+    left.splice(left.indexOf(pick), 1);
   }
-  return 0;
+  return ranked;
 }
 
 /**
@@ -302,8 +332,8 @@ export function rankRunWindows({
       groups.set(key, { rows: covering, daylight, first: start, last: start });
   }
 
-  const windows = [...groups.values()]
-    .map(({ rows: covering, daylight, first, last }) => {
+  const judged = [...groups.values()].map(
+    ({ rows: covering, daylight, first, last }) => {
       const rain = oneDp(worst(covering, (s) => s.rain));
       const snow = oneDp(worst(covering, (s) => s.snow));
       const wet = wetRank(rain, snow);
@@ -338,12 +368,30 @@ export function rankRunWindows({
       return {
         window,
         mean: meanWeather,
-        key: rankKey(covering, wet, daylight, first),
+        key: rankKey(window, wet, first),
       };
-    })
-    .sort((a, b) => compareKeys(a.key, b.key))
-    .map(({ window, mean: weather }) => ({ window, mean: weather }));
+    },
+  );
+  const windows = bestFirst(judged).map(({ window, mean: weather }) => ({
+    window,
+    mean: weather,
+  }));
   return { windows, unjudged };
+}
+
+/**
+ * Feels-like over a run, as text. The cold end is said too when it is below the
+ * ideal, because it can then be what decides the order.
+ */
+export function feelsLikeText({
+  feels_like_min_c: min,
+  feels_like_max_c: max,
+}: Pick<RunWindow, "feels_like_min_c" | "feels_like_max_c">): string | null {
+  if (min === null || max === null) return null;
+  if (min >= IDEAL_FEELS_LIKE_C) return `feels like up to ${max} °C`;
+  return min === max
+    ? `feels like ${max} °C`
+    : `feels like between ${min} and ${max} °C`;
 }
 
 export interface ForecastDaySummary {

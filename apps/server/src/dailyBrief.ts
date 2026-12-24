@@ -347,6 +347,7 @@ export function bestTimePart(
       rain_max_mm_per_3h: window.rain_max_mm_per_3h,
       snow_max_mm_per_3h: window.snow_max_mm_per_3h,
       feels_like_max_c: window.feels_like_max_c,
+      feels_like_min_c: window.feels_like_min_c,
       dew_point_max_c: window.dew_point_max_c,
       gust_max_kmh: window.gust_max_kmh,
       daylight: window.daylight,

@@ -4223,6 +4223,10 @@ export const DailyBriefOutputSchema = z.object({
       rain_max_mm_per_3h: z.number().nullable(),
       snow_max_mm_per_3h: z.number().nullable(),
       feels_like_max_c: z.number().nullable(),
+      feels_like_min_c: z
+        .number()
+        .nullable()
+        .describe("What decides the time on a cold day"),
       dew_point_max_c: z.number().nullable(),
       gust_max_kmh: z.number().nullable(),
       daylight: z.string().nullable().describe("all, part or none"),

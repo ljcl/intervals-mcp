@@ -367,6 +367,7 @@ describe("get-daily-brief against the tools that own its numbers", () => {
       start_from: data.best_time!.start_from,
       start_to: data.best_time!.start_to,
       feels_like_max_c: data.best_time!.feels_like_max_c,
+      feels_like_min_c: data.best_time!.feels_like_min_c,
       gust_max_kmh: data.best_time!.gust_max_kmh,
     });
   });
@@ -668,6 +669,28 @@ describe("get-daily-brief on other mornings", () => {
     expect(unknown.text).toContain("rain unknown");
     expect(unknown.data.headline).toContain("with the rain not known");
     expect(unknown.data.best_time!.dew_point_max_c).toBeNull();
+  });
+});
+
+describe("get-daily-brief on a cold day", () => {
+  it("gives the cold end of the best time", async () => {
+    // Long enough that every start is judged on both values.
+    events.mockResolvedValue([{ ...TEMPO, moving_time: 5 * 3600 }]);
+    forecasts.mockResolvedValue([
+      {
+        ...forecast,
+        hourly: forecast.hourly!.map((step, i) => ({
+          ...step,
+          feels_like: i % 2 ? -4 : 1,
+        })),
+      },
+    ]);
+    const { data, text } = await brief();
+    expect(data.best_time).toMatchObject({
+      feels_like_min_c: -4,
+      feels_like_max_c: 1,
+    });
+    expect(text).toContain("feels like between -4 and 1 °C");
   });
 });
 

@@ -1002,12 +1002,14 @@ window math is in `runConditions.ts` and the reads in `loadRunConditions.ts`.
 - `ranking` states the order: dry times first (under 0.5 mm of rain or snow in
   every step), then wet times by the band of their wettest step (under 2.5 mm,
   under 7.5 mm, more), then the feels-like temperature whose worst step is closest
-  to 10 °C, then the lowest gust, then more daylight, then the earliest.
-  Feels-like and gusts are compared as whole °C and km/h, so a gap within the
-  forecast's error does not decide. A warning says when no time is dry. The 10 °C is
-  a rule of thumb: on a warm day it picks the coolest time, on a cold day the
-  mildest. Feels-like leaves out the wind (docs/api-notes.md), so wind and gusts
-  are always shown.
+  to 10 °C. Times less than 1 °C further from it than the closest one left count as
+  equal, because that is within the forecast's error: then the lowest gust in whole
+  km/h, then more daylight, then the closest feels-like, then the earliest. Being
+  equal in this way does not chain, so times are picked one by one, not sorted.
+  A warning says when no time is dry. The 10 °C is a rule of thumb: on a warm day
+  it picks the coolest time, on a cold day the mildest. The text gives the cold
+  end of feels-like too when it is under 10 °C. Feels-like leaves out the wind
+  (docs/api-notes.md), so wind and gusts are always shown.
 - Starts are from 05:00 to 21:00 unless `earliestStart` and `latestStart` say
   otherwise, and never before now today. A run that starts before the first row
   is judged from that row, with a warning.
@@ -1048,7 +1050,7 @@ about 4,000, because it repeats the field names for each session and activity.
 | `recent_activities` | `loadWindowActivities`, `intensitySeconds` | Every sport, 3 days with today. Time in HR zone 4 and above for runs only |
 | `logged_scores`, `care_note` | the same wellness rows | Soreness, fatigue, injury and comments of those 3 days. `care_note` is set when the newest injury score of those days is 2 (Niggle) or more |
 | `volume_spikes` | `selectRunWeeks` | The spikes of this week and last week, in the words of `get-training-load` |
-| `best_time` | `loadRunConditions` | The first window for the first outdoor run still to do today. The headline adds dark, wet, unknown rain and heat |
+| `best_time` | `loadRunConditions` | The first window for the first outdoor run still to do today. The text gives the cold end of feels-like when it is under 10 °C. The headline adds dark, wet, unknown rain and heat |
 
 - `missing` has a line for each input that was absent or could not be read. A
   failed read makes its own part null and leaves the rest. A rate limit is named

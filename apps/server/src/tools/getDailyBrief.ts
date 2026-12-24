@@ -17,6 +17,7 @@ import { formatDuration, formatSigned } from "../formatters";
 import { listPlannedWorkouts } from "../intervalsClient";
 import { loadRunConditions, PLAN_LOOKAHEAD_DAYS } from "../loadRunConditions";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
+import { feelsLikeText } from "../runConditions";
 import { DEFAULT_LOAD_DAYS, trainingLoadWindow } from "../trainingLoad";
 import { loadWindowActivities } from "../trainingLoadInputs";
 import { addDays, dayLabel, nowLocal } from "../utils/localDate";
@@ -173,7 +174,7 @@ function bestTimeLines({ best_time: t }: DailyBrief): string[] {
         ? "no rain"
         : `rain up to ${t.rain_max_mm_per_3h} mm in 3 hours`;
   const weather = present([
-    t.feels_like_max_c !== null && `feels like up to ${t.feels_like_max_c} °C`,
+    feelsLikeText(t),
     t.dew_point_max_c !== null && `dew point up to ${t.dew_point_max_c} °C`,
     rain,
     t.snow_max_mm_per_3h !== null &&
