@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  handledNotFound,
+  handledRateLimit,
+  syntheticStreams,
+} from "../__fixtures__";
 import { RUN_ONLY_RUNWAY_DAYS, RUN_TYPES } from "../fitnessTrend";
 import {
   getActivityFile,
+  getActivityStreams,
+  getSportSettings,
   getWellness,
   type IntervalsActivity,
   type IntervalsWellness,
@@ -10,6 +17,8 @@ import {
 import { buildTrainingLoadData, trainingLoadWindow } from "../trainingLoad";
 import { addDays, daysBetween, startOfWeekMonday } from "../utils/localDate";
 import { RESPONSE_BUDGET_CHARS } from "./_responseBudget";
+import { streamAerobicAnalysis } from "./getAerobicAnalysis";
+import { mapRunningSummary } from "./getRunningSummary";
 import { getTrainingLoadTool } from "./getTrainingLoad";
 import { TrainingLoadOutputSchema } from "./outputs";
 
@@ -21,6 +30,8 @@ vi.mock("../intervalsClient", async () => {
   return {
     ...actual,
     getActivityFile: vi.fn(),
+    getActivityStreams: vi.fn(),
+    getSportSettings: vi.fn(),
     getWellness: vi.fn(),
     listActivities: vi.fn(),
   };
@@ -697,6 +708,295 @@ describe("get-training-load execute", () => {
     });
   });
 
+  describe("long runs side by side (#599)", () => {
+    const mockedStreams = vi.mocked(getActivityStreams);
+    const mockedSettings = vi.mocked(getSportSettings);
+    /** A Sunday long run `weeksAgo` complete weeks back. */
+    const longRun = (
+      weeksAgo: number,
+      overrides: Partial<IntervalsActivity> = {},
+    ) =>
+      run(weeksAgo * 7, {
+        id: `long-${weeksAgo}`,
+        distance: 20_000,
+        moving_time: 6600,
+        gap: 3.1,
+        average_heartrate: 150,
+        ...overrides,
+      });
+    /** 2 h at one speed, the heart rate `drift` bpm up in the second half. */
+    const streamsWith = (drift: number, withAltitude = true) =>
+      syntheticStreams(
+        [
+          { metres: 10_800, speed: 3, hr: 150 },
+          { metres: 10_800, speed: 3, hr: 150 + drift },
+        ],
+        { withAltitude },
+      );
+    const call = async (runs: IntervalsActivity[], longRunDrift?: boolean) => {
+      mockedListActivities.mockResolvedValueOnce(runs);
+      mockedWellness.mockResolvedValueOnce([]);
+      const progress = vi.fn();
+      const result = await getTrainingLoadTool.execute(
+        { days: 365, longRunDrift },
+        "test-token",
+        progress,
+      );
+      const text = result.content[0]?.text ?? "";
+      if (result.isError) return { text, isError: true as const };
+      const data = TrainingLoadOutputSchema.parse(result.structuredContent);
+      const byId = new Map(
+        data.weekly_breakdown.map((w) => [w.long_run_id, w.long_run]),
+      );
+      return { text, data, byId, progress, isError: false as const };
+    };
+    const ok = async (...args: Parameters<typeof call>) => {
+      const result = await call(...args);
+      if (result.isError) throw new Error(result.text);
+      return result;
+    };
+
+    beforeEach(() => {
+      mockedStreams.mockReset();
+      mockedSettings.mockReset();
+      mockedSettings.mockResolvedValue(
+        {} as Awaited<ReturnType<typeof getSportSettings>>,
+      );
+    });
+
+    it("lists each week's long run from the rows alone, with no more requests", async () => {
+      const autoLaps = longRun(1, {
+        distance: 24_000,
+        moving_time: 7920,
+        average_heartrate: 145,
+        average_temp: 12,
+        interval_summary: ["24x 5m30s 145bpm"],
+      });
+      const { text, data, byId } = await ok([
+        longRun(2, { average_temp: 20 }),
+        autoLaps,
+      ]);
+
+      expect(mockedListActivities).toHaveBeenCalledTimes(1);
+      expect(mockedWellness).toHaveBeenCalledTimes(1);
+      expect(mockedStreams).not.toHaveBeenCalled();
+      expect(mockedSettings).not.toHaveBeenCalled();
+
+      const summary = mapRunningSummary(autoLaps, null);
+      const week = data.weekly_breakdown.find(
+        (w) => w.long_run_id === "long-1",
+      )!;
+      expect(week.long_run).toEqual({
+        date: "2026-06-21",
+        pace_min_per_km: summary.pace_min_per_km,
+        gap_min_per_km: summary.gap_min_per_km,
+        avg_hr: 145,
+        // The week's only steady run, so the weekly figure is its own.
+        efficiency: week.efficiency,
+        temperature_c: 12,
+        race: false,
+        rep_session: false,
+      });
+      expect(week.long_run?.pace_min_per_km).toBe("5:30");
+      expect(week.efficiency).toBe(1.283);
+      expect(byId.get("long-2")?.temperature_c).toBe(20);
+      expect(data.long_run_trend).toMatchObject({
+        earlier: { runs: 1, distance_km: 20, efficiency: 1.24 },
+        later: { runs: 1, distance_km: 24, efficiency: 1.283 },
+        distance_change_km: 4,
+        efficiency_change_pct: 3.5,
+        drift_change_pts: null,
+        temperature_change_c: -8,
+      });
+      expect(data.long_run_trend?.weather_note).toContain("8 °C cooler");
+      expect(text).toContain(
+        "  2026-06-21: 24 km, 5:30 /km, GAP 5:23 /km, 145 bpm, efficiency 1.283, 12 °C\n",
+      );
+      expect(text).toContain("temperature: activity file)");
+      expect(text).toContain("20 km, then 24 km (+4 km)");
+      expect(text).not.toContain("  Drift: ");
+    });
+
+    it("rounds temperatures, and prints a small distance change in full", async () => {
+      const { text, data, byId } = await ok([
+        longRun(2, { distance: 16_250, average_temp: 17.283783 }),
+        longRun(1, { distance: 16_270, average_temp: 17.3 }),
+      ]);
+      expect(byId.get("long-2")?.temperature_c).toBe(17.3);
+      expect(data.long_run_trend?.distance_change_km).toBe(0.02);
+      expect(text).toContain("16.25 km, then 16.27 km (+0.02 km)");
+    });
+
+    it("never explains a change with the heat of a run that is not in it", async () => {
+      const noHr = { average_heartrate: null };
+      const { text, data } = await ok([
+        longRun(4, { average_temp: 17.3 }),
+        longRun(3, { ...noHr, average_temp: 8 }),
+        longRun(2, { ...noHr, average_temp: 35 }),
+        longRun(1, { average_temp: 17.3 }),
+      ]);
+      expect(data.long_run_trend).toMatchObject({
+        temperature_basis: "efficiency",
+        temperature_change_c: 0,
+        weather_note: null,
+      });
+      expect(text).toContain(
+        "  Temperature of the runs with an efficiency: 17.3 °C from 1 of 1 run (activity file)",
+      );
+      expect(text).not.toMatch(/cooler|warmer/);
+    });
+
+    it("shows and marks a race, a rep session and the week in progress, and compares none", async () => {
+      const { text, data, byId } = await ok([
+        longRun(3),
+        longRun(2, { race: true }),
+        longRun(1, { interval_summary: ["6x 5m0s 170bpm"] }),
+        longRun(0),
+      ]);
+      expect(byId.get("long-2")).toMatchObject({ race: true });
+      expect(byId.get("long-1")).toMatchObject({
+        rep_session: true,
+        efficiency: null,
+      });
+      expect(data.long_run_trend).toBeNull();
+      expect(text).toContain("2026-06-14 (race: not compared): 20 km");
+      expect(text).toContain("2026-06-21 (rep session: not compared): 20 km");
+      expect(text).toContain("2026-06-28 (partial week: not compared): 20 km");
+      expect(text).toContain("Earlier against later: needs 2 long runs");
+    });
+
+    it("never calls a run with no temperature cooler or warmer", async () => {
+      const { text, data, byId } = await ok([
+        longRun(2, { average_temp: 25 }),
+        longRun(1),
+      ]);
+      expect(byId.get("long-1")?.temperature_c).toBeNull();
+      expect(data.long_run_trend).toMatchObject({
+        temperature_change_c: null,
+        temperature_not_compared:
+          "The temperatures cannot be compared: no run in the later half has one.",
+        weather_note: null,
+      });
+      expect(text).not.toMatch(/cooler|warmer/);
+    });
+
+    it("computes drift from streams for every run, not intervals.icu's own value", async () => {
+      mockedStreams.mockImplementation(async (_key, id) =>
+        streamsWith(id === "long-2" ? 15 : 6),
+      );
+      const second = longRun(1, { decoupling: 99 });
+      const { text, data, byId, progress } = await ok(
+        [longRun(2, { decoupling: 99 }), second],
+        true,
+      );
+      const { analysis } = await streamAerobicAnalysis(
+        "test-token",
+        "long-1",
+        second,
+        null,
+        { basis: "gap" },
+      );
+      const later = byId.get("long-1")?.drift_pct;
+      expect(later).toBe(Math.round(analysis.decouplingPct * 10) / 10);
+      expect(byId.get("long-1")?.drift_note).toBeNull();
+      expect(byId.get("long-2")?.drift_pct).toBeGreaterThan(8);
+      expect(data.long_run_trend?.drift_change_pts).toBeLessThan(-4);
+      expect(text).toContain(`drift +${later}%`);
+      expect(text).toMatch(/ {2}Drift: \+9\.\d% \(1 run\), then \+3\.\d%/);
+      expect(progress).toHaveBeenCalledWith("Reading streams of 2 long runs…", {
+        important: true,
+      });
+      expect(progress).toHaveBeenCalledWith("Read streams of long run 2 of 2");
+      // One settings read, however many runs share the sport.
+      expect(mockedSettings).toHaveBeenCalledTimes(1);
+    });
+
+    it("gives null and a reason for a run it cannot analyse", async () => {
+      mockedSettings.mockRejectedValue(handledNotFound("getSportSettings"));
+      mockedStreams.mockImplementation(async (_key, id) => {
+        if (id === "long-6") return [];
+        if (id === "long-5")
+          return streamsWith(5).filter((s) => s.type !== "heartrate");
+        if (id === "long-4") return streamsWith(5, false);
+        if (id === "long-3")
+          return syntheticStreams([{ metres: 3000, speed: 3 }]);
+        return streamsWith(5);
+      });
+      const { text, data, byId } = await ok(
+        [
+          longRun(6),
+          longRun(5),
+          longRun(4),
+          longRun(3),
+          longRun(2),
+          longRun(1, { interval_summary: ["6x 5m0s 170bpm"] }),
+        ],
+        true,
+      );
+      const note = (id: string) => {
+        expect(byId.get(id)?.drift_pct).toBeNull();
+        return byId.get(id)?.drift_note;
+      };
+      expect(note("long-6")).toBe("the activity has no streams");
+      expect(note("long-5")).toContain("No heart rate stream");
+      expect(note("long-4")).toContain("no elevation data");
+      expect(note("long-3")).toContain("under 10 minutes");
+      expect(note("long-1")).toContain("rep session");
+      expect(byId.get("long-2")?.drift_pct).toBeGreaterThan(0);
+      expect(data.long_run_trend?.drift_change_pts).toBeNull();
+      expect(text).toContain("no drift (the activity has no streams)");
+      expect(text).toContain("Drift: not compared");
+    });
+
+    it("reads 12 streams at most, spread over the block, and says so", async () => {
+      mockedStreams.mockImplementation(async () => streamsWith(5));
+      const { data, byId } = await ok(
+        Array.from({ length: 20 }, (_, i) => longRun(i + 1)),
+        true,
+      );
+      expect(mockedStreams).toHaveBeenCalledTimes(12);
+      expect(data.long_run_trend).toMatchObject({
+        earlier: { runs: 10, drift_runs: 6 },
+        later: { runs: 10, drift_runs: 6 },
+      });
+      expect(
+        [...byId.values()].filter(
+          (r) => r?.drift_note === "not read: over 12 runs",
+        ),
+      ).toHaveLength(8);
+      expect(data.warnings.join("\n")).toContain("12 of 20 long runs");
+    });
+
+    it("warns when the compared runs' grade has two sources", async () => {
+      mockedStreams.mockImplementation(async () => {
+        const streams = streamsWith(5);
+        const altitude = streams.find((s) => s.type === "altitude")!;
+        return [...streams, { ...altitude, type: "fixed_altitude" }];
+      });
+      const warningsFor = async (corrected: number, weeks: number[]) => {
+        const { data } = await ok(
+          weeks.map((week) =>
+            longRun(week, { use_elevation_correction: week === corrected }),
+          ),
+          true,
+        );
+        return data.warnings.join("\n");
+      };
+      expect(await warningsFor(2, [2, 1])).toContain(
+        "those runs use corrected elevation and the recorded (barometric) altitude",
+      );
+      // The middle run of an odd count is in neither half.
+      expect(await warningsFor(2, [3, 2, 1])).not.toContain("like for like");
+    });
+
+    it("fails the call on a rate limit: only missing data is a null drift", async () => {
+      mockedStreams.mockRejectedValue(handledRateLimit("getActivityStreams"));
+      const { isError, text } = await call([longRun(2), longRun(1)], true);
+      expect(isError).toBe(true);
+      expect(text).toMatch(/rate limit/i);
+    });
+  });
+
   it("says when efficiency has too few weeks for a trend", async () => {
     mockedListActivities.mockResolvedValueOnce([run(3)]);
     mockedWellness.mockResolvedValueOnce([]);
@@ -738,7 +1038,27 @@ describe("get-training-load execute", () => {
     expect(weeks[0]!.activities).toEqual([]);
     expect(weeks[0]!.long_run_id).toBeTruthy();
     expect(weeks[weeks.length - 1]!.activities.length).toBeGreaterThan(0);
-    expect(text).toContain("run lists of the first");
+    expect(text).toContain("run lists and long run details of the first");
+  });
+
+  it("keeps recent run lists and long run details together over a year", async () => {
+    mockedListActivities.mockResolvedValueOnce(
+      Array.from({ length: 53 * 7 }, (_, d) => run(d)).filter(
+        (_, d) => d % 7 < 4,
+      ),
+    );
+    mockedWellness.mockResolvedValueOnce([]);
+    const result = await getTrainingLoadTool.execute(
+      { days: 365 },
+      "test-token",
+    );
+    const { weekly_breakdown: weeks } = TrainingLoadOutputSchema.parse(
+      result.structuredContent,
+    );
+    const kept = weeks.map((w) => w.activities.length > 0);
+    expect(kept.filter(Boolean).length).toBeGreaterThan(12);
+    expect(kept).toEqual([...kept].sort((a, b) => Number(a) - Number(b)));
+    expect(weeks.map((w) => w.long_run !== undefined)).toEqual(kept);
   });
 
   it("measures the built response when the text is long too: a spike in every week stays under the budget", async () => {
@@ -771,8 +1091,9 @@ describe("get-training-load execute", () => {
       RESPONSE_BUDGET_CHARS,
     );
     expect(structured.weekly_breakdown[0]!.activities).toEqual([]);
+    expect(text).toContain("  Average distance: ");
     expect(
-      structured.warnings.filter((w) => w.startsWith("The run lists")),
+      structured.warnings.filter((w) => w.startsWith("The run lists and")),
     ).toHaveLength(1);
   });
 

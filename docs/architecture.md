@@ -755,7 +755,8 @@ humidity, never from one source's temperature and another's humidity. The
 comparison's weather difference and its note (`weatherDifference`,
 `weatherNote`, more than 5 °C of dew point) live there too. So does the
 temperature of an earlier half of a block against a later one
-(`compareTemperatures`, for the efficiency trend of `get-training-load`):
+(`compareTemperatures`, for the efficiency and long-run trends of
+`get-training-load`):
 list rows only, one source for both halves, and no comparison when none
 covers both.
 
@@ -1252,8 +1253,9 @@ over 25,000 tokens: a 61 KB `get-activity-streams` payload and a 150 KB
   is measured: over it, the text lists types for the range only and says
   so, and `structuredContent` keeps every row.
 - `get-training-load` over a year of weeks measures its text plus structured part
-  and empties the per-run `activities` lists of the oldest weeks first, with a
-  warning. Weekly totals, the long run and the text stay.
+  and trims the oldest weeks first, with a warning: a week loses its per-run
+  `activities` list and its `long_run` details together, so recent weeks keep
+  both. Weekly totals, `long_run_id` and the comparison of the long runs stay.
 - A text response never points at data the reader cannot reach. Some hosts
   pass only the text, so "(N more)" names the call that returns the rest
   and the exact input for it ("get-activity-laps with fromLap 21 lists the

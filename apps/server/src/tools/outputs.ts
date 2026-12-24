@@ -172,6 +172,62 @@ const EfficiencyHalfSchema = z.object({
     .int()
     .describe("Runs behind temperature_c, out of runs"),
 });
+const LongRunHalfSchema = z.object({
+  runs: z.number().int(),
+  from_date: z.string().describe("Date of the first run"),
+  to_date: z.string().describe("Date of the last run"),
+  distance_km: z.number().describe("Average distance"),
+  efficiency: EfficiencySchema.nullable().describe(
+    "Pooled over the runs that have one; null with none",
+  ),
+  efficiency_runs: z.number().int(),
+  drift_pct: z
+    .number()
+    .nullable()
+    .describe(
+      "Average drift_pct of the runs that have one; null with none, or without longRunDrift",
+    ),
+  drift_runs: z.number().int(),
+  temperature_c: z
+    .number()
+    .nullable()
+    .describe(
+      "Average over the runs temperature_basis names, weighted by moving time; null when none has one",
+    ),
+  temperature_source: z.enum(["intervals.icu", "file"]).nullable(),
+  temperature_runs: z.number().int(),
+});
+/** `longRunProgress.ts`. The week's `long_run_km`, `_id` and `_pct` stay beside it. */
+const LongRunSchema = z.object({
+  date: z.string(),
+  pace_min_per_km: z
+    .string()
+    .nullable()
+    .describe("Distance over intervals.icu's moving time"),
+  gap_min_per_km: z.string().nullable().describe("intervals.icu gap"),
+  avg_hr: z.number().nullable(),
+  efficiency: EfficiencySchema.nullable().describe(
+    "By the weekly efficiency rule; null for a rep session, under 20 min, or with no GAP or heart rate",
+  ),
+  temperature_c: z
+    .number()
+    .nullable()
+    .describe("From long_run_temperature_source only; null with none"),
+  race: z.boolean(),
+  rep_session: z.boolean(),
+  drift_pct: z
+    .number()
+    .nullable()
+    .optional()
+    .describe(
+      "Only with longRunDrift: decoupling computed from streams on the gap basis, never intervals.icu's own value. Positive: the second half cost more heartbeats",
+    ),
+  drift_note: z
+    .string()
+    .nullable()
+    .optional()
+    .describe("Only with longRunDrift: why drift_pct is null"),
+});
 export const TrainingLoadOutputSchema = z.object({
   period: z.object({
     days: z.number().int(),
@@ -260,6 +316,46 @@ export const TrainingLoadOutputSchema = z.object({
     .describe(
       "Efficiency over the complete weeks with a steady run, the earlier half against the later half. Null with fewer than 2 such weeks",
     ),
+  long_run_trend: z
+    .object({
+      earlier: LongRunHalfSchema,
+      later: LongRunHalfSchema,
+      distance_change_km: z.number(),
+      efficiency_change_pct: z
+        .number()
+        .nullable()
+        .describe("later against earlier, %: above 0 is faster at the same HR"),
+      drift_change_pts: z
+        .number()
+        .nullable()
+        .describe(
+          "later minus earlier, percentage points: below 0 is less drift",
+        ),
+      temperature_basis: z
+        .enum(["drift", "efficiency", "all"])
+        .describe(
+          "The runs behind the temperatures and weather_note: those with a drift when drift_change_pts is set, else those with an efficiency when efficiency_change_pct is set, else all",
+        ),
+      temperature_change_c: z.number().nullable(),
+      temperature_not_compared: z
+        .string()
+        .nullable()
+        .describe("Why temperature_change_c is null; null when it is not"),
+      weather_note: z
+        .string()
+        .nullable()
+        .describe(
+          "Set when those runs differ by more than 5 °C between the halves: how that may explain the change temperature_basis names",
+        ),
+    })
+    .nullable()
+    .describe(
+      "The earlier half of the long runs against the later half. Races, rep sessions and the partial week's run are left out, and so is the middle run of an odd count. Null with fewer than 2 left",
+    ),
+  long_run_temperature_source: z
+    .enum(["intervals.icu", "file"])
+    .nullable()
+    .describe("The one source of every long_run.temperature_c"),
   weekly_breakdown: z.array(
     z.object({
       week_starting: z.string(),
@@ -287,6 +383,11 @@ export const TrainingLoadOutputSchema = z.object({
         .number()
         .nullable()
         .describe("The long run's share of the week's run distance, 0-100"),
+      long_run: LongRunSchema.nullable()
+        .optional()
+        .describe(
+          "How the week's longest run went; null with no run. Absent when left out for size, which a warning says",
+        ),
       efficiency: EfficiencySchema.nullable().describe(
         "Moving-time-weighted efficiency of the week's steady runs; null with none, not 0",
       ),
