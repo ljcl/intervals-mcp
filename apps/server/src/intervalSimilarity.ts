@@ -48,7 +48,7 @@ export const SIMILAR_CANDIDATES_MAX = 20;
 export const SIMILAR_SESSIONS_MAX = 5;
 
 /** Median of a non-empty list (the mean of the two middle values for an even count). */
-function median(values: number[]): number {
+export function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1

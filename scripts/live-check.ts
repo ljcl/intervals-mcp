@@ -108,6 +108,9 @@ const { getTrainingLoadTool } = await import(
 const { getRunningDynamicsTool } = await import(
   "../apps/server/src/tools/getRunningDynamics"
 );
+const { getCorridorEffortsTool } = await import(
+  "../apps/server/src/tools/getCorridorEfforts"
+);
 const { suggestRunRouteTool } = await import(
   "../apps/server/src/tools/suggestRunRoute"
 );
@@ -162,6 +165,7 @@ for (const tool of [
   getFitnessTrendTool,
   getTrainingLoadTool,
   getRunningDynamicsTool,
+  getCorridorEffortsTool,
 ] as Array<{ execute: (...args: never[]) => Promise<unknown> }>) {
   const execute = tool.execute;
   tool.execute = async (...args) => {
@@ -605,6 +609,38 @@ async function checkCompareActivities(): Promise<void> {
     ok(
       name,
       `distance_km_diff=${d.differences.distance_km} efficiency=${d.efficiency ? "present" : "null"}`,
+    );
+  } catch (error) {
+    fail(name, throwSummary(error));
+  }
+}
+
+async function checkGetCorridorEfforts(): Promise<void> {
+  const name = "get-corridor-efforts";
+  try {
+    // With no corridor saved here this checks the history read only.
+    const result = (await getCorridorEffortsTool.execute(
+      { id: activityId },
+      apiKey,
+      NO_PROGRESS,
+    )) as {
+      structuredContent?: Record<string, unknown>;
+      isError?: boolean;
+      content?: Array<{ text?: unknown }>;
+    };
+    if (result.isError || !result.structuredContent) {
+      fail(name, errorSummary(result));
+      return;
+    }
+    const d = result.structuredContent as {
+      count: number;
+      corridors: Array<{ directions: Array<{ total: number }> }>;
+      history: { scope: string };
+    };
+    // Never print a corridor's name: it is a place the athlete runs.
+    ok(
+      name,
+      `corridors=${d.count} efforts=${d.corridors.flatMap((c) => c.directions).reduce((n, dir) => n + dir.total, 0)} scope=${d.history.scope}`,
     );
   } catch (error) {
     fail(name, throwSummary(error));
@@ -1689,6 +1725,7 @@ await checkGetActivityLaps();
 await checkGetRunningSummary();
 await checkGetActivityZones();
 await checkCompareActivities();
+await checkGetCorridorEfforts();
 await checkGetHillAnalysis();
 await checkSuggestRunRoute();
 await checkGetSplitAnalysis();

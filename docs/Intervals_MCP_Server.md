@@ -19,7 +19,7 @@ for the write tools. The full per-tool schemas are in [tools.md](tools.md).
 ## Contents
 
 - **Reading intervals.icu data** (skill `reading-intervals-data`): Use for the basics behind any answer from this intervals.icu server. Covers finding an activity id, the input names, which unit a number is in, which view tool opens a chart and how to change a chart that is open, why a chart has gaps, and why a change made on intervals.icu does not show here yet.
-- **Analysing a run** (skill `run-analysis`): Use to analyse one activity or to compare two. Covers the run summary, laps, splits, hills, intervals, aerobic decoupling, running dynamics, time in zones, raw streams and weather, which tool to call first and which analysis fits which session, and how to read moving time, zone bounds, other sports and similar sessions.
+- **Analysing a run** (skill `run-analysis`): Use to analyse one activity or to compare two. Covers the run summary, laps, splits, hills, intervals, aerobic decoupling, running dynamics, time in zones, raw streams, weather and times on a saved corridor, which tool to call first and which analysis fits which session, and how to read moving time, zone bounds, other sports and similar sessions.
 - **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about whether to run hard today, a morning brief, today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
 - **Planning and changing routes** (skill `route-planning`): Use to plan where the athlete should run, or to build, change, save, map or export a route. Covers route suggestions from past runs and generated routes, stitched routes, amending a stored route by version, saved running corridors, route maps and GPX or GeoJSON files.
 - **Changing the athlete's intervals.icu data** (skill `activity-writes`): Use before you change the athlete's intervals.icu data with update-activity, update-wellness or update-gear. Covers renaming or annotating a run, setting its gear, RPE or feel, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
@@ -243,6 +243,7 @@ sequence, and adds that day's wellness from `get-wellness`.
 | `get-aerobic-analysis` | Did I decouple? What is my efficiency factor? | `id`, `basis` (`gap`, `pace` or `power`; `gap` corrects for hills), `elevationSource` (`both` shows decoupling on each elevation source and warns when they disagree) |
 | `get-interval-analysis` | Pace and HR per rep, and did the reps fade? Did I hit my target paces? Am I faster than the last times I did this workout? Are my threshold sessions getting better? | `id`, `findSimilar`, `similarBy` |
 | `compare-activities` | How does this run compare with that one? Was the gap there from km 1 (conditions) or did it grow (fatigue)? Was the weather different? Am I getting faster on my usual loop? When did I last run this loop? | `activityId1` and `activityId2`, or `activityId1` with `sameRoute: true` |
+| `get-corridor-efforts` | Was that my fastest time on the river path? Am I getting quicker on it? How did this run compare on my usual stretches? | `corridor` (a saved corridor's name or `route_id`), or `id` for the corridors one run covered |
 
 ### Rules for reading the numbers
 
@@ -302,6 +303,24 @@ most 40 runs in 180 days, `all` is every run in the server's track history.
 Say "in the last 180 days" for `recent`, never "the first time". While
 `waiting` is above 0 the history is still being filled, so give its `from`
 date with the answer.
+
+#### Times on a saved corridor
+
+`get-corridor-efforts` compares one stretch inside different runs, so use it
+when `sameRoute` finds nothing: its note names the corridors that the run
+covered. It ranks by elapsed time, and never one direction against the other.
+
+- `level` means that GPS cannot separate the two times. Say "about the same",
+  and with `level_with` above 0 on the best, say that it is shared.
+- "Best" is the best in `history` only. Say "since" its `from` date, and "ever"
+  only when `scope` is `all` and `waiting` is 0.
+- The list mixes easy and hard runs. Before you call a change fitness, look at
+  the heart rate, the efficiency and the temperature.
+- An effort with `unranked` has a time but no place in the order. Give the
+  reason, not a rank.
+
+It needs a saved corridor: `list-corridors` lists them, and `manage-corridors`
+saves one.
 
 #### Weather
 
@@ -654,6 +673,7 @@ the setting is too high.
 | `stitch-route` | Run my Sunday route, but add a 1 km out-and-back toward Iron Cove at halfway. Joins km ranges of past runs, stored routes, saved corridors, routed sections and out-and-backs into one stored route; gaps over 30 m are routed. Returns a `route_id`, version 1, and each section's km, source, climb and path share | `segments` (`activity`, `route`, `corridor`, `generated`, `out_and_back`), `name` |
 | `amend-route` | Move the turnaround 200 m west; go through the park; cut km 3-4; swap a section for a saved corridor (`replace_section` with `corridor`); make it 15 km; undo. Routes only the changed part into a new version, keeps every old one, and says the distance change and the km that changed | `route_id`, `base_version` (must be the latest), `operations` |
 | `list-corridors` | Which corridors have I saved near the office? What do I keep running that I have not named? Saved corridors nearest first, and stretches that recent runs repeat; with `through` (one or two places), the newest runs that pass them. `history` says how far back it looked | `near`, `through` |
+| `get-corridor-efforts` | How fast have I run this corridor, and am I getting quicker on it? See the run-analysis skill | `corridor`, or `id` |
 | `manage-corridors` | Save km 3-5.4 of Sunday's run as Glebe foreshore; rename it; mark it one-way; re-cut it from another run (`recut`); forget it. A saved corridor can be a `via` in `suggest-run-route`, and a section in `stitch-route` and `amend-route` | `action`, `route_id`, `name`, `one_way`, `activity`, `route` |
 | `export-route` | Send me the GPX. A stored route's version, or a past run, as a GPX or GeoJSON file with a waypoint every km | `route_id` + `version`, or `id`; `format`, `waypoints` |
 

@@ -3042,6 +3042,127 @@ export const CorridorListOutputSchema = z.object({
   warnings: z.array(z.string()),
 });
 
+const EffortVerdictEnum = z.enum(["faster", "slower", "level"]);
+const CorridorEffortSchema = z.object({
+  activity_id: z.string(),
+  name: z.string(),
+  date: z.string(),
+  from_km: z.number().describe("The run's own km where the pass starts"),
+  to_km: z.number(),
+  elapsed_s: z.number().int().describe("Clock time, stops included"),
+  moving_s: z.number().int().describe("elapsed_s less the stops"),
+  pace_min_per_km: z
+    .string()
+    .nullable()
+    .describe("From moving time and the run's own recorded distance"),
+  gap_min_per_km: z
+    .string()
+    .nullable()
+    .describe("Grade-adjusted pace; null without elevation data"),
+  average_hr: z.number().nullable(),
+  efficiency: z
+    .number()
+    .nullable()
+    .describe("m/min per beat, higher is better"),
+  efficiency_basis: z.enum(["gap", "pace"]).nullable(),
+  temperature_c: z.number().nullable().describe("The whole run's"),
+  rank: z
+    .number()
+    .int()
+    .nullable()
+    .describe(
+      "By elapsed time in this direction: 1 plus the efforts that were clearly faster, so level efforts share a rank; null when not ranked",
+    ),
+  level_with: z
+    .number()
+    .int()
+    .nullable()
+    .describe(
+      "Other ranked efforts within the GPS error of this one; null when not ranked",
+    ),
+  unranked: z.string().nullable().describe("Why there is no rank"),
+  previous: z
+    .object({
+      activity_id: z.string(),
+      date: z.string(),
+      elapsed_s: z.number().int(),
+      change_s: z.number().int().describe("Negative: this effort was faster"),
+      verdict: EffortVerdictEnum,
+    })
+    .nullable()
+    .describe("The ranked effort before this one in the same direction"),
+});
+
+export const CorridorEffortsOutputSchema = z.object({
+  activity_id: z
+    .string()
+    .nullable()
+    .describe("The run asked about; null when a corridor was"),
+  count: z.number().int().describe("Corridors in the list"),
+  corridors: z
+    .array(
+      z.object({
+        route_id: z.string(),
+        name: z.string(),
+        length_m: z.number().int(),
+        ranks: z
+          .boolean()
+          .describe("False for a corridor too short to rank (under 400 m)"),
+        directions: z
+          .array(
+            z.object({
+              direction: z
+                .enum(["stored", "reverse"])
+                .describe("As the corridor is saved, or the other way"),
+              from_place: z
+                .string()
+                .nullable()
+                .describe(
+                  "A park or street where this direction starts; null when the OpenStreetMap index has nothing near",
+                ),
+              to_place: z.string().nullable(),
+              total: z.number().int().describe("Every effort found"),
+              ranked: z.number().int().describe("The efforts with a rank"),
+              this_run: z
+                .number()
+                .int()
+                .nullable()
+                .describe(
+                  "How many of the efforts are the activity's own, also those that efforts has no room for; null when a corridor was asked about",
+                ),
+              best: CorridorEffortSchema.nullable(),
+              latest: CorridorEffortSchema.nullable().describe(
+                "The newest ranked effort",
+              ),
+              trend: z
+                .object({
+                  recent_efforts: z.number().int(),
+                  recent_median_s: z.number().int(),
+                  earlier_efforts: z.number().int(),
+                  earlier_median_s: z.number().int(),
+                  verdict: EffortVerdictEnum.describe(
+                    "The recent median against the earlier one",
+                  ),
+                })
+                .nullable()
+                .describe(
+                  "The newer half of the ranked efforts against the older half; null under 4",
+                ),
+              efforts: z
+                .array(CorridorEffortSchema)
+                .describe(
+                  "Newest first, at most 20; with an activity, only that run's, all that fit",
+                ),
+            }),
+          )
+          .describe("The directions that were run, never compared"),
+      }),
+    )
+    .describe("With an activity, the saved corridors that run covered"),
+  history: HistoryScopeSchema,
+  warnings: z.array(z.string()),
+});
+
 export const CorridorResultOutputSchema = z.object({
   action: z.enum(["add", "rename", "set_one_way", "delete", "recut"]),
   corridor: CorridorEntrySchema.nullable().describe("Null after delete"),

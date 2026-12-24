@@ -33,6 +33,7 @@ import {
 import { loadRunStarts, type RunStart } from "../startClusters";
 import { openTrackIndex } from "../trackStore";
 import { buildComparison, compareActivitiesTool } from "./compareActivities";
+import { manageCorridorsTool } from "./manageCorridors";
 import { CompareActivitiesOutputSchema } from "./outputs";
 
 vi.mock("../intervalsClient", async (importOriginal) => {
@@ -989,6 +990,49 @@ describe("compare-activities sameRoute", () => {
     });
     expect(structured.activity_1).toBeUndefined();
     expect(mockedGetActivity).toHaveBeenCalledTimes(1);
+  });
+
+  it("names the saved corridors a run without a match covered", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "compare-corridors-"));
+    vi.stubEnv("DATA_DIR", dir);
+    try {
+      mockedGetActivityStreams.mockResolvedValue([
+        { type: "time", data: [0, 300, 600] },
+        {
+          type: "latlng",
+          data: [37.79, 37.8, 37.81],
+          data2: [-122.39, -122.39, -122.39],
+        },
+        { type: "distance", data: [0, 1112, 2224] },
+      ] as IntervalsStream[]);
+      const added = await manageCorridorsTool.execute(
+        {
+          action: "add",
+          name: "North road",
+          activity: { id: "i300", from_km: 0.5, to_km: 1.5 },
+        },
+        "test-token",
+      );
+      expect("isError" in added).toBe(false);
+      const hinted = async (id: string) => {
+        vi.mocked(loadRunStarts).mockResolvedValue({
+          runs: runStarts([id]),
+          skipped: 0,
+        });
+        const result = await compareActivitiesTool.execute(
+          { activityId1: id, sameRoute: true },
+          "test-token",
+        );
+        return result.content[0]?.text;
+      };
+      expect(await hinted("i300")).toBe(
+        "Same route as i300: no earlier run on the same route among 0 GPS runs in the 180 days before 2026-06-20, but it covered the saved corridor North road: get-corridor-efforts with this id compares it there.",
+      );
+      expect(await hinted("i299")).not.toContain("corridor");
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("says so when the run has no GPS track to match", async () => {

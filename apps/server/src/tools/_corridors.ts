@@ -1,6 +1,6 @@
-/** What list-corridors and manage-corridors report for one saved corridor. */
-import { coveringRuns } from "../corridors";
-import { haversineMeters, type LatLng } from "../mapAnchors";
+/** What the corridor tools share: which corridors a run covered, and what list-corridors and manage-corridors report for one. */
+import { corridorPasses, coveringRuns } from "../corridors";
+import { haversineMeters, type LatLng, type RouteTrack } from "../mapAnchors";
 import { routeOsmStats } from "../osmIndex";
 import { versionTrack } from "../routeBuilder";
 import { trackLength } from "../routeGeometry";
@@ -9,6 +9,16 @@ import {
   type StoredRoute,
   versionSegments,
 } from "../routeStore";
+
+/** The corridors a track runs from end to end. */
+export function coveredCorridors(
+  corridors: StoredRoute[],
+  track: RouteTrack,
+): StoredRoute[] {
+  return corridors.filter(
+    (c) => corridorPasses(track, versionTrack(c, latestVersion(c))).length > 0,
+  );
+}
 
 export function corridorEntry(
   route: StoredRoute,

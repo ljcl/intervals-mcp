@@ -1,6 +1,6 @@
 ---
 name: run-analysis
-description: Use to analyse one activity or to compare two. Covers the run summary, laps, splits, hills, intervals, aerobic decoupling, running dynamics, time in zones, raw streams and weather, which tool to call first and which analysis fits which session, and how to read moving time, zone bounds, other sports and similar sessions.
+description: Use to analyse one activity or to compare two. Covers the run summary, laps, splits, hills, intervals, aerobic decoupling, running dynamics, time in zones, raw streams, weather and times on a saved corridor, which tool to call first and which analysis fits which session, and how to read moving time, zone bounds, other sports and similar sessions.
 ---
 
 # Analysing a run
@@ -46,6 +46,7 @@ sequence, and adds that day's wellness from `get-wellness`.
 | `get-aerobic-analysis` | Did I decouple? What is my efficiency factor? | `id`, `basis` (`gap`, `pace` or `power`; `gap` corrects for hills), `elevationSource` (`both` shows decoupling on each elevation source and warns when they disagree) |
 | `get-interval-analysis` | Pace and HR per rep, and did the reps fade? Did I hit my target paces? Am I faster than the last times I did this workout? Are my threshold sessions getting better? | `id`, `findSimilar`, `similarBy` |
 | `compare-activities` | How does this run compare with that one? Was the gap there from km 1 (conditions) or did it grow (fatigue)? Was the weather different? Am I getting faster on my usual loop? When did I last run this loop? | `activityId1` and `activityId2`, or `activityId1` with `sameRoute: true` |
+| `get-corridor-efforts` | Was that my fastest time on the river path? Am I getting quicker on it? How did this run compare on my usual stretches? | `corridor` (a saved corridor's name or `route_id`), or `id` for the corridors one run covered |
 
 ## Rules for reading the numbers
 
@@ -105,6 +106,24 @@ most 40 runs in 180 days, `all` is every run in the server's track history.
 Say "in the last 180 days" for `recent`, never "the first time". While
 `waiting` is above 0 the history is still being filled, so give its `from`
 date with the answer.
+
+### Times on a saved corridor
+
+`get-corridor-efforts` compares one stretch inside different runs, so use it
+when `sameRoute` finds nothing: its note names the corridors that the run
+covered. It ranks by elapsed time, and never one direction against the other.
+
+- `level` means that GPS cannot separate the two times. Say "about the same",
+  and with `level_with` above 0 on the best, say that it is shared.
+- "Best" is the best in `history` only. Say "since" its `from` date, and "ever"
+  only when `scope` is `all` and `waiting` is 0.
+- The list mixes easy and hard runs. Before you call a change fitness, look at
+  the heart rate, the efficiency and the temperature.
+- An effort with `unranked` has a time but no place in the order. Give the
+  reason, not a rank.
+
+It needs a saved corridor: `list-corridors` lists them, and `manage-corridors`
+saves one.
 
 ### Weather
 

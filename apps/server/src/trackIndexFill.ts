@@ -13,9 +13,9 @@
  * rate limit stops the pass and holds the next one off; every other failure
  * waits for the next pass. Progress is on disk, so a restart carries on.
  */
+import { buildActivityWeather } from "./activityWeather";
 import { liveCalls } from "./callScope";
 import { getIntervalsApiKey, getTimeZone, trackIndexEnabled } from "./config";
-import { resolveElevation } from "./elevationSource";
 import { intervalsApi, RateLimitError } from "./fetchClient";
 import {
   type DateRange,
@@ -27,7 +27,7 @@ import {
   loadIntervalsStreams,
 } from "./intervalsStreams";
 import { NO_PROGRESS } from "./progress";
-import { isOutdoorRun } from "./startClusters";
+import { isOutdoorRun, TIMED_STREAM_TYPES } from "./startClusters";
 import {
   adoptTracks,
   deleteStrayFiles,
@@ -202,6 +202,8 @@ async function applyListing(
       name: row.name ?? "Run",
       distance_m: row.distance ?? 0,
       climb_m: row.total_elevation_gain ?? null,
+      gap_model: row.gap_model ?? null,
+      temperature_c: buildActivityWeather(row, null)?.temperature_c ?? null,
       analyzed: row.analyzed ?? null,
       corrected: row.use_elevation_correction === true,
       read: index.runs.get(row.id)?.read ?? null,
@@ -285,15 +287,13 @@ async function readRun(apiKey: string, run: IndexedRun) {
     const streams = await loadIntervalsStreams(
       apiKey,
       run.id,
-      // velocity_smooth: `moving` then marks a stand at 1 Hz too, as for splits.
-      ["latlng", "distance", "altitude", "fixed_altitude", "velocity_smooth"],
+      TIMED_STREAM_TYPES,
       BACKGROUND,
     );
-    const elevation = resolveElevation(
-      { use_elevation_correction: run.corrected },
+    return storedTrack(
+      { use_elevation_correction: run.corrected, gap_model: run.gap_model },
       streams,
     );
-    return storedTrack(streams, elevation.altitude);
   } catch (error) {
     if (error instanceof IntervalsStreamsUnavailableError) return null;
     throw error;

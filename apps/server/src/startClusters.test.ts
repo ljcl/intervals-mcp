@@ -284,6 +284,8 @@ describe("loadRunStarts with the track index", () => {
     name: `Stored ${id}`,
     distance_m: 6000,
     climb_m: 12,
+    gap_model: null,
+    temperature_c: 17,
     analyzed: "a",
     corrected: false,
     read: { analyzed: "a", corrected: false, track: true },
@@ -292,7 +294,7 @@ describe("loadRunStarts with the track index", () => {
   const store = async (runs: IndexedRun[], listed = true) => {
     for (const r of runs)
       if (r.read?.track)
-        await writeTrack(r.id, storedTrack(streams, streams.altitude)!, r.read);
+        await writeTrack(r.id, storedTrack({}, streams)!, r.read);
     await writeTrackIndex({
       listed,
       runs: new Map(runs.map((r) => [r.id, r])),
@@ -453,6 +455,33 @@ describe("loadRunStarts with the track index", () => {
     expect(historyScope(await load()).scope).toBe("all");
   });
 
+  it("gives a clock, heart rate, GAP and the temperature on either path", async () => {
+    vi.mocked(loadIntervalsStreams).mockResolvedValue({
+      ...streams,
+      heartrate: [140, null, 150],
+    });
+    vi.mocked(listActivities).mockResolvedValue([
+      row("i3", "2026-11-02", { average_temp: 21 }),
+    ]);
+    await store([known("i1", "2025-02-01")]);
+    const [fresh, stored] = (await load()).runs;
+    expect(fresh).toMatchObject({
+      id: "i3",
+      temperature_c: 21,
+      track: {
+        time: [0, 60, 120],
+        moving: [0, 60, 120],
+        heartrate: [140, null, 150],
+        gap: { seconds: [0, 60, 120] },
+      },
+    });
+    expect(stored).toMatchObject({
+      id: "i1",
+      temperature_c: 17,
+      track: { time: [0, 60, 120], heartrate: null },
+    });
+  });
+
   it("does not read the index once it is turned off", async () => {
     await store([known("i1", "2025-02-01"), known("i3", "2026-11-02")]);
     vi.stubEnv("TRACK_INDEX", "off");
@@ -467,9 +496,9 @@ describe("loadRunStarts with the track index", () => {
     expect(historyNote(loaded.history)).toBeNull();
   });
 
-  it("notes a history without any run", () => {
+  it("names no date for a history that is whole back to nowhere yet", () => {
     expect(historyNote({ recent: [], from: null, waiting: 1 })).toBe(
-      "The track history is still being filled: for now it has no run yet, and 1 older run is not in it yet.",
+      "The track history is still being filled: 1 older run is not in it yet.",
     );
   });
 });

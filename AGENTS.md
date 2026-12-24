@@ -131,6 +131,9 @@ breaking them has shipped bugs — do not work around them locally.
   (`zones.ts`; the activity-zones app and `get-training-load` import it). Speed to pace/speed, its
   label and unit in the MCP Apps: `speedDisplay` in `packages/data/src/speed.ts`;
   in the text tools: `sportSpeed` in `utils/running.ts`, which wraps it.
+  Corridor efforts (timing a pass, which ones rank, when two are level, the
+  trend): `corridorEfforts.ts`, on the passes of `corridorPasses` in
+  `corridors.ts`, the one rule for route planning too.
   Stream wire precision: `STREAM_DECIMALS` in `streamPrecision.ts`.
   The fallback picture of a map (Web Mercator plan, tiles, line):
   `planRouteMap`/`renderRoutePng` in `staticMap.ts`; PNG reading:

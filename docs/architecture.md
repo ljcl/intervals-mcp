@@ -581,7 +581,7 @@ notes (`routeNotes`). `corridors.ts` is the one home of corridor names
 places (`runsThrough`), found stretches or corridors on the same line
 (`linesOverlap`), a corridor via's directions to try (`directionCombos`: up
 to 4, shortest straight-line joins first, each built and scored) and whether
-a run follows one (`followsCorridor`). A stitched suggestion is stored as its
+a run follows one (`followsCorridor`, on the rule of `corridorPasses`). A stitched suggestion is stored as its
 sections (run, corridor, routed join), except an out-and-back, which is one
 section. `placeNear` (`osmIndex.ts`) names a point: the smallest park it is in
 or within 50 m of, else the nearest named way within 60 m; it names the ends
@@ -1372,7 +1372,10 @@ because the files are a full location history (docs/operations.md).
 
 - One `<activity id>.json` per run holds recorded samples 5 m apart
   (`thinIndices`, the spacing of stored routes) as integer deltas: position,
-  distance, altitude, and elapsed and moving seconds. At 5 m no corridor match
+  distance, altitude, elapsed and moving seconds, heart rate, and `gapBasis`'
+  metres and seconds summed to each point (`timedTrack`), so
+  `get-corridor-efforts` times a run with no stream request (#603). Both ends of
+  a stop are kept too, so a stop just outside a corridor stays out of it. At 5 m no corridor match
   changed against the full track in the probe; at 10 m some did
   (docs/api-notes.md). A backward step in the recorded distance becomes a
   running maximum, because `indexAtDistance` assumes there is none.
@@ -1399,7 +1402,7 @@ because the files are a full location history (docs/operations.md).
 - `loadRunStarts` (`startClusters.ts`) serves it. Its window is explicit:
   `"recent"` (at most 40 runs of 180 days) for route suggestions, start
   clusters, known lines and found stretches, whose thresholds count runs, and
-  `"all"` for `sameRoute`, corridor counts and `through`. `"all"` takes a
+  `"all"` for `sameRoute`, corridor counts and efforts, and `through`. `"all"` takes a
   recent run from disk when its row still matches the index, else from its
   streams. `"recent"` always reads the streams: a thinned track has a slightly
   different climb, and a route built from it a different length. `"all"`

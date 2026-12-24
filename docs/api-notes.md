@@ -1491,5 +1491,36 @@ outdoor runs. One watch model.
 - `distance` stepped back once, by up to 3.1 m, in about one run in seven.
 - Track size for a 9 km run with position, distance, altitude, elapsed and
   moving time: 61 KB as plain JSON at 5 m spacing, 21 KB as integer deltas (33
-  and 13 KB at 10 m). Against the full track, 5 m changed no corridor match
+  and 13 KB at 10 m); heart rate and the GAP sums add about 40%. Against the full track, 5 m changed no corridor match
   and 10 m changed about 1 in 200.
+
+## Corridor timing (2026-12-24, #603, live read-only)
+
+GET requests only: the streams of 60 recent outdoor runs, one watch model, on
+210 test corridors cut from their shared stretches: 2,352 passes, both
+directions, the source run left out.
+
+- The points where a run enters and leaves a corridor move along the line by
+  under 1 m (median) and 3 to 8 m (p90) on corridors up to 2 km.
+- 9.2% of the passes the matching rule accepts start or stop more than 10 m
+  inside the corridor: `passes` has a 100 m radius and `sameLine` allows 10% of
+  the length.
+- Spread of the recorded length between entry and exit, an upper bound for the
+  share of elapsed time that is error:
+
+| Corridor | 68th percentile | 95th percentile | Effort pairs within 15 m |
+| --- | --- | --- | --- |
+| 200 m | 2.5% | 6.6% | 48% |
+| 400 m | 2.2% | 5.3% | 24% |
+| 600 m | 1.7% | 4.6% | 16% |
+| 1 km | 1.5% | 4.1% | 12% |
+| 2 km | 1.1% | 3.0% | 5% |
+
+- So `corridorEfforts.ts` ranks at 400 m or longer, calls two efforts level
+  when they differ by at most `15 * min(t1, t2) / length_m`, and gives no rank to
+  a pass more than 10 m inside either end. The limits are a judgement from these
+  numbers. 15 m is about two standard deviations of the difference between two
+  efforts.
+- Timed on tracks at 5 m spacing, a 400 m effort is within 0.7 s of the full
+  track (p95).
+- Not verified: other watches, and corridors of 3 km or more.

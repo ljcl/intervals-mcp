@@ -36,7 +36,7 @@ import { type RunStart } from "./startClusters";
 const SECTION_DETOUR_FACTOR = 2;
 const SECTION_DETOUR_SLACK_M = 500;
 /** Two sections are one line when every sampled point of each is this close to the other. */
-const SAME_LINE_M = 30;
+export const SAME_LINE_M = 30;
 const SAME_LINE_LENGTH = 0.1;
 const SAME_LINE_SAMPLES = 10;
 const MAX_SECTIONS_PER_LEG = 3;

@@ -8,7 +8,7 @@
  * `index.json` lists every known run with what its track was read from, so
  * it is the list of work left too. Each track is one `<activity id>.json`:
  * integer deltas of recorded samples {@link STORED_POINT_SPACING_M} apart,
- * about 21 KB for a 9 km run, with what it was read from, so a lost index is
+ * about 30 KB for a 9 km run, with what it was read from, so a lost index is
  * rebuilt from the files. A file is replaced whole through a temporary file
  * and a rename. The files are a full location history, so only their owner
  * can read them, and nothing is written while TRACK_INDEX is off.
@@ -31,6 +31,14 @@ import {
   getIntervalsAthleteId,
   trackIndexEnabled,
 } from "./config";
+import { resolveElevation } from "./elevationSource";
+import {
+  computeGrades,
+  gapBasis,
+  hasRealSample,
+  normalizeHillStreams,
+  resolveGapModel,
+} from "./hillAnalysis";
 import { type IntervalsStreams } from "./intervalsStreams";
 import {
   cumulativeDistances,
@@ -39,15 +47,27 @@ import {
 } from "./mapAnchors";
 import { thinIndices } from "./routeGeometry";
 
-const FORMAT = 1;
+const FORMAT = 2;
 const INDEX_FILE = "index.json";
 const TRACK_ID_RE = /^[A-Za-z0-9]{1,32}$/;
 
-/** A track with seconds since the start at each point, elapsed and moving. */
+/** A track with what a part of it needs to be timed (`corridorEfforts.ts`). */
 export interface TimedTrack extends RouteTrack {
+  /** Seconds since the start at each point: elapsed, then moving. */
   time: number[];
   moving: number[];
+  /** bpm; null without a heart rate stream. */
+  heartrate: (number | null)[] | null;
+  /** `gapBasis`' metres and seconds summed to each point; null without elevation or GAP data. */
+  gap: { metres: number[]; seconds: number[] } | null;
 }
+
+export function isTimedTrack(track: RouteTrack): track is TimedTrack {
+  return "time" in track;
+}
+
+/** What {@link timedTrack} reads of an activity, besides its streams. */
+export type TimedTrackActivity = Parameters<typeof resolveGapModel>[0];
 
 /** The list row's values that show whether a stored track is still current. */
 export interface TrackSource {
@@ -65,6 +85,9 @@ export interface IndexedRun extends TrackSource {
   name: string;
   distance_m: number;
   climb_m: number | null;
+  gap_model: string | null;
+  /** `buildActivityWeather`'s, °C. */
+  temperature_c: number | null;
   /** What the track was read from; null until it is read. `track` is false for a run without GPS. */
   read: (TrackSource & { track: boolean }) | null;
 }
@@ -146,18 +169,25 @@ export function trackFromStreams(
   };
 }
 
+type TimedStreams = Pick<IntervalsStreams, "time" | "moving"> &
+  Partial<IntervalsStreams>;
+
 /**
- * The track the index keeps of a run: recorded samples thinned to
- * {@link STORED_POINT_SPACING_M}, with elapsed and moving seconds. A
- * recorded distance can step back a few metres (docs/api-notes.md), which
+ * A run's whole track with its clock, heart rate and GAP sums. A recorded
+ * distance can step back a few metres (docs/api-notes.md), which
  * `indexAtDistance` cannot search, so it becomes a running maximum. Null
  * without GPS.
  */
-export function storedTrack(
-  streams: Pick<IntervalsStreams, "time" | "moving" | "latlng" | "distance">,
-  altitude: (number | null)[] | undefined,
+export function timedTrack(
+  activity: TimedTrackActivity,
+  streams: TimedStreams,
 ): TimedTrack | null {
-  const made = trackFromStreams(streams.latlng, streams.distance, altitude);
+  const elevation = resolveElevation(activity, streams);
+  const made = trackFromStreams(
+    streams.latlng,
+    streams.distance,
+    elevation.altitude,
+  );
   if (!made) return null;
   const { track, indices } = made;
   let furthest = 0;
@@ -170,13 +200,83 @@ export function storedTrack(
     if (i > 0 && streams.moving[i] !== false) sum += t - streams.time[i - 1]!;
     return sum;
   });
-  const keep = thinIndices(distance);
+  const gap = summedGap(activity, streams, elevation);
+  const at = <T>(values: T[]) => indices.map((i) => values[i]!);
   return {
-    coordinates: keep.map((i) => track.coordinates[i]!),
-    distance: keep.map((i) => distance[i]!),
-    altitude: keep.map((i) => track.altitude[i] ?? null),
-    time: keep.map((i) => streams.time[indices[i]!]!),
-    moving: keep.map((i) => moving[indices[i]!]!),
+    ...track,
+    distance,
+    time: at(streams.time),
+    moving: at(moving),
+    heartrate: hasRealSample(streams.heartrate) ? at(streams.heartrate!) : null,
+    gap: gap && { metres: at(gap.metres), seconds: at(gap.seconds) },
+  };
+}
+
+/** `gapBasis` summed from the start, on the model get-split-analysis uses. */
+function summedGap(
+  activity: TimedTrackActivity,
+  streams: TimedStreams,
+  elevation: ReturnType<typeof resolveElevation>,
+) {
+  if (!hasRealSample(streams.distance)) return null;
+  const normalized = normalizeHillStreams({
+    time: streams.time,
+    distance: streams.distance!,
+    altitude: elevation.altitude,
+    grade_smooth: streams.grade_smooth,
+    moving: streams.moving,
+    ga_velocity: resolveGapModel(activity, streams, elevation.source)
+      .gaVelocity,
+  });
+  const grades =
+    normalized.altitude || normalized.grade_smooth
+      ? computeGrades(normalized).grades
+      : null;
+  const basis = gapBasis(normalized, grades);
+  if (!basis) return null;
+  const summed = (values: number[]) => {
+    let sum = 0;
+    return values.map((v) => {
+      sum += v;
+      return sum;
+    });
+  };
+  return { metres: summed(basis.metres), seconds: summed(basis.seconds) };
+}
+
+/**
+ * The track the index keeps of a run: {@link timedTrack} thinned to
+ * {@link STORED_POINT_SPACING_M}, with both ends of each stop, so a stop just
+ * outside a corridor is not timed in it. Null without GPS.
+ */
+export function storedTrack(
+  activity: TimedTrackActivity,
+  streams: TimedStreams,
+): TimedTrack | null {
+  const track = timedTrack(activity, streams);
+  if (!track) return null;
+  const { time, moving } = track;
+  const stopped = (i: number) =>
+    i > 0 &&
+    i < time.length &&
+    time[i]! > time[i - 1]! &&
+    moving[i] === moving[i - 1];
+  const spaced = new Set(thinIndices(track.distance));
+  const keep = time.flatMap((_, i) =>
+    spaced.has(i) || stopped(i) !== stopped(i + 1) ? [i] : [],
+  );
+  const at = <T>(values: T[]) => keep.map((i) => values[i]!);
+  return {
+    coordinates: at(track.coordinates),
+    distance: at(track.distance),
+    altitude: at(track.altitude),
+    time: at(time),
+    moving: at(moving),
+    heartrate: track.heartrate && at(track.heartrate),
+    gap: track.gap && {
+      metres: at(track.gap.metres),
+      seconds: at(track.gap.seconds),
+    },
   };
 }
 
@@ -193,6 +293,9 @@ interface TrackFile extends TrackSource {
   altitude: (number | null)[];
   time: (number | null)[];
   moving: (number | null)[];
+  heartrate: (number | null)[] | null;
+  gap_m: (number | null)[] | null;
+  gap_s: (number | null)[] | null;
 }
 
 /** Whole units, each as the step from the last known one; a gap stays null. */
@@ -233,11 +336,14 @@ function encodeTrack(track: TimedTrack, source: TrackSource): TrackFile {
     altitude: toDeltas(track.altitude, METRE),
     time: toDeltas(track.time, SECOND),
     moving: toDeltas(track.moving, SECOND),
+    heartrate: track.heartrate && toDeltas(track.heartrate, 1),
+    gap_m: track.gap && toDeltas(track.gap.metres, METRE),
+    gap_s: track.gap && toDeltas(track.gap.seconds, SECOND),
   };
 }
 
 function decodeTrack(file: TrackFile): TimedTrack {
-  // Only altitude can hold a gap; encodeTrack writes the others from plain numbers.
+  // Only altitude and heart rate can hold a gap; encodeTrack writes the others from plain numbers.
   const column = (steps: (number | null)[], scale: number) =>
     fromDeltas(steps, scale) as number[];
   const lng = column(file.lng, DEGREE);
@@ -247,6 +353,14 @@ function decodeTrack(file: TrackFile): TimedTrack {
     altitude: fromDeltas(file.altitude, METRE),
     time: column(file.time, SECOND),
     moving: column(file.moving, SECOND),
+    heartrate: file.heartrate && fromDeltas(file.heartrate, 1),
+    gap:
+      file.gap_m && file.gap_s
+        ? {
+            metres: column(file.gap_m, METRE),
+            seconds: column(file.gap_s, SECOND),
+          }
+        : null,
   };
 }
 

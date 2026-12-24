@@ -834,7 +834,7 @@ export interface CorridorPiece {
 }
 
 /** The saved corridor a name means, else a refusal that suggests a near name. */
-async function findCorridor(name: string) {
+export async function findCorridor(name: string) {
   const corridors = await listCorridors();
   const route = matchCorridor(name, corridors);
   if (route) return route;

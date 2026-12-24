@@ -1,19 +1,26 @@
 /**
  * Corridors: named lines the athlete runs, saved as stored routes of kind
  * corridor (routeStore.ts). The one home of corridor names, the stretches
- * found in history, covering runs, a corridor via's direction and whether
- * a run follows a corridor. Pure; the tools and engine read and store.
+ * found in history, covering runs, a corridor via's direction and the passes
+ * of a corridor in a track. Pure; the tools and engine read and store.
  */
-import { legSection, passes, sameLine } from "./historyLegs";
+import { legSection, passes, SAME_LINE_M, sameLine } from "./historyLegs";
 import {
   haversineMeters,
+  indexAtDistance,
   type LatLng,
   parseLatLng,
   type RouteTrack,
 } from "./mapAnchors";
 import { placeWords } from "./orsClient";
-import { isLoop, type Via } from "./routeCandidates";
-import { sliceTrack, trackLength } from "./routeGeometry";
+import { isLoop, nearVia, type Via } from "./routeCandidates";
+import {
+  nearestOnTrack,
+  pointAtDistance,
+  reverseTrack,
+  sliceTrack,
+  trackLength,
+} from "./routeGeometry";
 import {
   KNOWN_RUNS,
   KNOWN_STEP_M,
@@ -261,15 +268,177 @@ export function directionCombos(
     .map((c) => c.reversed);
 }
 
-/** Whether a track passes the corridor's entry, then its exit, and runs its line between (sameLine, 30 m). */
-export function followsCorridor(track: RouteTrack, leg: CorridorLeg): boolean {
-  const exits = passes(track, leg.exit);
-  return passes(track, leg.entry).some((into) => {
-    const out = exits.find((d) => d > into);
-    return (
-      out !== undefined && sameLine(sliceTrack(track, into, out), leg.track)
+/** One time a track runs a corridor from end to end. */
+export interface CorridorPass {
+  /** Along the track. */
+  from_m: number;
+  to_m: number;
+  /** Run against the corridor's stored direction. */
+  reversed: boolean;
+  /** How far inside the corridor's line the pass starts, and stops short of its end. */
+  late_m: number;
+  short_m: number;
+}
+
+/** Two visits to a corridor's end are apart when the track goes this much further off between them. */
+const APPROACH_RISE_M = 5;
+/** How often {@link staysOn} looks, and how many looks off the line in a row end a pass. */
+const ON_LINE_STEP_M = 20;
+const OFF_LINE_LOOKS = 3;
+/** Share of the corridor two passes may overlap by where they meet (a lap's end and the next one's start). */
+const PASS_OVERLAP = 0.1;
+
+/** Every spot where a track comes nearest `point` and goes away again, within reach of it ({@link nearVia}). `passes` gives one per visit, which loses a turn just past a corridor's end. */
+function approaches(
+  track: RouteTrack,
+  point: LatLng,
+): Array<{ at_m: number; offset_m: number }> {
+  const { coordinates, distance } = track;
+  const out: Array<{ at_m: number; offset_m: number }> = [];
+  /** The nearest sample since the track last went away; -1 while it goes. */
+  let low = -1;
+  let low_m = 0;
+  /** The furthest it went since; endless out of reach, so any sample in reach starts a visit. */
+  let high_m = Number.POSITIVE_INFINITY;
+  const close = () => {
+    if (low < 0) return;
+    // To the next sample either side that is not the same stop, so the spot can lie on the line between them.
+    let first = low;
+    let last = low;
+    while (first > 0 && distance[low]! - distance[first]! < 1) first--;
+    while (last + 1 < distance.length && distance[last]! - distance[low]! < 1)
+      last++;
+    const spot = nearestOnTrack(
+      track,
+      point,
+      distance[first]!,
+      distance[last]!,
     );
-  });
+    out.push({ at_m: spot.distance_m, offset_m: spot.offset_m });
+    low = -1;
+  };
+  for (let i = 0; i < coordinates.length; i++) {
+    const p = coordinates[i]!;
+    // 0.002 degrees of latitude is over 200 m: most points need no haversine.
+    if (Math.abs(p[0] - point[0]) > 0.002 || !nearVia(p, point)) {
+      close();
+      high_m = Number.POSITIVE_INFINITY;
+      continue;
+    }
+    const d = haversineMeters(p, point);
+    if (low < 0 ? d < high_m - APPROACH_RISE_M : d < low_m) {
+      low = i;
+      low_m = d;
+    } else if (low < 0) high_m = Math.max(high_m, d);
+    else if (d > low_m + APPROACH_RISE_M) {
+      close();
+      high_m = d;
+    }
+  }
+  close();
+  return out;
+}
+
+/** Whether `part` keeps to `line` between `from_m` and `to_m` of it, and in its direction: `sameLine` looks at 10 points, so a side trip fits between them. */
+function staysOn(
+  part: RouteTrack,
+  line: RouteTrack,
+  from_m: number,
+  to_m: number,
+): boolean {
+  const length = trackLength(part);
+  const slack = 40 + 0.05 * trackLength(line);
+  let off = 0;
+  for (let s = 0; s <= length; s += ON_LINE_STEP_M) {
+    const expected = from_m + (s / length) * (to_m - from_m);
+    // Only the points there, or a long corridor is scanned whole at every look.
+    const first = Math.max(
+      0,
+      indexAtDistance(line.distance, expected - slack) - 1,
+    );
+    const last = indexAtDistance(line.distance, expected + slack) + 1;
+    const { offset_m } = nearestOnTrack(
+      {
+        coordinates: line.coordinates.slice(first, last),
+        distance: line.distance.slice(first, last),
+        altitude: [],
+      },
+      pointAtDistance(part, s).point,
+    );
+    off = offset_m > SAME_LINE_M ? off + 1 : 0;
+    if (off === OFF_LINE_LOOKS) return false;
+  }
+  return true;
+}
+
+/** Every pass of `line` in its own direction, best first; two can be the same pass with other ends. */
+function passesAlong(
+  track: RouteTrack,
+  line: RouteTrack,
+): Array<Omit<CorridorPass, "reversed">> {
+  const entries = approaches(track, line.coordinates[0]!);
+  if (entries.length === 0) return [];
+  const exits = approaches(track, line.coordinates.at(-1)!);
+  const length = trackLength(line);
+  const found: Array<{
+    pass: Omit<CorridorPass, "reversed">;
+    cost: number;
+  }> = [];
+  for (const into of entries)
+    for (const out of exits) {
+      const span = out.at_m - into.at_m;
+      // sameLine's own length rule, before the slice.
+      if (span <= 0 || Math.abs(span - length) > 0.1 * Math.max(span, length))
+        continue;
+      const part = sliceTrack(track, into.at_m, out.at_m);
+      if (!sameLine(part, line)) continue;
+      const half = length / 2;
+      const from = nearestOnTrack(line, part.coordinates[0]!, 0, half);
+      const to = nearestOnTrack(line, part.coordinates.at(-1)!, half, length);
+      if (!staysOn(part, line, from.distance_m, to.distance_m)) continue;
+      found.push({
+        pass: {
+          from_m: into.at_m,
+          to_m: out.at_m,
+          late_m: from.distance_m,
+          short_m: length - to.distance_m,
+        },
+        // The ends nearest the corridor's, and of those the shortest way between.
+        cost: 2 * (into.offset_m + out.offset_m) + span,
+      });
+    }
+  return found.sort((a, b) => a.cost - b.cost).map((f) => f.pass);
+}
+
+/**
+ * Every time a track runs the corridor's line from end to end, in either
+ * direction, in the track's order: it comes within reach of one end, then the
+ * other, and keeps to the line between (sameLine, 30 m, and
+ * {@link staysOn}). Laps and there-and-back give one each. A line that is the
+ * same both ways (an out-and-back) counts as its stored direction.
+ */
+export function corridorPasses(
+  track: RouteTrack,
+  line: RouteTrack,
+): CorridorPass[] {
+  const taken: CorridorPass[] = [];
+  const allowed = PASS_OVERLAP * trackLength(line);
+  for (const reversed of [false, true])
+    for (const pass of passesAlong(track, reversed ? reverseTrack(line) : line))
+      if (
+        taken.every(
+          (t) =>
+            Math.min(t.to_m, pass.to_m) - Math.max(t.from_m, pass.from_m) <=
+            allowed,
+        )
+      )
+        taken.push({ ...pass, reversed });
+  return taken.sort((a, b) => a.from_m - b.from_m);
+}
+
+/** Whether a track runs the corridor in the leg's direction ({@link corridorPasses}' rule). */
+export function followsCorridor(track: RouteTrack, leg: CorridorLeg): boolean {
+  return passesAlong(track, leg.track).length > 0;
 }
 
 export const MAX_THROUGH = 10;
