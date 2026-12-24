@@ -52,8 +52,8 @@ const name = "get-activity";
 const description = `
 Returns one intervals.icu activity in detail: core metrics, training load, HR
 time in zone, running-dynamics averages, each WORK/RECOVERY interval, gear
-name, description, heart-rate recovery, and any best or threshold rise
-intervals.icu marked on it. Works for any sport: runs show pace per km, swims
+name, description, weather (with wind and rain), heart-rate recovery, and
+any best or threshold rise intervals.icu marked. Works for any sport: runs show pace per km, swims
 pace per 100 m, other sports speed in km/h. Use it after list-activities.
 
 For a run, prefer get-running-summary: the same detail plus cadence, HR zone
@@ -76,9 +76,8 @@ Notes:
   threshold rises (LTHR_UP) have been seen: an estimate from this effort,
   which may not be in the sport settings. An empty list does not prove there
   was no best. For a run PB, use get-best-efforts.
-- The text cuts the description at 200 characters; structuredContent has it
-  in full.
-- A very long interval list is cut to fit; the text names the rest.
+- The text cuts the description at 200 characters, not structuredContent.
+- A very long interval list is cut; the text names the rest.
 - An activity synced from Strava (source STRAVA) is a stub with no detail.
 `;
 

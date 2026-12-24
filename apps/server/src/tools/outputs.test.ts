@@ -302,6 +302,13 @@ describe("schemas align with the real tool rawObjects", () => {
         feels_like_c: null,
         humidity_pct: 87,
         dew_point_c: 15.8,
+        wind_speed_kmh: null,
+        wind_gust_kmh: null,
+        wind_from_deg: null,
+        wind_from: null,
+        headwind_pct: null,
+        tailwind_pct: null,
+        max_rain_mm_per_h: null,
       },
       description: "Tempo run",
       units: {
@@ -523,6 +530,13 @@ describe("schemas align with the real tool rawObjects", () => {
         feels_like_c: null,
         humidity_pct: null,
         dew_point_c: null,
+        wind_speed_kmh: null,
+        wind_gust_kmh: null,
+        wind_from_deg: null,
+        wind_from: null,
+        headwind_pct: null,
+        tailwind_pct: null,
+        max_rain_mm_per_h: null,
       },
     };
     const result = {

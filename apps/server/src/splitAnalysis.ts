@@ -128,6 +128,9 @@ export interface SplitVerdict {
 export interface SplitAnalysis {
   splits: Split[];
   verdict: SplitVerdict | null;
+  /** First sample at or past the midpoint of distance, where the verdict's
+   * halves are cut. */
+  halfwayIndex: number;
   gradeSource: SplitGradeSource;
   /** The model behind the grade-adjusted paces; null when there are none. */
   gapModel: GapModel | null;
@@ -582,6 +585,7 @@ export function computeSplitAnalysis(
   return {
     splits,
     verdict,
+    halfwayIndex: distance.findIndex((d) => d >= base + totalM / 2),
     gradeSource,
     gapModel: gap?.model ?? null,
     fastestSplitIndex: ranked[0]?.index ?? null,

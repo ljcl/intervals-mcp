@@ -20,6 +20,7 @@ import { ELEVATION_SENSITIVITY } from "../elevationSource";
 import {
   getActivity,
   getActivityStreams,
+  getActivityWeatherSummary,
   type IntervalsActivity,
   type IntervalsStream,
 } from "../intervalsClient";
@@ -31,11 +32,17 @@ vi.mock("../intervalsClient", async () => {
     await vi.importActual<typeof import("../intervalsClient")>(
       "../intervalsClient",
     );
-  return { ...actual, getActivity: vi.fn(), getActivityStreams: vi.fn() };
+  return {
+    ...actual,
+    getActivity: vi.fn(),
+    getActivityStreams: vi.fn(),
+    getActivityWeatherSummary: vi.fn(),
+  };
 });
 
 const mockedGetActivity = vi.mocked(getActivity);
 const mockedGetActivityStreams = vi.mocked(getActivityStreams);
+const mockedGetWeatherSummary = vi.mocked(getActivityWeatherSummary);
 
 const hillyActivity = activityHilly as unknown as IntervalsActivity;
 const hillyStreams = streamsHilly as unknown as IntervalsStream[];
@@ -64,6 +71,7 @@ function gapAgreesWithGrade(segment: {
 beforeEach(() => {
   mockedGetActivity.mockReset();
   mockedGetActivityStreams.mockReset();
+  mockedGetWeatherSummary.mockReset();
 });
 
 describe("get-split-analysis", () => {
@@ -672,5 +680,125 @@ describe("get-split-analysis ignore marks (#510)", () => {
     expect(marked.content[0]?.text).toContain(
       "Warning: You marked this activity's heart rate to ignore",
     );
+  });
+});
+
+describe("get-split-analysis wind by half (#595)", () => {
+  /** 1,000 s at 3 m/s, one sample a second. */
+  const time = Array.from({ length: 1001 }, (_, s) => s);
+  const streams = (times: (number | null)[]) =>
+    [
+      { type: "time", data: times },
+      { type: "distance", data: time.map((s) => s * 3) },
+    ] as IntervalsStream[];
+  const windy = {
+    ...hillyActivity,
+    trainer: null,
+    average_wind_speed: 5,
+  } as IntervalsActivity;
+  const summary = (head: number) => ({
+    average_wind_speed: 5,
+    average_wind_gust: 10,
+    prevailing_wind_deg: 180,
+    headwind_percent: head,
+    tailwind_percent: 88 - head,
+  });
+  const run = () =>
+    getSplitAnalysisTool.execute({ id: "i189757207" }, "test-key");
+
+  it("reads each half once, by stream index, and says which was into the wind", async () => {
+    mockedGetActivity.mockResolvedValue(windy);
+    mockedGetActivityStreams.mockResolvedValue(streams(time));
+    mockedGetWeatherSummary
+      .mockResolvedValueOnce(summary(2))
+      .mockResolvedValueOnce(summary(86));
+
+    const result = await run();
+
+    expect(mockedGetWeatherSummary.mock.calls).toEqual([
+      ["test-key", "i189757207", { start: 0, end: 500 }],
+      ["test-key", "i189757207", { start: 500, end: 1001 }],
+    ]);
+    const structured = SplitAnalysisOutputSchema.parse(
+      result.structuredContent,
+    );
+    expect(structured.wind_by_half).toMatchObject({
+      first_half: { headwind_pct: 2, tailwind_pct: 86, wind_speed_kmh: 18 },
+      second_half: { headwind_pct: 86, tailwind_pct: 2 },
+      note: expect.stringMatching(/^The second half was mostly into the wind/),
+    });
+    const text = result.content[0]?.text ?? "";
+    expect(text).toContain(
+      "Wind by half:\n  First half: modelled wind 18 km/h",
+    );
+    expect(text).toContain("  The second half was mostly into the wind");
+  });
+
+  it("sends raw stream indexes when a sample has no time", async () => {
+    mockedGetActivity.mockResolvedValue(windy);
+    mockedGetActivityStreams.mockResolvedValue(
+      streams(time.map((s) => (s >= 10 && s < 20 ? null : s))),
+    );
+    mockedGetWeatherSummary.mockResolvedValue(summary(44));
+
+    const result = await run();
+
+    expect(mockedGetWeatherSummary.mock.calls.map((call) => call[2])).toEqual([
+      { start: 0, end: 500 },
+      { start: 500, end: 1001 },
+    ]);
+    expect(
+      SplitAnalysisOutputSchema.parse(result.structuredContent).wind_by_half
+        ?.note,
+    ).toBeNull();
+  });
+
+  it.each([
+    ["has no wind on its record", { average_wind_speed: null }],
+    ["was indoors", { trainer: true }],
+  ])("never asks for the wind of a run that %s", async (_, change) => {
+    mockedGetActivity.mockResolvedValue({ ...windy, ...change });
+    mockedGetActivityStreams.mockResolvedValue(streams(time));
+
+    const result = await run();
+
+    expect(mockedGetWeatherSummary).not.toHaveBeenCalled();
+    expect(result.structuredContent?.wind_by_half).toBeNull();
+    expect(result.content[0]?.text).not.toContain("Wind by half");
+  });
+
+  it("asks for no wind when the halves are too short for a verdict", async () => {
+    mockedGetActivity.mockResolvedValue(windy);
+    mockedGetActivityStreams.mockResolvedValue([
+      { type: "time", data: time.slice(0, 200) },
+      { type: "distance", data: time.slice(0, 200).map((s) => s * 3) },
+    ] as IntervalsStream[]);
+
+    await run();
+
+    expect(mockedGetWeatherSummary).not.toHaveBeenCalled();
+  });
+
+  it("keeps the splits when a wind read fails or has no wind", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockedGetActivity.mockResolvedValue(windy);
+    mockedGetActivityStreams.mockResolvedValue(streams(time));
+    mockedGetWeatherSummary
+      .mockResolvedValueOnce(summary(2))
+      .mockRejectedValueOnce(handledRateLimit("getActivityWeatherSummary"));
+
+    const failed = await run();
+
+    expect(failed.isError).toBeUndefined();
+    expect(failed.structuredContent?.wind_by_half).toBeNull();
+    expect(errorSpy).toHaveBeenCalledOnce();
+    errorSpy.mockRestore();
+
+    mockedGetWeatherSummary
+      .mockResolvedValueOnce(summary(2))
+      .mockResolvedValueOnce({ average_wind_speed: null, headwind_percent: 0 });
+    const empty = await run();
+    expect(empty.isError).toBeUndefined();
+    expect(empty.structuredContent?.wind_by_half).toBeNull();
   });
 });

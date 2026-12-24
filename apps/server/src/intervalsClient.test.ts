@@ -24,6 +24,7 @@ import {
   getActivity,
   getActivityIntervals,
   getActivityStreams,
+  getActivityWeatherSummary,
   getAthleteFormAsPercent,
   getAthleteHrCurves,
   getAthletePaceCurves,
@@ -165,6 +166,25 @@ describe("intervalsClient", () => {
     expect(
       (await getActivityStreams("k", activityHilly.id, ["time"])).length,
     ).toBe(streamsHilly.length);
+  });
+
+  it("reads the wind over part of an activity by stream index, and drops the rest", async () => {
+    const calls = mockJson({
+      average_wind_speed: 4.2,
+      headwind_percent: 80,
+      max_rain: 0,
+      description: "unused",
+    });
+
+    const summary = await getActivityWeatherSummary("k", "i1", {
+      start: 0,
+      end: 900,
+    });
+
+    const url = new URL(calls[0]!.url);
+    expect(url.pathname).toBe("/api/v1/activity/i1/weather-summary");
+    expect(url.searchParams.toString()).toBe("start_index=0&end_index=900");
+    expect(summary).toEqual({ average_wind_speed: 4.2, headwind_percent: 80 });
   });
 
   it("searches all history through search-full, newest first, with tags", async () => {

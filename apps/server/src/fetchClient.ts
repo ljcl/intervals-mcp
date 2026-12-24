@@ -1159,6 +1159,8 @@ export function intervalsCacheTtl(path: string): number | null {
   // The original activity file (a FIT file's bytes, read for its weather).
   // It never changes after upload; the TTL only bounds the memory it holds.
   if (/^\/activity\/[^/]+\/file$/.test(path)) return 10 * MINUTE_MS;
+  // Wind over part of an activity (get-split-analysis reads one per half).
+  if (/^\/activity\/[^/]+\/weather-summary$/.test(path)) return 10 * MINUTE_MS;
   // Gear rarely changes.
   if (/^\/athlete\/[^/]+\/gear$/.test(path)) return 10 * MINUTE_MS;
   // Per-sport zones/settings change rarely.

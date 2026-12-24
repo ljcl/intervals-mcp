@@ -122,6 +122,27 @@ const IntervalsHrrSchema = z
   })
   .passthrough();
 
+// --- Weather fields ---
+/** Wind, with the same names on an activity and on its weather summary. */
+const WIND_FIELDS = {
+  /** m/s, whatever the athlete's own unit setting. */
+  average_wind_speed: z.number().nullable().optional().catch(null),
+  average_wind_gust: z.number().nullable().optional().catch(null),
+  /** Degrees the wind blows from; 180 is a south wind. */
+  prevailing_wind_deg: z.number().nullable().optional().catch(null),
+  /** 0-100, share of samples; the rest after both is crosswind. */
+  headwind_percent: z.number().nullable().optional().catch(null),
+  tailwind_percent: z.number().nullable().optional().catch(null),
+};
+
+/** Only the wind: `max_rain` here leaves out showers, unlike the activity's,
+ * and is 0, not null, when there is no weather at all. */
+const IntervalsWeatherSummarySchema = z.object(WIND_FIELDS);
+
+export type IntervalsWeatherSummary = z.infer<
+  typeof IntervalsWeatherSummarySchema
+>;
+
 // --- Activity schema ---
 // intervals.icu activities carry hundreds of fields (running dynamics,
 // power-meter data, weather, etc.); only the fields a tool reads are typed,
@@ -171,9 +192,14 @@ const IntervalsActivitySchema = z
     max_heartrate: z.number().nullable().optional(),
     average_cadence: z.number().nullable().optional(),
     /** intervals.icu's own weather for the activity (its weather service);
-     * null unless the athlete's settings fetch it. */
+     * null when it has none, as on most older activities. */
     average_weather_temp: z.number().nullable().optional(),
     average_feels_like: z.number().nullable().optional(),
+    /** The same service's wind and rain (docs/api-notes.md); read through
+     * `buildActivityWeather` (`activityWeather.ts`). */
+    ...WIND_FIELDS,
+    /** mm per hour in the wettest hour, showers included; not a total. */
+    max_rain: z.number().nullable().optional().catch(null),
     /** The activity file's own average temperature (a FIT session's
      * `avg_temperature`): a watch sensor, or the weather an exporter such as
      * HealthFit wrote there (docs/api-notes.md). */
@@ -1077,6 +1103,44 @@ export async function getActivityStreams(
     handleApiError(error, context);
   }
   return parseOrThrow(IntervalsStreamsResponseSchema, data, context);
+}
+
+/**
+ * The modelled wind over part of an activity
+ * (`GET /activity/{id}/weather-summary`). `range` is a pair of indexes into
+ * the raw streams, `end` exclusive; an `end` past the stream length is an
+ * HTTP 500, so the caller clamps it.
+ *
+ * INVARIANT: call this only for an activity whose own record already has
+ * wind values (`average_wind_speed`), and never call
+ * `GET /activity/{id}/map?weather=true`. On an activity with no weather that
+ * GET is a write: intervals.icu fetches the weather, analyses the activity
+ * again and stores the result, which can change its load and the athlete's
+ * fitness. Whether this endpoint can do the same is not known
+ * (docs/api-notes.md, "Wind, rain and weather coverage").
+ */
+export async function getActivityWeatherSummary(
+  apiKey: string,
+  id: string,
+  range: { start: number; end: number },
+): Promise<IntervalsWeatherSummary> {
+  requireApiKey(apiKey);
+  const context = `getActivityWeatherSummary for ID ${id}`;
+
+  let data: unknown;
+  try {
+    const response = await intervalsApi.get<unknown>(
+      `/activity/${id}/weather-summary`,
+      {
+        headers: authHeaders(apiKey),
+        params: { start_index: range.start, end_index: range.end },
+      },
+    );
+    data = response.data;
+  } catch (error) {
+    handleApiError(error, context);
+  }
+  return parseOrThrow(IntervalsWeatherSummarySchema, data, context);
 }
 
 /**

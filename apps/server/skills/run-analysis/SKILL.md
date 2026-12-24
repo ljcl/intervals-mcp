@@ -31,7 +31,7 @@ sequence, and adds that day's wellness from `get-wellness`.
 
 | Tool | Answers | Key inputs |
 | ---- | ------- | ---------- |
-| `get-running-summary` | One readout for a run: what was planned, metrics, HR zones, cadence, dynamics, laps, weather (with humidity and dew point when the FIT file has them), and decoupling and efficiency factor (computed from the streams when intervals.icu has none) | `id` |
+| `get-running-summary` | One readout for a run: what was planned, metrics, HR zones, cadence, dynamics, laps, weather (with humidity and dew point when the FIT file has them, and wind and rain when intervals.icu has them), and decoupling and efficiency factor (computed from the streams when intervals.icu has none) | `id` |
 | `get-activity-laps` | What were the lap splits? | `id`, `fromLap` |
 | `get-running-dynamics` | Ground contact time, vertical oscillation and ratio, step length | `id`, `includeIntervals`, `fromLap` |
 | `get-activity-zones` | Time in each HR zone and, for a run, each pace zone (GAP when the activity uses it). Power zones are not reported yet | `id` |
@@ -42,7 +42,7 @@ sequence, and adds that day's wellness from `get-wellness`.
 | Tool | Answers | Key inputs |
 | ---- | ------- | ---------- |
 | `get-hill-analysis` | How did the climbs go, and did I fade on them late? | `id`, `elevationSource` (`corrected` by default, `barometric`, or `both` for each source's climbs side by side) |
-| `get-split-analysis` | Did I positive-split, or was that the hills? | `id`, `elevationSource` |
+| `get-split-analysis` | Did I positive-split, or was that the hills? Which half was into the wind? | `id`, `elevationSource` |
 | `get-aerobic-analysis` | Did I decouple? What is my efficiency factor? | `id`, `basis` (`gap`, `pace` or `power`; `gap` corrects for hills), `elevationSource` (`both` shows decoupling on each elevation source and warns when they disagree) |
 | `get-interval-analysis` | Pace and HR per rep, and did the reps fade? Did I hit my target paces? Am I faster than the last times I did this workout? Are my threshold sessions getting better? | `id`, `findSimilar`, `similarBy` |
 | `compare-activities` | How does this run compare with that one? Was the gap there from km 1 (conditions) or did it grow (fatigue)? Was the weather different? Am I getting faster on my usual loop? | `activityId1` and `activityId2`, or `activityId1` with `sameRoute: true` |
@@ -101,11 +101,24 @@ description, and do not work out a pace.
 ### Weather
 
 Humidity and dew point come from the FIT file (HealthFit writes Apple's
-workout weather there). intervals.icu's own weather is empty unless the
-athlete's settings fetch it. A temperature from the file can be a watch
-sensor's reading, which a wrist warms. When the dew points in
-`compare-activities` differ by more than 5 °C, it says so: part of the
+workout weather there). Feels-like, wind and rain come from intervals.icu's
+own weather service, which many older runs do not have. A temperature from the
+file can be a watch sensor's reading, which a wrist warms. When the dew points
+in `compare-activities` differ by more than 5 °C, it says so: part of the
 heart rate difference can be the weather.
+
+The wind is modelled, so buildings and trees change it at street level: call
+it modelled wind. The headwind and tailwind shares count directions, not
+strength, so always quote the speed with them; the rest is crosswind. Over a
+run that returns to its start the two shares are nearly equal. So for "was I
+slow on the way back, or was that the headwind?", use `get-split-analysis`:
+`wind_by_half` has the share for each half, and its note says when one half
+was into the wind. Its verdict is not corrected for wind, so read a "fade"
+beside that note with care, and give no seconds per km for the wind. Rain is
+the rate in the wettest hour, not a total. In a run's weather, no wind values
+means that intervals.icu has none, not a calm day. A null `wind_by_half` can
+also mean that the read failed or that there was no verdict:
+`get-running-summary` shows whether the run has wind.
 
 ### Similar sessions are found from laps
 

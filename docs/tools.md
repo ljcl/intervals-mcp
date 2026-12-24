@@ -104,13 +104,13 @@ descriptions.
 | `get-wellness` | Daily wellness (HRV, resting HR, sleep, weight, VO2max, steps, CTL/ATL/TSB, how the athlete feels) for a date or range, with the 7-day average against the athlete's usual range; ranges past 90 days (max 366) return weekly averages that leave out CTL/ATL/TSB, ramp, sleep score, SpO2, respiration and comments (use `get-fitness-trend` for load) |
 | `search-wellness-comments` | Days whose wellness comments contain a word or phrase (case-insensitive), each with the full comment and that day's 1 to 4 scores; the 366 days to today by default, up to 20 years, or `allHistory`; `match_count` and `truncated` say when the list was cut |
 | `get-activity-laps` | Laps of an activity, derived from its intervals, with sport-aware pace/speed, GAP, HR, power, cadence |
-| `get-running-summary` | get-activity's detail fields for a run plus cadence, HR zone, and running-dynamics assessments, a lap breakdown, the planned workout, the weather with humidity and dew point from the FIT file, and decoupling and efficiency factor computed from the streams when intervals.icu has none |
+| `get-running-summary` | get-activity's detail fields for a run plus cadence, HR zone, and running-dynamics assessments, a lap breakdown, the planned workout, the weather with humidity and dew point from the FIT file and modelled wind and rain, and decoupling and efficiency factor computed from the streams when intervals.icu has none |
 | `get-running-dynamics` | Ground contact time, vertical oscillation/ratio, step length, and cadence for a run, with VO/GCT target assessments and a per-WORK-interval breakdown |
 | `get-activity-zones` | Time spent in each HR zone and, for a run, each pace zone for an activity, from the activity's own recorded zone bounds |
 | `get-athlete-zones` | The athlete's own LTHR, max HR, HR and pace zones, threshold pace and FTP from sport settings, with a check of LTHR and max HR against recent heart rate bests, and of a running threshold pace against critical speed |
 | `compare-activities` | Compare two activities side-by-side: pace, HR, cadence, load, running dynamics and weather, plus activity2-activity1 differences, an efficiency verdict, and a per-km table with a constant-offset or growing-drift verdict; with `sameRoute`, earlier runs on one run's route and a comparison with the newest |
 | `get-hill-analysis` | Climb/descent detection with GAP and early-vs-late climb effort drift |
-| `get-split-analysis` | Even km splits with a two-halves pacing verdict stated on the clock and grade-adjusted |
+| `get-split-analysis` | Even km splits with a two-halves pacing verdict stated on the clock and grade-adjusted, and the wind over each half |
 | `get-aerobic-analysis` | Aerobic decoupling and efficiency factor on a grade-adjusted, pace or power basis from streams, with intervals.icu's own values labelled apart |
 | `get-interval-analysis` | Interval detection with urban-stop-aware rest classification and rep fade; the steps of the paired planned workout beside the laps that ran them; with findSimilar, earlier sessions with the same reps |
 | `get-best-efforts` | Best times at standard running distances, or pool swim distances with pace per 100 m: over your history from intervals.icu's pace curves (optionally by month, quarter or year, with critical speed), or inside one run with where each started |
@@ -594,7 +594,9 @@ intervals with a note that lap moving times are intervals.icu's own.
 `weather` (`buildActivityWeather`, `activityWeather.ts`) has the
 temperature: intervals.icu's weather service when it has one, else the
 file's own average (`temperature_source: "file"`, a watch sensor or the
-weather an exporter wrote). get-activity reads no file, so its
+weather an exporter wrote), and intervals.icu's modelled wind (km/h, where it
+blows from, headwind and tailwind share) and rain (mm/h in the wettest hour),
+null when it has none. get-activity reads no file, so its
 `humidity_pct` and `dew_point_c` are null; get-running-summary and
 compare-activities read them. The text prints a `Weather:` line after the
 HR recovery. The gear name comes from the athlete's
@@ -1054,7 +1056,10 @@ humidity and dew point differences, and `weather_note` is set when the dew
 point differs by more than 5 °C, or, without a dew point on both sides,
 the temperature does (`weatherNote`, `activityWeather.ts`): warmer, more
 humid air raises heart rate at the same pace, so part of the HR and
-efficiency difference can be the weather.
+efficiency difference can be the weather. When the headwind shares differ by
+20 points or more, in at least 3 m/s of wind on one side, `weather_note` gets a
+second sentence with both shares and no cause (`windNote`, #595). It is rare: a
+route that returns to its start has about as much headwind as tailwind.
 
 `km_comparison` pairs the full km both runs covered, at the same distance,
 from the same 1 km splits as get-split-analysis (`loadSplitAnalysis`, its
@@ -1191,6 +1196,15 @@ the ascent summed from the altitude samples with a 3 m hysteresis
 (`computed`), else null. It once added each split's net change, so a km
 that climbed 20 m and descended 20 m added 0 (136 m against
 `get-activity`'s 693 m on one marathon, #45).
+
+`wind_by_half` has the modelled wind and headwind share over each of the
+verdict's halves (`loadWindByHalf`, `activityWeather.ts`, #595), and a `note`
+when the shares differ by 30 points or more and the half with the larger share
+had at least 3 m/s of wind: an out-and-back into the wind one way reads as a
+fade or a strong finish. It adds
+two requests, only for a run whose record has wind and that has a verdict. It
+is null otherwise and when a read fails, which never fails the call. The
+verdict is not corrected for wind.
 
 **Elevation source.** `get-hill-analysis`, `get-split-analysis` and
 `get-aerobic-analysis` (gap basis) pick their altitude with

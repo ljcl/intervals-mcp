@@ -2482,6 +2482,7 @@ describe("intervalsCacheTtl", () => {
     ["/activity/i1/intervals", 600_000],
     ["/activity/i1/streams.json", 600_000],
     ["/activity/i1/file", 600_000],
+    ["/activity/i1/weather-summary", 600_000],
     ["/activity/i1/fit-file", null],
     ["/athlete/0/gear", 600_000],
     ["/athlete/0/sport-settings/Run", 3_600_000],

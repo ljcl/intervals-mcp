@@ -89,8 +89,9 @@ Notes:
 - planned gives the plan, not whether its paces were hit: use
   get-interval-analysis for that. load_vs_planned_pct compares training load
   only.
-- Weather: temperature, and humidity and dew point from the FIT file when
-  it has them.
+- Weather: temperature, humidity and dew point from the FIT file, and
+  intervals.icu's modelled wind (with head and tailwind share) and rain,
+  each when there is one.
 - HR zones use the activity's own bounds, else the Run sport settings; the
   zone summary is left out, with a note, when neither matches.
 - The text lists at most 20 laps; structuredContent.laps has all of them, up

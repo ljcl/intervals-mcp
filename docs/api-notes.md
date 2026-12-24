@@ -265,7 +265,8 @@ pairs; `latlngs` has 2,374 entries, the same resolution as the `latlng`
 stream, with 2 null entries and all others `[lat, lng]` pairs; `route` and
 `weather` are both null. It gives nothing the `latlng` stream does not (same
 resolution, same nulls, no encoded polyline), so `routeMapData.ts` uses the
-stream and does not call `/map`. There is no polyline endpoint anywhere in
+stream and does not call `/map`. (With `weather=true` that GET writes: see
+[Wind, rain and weather coverage](#wind-rain-and-weather-coverage-2026-12-24-live-595).) There is no polyline endpoint anywhere in
 `docs/intervals-openapi.json` (checked by path search for
 map/polyline/gps/latlng): the only geometry endpoints are `/activity/{id}/map`
 above plus athlete `/routes`, `/routes/{route_id}`, `/similarity`. A
@@ -757,11 +758,10 @@ activities came back in 86 KB.
 - The activity record has two temperature sources and no humidity.
   `average_weather_temp`, `average_feels_like`, `average_wind_speed` and the
   other weather fields come from intervals.icu's own weather service, and
-  are null when `has_weather` is false. That was true for all 315 activities
-  of the last year on the account checked, although the athlete has a
-  weather forecast location (`GET /athlete/0/weather-config`). `GET
-  /activity/{id}/weather-summary` returned the same nulls. The OpenAPI spec
-  has no humidity or dew point field on `Activity` or
+  are null when it has no weather for the activity. On 2026-10-10 that was
+  every activity of the last year on the account checked. It no longer is:
+  see [the next section](#wind-rain-and-weather-coverage-2026-12-24-live-595).
+  The OpenAPI spec has no humidity or dew point field on `Activity` or
   `ActivityWeatherSummary`.
 - `average_temp` is the uploaded file's own average temperature, the FIT
   session's `avg_temperature`. 224 of the 315 activities had one. HealthFit
@@ -778,6 +778,60 @@ activities came back in 86 KB.
   record with `temperature` and `relative_humidity`. `fitWeather.ts` reads
   both, and `activityWeather.ts` computes the dew point from the file's own
   temperature and humidity.
+
+## Wind, rain and weather coverage (2026-12-24, live, #595)
+
+Checked on outdoor runs with weather on one account.
+
+**Invariant: no read tool may call `GET /activity/{id}/map?weather=true`, and
+`weather-summary` is read only for an activity whose own record already has
+wind values.** The map GET is a write. On an outdoor activity with no weather
+it fetches the weather, analyses the activity again and stores the result
+(`analyzed` moves to the time of the call). Activities changed this way in the
+check: they gained weather fields and a `route_id`, and one that was not fully
+analysed before also got a new load and zones, which moved fitness and fatigue
+on later days. Whether `weather-summary` alone can do the same was not
+isolated, so it is treated as if it can (`getActivityWeatherSummary` in
+`intervalsClient.ts`, `loadWindByHalf` in `activityWeather.ts`).
+
+- Source: Open-Meteo, for supporters only, since November 2024 (forum
+  announcement). An older activity gets weather when it is analysed again. On
+  this account nearly every outdoor run has it from late October 2026, and few
+  before. The API does not say at which height the wind is, so the tools call
+  it modelled wind.
+- `average_wind_speed` and `average_wind_gust` are m/s, also when the
+  athlete's setting is km/h: times 3.6 they match the km/h text in the
+  summary's `description`.
+- `prevailing_wind_deg` is where the wind comes from (180 is a south wind), as
+  one of 16 sectors, cut to an integer (22, 45, 337). Headwind shares
+  recomputed from `latlng` agree with this reading and not with the opposite.
+- `headwind_percent` and `tailwind_percent` are 0 to 100: the share of samples
+  whose heading is within 56.25 degrees (5 of 16 sectors) of straight into the
+  wind, or straight away from it. The rest is crosswind. The share says
+  nothing about wind strength. Over a whole run the two are nearly equal (the
+  median gap was about 2 points), because most runs return to their start.
+- Rain is mm per hour in the wettest hour, not a total. `max_rain` on the
+  activity is about rain plus showers; on `weather-summary` it leaves out
+  `max_showers`. The tools use the activity's.
+- `GET /activity/{id}/weather-summary?start_index=&end_index=` gives values
+  for part of an activity. The indexes are raw stream indexes (a sample with a
+  null `time` counts, see `rawStreamIndex`), and `end_index` is exclusive and
+  defaults to the end. Past the stream length: HTTP 500. End before start:
+  422. Equal: 200 with null wind and shares of 0. The minutes in `description`
+  are wrong for a part.
+- Each interval of `?intervals=true` has the same wind fields, so wind per lap
+  would need no extra request (not used yet).
+- Without weather the activity's fields are null, but `weather-summary`
+  answers 200 with null wind and 0 for rain, showers, snow and clouds. That is
+  not a dry run. One run had `has_weather: false` with wind values on its
+  record. So check `average_wind_speed`, not the flag and not the zeros. Not
+  seen: an indoor run with GPS.
+- The note thresholds (`WIND_NOTE_*` in `activityWeather.ts`): 20 points of
+  headwind share between two runs, 30 between two halves, in at least 3 m/s
+  (either run; for halves, the half with the larger share). A
+  wind direction 22.5 degrees off moves a run's share by up to about 10 points
+  and the difference between halves by up to about 26 (p90). The 3 m/s floor
+  is a judgment. No effect on pace was tested.
 
 ## Moving time (2026-10-10, live read-only, run i195596014)
 

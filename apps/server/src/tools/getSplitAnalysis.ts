@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ignoreWarnings } from "../activityIgnore";
+import { loadWindByHalf, windByHalfLines } from "../activityWeather";
 import {
   ELEVATION_SOURCE_CHOICES,
   type ElevationSource,
@@ -18,6 +19,7 @@ import { getActivity, type IntervalsActivity } from "../intervalsClient";
 import {
   IntervalsStreamsUnavailableError,
   loadIntervalsStreams,
+  rawStreamIndex,
 } from "../intervalsStreams";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import {
@@ -44,8 +46,8 @@ const description = `
 Breaks one run into even 1 km splits (moving pace, grade-adjusted pace,
 elevation, grade, HR, cadence, power) and gives a two-halves pacing verdict
 twice, on the clock and grade-adjusted, with how many percentage points of
-the change the terrain explains. Use it for "did I fade?" and pacing
-discipline.
+the change the terrain explains. Use it for "did I fade?" and "was that the
+headwind?".
 
 It ignores device laps: use get-activity-laps for those and
 get-interval-analysis for workout reps. For climbs, use get-hill-analysis.
@@ -56,18 +58,18 @@ Notes:
 - Halves are cut at the exact midpoint of recorded distance.
 - Stopped time is excluded from pace. A trailing partial split is marked and
   left out of fastest and slowest.
+- wind_by_half has each half's modelled wind and headwind share when
+  intervals.icu has wind for the run. No pace is corrected for wind.
 - Grade-adjusted pace is intervals.icu's own (as get-activity shows it)
-  when the activity has it, else the Minetti model on grade averaged over
-  100 m, where a noisy elevation track adds a warning; gap_model says
-  which, gap_note why. With neither, grade-adjusted figures are null and
-  the verdict is on the clock.
+  when the activity has it, else the Minetti model; gap_model says which,
+  gap_note why. With neither, grade-adjusted figures are null and the
+  verdict is on the clock.
 - The altitude is intervals.icu's corrected elevation when the activity has
   elevation correction on, else the recorded (barometric) one;
   elevation_source says which and elevation_note why. elevationSource
   "both" adds elevation_comparison and warns when the sources disagree.
-- Elevation gain is intervals.icu's own total (as get-activity reports it),
-  else summed from the altitude samples. That total follows corrected
-  elevation, so a barometric call on a corrected activity sums the samples.
+- Elevation gain is intervals.icu's own total, else summed from the
+  altitude samples (as in a barometric call on a corrected activity).
 - An activity with no recorded streams (a manual entry) returns an error.
 - Runs only (Run, TrailRun, VirtualRun): any other type returns an error
   pointing at get-activity.
@@ -199,6 +201,8 @@ export interface LoadedSplitAnalysis extends SplitAnalysis {
   /** Why the activity's own GAP model was not used; null when it was, and
    * when there is no grade-adjusted pace at all. */
   gapNote: string | null;
+  /** Where the halves meet and where the run ends, as raw stream indexes. */
+  rawHalves: { mid: number; end: number };
 }
 
 /** One source's splits and verdict for `elevation_comparison`. */
@@ -345,6 +349,10 @@ export async function loadSplitAnalysis(
     elevationSource: elevation.source,
     elevationNote: elevation.note,
     gapNote: analysis.gapModel ? gapModel.note : null,
+    rawHalves: {
+      mid: rawStreamIndex(streams, analysis.halfwayIndex),
+      end: rawStreamIndex(streams, streams.length),
+    },
   };
 }
 
@@ -407,6 +415,11 @@ export const getSplitAnalysisTool = {
           ? await splitComparison(apiKey, id, activity, analysis)
           : null;
 
+      // The wind belongs to the verdict's halves, so no verdict, no read.
+      const wind = analysis.verdict
+        ? await loadWindByHalf(apiKey, id, activity, analysis.rawHalves)
+        : null;
+
       const structured = {
         activity_id: id,
         name: displayName,
@@ -465,6 +478,7 @@ export const getSplitAnalysisTool = {
           avg_gap_pace_sec_per_km: analysis.totals.avgGapPaceSecPerKm,
         },
         elevation_comparison: comparison,
+        wind_by_half: wind,
         units: {
           distance: "km" as const,
           elevation: "m" as const,
@@ -528,7 +542,7 @@ export const getSplitAnalysisTool = {
             `  Grade-adjusted: ${formatSigned(verdict.gap_delta_pct)}% (terrain accounts for ${formatSigned(verdict.terrain_pct ?? 0)} points)`,
           );
         }
-        lines.push(`  ${verdict.interpretation}`, "");
+        lines.push(`  ${verdict.interpretation}`, "", ...windByHalfLines(wind));
       }
 
       lines.push(`Splits (km):`);
