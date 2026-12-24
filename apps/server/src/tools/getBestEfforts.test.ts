@@ -835,9 +835,12 @@ describe("getBestEffortsTool.execute with an id", () => {
 
     expect(mockedGetActivity).toHaveBeenCalledWith("k", RUN_ID);
     // The loader always reads the one superset (#71).
-    expect(mockedStreams).toHaveBeenCalledWith("k", RUN_ID, [
-      ...INTERVALS_STREAM_TYPES,
-    ]);
+    expect(mockedStreams).toHaveBeenCalledWith(
+      "k",
+      RUN_ID,
+      [...INTERVALS_STREAM_TYPES],
+      {},
+    );
     expect(mockedAthleteCurves).not.toHaveBeenCalled();
 
     const content = structured(result);

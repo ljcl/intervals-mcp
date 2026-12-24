@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handledRateLimit } from "./__fixtures__/errors";
 import { CallCancelledError } from "./callScope";
 import { HttpError } from "./fetchClient";
@@ -9,12 +12,26 @@ import {
   loadIntervalsStreams,
 } from "./intervalsStreams";
 import { type LatLng } from "./mapAnchors";
+import { sameRoute } from "./routeCandidates";
 import {
   clusterStarts,
+  HISTORY_DAYS,
+  historyNote,
+  historyScope,
   loadRunStarts,
+  MAX_HISTORY_RUNS,
   nearestCluster,
   type RunStart,
 } from "./startClusters";
+import {
+  deleteTrack,
+  type IndexedRun,
+  openTrackIndex,
+  storedTrack,
+  writeTrack,
+  writeTrackIndex,
+} from "./trackStore";
+import { addDays } from "./utils/localDate";
 
 vi.mock("./intervalsClient", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./intervalsClient")>()),
@@ -234,5 +251,225 @@ describe("loadRunStarts", () => {
       new DOMException("aborted", "AbortError"),
     );
     await expect(loadRunStarts("k", "2026-11-03")).rejects.toThrow("aborted");
+  });
+});
+
+describe("loadRunStarts with the track index", () => {
+  const TODAY = "2026-11-03";
+  const streams = {
+    time: [0, 60, 120],
+    moving: [true, true, true],
+    length: 3,
+    latlng: [SF, NEAR_SF, SF],
+    distance: [0, 170, 340],
+    altitude: [5, 6, 5],
+  } as IntervalsStreams;
+  const row = (id: string, date: string, over: object = {}) =>
+    ({
+      id,
+      type: "Run",
+      start_date_local: `${date}T07:00:00`,
+      name: `Run ${id}`,
+      distance: 6000,
+      analyzed: "a",
+      ...over,
+    }) as IntervalsActivity;
+  const known = (
+    id: string,
+    date: string,
+    over: Partial<IndexedRun> = {},
+  ): IndexedRun => ({
+    id,
+    start: `${date}T07:00:00`,
+    name: `Stored ${id}`,
+    distance_m: 6000,
+    climb_m: 12,
+    analyzed: "a",
+    corrected: false,
+    read: { analyzed: "a", corrected: false, track: true },
+    ...over,
+  });
+  const store = async (runs: IndexedRun[], listed = true) => {
+    for (const r of runs)
+      if (r.read?.track)
+        await writeTrack(r.id, storedTrack(streams, streams.altitude)!, r.read);
+    await writeTrackIndex({
+      listed,
+      runs: new Map(runs.map((r) => [r.id, r])),
+    });
+  };
+  const load = (window: "recent" | "all" = "all") =>
+    loadRunStarts("k", TODAY, undefined, window);
+
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "run-history-"));
+    vi.stubEnv("DATA_DIR", dir);
+    vi.stubEnv("TRACK_INDEX", "on");
+    vi.stubEnv("INTERVALS_API_KEY", "k");
+    vi.mocked(listActivities).mockResolvedValue([row("i3", "2026-11-02")]);
+    vi.mocked(loadIntervalsStreams).mockReset().mockResolvedValue(streams);
+  });
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("reads indexed runs from disk with no stream request, past the 180 days", async () => {
+    await store([
+      known("i1", "2025-02-01"),
+      known("i3", "2026-11-02"),
+      known("i2", "2026-01-10"),
+    ]);
+
+    const loaded = await load();
+
+    expect(loadIntervalsStreams).not.toHaveBeenCalled();
+    expect(loaded.runs.map((r) => r.id)).toEqual(["i3", "i2", "i1"]);
+    expect(addDays(TODAY, -HISTORY_DAYS) > "2026-01-10").toBe(true);
+    expect(sameRoute(loaded.runs[0]!.track, loaded.runs[2]!.track)).toBe(true);
+    // A recent run's name is its list row's.
+    expect(loaded.runs.map((r) => r.name)).toEqual([
+      "Run i3",
+      "Stored i2",
+      "Stored i1",
+    ]);
+    expect(loaded.history?.recent.map((r) => r.id)).toEqual(["i3"]);
+    expect(historyScope(loaded)).toEqual({
+      scope: "all",
+      from: "2025-02-01",
+      waiting: 0,
+    });
+    expect(historyNote(loaded.history)).toBeNull();
+  });
+
+  it("gives a recent read what it gives with the index off: full tracks, recent runs only", async () => {
+    await store([known("i1", "2025-02-01"), known("i3", "2026-11-02")]);
+    const loaded = await load("recent");
+    expect(loaded.runs.map((r) => r.id)).toEqual(["i3"]);
+    expect(loaded.history).toBeUndefined();
+    expect(loadIntervalsStreams).toHaveBeenCalledTimes(1);
+    vi.stubEnv("TRACK_INDEX", "off");
+    expect(await load("recent")).toEqual(loaded);
+  });
+
+  it("reads the streams of a recent run that changed, or whose file is gone", async () => {
+    vi.mocked(listActivities).mockResolvedValue([
+      row("i5", "2026-11-03"),
+      row("i4", "2026-11-02", { analyzed: "b" }),
+      row("i3", "2026-11-01", { use_elevation_correction: true }),
+      row("i2", "2026-10-31"),
+      row("i1", "2026-10-30"),
+    ]);
+    await store(["i1", "i2", "i3", "i4"].map((id) => known(id, "2026-10-30")));
+    await deleteTrack("i2");
+    await load();
+    expect(
+      vi.mocked(loadIntervalsStreams).mock.calls.map((call) => call[1]),
+    ).toEqual(["i5", "i4", "i3", "i2"]);
+  });
+
+  it("skips a recent run the index knows has no GPS", async () => {
+    await store([
+      known("i3", "2026-11-02", {
+        read: { analyzed: "a", corrected: false, track: false },
+      }),
+    ]);
+    expect(await load()).toMatchObject({ runs: [], skipped: 1 });
+    expect(loadIntervalsStreams).not.toHaveBeenCalled();
+  });
+
+  it("leaves out runs after the asked day, and a deleted one the last fill still had", async () => {
+    await store([
+      known("i9", "2026-11-04"),
+      known("i8", "2026-10-01"),
+      known("i3", "2026-11-02"),
+    ]);
+    expect((await load()).runs.map((r) => r.id)).toEqual(["i3"]);
+  });
+
+  it("says how far back it goes while runs are missing", async () => {
+    await store([
+      known("i5", "2026-03-01"),
+      known("i4", "2026-02-01", { read: null }),
+      known("i2", "2025-06-01"),
+      known("i1", "2025-02-01", { read: null }),
+    ]);
+    const loaded = await load();
+    // i2 is searched too, but the history is whole only down to i5.
+    expect(loaded.runs.map((r) => r.id)).toEqual(["i3", "i5", "i2"]);
+    expect(historyScope(loaded)).toEqual({
+      scope: "all",
+      from: "2026-03-01",
+      waiting: 2,
+    });
+    expect(historyNote(loaded.history)).toBe(
+      "The track history is still being filled: for now it goes back to 2026-03-01, and 2 older runs are not in it yet.",
+    );
+  });
+
+  it("counts a run past the newest 40 that the index does not know yet, or lost the file of", async () => {
+    vi.mocked(listActivities).mockResolvedValue(
+      Array.from({ length: MAX_HISTORY_RUNS + 2 }, (_, i) =>
+        row(`i${100 - i}`, addDays(TODAY, -i)),
+      ),
+    );
+    await store([known("i60", addDays(TODAY, -40))]);
+    await deleteTrack("i60");
+    const { runs, history } = await load();
+    expect(runs).toHaveLength(MAX_HISTORY_RUNS);
+    expect(history).toMatchObject({
+      from: addDays(TODAY, 1 - MAX_HISTORY_RUNS),
+      waiting: 2,
+    });
+  });
+
+  it("reads recent runs as before, and says so, until the first listing is stored", async () => {
+    const loaded = await load();
+    expect(loaded.runs.map((r) => r.id)).toEqual(["i3"]);
+    expect(historyScope(loaded)).toMatchObject({ scope: "all", waiting: null });
+    expect(historyNote(loaded.history)).toBe(
+      "The track history is still being built: for now it goes back to 2026-11-02.",
+    );
+    await store([known("i1", "2025-02-01")], false);
+    expect((await load()).history?.waiting).toBeNull();
+  });
+
+  it("is a recent read when the directory cannot be used, so nothing is being built", async () => {
+    await writeFile(join(dir, "file"), "");
+    vi.stubEnv("DATA_DIR", join(dir, "file"));
+    await expect(openTrackIndex()).rejects.toThrow();
+    const loaded = await load();
+    expect(loaded.runs.map((r) => r.id)).toEqual(["i3"]);
+    expect(historyScope(loaded)).toEqual({
+      scope: "recent",
+      from: "2026-11-02",
+      waiting: null,
+    });
+    expect(historyNote(loaded.history)).toBeNull();
+
+    vi.stubEnv("DATA_DIR", dir);
+    await store([known("i1", "2025-02-01")]);
+    expect(historyScope(await load()).scope).toBe("all");
+  });
+
+  it("does not read the index once it is turned off", async () => {
+    await store([known("i1", "2025-02-01"), known("i3", "2026-11-02")]);
+    vi.stubEnv("TRACK_INDEX", "off");
+    const loaded = await load();
+    expect(loaded.runs.map((r) => r.id)).toEqual(["i3"]);
+    expect(loadIntervalsStreams).toHaveBeenCalledTimes(1);
+    expect(historyScope(loaded)).toEqual({
+      scope: "recent",
+      from: "2026-11-02",
+      waiting: null,
+    });
+    expect(historyNote(loaded.history)).toBeNull();
+  });
+
+  it("notes a history without any run", () => {
+    expect(historyNote({ recent: [], from: null, waiting: 1 })).toBe(
+      "The track history is still being filled: for now it has no run yet, and 1 older run is not in it yet.",
+    );
   });
 });

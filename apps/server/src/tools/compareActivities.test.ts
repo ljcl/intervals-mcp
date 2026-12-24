@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   handledNotFound,
@@ -19,6 +22,7 @@ import {
   getActivityFile,
   getActivityStreams,
   type IntervalsActivity,
+  type IntervalsStream,
   listActivities,
 } from "../intervalsClient";
 import {
@@ -27,6 +31,7 @@ import {
   type RouteTrack,
 } from "../mapAnchors";
 import { loadRunStarts, type RunStart } from "../startClusters";
+import { openTrackIndex } from "../trackStore";
 import { buildComparison, compareActivitiesTool } from "./compareActivities";
 import { CompareActivitiesOutputSchema } from "./outputs";
 
@@ -810,6 +815,154 @@ describe("compare-activities sameRoute", () => {
     expect(text).toContain("Compared with the newest, i250, as activity 1");
     expect(text).toContain("Activity 1: Loop i250 [i250]");
     expect(text).toContain("Activity 2: Loop i300 [i300]");
+  });
+
+  it("finds a matching run older than 180 days in the track history, and says the history is filling", async () => {
+    const old = fakeActivity({
+      id: "i100",
+      name: "Loop i100",
+      start_date_local: "2025-03-01T07:00:00",
+    });
+    vi.mocked(listActivities).mockResolvedValue([...rows, old]);
+    mockedGetActivity.mockImplementation(
+      async (_key, id) => [...rows, old].find((row) => row.id === id)!,
+    );
+    const self = runStarts(["i300"]);
+    vi.mocked(loadRunStarts).mockResolvedValue({
+      runs: [
+        ...self,
+        { ...self[0]!, id: "i100", date: "2025-03-01", name: "Loop i100" },
+      ],
+      skipped: 0,
+      history: { recent: self, from: "2025-01-10", waiting: 12 },
+    });
+
+    const result = await compareActivitiesTool.execute(
+      { activityId1: "i300", sameRoute: true },
+      "test-token",
+    );
+
+    expect(vi.mocked(loadRunStarts).mock.calls.at(-1)?.[3]).toBe("all");
+    expect(vi.mocked(listActivities).mock.calls[0]?.[1]).toEqual({
+      oldest: "2025-03-01",
+      newest: "2026-06-20",
+    });
+    const { same_route } = CompareActivitiesOutputSchema.parse(
+      result.structuredContent,
+    );
+    expect(same_route).toMatchObject({
+      compared_with: "i100",
+      total: 1,
+      history: { scope: "all", from: "2025-01-10", waiting: 12 },
+    });
+    expect(result.content[0]?.text).toContain(
+      "still being filled: for now it goes back to 2025-01-10, and 12 older runs are not in it yet.",
+    );
+  });
+
+  it("lists the newest 40 matches and counts the rest", async () => {
+    const [self] = runStarts(["i300"]);
+    const many = Array.from({ length: 45 }, (_, i) => ({
+      ...self!,
+      id: `i${200 - i}`,
+      date: "2026-06-01",
+    }));
+    vi.mocked(listActivities).mockResolvedValue(
+      many.map(({ id }) => fakeActivity({ id })),
+    );
+    mockedGetActivity.mockImplementation(async (_key, id) =>
+      fakeActivity({ id, start_date_local: "2026-06-20T07:00:00" }),
+    );
+    vi.mocked(loadRunStarts).mockResolvedValue({
+      runs: [self!, ...many],
+      skipped: 0,
+      history: { recent: [self!], from: "2024-01-01", waiting: 0 },
+    });
+
+    const result = await compareActivitiesTool.execute(
+      { activityId1: "i300", sameRoute: true },
+      "test-token",
+    );
+
+    const { same_route } = CompareActivitiesOutputSchema.parse(
+      result.structuredContent,
+    );
+    expect(same_route?.runs).toHaveLength(40);
+    expect(same_route?.total).toBe(45);
+    expect(same_route?.history_note).toBeNull();
+    expect(result.content[0]?.text).toContain("  5 older runs not listed");
+  });
+
+  it("names the history it searched when nothing matches", async () => {
+    vi.mocked(loadRunStarts).mockResolvedValue({
+      runs: runStarts(["i300", "i299"]),
+      skipped: 0,
+      history: { recent: [], from: "2024-01-01", waiting: 0 },
+    });
+    const result = await compareActivitiesTool.execute(
+      { activityId1: "i300", sameRoute: true },
+      "test-token",
+    );
+    expect(result.content[0]?.text).toBe(
+      "Same route as i300: no earlier run on the same route among 1 GPS runs since 2024-01-01.",
+    );
+  });
+
+  it("counts only the runs since the date the history is whole from", async () => {
+    vi.mocked(loadRunStarts).mockResolvedValue({
+      runs: [
+        ...runStarts(["i300", "i299"]),
+        { ...runStarts(["i299"])[0]!, id: "i90", date: "2023-05-01" },
+      ],
+      skipped: 0,
+      history: { recent: [], from: "2024-01-01", waiting: 3 },
+    });
+    const result = await compareActivitiesTool.execute(
+      { activityId1: "i300", sameRoute: true },
+      "test-token",
+    );
+    expect(result.content[0]?.text).toContain(
+      "among 1 GPS runs since 2024-01-01.",
+    );
+  });
+
+  it("says it searched the recent runs only when the track directory cannot be used", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "compare-tracks-"));
+    try {
+      await writeFile(join(dir, "file"), "");
+      vi.stubEnv("DATA_DIR", join(dir, "file"));
+      vi.stubEnv("TRACK_INDEX", "on");
+      vi.stubEnv("INTERVALS_API_KEY", "k");
+      await expect(openTrackIndex()).rejects.toThrow();
+      const actual =
+        await vi.importActual<typeof import("../startClusters")>(
+          "../startClusters",
+        );
+      vi.mocked(loadRunStarts).mockImplementation(actual.loadRunStarts);
+      mockedGetActivityStreams.mockResolvedValue([
+        { type: "time", data: [0, 600] },
+        { type: "latlng", data: [37.79, 37.81], data2: [-122.39, -122.39] },
+        { type: "distance", data: [0, 2224] },
+      ] as IntervalsStream[]);
+      vi.mocked(listActivities).mockResolvedValue([rows[1]!]);
+
+      const result = await compareActivitiesTool.execute(
+        { activityId1: "i300", sameRoute: true },
+        "test-token",
+      );
+
+      const { same_route } = CompareActivitiesOutputSchema.parse(
+        result.structuredContent,
+      );
+      expect(same_route?.history.scope).toBe("recent");
+      expect(same_route?.history_note).toBeNull();
+      expect(result.content[0]?.text).toBe(
+        "Same route as i300: no earlier run on the same route among 0 GPS runs in the 180 days before 2026-06-20.",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("says plainly when no earlier run is on the route, without an error", async () => {

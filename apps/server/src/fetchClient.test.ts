@@ -884,6 +884,24 @@ describe("FetchClient response cache", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it.each([429, 503])(
+    "noRetry fails a %i on its only attempt",
+    async (status) => {
+      const fetchMock = vi
+        .fn()
+        .mockImplementation(async () => makeResponse("", { status }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(
+        newCachingClient().get("/activities/1", {
+          skipCache: true,
+          noRetry: true,
+        }),
+      ).rejects.toBeInstanceOf(HttpError);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("skipCache bypasses both reading and writing the cache", async () => {
     const fetchMock = vi
       .fn()

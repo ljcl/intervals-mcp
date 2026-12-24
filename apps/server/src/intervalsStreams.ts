@@ -13,6 +13,7 @@ import {
   getActivityStreams,
   IntervalsApiError,
   type IntervalsStream,
+  type ReadOptions,
 } from "./intervalsClient";
 
 /**
@@ -230,7 +231,8 @@ function heartrateSample(value: number | null): number | null {
  * how to treat. (Dropping rather than throwing on a null time sample: one
  * bad sample should not discard an otherwise-usable activity.) A heart-rate
  * sample of 0 or below is a dropout and comes back `null` too
- * ({@link heartrateSample}).
+ * ({@link heartrateSample}). `options` is for a background read
+ * (`trackIndexFill.ts`), which must not evict the calls' cached reads.
  *
  * @throws {IntervalsStreamsUnavailableError} on a genuine 404, an empty
  * response, a response with no `time` stream, or a `time` stream that is
@@ -241,10 +243,16 @@ export async function loadIntervalsStreams(
   apiKey: string,
   id: string,
   types: IntervalsStreamType[],
+  options: ReadOptions = {},
 ): Promise<IntervalsStreams> {
   let raw: IntervalsStream[];
   try {
-    raw = await getActivityStreams(apiKey, id, [...INTERVALS_STREAM_TYPES]);
+    raw = await getActivityStreams(
+      apiKey,
+      id,
+      [...INTERVALS_STREAM_TYPES],
+      options,
+    );
   } catch (error) {
     if (error instanceof IntervalsApiError && error.response.status === 404) {
       throw new IntervalsStreamsUnavailableError(id);

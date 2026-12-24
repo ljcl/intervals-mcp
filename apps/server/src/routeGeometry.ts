@@ -149,6 +149,26 @@ export function trackFromPoints(
 }
 
 /**
+ * Indices that thin a distance column to `spacing_m`: each kept point is at
+ * least that far from the one before it, and the first and last always stay.
+ */
+export function thinIndices(
+  distance: number[],
+  spacing_m: number = STORED_POINT_SPACING_M,
+): number[] {
+  const n = distance.length;
+  if (n <= 2) return distance.map((_, i) => i);
+  const keep = [0];
+  for (let i = 1; i < n - 1; i++) {
+    // A hair under the spacing still counts: haversine sums are not exact.
+    if (distance[i]! - distance[keep.at(-1)!]! >= spacing_m - 1e-6)
+      keep.push(i);
+  }
+  keep.push(n - 1);
+  return keep;
+}
+
+/**
  * A track with points closer than `spacing_m` to the last kept point
  * dropped (the last point always stays), so a 1 s recording does not fill
  * the store. Distances keep their values.
@@ -157,15 +177,8 @@ export function thinTrack(
   track: RouteTrack,
   spacing_m: number = STORED_POINT_SPACING_M,
 ): RouteTrack {
-  const n = track.coordinates.length;
-  if (n <= 2) return track;
-  const keep = [0];
-  for (let i = 1; i < n - 1; i++) {
-    // A hair under the spacing still counts: haversine sums are not exact.
-    if (track.distance[i]! - track.distance[keep.at(-1)!]! >= spacing_m - 1e-6)
-      keep.push(i);
-  }
-  keep.push(n - 1);
+  if (track.coordinates.length <= 2) return track;
+  const keep = thinIndices(track.distance, spacing_m);
   return {
     coordinates: keep.map((i) => track.coordinates[i]!),
     distance: keep.map((i) => track.distance[i]!),

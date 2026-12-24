@@ -13,6 +13,7 @@ export default defineConfig({
     env: {
       DATA_DIR: join(tmpdir(), `intervals-mcp-vitest-${process.pid}`),
       STATIC_MAP_TILE_URL: "none",
+      TRACK_INDEX: "off",
     },
     coverage: {
       provider: "v8",

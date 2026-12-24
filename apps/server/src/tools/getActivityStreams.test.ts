@@ -407,9 +407,12 @@ describe("getActivityStreamsTool.execute", () => {
     );
 
     expect(mockedGetActivity).toHaveBeenCalledWith("key", "i189807578");
-    expect(mockedGetActivityStreams).toHaveBeenCalledWith("key", "i189807578", [
-      ...INTERVALS_STREAM_TYPES,
-    ]);
+    expect(mockedGetActivityStreams).toHaveBeenCalledWith(
+      "key",
+      "i189807578",
+      [...INTERVALS_STREAM_TYPES],
+      {},
+    );
     expect(result.isError).toBeUndefined();
     expect(Object.keys(result.structuredContent?.streams ?? {})).toEqual([
       "heartrate",

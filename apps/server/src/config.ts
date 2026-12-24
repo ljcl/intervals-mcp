@@ -14,7 +14,8 @@
  * route suggestion settings (ORS_API_KEY, HOME_START, OSM_EXTRACT_URL);
  * HOME_START and OSM_EXTRACT_URL are validated by checkConfig().
  * getStaticMapTiles() is the home for the picture's basemap tiles
- * (STATIC_MAP_TILE_URL, STATIC_MAP_ATTRIBUTION).
+ * (STATIC_MAP_TILE_URL, STATIC_MAP_ATTRIBUTION). trackIndexEnabled() is the
+ * home for the track history switch (TRACK_INDEX).
  *
  * getTimeZone() is the one home for the zone every local date uses. It also
  * holds the athlete's zone that athleteTimeZone.ts reads from intervals.icu
@@ -144,7 +145,7 @@ const RETENTION_RE = /^\d+$/;
 
 /**
  * The directory the server keeps its own files in (stored routes,
- * `routeStore.ts`): DATA_DIR, else `./data`. The Docker image sets it to
+ * `routeStore.ts`; run tracks, `trackStore.ts`): DATA_DIR, else `./data`. The Docker image sets it to
  * `/data`, which docker-compose.yml mounts as a named volume.
  */
 export function getDataDir(): string {
@@ -169,6 +170,22 @@ export function getRouteRetentionDays(): number {
     parseRetention(process.env.ROUTE_RETENTION_DAYS) ??
     DEFAULT_ROUTE_RETENTION_DAYS
   );
+}
+
+/** An on/off variable: false when unset or blank, null when it is neither. */
+function parseSwitch(raw: string | undefined): boolean | null {
+  const value = raw?.trim().toLowerCase() ?? "";
+  if (["on", "true", "1"].includes(value)) return true;
+  return ["", "off", "false", "0"].includes(value) ? false : null;
+}
+
+/**
+ * Whether the server keeps the track of every outdoor run on disk
+ * (`trackStore.ts`): TRACK_INDEX. Off unless it is turned on, because the
+ * files are a full location history.
+ */
+export function trackIndexEnabled(): boolean {
+  return parseSwitch(process.env.TRACK_INDEX) ?? false;
 }
 
 export function getIntervalsAthleteId(): string {
@@ -355,6 +372,13 @@ export function checkConfig(): ConfigCheck {
   if (parseRetention(retention) === null) {
     errors.push(
       `ROUTE_RETENTION_DAYS is ${quoteValue(retention ?? "")}. It must be a whole number of days from 1 to ${MAX_ROUTE_RETENTION_DAYS}; leave it unset for ${DEFAULT_ROUTE_RETENTION_DAYS}.`,
+    );
+  }
+
+  const trackIndex = process.env.TRACK_INDEX;
+  if (parseSwitch(trackIndex) === null) {
+    errors.push(
+      `TRACK_INDEX is ${quoteValue(trackIndex ?? "")}. It must be on or off; leave it unset for off.`,
     );
   }
 

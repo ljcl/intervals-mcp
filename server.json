@@ -84,6 +84,12 @@
           "format": "number"
         },
         {
+          "name": "TRACK_INDEX",
+          "description": "on keeps a simplified track of every outdoor run in DATA_DIR, a full location history, so same-route and corridor history covers every run; default off",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
           "name": "STATIC_MAP_TILE_URL",
           "description": "Raster tiles ({z}/{x}/{y} PNG URL) under the map picture for clients without MCP Apps; default OpenStreetMap's, none for no basemap",
           "isRequired": false,

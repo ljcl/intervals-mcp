@@ -182,6 +182,49 @@ describe("list-corridors", () => {
     ).toContain(": Jubilee Park to Bridge Road");
   });
 
+  it("counts corridor runs over the whole track history, but finds stretches in the recent runs only", async () => {
+    const { runs } = await vi.mocked(loadRunStarts)("key", "2026-11-03");
+    await manageCorridorsTool.execute(
+      {
+        action: "add",
+        name: "East leg",
+        activity: { id: SUNDAY_ID, from_km: 0.5, to_km: 1.5 },
+      },
+      "key",
+    );
+    const older = ["2025-10-01", "2025-09-01"].map((date, i) => ({
+      ...runs[0]!,
+      id: `i9${i}`,
+      date,
+    }));
+    vi.mocked(loadRunStarts).mockResolvedValue({
+      runs: [...runs, ...older],
+      skipped: 0,
+      // Too few recent runs for a found stretch.
+      history: { recent: runs.slice(0, 1), from: "2025-09-01", waiting: 3 },
+    });
+
+    const result = await listCorridorsTool.execute(
+      { near, through: ["-33.0,150.0"] },
+      "key",
+    );
+    const out = CorridorListOutputSchema.parse(
+      (result as { structuredContent: unknown }).structuredContent,
+    );
+
+    expect(vi.mocked(loadRunStarts).mock.calls.at(-1)?.[3]).toBe("all");
+    expect(out.corridors[0]!.runs).toBe(5);
+    expect(out.found).toEqual([]);
+    expect(out.history).toEqual({
+      scope: "all",
+      from: "2025-09-01",
+      waiting: 3,
+    });
+    const text = (result as { content: { text: string }[] }).content[0]!.text;
+    expect(text).toContain("No run passes that.");
+    expect(text).toContain("Warning: The track history is still being filled");
+  });
+
   describe("through", () => {
     const place = (km: number) => sundayPointAt(km).join(",");
     const through = async (places: string[]) => {

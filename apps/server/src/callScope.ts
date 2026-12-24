@@ -38,9 +38,29 @@ export interface CallFailure {
 
 const storage = new AsyncLocalStorage<CallScope>();
 
+let live = 0;
+
 /** Runs `fn` with `scope` as the current call's scope, across every await in it. */
 export function runInCallScope<T>(scope: CallScope, fn: () => T): T {
-  return storage.run(scope, fn);
+  live += 1;
+  const done = () => {
+    live -= 1;
+  };
+  let result: T;
+  try {
+    result = storage.run(scope, fn);
+  } catch (error) {
+    done();
+    throw error;
+  }
+  if (result instanceof Promise) void result.then(done, done);
+  else done();
+  return result;
+}
+
+/** Tool calls running now. Background work (`trackIndexFill.ts`) waits while there is one. */
+export function liveCalls(): number {
+  return live;
 }
 
 /** The current call's cancel signal, or `undefined` outside a call or for an uncancellable one. */

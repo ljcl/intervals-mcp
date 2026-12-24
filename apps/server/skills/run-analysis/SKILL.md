@@ -45,7 +45,7 @@ sequence, and adds that day's wellness from `get-wellness`.
 | `get-split-analysis` | Did I positive-split, or was that the hills? Which half was into the wind? | `id`, `elevationSource` |
 | `get-aerobic-analysis` | Did I decouple? What is my efficiency factor? | `id`, `basis` (`gap`, `pace` or `power`; `gap` corrects for hills), `elevationSource` (`both` shows decoupling on each elevation source and warns when they disagree) |
 | `get-interval-analysis` | Pace and HR per rep, and did the reps fade? Did I hit my target paces? Am I faster than the last times I did this workout? Are my threshold sessions getting better? | `id`, `findSimilar`, `similarBy` |
-| `compare-activities` | How does this run compare with that one? Was the gap there from km 1 (conditions) or did it grow (fatigue)? Was the weather different? Am I getting faster on my usual loop? | `activityId1` and `activityId2`, or `activityId1` with `sameRoute: true` |
+| `compare-activities` | How does this run compare with that one? Was the gap there from km 1 (conditions) or did it grow (fatigue)? Was the weather different? Am I getting faster on my usual loop? When did I last run this loop? | `activityId1` and `activityId2`, or `activityId1` with `sameRoute: true` |
 
 ## Rules for reading the numbers
 
@@ -97,6 +97,14 @@ description, and do not work out a pace.
 - Cadence is doubled to steps/min for Run, TrailRun, VirtualRun, Walk and
   Hike. A swim gives its stroke rate in strokes/min, and other sports give
   the raw rate in rpm (`units.cadence_label`).
+
+### How far back a route's history goes
+
+With `sameRoute`, `same_route.history` says what was searched: `recent` is at
+most 40 runs in 180 days, `all` is every run in the server's track history.
+Say "in the last 180 days" for `recent`, never "the first time". While
+`waiting` is above 0 the history is still being filled, so give its `from`
+date with the answer.
 
 ### Weather
 

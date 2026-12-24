@@ -30,7 +30,12 @@ import {
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import { sameRoute as isSameRoute } from "../routeCandidates";
 import { SplitAnalysisError } from "../splitAnalysis";
-import { HISTORY_DAYS, loadRunStarts } from "../startClusters";
+import {
+  HISTORY_DAYS,
+  historyNote,
+  historyScope,
+  loadRunStarts,
+} from "../startClusters";
 import { addDays } from "../utils/localDate";
 import {
   activityCadenceSpm,
@@ -66,10 +71,11 @@ better, grade-adjusted when both runs have GAP). Use it for the same route on
 two days, progress over time, or two races.
 
 With sameRoute: true and only activityId1, it finds the earlier runs on the
-same route ("am I getting faster on my usual loop?"): the outdoor GPS runs
-in the 180 days before it (at most 40), either direction. It lists them
-newest first with pace, GAP, HR, efficiency and temperature, then compares
-the newest of them (activity 1) with this run (activity 2).
+same route ("am I getting faster on my usual loop?", "when did I last run
+this loop?"), either direction: the newest 40, with pace, GAP, HR, efficiency
+and temperature. It then compares the newest (activity 1) with this run
+(activity 2). It looks at every earlier outdoor GPS run when the server keeps
+a track history, else at most 40 of the 180 days before it.
 
 A per-km table pairs the runs at the same distance (pace, HR and
 efficiency difference) with a verdict, fitted after the warm-up km:
@@ -578,6 +584,9 @@ type SameRoute = NonNullable<
   z.infer<typeof CompareActivitiesOutputSchema>["same_route"]
 >;
 
+/** Same-route runs listed; same_route.total counts them all. */
+const MAX_SAME_ROUTE_RUNS = 40;
+
 /** One earlier same-route run from its list row. */
 function sameRouteRun(row: IntervalsActivity): SameRoute["runs"][number] {
   const hr = row.average_heartrate ?? null;
@@ -601,8 +610,8 @@ function sameRouteRun(row: IntervalsActivity): SameRoute["runs"][number] {
 
 /**
  * The runs before `id` on its route, newest first: `sameRoute` over the
- * cached tracks of `loadRunStarts`, read up to the run's own date, so
- * "earlier" is everything after it in that newest-first list.
+ * tracks of `loadRunStarts`, read up to the run's own date, so "earlier" is
+ * everything after it in that newest-first list.
  */
 async function findSameRouteRuns(
   apiKey: string,
@@ -611,41 +620,65 @@ async function findSameRouteRuns(
 ): Promise<SameRoute> {
   const activity = await getActivity(apiKey, id);
   const date = activity.start_date_local.slice(0, 10);
-  // The range loadRunStarts lists, so its own list read is a cache hit.
-  const rows = await listActivities(apiKey, {
-    oldest: addDays(date, -HISTORY_DAYS),
-    newest: date,
-  });
-  const { runs } = await loadRunStarts(apiKey, date, progress);
+  const loaded = await loadRunStarts(apiKey, date, progress, "all");
+  const { runs, history } = loaded;
+  const base = {
+    activity_id: activity.id,
+    history: historyScope(loaded),
+    history_note: historyNote(history),
+  };
   const index = runs.findIndex((run) => run.id === activity.id);
   const self = runs[index];
   if (!self)
     return {
-      activity_id: activity.id,
+      ...base,
       runs: [],
+      total: 0,
       compared_with: null,
       note: `${activity.id} is not an outdoor run with a GPS track, so there is no route to match`,
     };
   const earlier = runs.slice(index + 1);
-  const matches = earlier
-    .filter((run) => isSameRoute(self.track, run.track))
+  const same = earlier.filter((run) => isSameRoute(self.track, run.track));
+  const newest = same.slice(0, MAX_SAME_ROUTE_RUNS);
+  // The list rows hold the pace and HR. At least the range loadRunStarts
+  // lists, so without an older match this read is a cache hit.
+  const recent = addDays(date, -HISTORY_DAYS);
+  const oldest = newest.at(-1)?.date ?? recent;
+  const rows =
+    newest.length > 0
+      ? await listActivities(
+          apiKey,
+          { oldest: oldest < recent ? oldest : recent, newest: date },
+          progress,
+        )
+      : [];
+  const matches = newest
     .flatMap((run) => rows.filter((row) => row.id === run.id))
     .map(sameRouteRun);
+  // While the index fills, runs older than `from` were searched too, but not all of them.
+  const from = history?.from;
+  const counted = from ? earlier.filter((run) => run.date >= from) : earlier;
+  const searched = history
+    ? `since ${history.from ?? date}`
+    : `in the ${HISTORY_DAYS} days before ${date}`;
   return {
-    activity_id: activity.id,
+    ...base,
     runs: matches,
+    // A match whose activity was deleted since the last fill has no row.
+    total: same.length - (newest.length - matches.length),
     compared_with: matches[0]?.id ?? null,
     note:
       matches.length > 0
         ? null
-        : `no earlier run on the same route among ${earlier.length} GPS runs in the ${HISTORY_DAYS} days before ${date}`,
+        : `no earlier run on the same route among ${counted.length} GPS runs ${searched}`,
   };
 }
 
 /** The same-route list as text, ahead of the comparison. */
 function formatSameRoute(found: SameRoute): string[] {
+  const note = found.history_note ? [found.history_note] : [];
   if (found.runs.length === 0)
-    return [`Same route as ${found.activity_id}: ${found.note}.`];
+    return [`Same route as ${found.activity_id}: ${found.note}.`, ...note];
   const lines = [
     `Earlier runs on the same route as ${found.activity_id}, newest first (efficiency in m/min per beat, from GAP unless marked pace):`,
   ];
@@ -661,7 +694,10 @@ function formatSameRoute(found: SameRoute): string[] {
     ].filter(Boolean);
     lines.push(`  ${run.date} ${run.name} [${run.id}]: ${parts.join(", ")}`);
   }
+  if (found.total > found.runs.length)
+    lines.push(`  ${found.total - found.runs.length} older runs not listed`);
   lines.push(
+    ...note,
     `Compared with the newest, ${found.compared_with}, as activity 1; this run is activity 2.`,
   );
   return lines;

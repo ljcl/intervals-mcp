@@ -165,6 +165,9 @@ const IntervalsActivitySchema = z
      * activity; `total_elevation_gain` and `grade_smooth` then follow the
      * `fixed_altitude` stream (docs/api-notes.md). */
     use_elevation_correction: z.boolean().nullable().optional(),
+    /** When intervals.icu last analysed the activity. It moves on a
+     * re-analysis, not on every edit (docs/api-notes.md). */
+    analyzed: z.string().nullable().optional().catch(null),
     gap: z.number().nullable().optional(),
     /** The GAP model behind `gap` and the `ga_velocity` stream:
      * `STRAVA_RUN` on a run, `NONE` on other sports (docs/api-notes.md).
@@ -865,6 +868,7 @@ export async function listActivities(
   apiKey: string,
   range: DateRange,
   progress: ReportProgress = NO_PROGRESS,
+  options: ReadOptions = {},
 ): Promise<IntervalsActivity[]> {
   requireApiKey(apiKey);
   const windows = splitDateRangeIntoWindows(range.oldest, range.newest);
@@ -884,6 +888,7 @@ export async function listActivities(
         {
           headers: authHeaders(apiKey),
           params: { oldest: window.oldest, newest: window.newest },
+          ...options,
         },
       );
       data = response.data;
@@ -1219,11 +1224,20 @@ export async function getActivityIntervals(
   return parseOrThrow(IntervalsIntervalsSchema, data, context);
 }
 
+/** How a background read asks for data, apart from the tool calls' cached reads. */
+export interface ReadOptions {
+  /** Neither read nor store a cached response. */
+  skipCache?: boolean;
+  /** One attempt only (`FetchClient`). */
+  noRetry?: boolean;
+}
+
 /** Fetches the requested data streams for an activity. */
 export async function getActivityStreams(
   apiKey: string,
   id: string,
   types: string[],
+  options: ReadOptions = {},
 ): Promise<IntervalsStream[]> {
   requireApiKey(apiKey);
   const context = `getActivityStreams for ID ${id}`;
@@ -1232,7 +1246,7 @@ export async function getActivityStreams(
   try {
     const response = await intervalsApi.get<unknown>(
       `/activity/${id}/streams.json?types=${types.join(",")}`,
-      { headers: authHeaders(apiKey) },
+      { headers: authHeaders(apiKey), ...options },
     );
     data = response.data;
   } catch (error) {
