@@ -1,8 +1,9 @@
 /**
  * Reads what `runConditions.ts` judges: the forecast, the planned run the
- * duration comes from, and the recent run a window is set beside. Two entry
- * points, so a caller that wants only the best window (a daily brief) pays
- * for no activity or FIT file read.
+ * duration comes from, the recent run a window is set beside, and the air
+ * quality and UV of the windows. Three entry points, so a caller that wants
+ * only the best window (a daily brief) pays for no activity, FIT file or
+ * Open-Meteo read.
  */
 import {
   type ActivityWeather,
@@ -10,8 +11,20 @@ import {
   type WeatherDifference,
   weatherDifference,
 } from "./activityWeather";
+import {
+  AIR_CAVEAT,
+  airAttribution,
+  airNotes,
+  airOfWindow,
+  airZoneNote,
+  missingAirNote,
+  NO_AIR,
+  type WindowAir,
+} from "./airQuality";
+import { airQualityEnabled, getTimeZone } from "./config";
 import { HttpError } from "./fetchClient";
 import {
+  type ForecastArea,
   getForecastLocations,
   getWeatherForecasts,
   type IntervalsEvent,
@@ -19,6 +32,11 @@ import {
   listActivities,
   listPlannedWorkouts,
 } from "./intervalsClient";
+import {
+  AirQualityUnavailableError,
+  getHourlyAir,
+  type HourlyAir,
+} from "./openMeteoClient";
 import { NO_PROGRESS, type ReportProgress } from "./progress";
 import {
   FORECAST_STEP_HOURS,
@@ -66,6 +84,8 @@ export interface RunConditions {
   date: string;
   /** The forecast location's label, never its coordinates or full place text. */
   location: string | null;
+  /** For `loadRunAirQuality` only: a tool must take it out of its result. */
+  area: ForecastArea | null;
   earliest_start: string;
   latest_start: string;
   duration_min: number | null;
@@ -168,6 +188,7 @@ export async function loadRunConditions(
     message: null,
     date,
     location: null,
+    area: null,
     earliest_start: earliest,
     latest_start: latest,
     duration_min: options.durationMin ?? null,
@@ -193,6 +214,8 @@ export async function loadRunConditions(
   const steps = forecast.hourly ?? [];
   const days = forecast.daily ?? [];
   result.location = forecast.label ?? null;
+  if (forecast.lat != null && forecast.lon != null)
+    result.area = { lat: forecast.lat, lon: forecast.lon };
   result.day = forecastDay(days, date);
   if (forecast.error != null)
     result.warnings.push(
@@ -282,6 +305,73 @@ export async function loadRunConditions(
       `The forecast now starts at ${early.window.steps_from}, so a run that starts before then is judged from that row on.`,
     );
   return { ...result, windows };
+}
+
+/** What the air quality and UV values of the windows mean, or why there are none. */
+export interface RunAirQuality {
+  status: "off" | "no_windows" | "ok" | "unavailable";
+  /** Why every value, or some, is null, or can be beside the wrong time. */
+  message: string | null;
+  /** What to do about the best time; empty when no value matters. */
+  notes: string[];
+  caveat: string | null;
+  attribution: string | null;
+}
+
+/**
+ * The air quality and UV of each window, in the order of
+ * `conditions.windows`, from Open-Meteo. Sends nothing while AIR_QUALITY is off
+ * or when there is no window. A failed read gives nulls and a message, never an
+ * error; only a cancelled call throws.
+ */
+export async function loadRunAirQuality(
+  { windows, date, duration_min, area }: RunConditions,
+  progress: ReportProgress = NO_PROGRESS,
+): Promise<{ report: RunAirQuality; values: WindowAir[] }> {
+  const without = (
+    status: RunAirQuality["status"],
+    message: string | null = null,
+  ) => ({
+    report: { status, message, notes: [], caveat: null, attribution: null },
+    values: windows.map(() => NO_AIR),
+  });
+  if (!airQualityEnabled()) return without("off");
+  if (windows.length === 0 || duration_min === null)
+    return without("no_windows");
+  if (!area)
+    return without(
+      "unavailable",
+      "Air quality and UV were not read: intervals.icu gave no coordinates for the forecast location.",
+    );
+  progress("Reading the air quality and UV");
+  let air: HourlyAir;
+  try {
+    air = await getHourlyAir(area);
+  } catch (error) {
+    if (!(error instanceof AirQualityUnavailableError)) throw error;
+    return without(
+      "unavailable",
+      `Air quality and UV could not be read: ${error.message}.`,
+    );
+  }
+  const values = windows.map(({ window }) =>
+    airOfWindow(air, window, date, duration_min),
+  );
+  const starts = windows.map(({ window }) => window);
+  const missing = missingAirNote(values, air, starts, date, duration_min);
+  if (values.every((v) => Object.values(v).every((n) => n === null)))
+    return without("unavailable", missing);
+  const notes = [missing, airZoneNote(air, getTimeZone(), date)];
+  return {
+    report: {
+      status: "ok",
+      message: notes.filter((note) => note !== null).join(" ") || null,
+      notes: airNotes(starts.map((w, i) => ({ ...w, ...values[i]! }))),
+      caveat: AIR_CAVEAT,
+      attribution: airAttribution(date.slice(0, 4)),
+    },
+    values,
+  };
 }
 
 export interface RecentRunComparison {

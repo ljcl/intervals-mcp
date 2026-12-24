@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  airQualityEnabled,
   basicAuthHeader,
   checkConfig,
   DEFAULT_DATA_DIR,
@@ -160,6 +161,20 @@ describe("getPublicBaseUrl", () => {
     expect(getPublicBaseUrl()).toBe("https://mcp.example.com");
     process.env.PUBLIC_URL = "http://localhost:3000/intervals/mcp/";
     expect(getPublicBaseUrl()).toBe("http://localhost:3000/intervals");
+  });
+});
+
+describe("airQualityEnabled", () => {
+  it.each([
+    [undefined, false],
+    ["", false],
+    ["off", false],
+    ["on", true],
+    ["maybe", false],
+  ])("reads AIR_QUALITY=%j as %s", (raw, enabled) => {
+    if (raw === undefined) delete process.env.AIR_QUALITY;
+    else process.env.AIR_QUALITY = raw;
+    expect(airQualityEnabled()).toBe(enabled);
   });
 });
 
@@ -394,13 +409,16 @@ describe("checkConfig", () => {
     },
   );
 
-  it("reports a TRACK_INDEX that is neither on nor off", () => {
-    setValidEnv();
-    process.env.TRACK_INDEX = "maybe";
-    expect(checkConfig().errors).toEqual([
-      'TRACK_INDEX is "maybe". It must be on or off; leave it unset for off.',
-    ]);
-  });
+  it.each(["TRACK_INDEX", "AIR_QUALITY"])(
+    "reports a %s that is neither on nor off",
+    (variable) => {
+      setValidEnv();
+      process.env[variable] = "maybe";
+      expect(checkConfig().errors).toEqual([
+        `${variable} is "maybe". It must be on or off; leave it unset for off.`,
+      ]);
+    },
+  );
 
   it("reports a missing API key once, naming the variable", () => {
     setValidEnv();

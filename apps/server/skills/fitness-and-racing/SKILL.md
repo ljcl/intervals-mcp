@@ -11,7 +11,7 @@ description: Use for questions about whether to run hard today, a morning brief,
 | ---- | ------- | ---------- |
 | `get-daily-brief` | Should I run hard today? Am I fresh enough for today's session? What does my day look like? | none |
 | `get-planned-workouts` | What am I running today? How is this week going against the plan? What did I do of last week's plan? | `oldest`, `newest` (default Monday of this week to 6 days after today, at most 42 days) |
-| `get-run-conditions` | When should I run tomorrow to beat the heat? Will it rain on my long run? | `date` (default today), `earliestStart`, `latestStart`, `durationMin` (default the next planned run's time) |
+| `get-run-conditions` | When should I run tomorrow to beat the heat? Will it rain on my long run? Is it too smoky? | `date` (default today), `earliestStart`, `latestStart`, `durationMin` (default the next planned run's time) |
 | `get-fitness-trend` | Am I fresh or fatigued? What if I taper for a race? | `days`, `newest`, `runOnly`, `projectDays`/`plannedLoads`/`calendarPlan`, `targetDate`/`targetTsb` |
 | `get-training-load` | Weekly volume, volume-spike flags, long run, HR zone split, weekly load; am I faster at the same heart rate, or is it the weather? How did my long runs progress, and is my heart rate drift better? | `days`, `newest`, `runOnly`, `longRunDrift` |
 | `get-athlete-stats` | Run totals with the longest run, and totals for every sport (strength sessions, swim distance), for this week, month and year to date, last year to date, and any date range | `oldest`, `newest` (an optional range) |
@@ -140,6 +140,14 @@ forecast, for the run that is planned.
   row, and say that a better answer comes about 5 days before.
 - When `heat_note` is set, tell the athlete to run by effort. Do not work out a
   slower pace.
+- Smoke (PM2.5), ozone and UV are there only when the server has `AIR_QUALITY` on.
+  When `air_quality.status` is not `ok`, they are not known: say so when the
+  athlete asks. They do not change the order: weigh `air_quality.notes` yourself,
+  and offer the lower time or, when the notes do, a treadmill. Pass on `message`: it
+  says which times have no value, or that the hours can be off.
+- The air model is coarse and can miss local smoke. Never say that the air is
+  safe. When there is smoke about, point to the official local readings, also when
+  the values are low. Give the credit in `attribution` with the values.
 - It suggests a time. Moving the workout is done in the app that writes the plan.
 
 For the weather of a finished run, use `get-running-summary`.

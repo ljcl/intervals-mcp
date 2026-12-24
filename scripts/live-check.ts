@@ -1127,8 +1127,11 @@ async function checkGetRunConditions(): Promise<void> {
       warnings: string[];
     };
     // A field gone from every window means that intervals.icu changed a row.
-    const missing = Object.keys(s.windows[0] ?? {}).filter((key) =>
-      s.windows.every((w) => w[key] === null),
+    const missing = Object.keys(s.windows[0] ?? {}).filter(
+      (key) =>
+        s.windows.every((w) => w[key] === null) &&
+        // Not from intervals.icu, and off unless AIR_QUALITY is on.
+        !["pm2_5_max_ug_m3", "ozone_max_ug_m3", "uv_index_max"].includes(key),
     );
     if (missing.length > 0) {
       fail(name, `no value in any window for ${missing.join(", ")}`);

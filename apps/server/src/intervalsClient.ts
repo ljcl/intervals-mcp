@@ -7,6 +7,7 @@ import {
   RateLimitError,
   summarizeErrorBody,
 } from "./fetchClient";
+import { round } from "./formatters";
 import { NO_PROGRESS, type ReportProgress } from "./progress";
 import { addDays } from "./utils/localDate";
 import { SERVER_VERSION } from "./version";
@@ -421,11 +422,12 @@ export type IntervalsEvent = z.infer<typeof IntervalsEventSchema>;
 const IntervalsEventsResponseSchema = z.array(IntervalsEventSchema);
 
 // --- Weather forecast schemas ---
-// No `.passthrough()` here, unlike the rest of this file: `lat`, `lon` and
-// `location` (a place string that can be more exact than `label`) are dropped
-// at the parse, so they cannot reach a result or a log. The spec types only
-// the location fields, so a bad value in a row reads as absent
-// (docs/api-notes.md, "Weather forecast").
+// No `.passthrough()` here, unlike the rest of this file: `location` (a place
+// string that can be more exact than `label`) is dropped at the parse, and
+// `lat` and `lon` are rounded to 0.1 degrees (about 11 km), so the exact point
+// cannot reach a result, a log or Open-Meteo. The spec types only the location
+// fields, so a bad value in a row reads as absent (docs/api-notes.md, "Weather
+// forecast").
 const forecastNumber = z.number().nullable().optional().catch(null);
 const forecastText = z.string().nullable().optional().catch(null);
 const forecastRowFields = {
@@ -474,8 +476,27 @@ const IntervalsForecastDaySchema = z.object({
 
 export type IntervalsForecastDay = z.infer<typeof IntervalsForecastDaySchema>;
 
+const coarseDegrees = (max: number) =>
+  z
+    .number()
+    .min(-max)
+    .max(max)
+    .transform((degrees) => round(degrees, 1))
+    .nullable()
+    .optional()
+    .catch(null);
+
+/** A forecast location rounded to 0.1 degrees. Never log or return it. */
+export interface ForecastArea {
+  lat: number;
+  lon: number;
+}
+
 const IntervalsForecastSchema = z.object({
   label: forecastText,
+  /** Rounded; only for {@link ForecastArea}. */
+  lat: coarseDegrees(90),
+  lon: coarseDegrees(180),
   /** Null when the provider answered. Only its presence is read: its text is
    * unknown and could name the place. */
   error: z.unknown().optional(),
@@ -949,7 +970,7 @@ export async function listPlannedWorkouts(
 /**
  * The weather forecast of each location in the athlete's settings
  * (`GET /athlete/{id}/weather-forecast`): 14 daily rows and 40 rows in 3-hour
- * steps. Never holds coordinates; see the schema.
+ * steps. Its coordinates are rounded; see the schema.
  */
 export async function getWeatherForecasts(
   apiKey: string,
