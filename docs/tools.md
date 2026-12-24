@@ -97,7 +97,7 @@ descriptions.
 
 | Tool | Description |
 | ---- | ----------- |
-| `list-activities` | Compact, date-bounded activity list with units; the entry point for finding activity ids; swim pace per 100 m, speed for other sports, interval reps, achievement types; `textContains` finds text in names or descriptions in the window |
+| `list-activities` | Compact, date-bounded activity list with units; the entry point for finding activity ids; swim pace per 100 m, speed for other sports, interval reps, achievement types; `textContains` finds text in names or descriptions in the window; filters by distance, race, gear and indoor, over past years with `allHistory`, newest or longest first |
 | `get-activity` | One activity in detail: metrics, load, HR zones, running dynamics, intervals, gear name, achievements, HR recovery; use after list-activities |
 | `get-activity-streams` | Time-series streams for one activity, downsampled to a bounded number of points, including running dynamics |
 | `list-gear` | The athlete's gear (shoes) with mileage, purchase date, notes, retirement status, reminders and auto-assign rules |
@@ -520,8 +520,32 @@ would overrun the response size budget (a year of daily activities at limit
 truncated, the text names the `oldest`/`newest` call that fetches the older
 matches. A truncated search names the call with `search` and `newest` (and
 `oldest` when one was given). A search returns at most 200 matches; when it
-hits that cap the text says to narrow the query or add `oldest`/`newest`. An
-activity
+hits that cap the text says to narrow the query or to use `nameContains` with
+`allHistory`.
+
+`minDistanceKm`, `maxDistanceKm`, `race`, `gearId` and `indoor` (`isIndoor`)
+filter a window, `allHistory` and `search` alike. The distance bounds test the
+listed `distance_km` (2 decimals), and an activity with no distance never
+passes one. `race` reads the mark in intervals.icu, so an unmarked race is not
+found. `allHistory: true` (not with `oldest`, nor with a `newest` after today)
+reads back from `newest` in 366-day windows, with one progress message each,
+and stops after two in a row with no activity, or after 20: the rule of
+`search-wellness-comments` (`readHistoryWindows`, `utils/historyWindows.ts`).
+`oldest` is then the first day read, and `history_note` says why the read
+stopped there, the earliest activity found and the `newest` for the next call:
+activity from before a gap of two windows is not seen, so the note never says
+that all history was read. `search` reaches all
+history already, so `allHistory` changes nothing there. `sort: "longest"`
+orders every match by distance, ties newest first; `sort` in the output names
+the order. `matched` counts every match, also when the page is cut. The
+next-page hint repeats every filter. In the longest-first order a date cannot
+page the list, so the hint names none: it says to raise `limit` (unless the
+response size cut the page) or to narrow the filters. When nothing matches,
+the text lists the filters applied. A Strava stub that lacks the field a filter
+needs is not listed; `strava_unchecked` and a line in the text count these. There is no sort by pace:
+`get-best-efforts` answers "fastest".
+
+An activity
 synced into intervals.icu from Strava (`source: "STRAVA"`) is a stub: the
 intervals.icu API has no further detail for it, so the response flags it with
 `is_strava_stub` and the text response adds a trailing note. That detection
@@ -733,8 +757,8 @@ get-wellness's `formatScore`). The range defaults to the 366 days ending
 today; `oldest`/`newest` can span up to 20 × 366 days. A `newest` after today
 is refused. `allHistory: true` (not with `oldest`) reads back from `newest`
 and stops after two 366-day windows in a row with no wellness record, or after
-20 windows; `search_note` says which (`earliest_record` is the oldest record
-read), and at the cap it names the `newest` for the next call. Every read is
+20 windows (`readHistoryWindows`, shared with `list-activities`); `search_note` says which (`earliest_record` is the oldest record
+read) and names the `newest` for the next call, as `history_note` does. Every read is
 `GET /athlete/0/wellness` for one window of at most 366 days, with
 `fields=id,ctl,comments` and the score fields, so a year is a small payload;
 `ctl` is there because `fields` drops null values and every record has it, so

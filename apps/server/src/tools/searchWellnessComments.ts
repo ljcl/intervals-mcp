@@ -6,6 +6,13 @@ import {
 } from "../intervalsClient";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import {
+  emptyWindowsNote,
+  HISTORY_WINDOW_DAYS,
+  type HistoryRead,
+  MAX_HISTORY_WINDOWS,
+  readHistoryWindows,
+} from "../utils/historyWindows";
+import {
   addDays,
   dateInputSchema,
   todayLocal,
@@ -49,12 +56,6 @@ Notes:
 `;
 
 const MAX_QUERY_CHARS = 100;
-/** One wellness read covers at most this many days. */
-const WINDOW_DAYS = 366;
-/** The most windows one call reads: about 20 years. */
-const MAX_WINDOWS = 20;
-/** allHistory stops after this many windows in a row with no records. */
-const EMPTY_WINDOWS_TO_STOP = 2;
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 
@@ -205,54 +206,20 @@ export function formatWellnessCommentSearchText(
   return lines.join("\n");
 }
 
-/** The windows a range reads, newest first, each at most 366 days. */
-function windowsFrom(
-  newest: string,
-  oldest: string | null,
-): { oldest: string; newest: string }[] {
-  const windows: { oldest: string; newest: string }[] = [];
-  let end = newest;
-  while (windows.length < MAX_WINDOWS && (oldest == null || end >= oldest)) {
-    const start = addDays(end, -(WINDOW_DAYS - 1));
-    windows.push({
-      oldest: oldest != null && start < oldest ? oldest : start,
-      newest: end,
-    });
-    end = addDays(start, -1);
-  }
-  return windows;
-}
-
 /**
- * Reads the range window by window (newest first) and returns every record.
- * With `allHistory` it stops after two empty windows in a row. Exported
- * for direct testing.
+ * Reads the range window by window (newest first) and returns every record;
+ * `oldest` null is `allHistory`. Exported for direct testing.
  */
 export async function readWellnessComments(
   apiKey: string,
   newest: string,
   oldest: string | null,
   progress: ReportProgress = NO_PROGRESS,
-): Promise<{
-  records: IntervalsWellness[];
-  oldestRead: string;
-  reason: "range" | "no-records" | "cap";
-}> {
-  const records: IntervalsWellness[] = [];
-  let oldestRead = newest;
-  let emptyRun = 0;
-  for (const window of windowsFrom(newest, oldest)) {
+): Promise<HistoryRead<IntervalsWellness>> {
+  return readHistoryWindows(newest, oldest, (window) => {
     progress(`Searching wellness ${window.oldest} to ${window.newest}`);
-    const rows = await getWellnessClient(apiKey, window, {
-      fields: WELLNESS_FIELDS,
-    });
-    records.push(...rows);
-    oldestRead = window.oldest;
-    emptyRun = rows.length === 0 ? emptyRun + 1 : 0;
-    if (oldest == null && emptyRun >= EMPTY_WINDOWS_TO_STOP)
-      return { records, oldestRead, reason: "no-records" };
-  }
-  return { records, oldestRead, reason: oldest != null ? "range" : "cap" };
+    return getWellnessClient(apiKey, window, { fields: WELLNESS_FIELDS });
+  });
 }
 
 /** Today, the default newest, and the refusals; the error is the isError text. */
@@ -277,8 +244,12 @@ function resolveSearchRange({
       error: `❌ newest ${newest} is after today (${today}). Use today or an earlier date.`,
     };
   if (allHistory) return { oldest: null, newest };
-  const oldest = rawOldest ?? addDays(newest, -(WINDOW_DAYS - 1));
-  const rangeError = validateRange(oldest, newest, WINDOW_DAYS * MAX_WINDOWS);
+  const oldest = rawOldest ?? addDays(newest, -(HISTORY_WINDOW_DAYS - 1));
+  const rangeError = validateRange(
+    oldest,
+    newest,
+    HISTORY_WINDOW_DAYS * MAX_HISTORY_WINDOWS,
+  );
   if (rangeError) return { error: `❌ ${rangeError.message}` };
   return { oldest, newest };
 }
@@ -314,7 +285,11 @@ export const searchWellnessCommentsTool = {
     }
 
     try {
-      const { records, oldestRead, reason } = await readWellnessComments(
+      const {
+        rows: records,
+        oldestRead,
+        reason,
+      } = await readWellnessComments(
         apiKey,
         range.newest,
         range.oldest,
@@ -329,10 +304,10 @@ export const searchWellnessCommentsTool = {
       const searchNote =
         reason === "no-records"
           ? earliest
-            ? `Searched all history: the earliest wellness record is ${earliest}.`
+            ? emptyWindowsNote(oldestRead, earliest, "wellness record")
             : `No wellness records from ${oldestRead} to ${range.newest}.`
           : reason === "cap"
-            ? `Stopped at the ${MAX_WINDOWS}-year cap, so days before ${oldestRead} were not searched. For them, call again with newest ${addDays(oldestRead, -1)}.`
+            ? `Stopped at the ${MAX_HISTORY_WINDOWS}-year cap, so days before ${oldestRead} were not searched. For them, call again with newest ${addDays(oldestRead, -1)}.`
             : null;
 
       const base: WellnessCommentSearchResponse = {

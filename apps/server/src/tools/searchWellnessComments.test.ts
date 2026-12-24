@@ -117,13 +117,13 @@ describe("readWellnessComments", () => {
   it("stops all history after two empty windows in a row", async () => {
     // Records in the first and third windows; the second is a gap year.
     serve([day("2026-01-01"), day("2024-06-01")]);
-    const { records, oldestRead, reason } = await readWellnessComments(
+    const { rows, oldestRead, reason } = await readWellnessComments(
       "key",
       "2026-09-24",
       null,
     );
     expect(mockedGetWellness).toHaveBeenCalledTimes(5);
-    expect(records.map((r) => r.id)).toEqual(["2026-01-01", "2024-06-01"]);
+    expect(rows.map((r) => r.id)).toEqual(["2026-01-01", "2024-06-01"]);
     expect(reason).toBe("no-records");
     expect(oldestRead).toBe("2021-09-21");
   });
@@ -283,7 +283,7 @@ describe("searchWellnessCommentsTool.execute", () => {
     expect(sc.match_count).toBe(2);
     expect(sc.earliest_record).toBe("2025-05-05");
     expect(sc.search_note).toBe(
-      "Searched all history: the earliest wellness record is 2025-05-05.",
+      `Stopped at ${sc.oldest} after two years in a row with no wellness record; the earliest found is 2025-05-05. For anything older, call again with newest ${addDays(sc.oldest, -1)}.`,
     );
   });
 

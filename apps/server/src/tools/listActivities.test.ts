@@ -201,6 +201,9 @@ describe("formatActivityListText", () => {
       matched: 2,
       truncated: false,
       search: null,
+      sort: "newest",
+      history_note: null,
+      strava_unchecked: 0,
       units: LIST_UNITS,
       activities: [run, stub],
     });
@@ -233,6 +236,9 @@ describe("formatActivityListText", () => {
       matched: 2,
       truncated: false,
       search: null,
+      sort: "newest",
+      history_note: null,
+      strava_unchecked: 0,
       units: LIST_UNITS,
       activities: [swim, ride],
     }).split("\n");
@@ -262,6 +268,9 @@ describe("formatActivityListText", () => {
       matched: 3,
       truncated: false,
       search: null,
+      sort: "newest",
+      history_note: null,
+      strava_unchecked: 0,
       units: LIST_UNITS,
       activities,
     });
@@ -277,6 +286,9 @@ describe("formatActivityListText", () => {
       matched: 1,
       truncated: false,
       search: null,
+      sort: "newest",
+      history_note: null,
+      strava_unchecked: 0,
       units: LIST_UNITS,
     } as const;
 
@@ -316,6 +328,9 @@ describe("formatActivityListText", () => {
       matched: 2,
       truncated: false,
       search: null,
+      sort: "newest",
+      history_note: null,
+      strava_unchecked: 0,
       units: LIST_UNITS,
       activities: [
         mapActivitySummary(session),
@@ -337,6 +352,9 @@ describe("formatActivityListText", () => {
       matched: 5,
       truncated: true,
       search: null,
+      sort: "newest",
+      history_note: null,
+      strava_unchecked: 0,
       units: LIST_UNITS,
       activities: [run],
     });
@@ -360,6 +378,9 @@ describe("formatActivityListText", () => {
       matched: 0,
       truncated: false,
       search: null,
+      sort: "newest",
+      history_note: null,
+      strava_unchecked: 0,
       units: LIST_UNITS,
       activities: [],
     });
@@ -500,6 +521,9 @@ describe("listActivitiesTool.execute", () => {
       matched: 0,
       truncated: false,
       search: null,
+      sort: "newest",
+      history_note: null,
+      strava_unchecked: 0,
       units: LIST_UNITS,
       activities: [],
     });
@@ -783,7 +807,7 @@ describe("listActivitiesTool.execute search", () => {
     );
 
     expect(result.content[0]!.text).toContain(
-      "search returns at most 200 matches, the most recent first; narrow the query, or list a date window without search (oldest/newest, up to 366 days) with nameContains to reach older ones.",
+      "search returns at most 200 matches, the most recent first; narrow the query, or call without search, with nameContains and allHistory: true, to reach older ones.",
     );
   });
 
@@ -1003,5 +1027,381 @@ describe("textExcerpt", () => {
 
   it("returns null when the text does not hold the needle", () => {
     expect(textExcerpt("calf tight", "knee")).toBeNull();
+  });
+});
+
+describe("list-activities filters", () => {
+  const make = (
+    id: string,
+    date: string,
+    extra: Partial<IntervalsActivity>,
+  ): IntervalsActivity => ({
+    ...fixture[0]!,
+    id,
+    name: "Club run",
+    type: "Run",
+    start_date_local: `${date}T07:00:00`,
+    trainer: null,
+    race: false,
+    gear: null,
+    ...extra,
+  });
+
+  // Newest first, as the client returns them.
+  const rows = [
+    make("i1", "2026-09-20", { distance: 10_000, gear: { id: "111" } }),
+    make("i2", "2026-09-19", { distance: 26_000, gear: { id: "222" } }),
+    make("i3", "2026-09-18", { distance: 21_100, race: true }),
+    make("i4", "2026-09-17", { distance: 8_000, trainer: true, race: null }),
+    make("i5", "2026-09-16", { distance: null, type: "WeightTraining" }),
+    make("i6", "2026-09-15", { distance: 0, gear: { id: "222" } }),
+    make("i7", "2026-09-14", {
+      distance: 26_000,
+      race: true,
+      gear: { id: "222" },
+    }),
+    // Listed as 25.00 km, so a 25 km bound takes it either way.
+    make("i8", "2026-09-13", { distance: 24_996 }),
+  ];
+
+  type Input = Parameters<typeof listActivitiesTool.execute>[0];
+  const run = (input: Input) => listActivitiesTool.execute(input, "key");
+  const ids = (result: Awaited<ReturnType<typeof run>>) =>
+    result.structuredContent?.activities.map((a) => a.id);
+
+  /** Serves `all`, filtered to each requested window, as intervals.icu does. */
+  const serve = (all: IntervalsActivity[]) =>
+    mockedListActivities.mockImplementation(async (_key, range) =>
+      all.filter((a) => {
+        const date = a.start_date_local.slice(0, 10);
+        return date >= range.oldest && date <= range.newest;
+      }),
+    );
+
+  beforeEach(() => {
+    mockedListActivities.mockReset();
+    mockedSearch.mockReset();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-09-24T12:00:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const cases: [string, Input, string[]][] = [
+    ["minDistanceKm", { minDistanceKm: 25 }, ["i2", "i7", "i8"]],
+    ["minDistanceKm 0", { minDistanceKm: 0 }, "i1 i2 i3 i4 i7 i8".split(" ")],
+    ["maxDistanceKm", { maxDistanceKm: 10 }, ["i1", "i4"]],
+    ["a distance band", { minDistanceKm: 20, maxDistanceKm: 25 }, ["i3", "i8"]],
+    ["race: true", { race: true }, ["i3", "i7"]],
+    ["race: false", { race: false }, "i1 i2 i4 i5 i6 i8".split(" ")],
+    ["gearId", { gearId: "222" }, ["i2", "i6", "i7"]],
+    ["indoor: true", { indoor: true }, ["i4"]],
+    ["indoor: false", { indoor: false }, "i1 i2 i3 i5 i6 i7 i8".split(" ")],
+    [
+      "all together",
+      {
+        type: "runs",
+        minDistanceKm: 25,
+        maxDistanceKm: 30,
+        race: true,
+        gearId: "222",
+        indoor: false,
+      },
+      ["i7"],
+    ],
+  ];
+
+  it.each(cases)("filters a window by %s", async (_name, input, expected) => {
+    serve(rows);
+    const result = await run(input);
+    expect(ids(result)).toEqual(expected);
+    expect(result.structuredContent?.matched).toBe(expected.length);
+  });
+
+  it.each(cases)("filters a search by %s", async (_name, input, expected) => {
+    mockedSearch.mockResolvedValueOnce(rows);
+    const result = await run({ search: "club", ...input });
+    expect(ids(result)).toEqual(expected);
+    expect(mockedListActivities).not.toHaveBeenCalled();
+  });
+
+  it("combines a filter with nameContains and textContains", async () => {
+    serve([
+      ...rows,
+      make("i9", "2026-09-12", {
+        name: "Sunday long",
+        description: "Knee fine",
+        distance: 30_000,
+      }),
+    ]);
+    const result = await run({
+      minDistanceKm: 25,
+      nameContains: "sunday",
+      textContains: "knee",
+    });
+    expect(ids(result)).toEqual(["i9"]);
+  });
+
+  it("sorts longest first, ties newest first, and no distance last", async () => {
+    serve(rows);
+    const result = await run({ sort: "longest" });
+    expect(ids(result)).toEqual("i2 i7 i8 i3 i1 i4 i5 i6".split(" "));
+    expect(result.structuredContent?.sort).toBe("longest");
+    expect(result.content[0]!.text.split("\n")[0]).toBe(
+      "Activities 2026-08-28 to 2026-09-24, longest first: showing 8 of 8",
+    );
+  });
+
+  it("repeats every filter in the next-page hint", async () => {
+    serve(rows);
+    const filters = {
+      type: "runs",
+      minDistanceKm: 5,
+      maxDistanceKm: 30,
+      race: false,
+      indoor: false,
+    };
+    const listed = await run({ ...filters, nameContains: "club", limit: 1 });
+    expect(listed.structuredContent?.matched).toBe(3);
+    expect(listed.content[0]!.text).toContain(
+      'For the 2 older matches, call again with type: "runs", nameContains: "club", minDistanceKm: 5, maxDistanceKm: 30, race: false, indoor: false, oldest: 2026-08-28, newest: 2026-09-20.',
+    );
+
+    mockedSearch.mockResolvedValueOnce(rows);
+    const searched = await run({ search: "club", gearId: "222", limit: 1 });
+    expect(searched.content[0]!.text).toContain(
+      'For the 2 older matches, call again with search: "club", gearId: "222", newest: 2026-09-19.',
+    );
+  });
+
+  it("never names a date in the longest-first hint", async () => {
+    serve(rows);
+    const result = await run({ type: "runs", sort: "longest", limit: 2 });
+    const hint = result.content[0]!.text.split("\n").at(-1);
+    expect(hint).toBe(
+      'The 5 matches not shown are no longer than these. To see them, raise limit (up to 200) or narrow the filters (a lower maxDistanceKm reaches the shorter ones), over the same dates, with type: "runs", sort: "longest".',
+    );
+    expect(result.structuredContent?.matched).toBe(7);
+  });
+
+  it("offers no maxDistanceKm when only activities with no distance are left", async () => {
+    serve(rows.filter((a) => !a.distance));
+    const result = await run({ sort: "longest", limit: 1 });
+    expect(result.content[0]!.text).toContain(
+      'raise limit (up to 200) or narrow the filters, over the same dates, with sort: "longest".',
+    );
+  });
+
+  it("does not offer a higher limit when the response size cut the page", async () => {
+    const many = Array.from({ length: 300 }, (_, i) =>
+      make(`i${1000 + i}`, addDays("2026-09-24", -i), {
+        distance: 5_000 + i * 10,
+      }),
+    );
+    serve(many);
+    const result = await run({
+      oldest: "2025-10-01",
+      sort: "longest",
+      limit: 199,
+    });
+    const s = result.structuredContent!;
+    expect(s.count).toBeLessThan(199);
+    expect(s.matched).toBe(300);
+    expect(responseSize(result.content[0]!.text, s)).toBeLessThanOrEqual(
+      RESPONSE_BUDGET_CHARS,
+    );
+    expect(result.content[0]!.text).toContain(
+      "To see them, narrow the filters",
+    );
+    expect(result.content[0]!.text).not.toContain("raise limit");
+  });
+
+  it("says which filters were applied when nothing matched", async () => {
+    serve(rows);
+    const result = await run({ type: "runs", minDistanceKm: 50, race: true });
+    expect(result.content[0]!.text).toBe(
+      'Activities 2026-08-28 to 2026-09-24: showing 0 of 0\nNo activity matched type: "runs", minDistanceKm: 50, race: true.',
+    );
+  });
+
+  it("counts the Strava stubs a filter cannot judge instead of guessing", async () => {
+    // A stub carries little more than its id, date and source.
+    const stub = {
+      id: "99",
+      start_date_local: "2026-09-21T07:00:00",
+      source: "STRAVA",
+    } as IntervalsActivity;
+    serve([stub, ...rows]);
+    const inputs: [Input, string[]][] = [
+      [{ type: "runs", minDistanceKm: 25 }, ["i2", "i7", "i8"]],
+      [{ race: false, indoor: false }, "i1 i2 i5 i6 i8".split(" ")],
+      [{ gearId: "111" }, ["i1"]],
+      [
+        { nameContains: "club", textContains: "club", maxDistanceKm: 8 },
+        ["i4"],
+      ],
+      [{ textContains: "tempo" }, []],
+    ];
+    for (const [input, expected] of inputs) {
+      const result = await run(input);
+      expect(ids(result)).toEqual(expected);
+      expect(result.structuredContent?.strava_unchecked).toBe(1);
+      expect(result.content[0]!.text).toContain(
+        "1 activity synced from Strava could not be checked against the filters and is not listed",
+      );
+    }
+
+    // With no filter the stub is listed, and a known miss is not counted.
+    const all = await run({});
+    expect(ids(all)).toContain("99");
+    expect(all.structuredContent?.strava_unchecked).toBe(0);
+    serve([
+      { ...stub, type: "Ride" },
+      { ...stub, id: "98", type: "Ride" },
+    ]);
+    const runs = await run({ type: "runs", minDistanceKm: 25 });
+    expect(runs.structuredContent?.strava_unchecked).toBe(0);
+    const long = await run({ minDistanceKm: 25 });
+    expect(long.content[0]!.text).toContain("2 activities synced from Strava");
+  });
+
+  it("rejects a reversed distance band", async () => {
+    const result = await run({ minDistanceKm: 20, maxDistanceKm: 10 });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain(
+      "minDistanceKm (20) is more than maxDistanceKm (10)",
+    );
+    expect(mockedListActivities).not.toHaveBeenCalled();
+  });
+
+  describe("allHistory", () => {
+    const old = make("i50", "2024-05-01", { distance: 32_000 });
+
+    it("finds runs older than 366 days and reports each window", async () => {
+      serve([...rows, old]);
+      const progress = vi.fn();
+      const result = await listActivitiesTool.execute(
+        { allHistory: true, minDistanceKm: 25.5 },
+        "key",
+        progress,
+      );
+
+      expect(ids(result)).toEqual(["i2", "i7", "i50"]);
+      const windows = mockedListActivities.mock.calls.map(([, r]) => r);
+      // An empty window, the 2024 run, then two empty windows to stop.
+      expect(windows).toHaveLength(5);
+      expect(windows[0]).toEqual({
+        oldest: "2025-09-24",
+        newest: "2026-09-24",
+      });
+      expect(progress.mock.calls.map(([m]) => m)).toEqual(
+        windows.map((w) => `Listing activities ${w.oldest} to ${w.newest}`),
+      );
+      const s = result.structuredContent!;
+      expect(s.oldest).toBe(windows.at(-1)!.oldest);
+      expect(s.history_note).toBe(
+        `Stopped at ${s.oldest} after two years in a row with no activity; the earliest found is 2024-05-01. For anything older, call again with newest ${addDays(s.oldest, -1)}.`,
+      );
+      expect(result.content[0]!.text).toContain(s.history_note);
+      expect(result.content[0]!.text.split("\n")[0]).toBe(
+        `Activities ${s.oldest} to 2026-09-24: showing 3 of 3`,
+      );
+    });
+
+    it("reaches activity older than a gap of two windows with the named call", async () => {
+      serve([...rows, make("i60", "2022-08-20", { distance: 30_000 })]);
+      const first = await run({ allHistory: true, minDistanceKm: 25.5 });
+      expect(ids(first)).toEqual(["i2", "i7"]);
+      const note = first.structuredContent!.history_note!;
+      expect(note).toContain("the earliest found is 2026-09-13");
+
+      const newest = /newest (\S+)\.$/.exec(note)?.[1];
+      const older = await run({
+        allHistory: true,
+        minDistanceKm: 25.5,
+        newest,
+      });
+      expect(ids(older)).toEqual(["i60"]);
+    });
+
+    it("keeps allHistory and the filters in the next-page hint", async () => {
+      serve([...rows, old]);
+      const newest = await run({
+        allHistory: true,
+        minDistanceKm: 25.5,
+        limit: 1,
+      });
+      expect(newest.content[0]!.text).toContain(
+        "For the 2 older matches, call again with minDistanceKm: 25.5, allHistory: true, newest: 2026-09-19.",
+      );
+
+      const longest = await run({
+        allHistory: true,
+        minDistanceKm: 25.5,
+        sort: "longest",
+        limit: 1,
+      });
+      expect(ids(longest)).toEqual(["i50"]);
+      expect(longest.content[0]!.text).toContain(
+        'with minDistanceKm: 25.5, allHistory: true, sort: "longest".',
+      );
+    });
+
+    it("stops at the 20-year cap and names the call for the rest", async () => {
+      mockedListActivities.mockImplementation(async (_key, range) => [
+        make(`i${range.newest}`, range.newest, { distance: 5_000 }),
+      ]);
+      const result = await run({ allHistory: true });
+      expect(mockedListActivities).toHaveBeenCalledTimes(20);
+      const { oldest, history_note } = result.structuredContent!;
+      expect(history_note).toBe(
+        `Stopped at the 20-year cap, so days before ${oldest} were not read. For them, call again with newest ${addDays(oldest, -1)}.`,
+      );
+    });
+
+    it("says so when there is no activity at all", async () => {
+      serve([]);
+      const result = await run({ allHistory: true });
+      expect(mockedListActivities).toHaveBeenCalledTimes(2);
+      expect(result.structuredContent?.history_note).toBe(
+        "No activities from 2024-09-23 to 2026-09-24.",
+      );
+    });
+
+    it("refuses oldest, and a newest after today", async () => {
+      const both = await run({ allHistory: true, oldest: "2020-01-01" });
+      expect(both.isError).toBe(true);
+      expect(both.content[0]!.text).toContain(
+        "allHistory cannot be combined with oldest",
+      );
+
+      const future = await run({ allHistory: true, newest: "2030-01-01" });
+      expect(future.isError).toBe(true);
+      expect(future.content[0]!.text).toContain("is after today (2026-09-24)");
+      expect(mockedListActivities).not.toHaveBeenCalled();
+    });
+
+    it("leaves a search as it is", async () => {
+      mockedSearch.mockResolvedValueOnce(rows);
+      const result = await run({
+        search: "club",
+        allHistory: true,
+        minDistanceKm: 25.5,
+      });
+      expect(ids(result)).toEqual(["i2", "i7"]);
+      expect(result.structuredContent?.history_note).toBeNull();
+      expect(mockedListActivities).not.toHaveBeenCalled();
+    });
+
+    it("translates a failure part way through", async () => {
+      mockedListActivities
+        .mockResolvedValueOnce(rows)
+        .mockRejectedValueOnce(handledRateLimit("listActivities"));
+      const result = await run({ allHistory: true });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain("all history");
+    });
   });
 });

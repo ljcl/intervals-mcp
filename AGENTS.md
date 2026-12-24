@@ -169,6 +169,9 @@ breaking them has shipped bugs — do not work around them locally.
   before): `wellnessBaseline` in `wellnessBaseline.ts`, its wording
   `usualRangeText` in `packages/data`; whether a day has synced:
   `isWellnessSynced` in `tools/getWellness.ts`.
+  Reading all history in 366-day windows, and when it stops:
+  `readHistoryWindows` in `utils/historyWindows.ts` (`list-activities`,
+  `search-wellness-comments`).
   Cadence pace zones and the cadence-against-pace slope: `cadence.ts` in
   `packages/data`. Each pace names its moving time (`moving_time_source`).
   Text tool and app reading different copies is the failure mode these prevent.
