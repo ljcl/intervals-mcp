@@ -208,10 +208,102 @@ describe("get-corridor-efforts", () => {
       gap_min_per_km: "3:42",
       average_hr: 150,
     });
-    expect(stored!.trend).toMatchObject({ verdict: "slower" });
-    expect(text).toContain("Trend: median 4:12 over the newest 2");
+    expect(stored!.trend).toBeNull();
     expect(text).toContain(
       "History: 6 outdoor GPS runs, complete back to 2025-03-01.",
+    );
+  });
+
+  it("counts the runs that follow most of it but miss an end or leave the line", async () => {
+    const paths = [
+      EAST,
+      // Turns off 200 m before the end.
+      [
+        [0, 0],
+        [1300, 0],
+        [1300, 900],
+      ],
+      AWAY,
+      // Beside the line: timed, though it is over 20 m off it.
+      [
+        [0, 25],
+        [2000, 25],
+      ],
+      WEST,
+      // Past both ends, but round a block on the way.
+      [
+        [0, 0],
+        [900, 0],
+        [900, 80],
+        [980, 80],
+        [980, 0],
+        [2000, 0],
+      ],
+    ] as Metres[][];
+    const ids = ["i5", "i4", "i3", "i2", "i1", "i0"];
+    const use = (n: number[]) => {
+      vi.mocked(listActivities).mockResolvedValue(n.map((i) => row(ids[i]!)));
+      vi.mocked(getActivityStreams).mockImplementation(async (_key, id) =>
+        pathStreams(paths[ids.indexOf(id)]!),
+      );
+    };
+    use([0, 1, 2, 3, 4]);
+    const some = await call({ corridor: "River path" });
+    expect(some.out.corridors[0]).toMatchObject({
+      partial_runs: 1,
+      directions: [{ total: 2 }, { total: 1 }],
+    });
+    expect(some.text).toContain(
+      "1 more run follows 80% or more of this line but misses an end or leaves the line on the way, so it is not timed.",
+    );
+    const one = await call({ id: "i5" });
+    expect(one.out.corridors[0]!.partial_runs).toBeNull();
+    expect(one.text).not.toContain("80% or more");
+
+    use([0, 2, 3]);
+    const all = await call({ corridor: "River path" });
+    expect(all.out.corridors[0]!.partial_runs).toBe(0);
+    expect(all.text).not.toContain("80% or more");
+
+    use([1]);
+    const only = await call({ corridor: "River path" });
+    expect(only.out.corridors[0]).toMatchObject({
+      partial_runs: 1,
+      directions: [],
+    });
+    expect(only.text).toContain("  1 run follows 80% or more of this line");
+
+    use([1, 5]);
+    const both = await call({ corridor: "River path" });
+    expect(both.out.corridors[0]).toMatchObject({
+      partial_runs: 2,
+      directions: [],
+    });
+    expect(both.text).toContain(
+      "No run in the history follows it all the way from end to end.",
+    );
+    expect(both.text).toContain(
+      "2 runs follow 80% or more of this line but miss an end or leave the line on the way, so they are not timed.",
+    );
+  });
+
+  it("says that the trend leaves stops out, and gives both medians", async () => {
+    const days = ["06", "05", "04", "03", "02", "01"];
+    vi.mocked(listActivities).mockResolvedValue(
+      days.map((d) => ({
+        ...row("i3"),
+        id: `t${d}`,
+        start_date_local: `2026-10-${d}T07:00:00`,
+      })),
+    );
+    vi.mocked(getActivityStreams).mockImplementation(async (_key, id) =>
+      pathStreams(EAST, {
+        stops: id > "t03" ? [{ at_m: 900, seconds: 40 }] : [],
+      }),
+    );
+    const { text } = await call({ corridor: "River path" });
+    expect(text).toContain(
+      "Trend, stops left out: median 4:10 over the newest 3, 4:10 over the 3 before: level (with stops 4:50 and 4:10)",
     );
   });
 
@@ -244,7 +336,7 @@ describe("get-corridor-efforts", () => {
     expect(out.history).toEqual({ scope: "all", from: null, waiting: 1 });
     expect(text).toContain("History: 1 outdoor GPS run, not complete yet.");
     expect(out.warnings).toEqual([
-      "The track history is still being filled: 1 older run is not in it yet.",
+      "The track history is still being filled: 1 older run is not in it yet. Counts, ranks, bests and trends can change until it is done: ask again later.",
     ]);
   });
 
@@ -323,7 +415,7 @@ describe("get-corridor-efforts", () => {
     const away = await call({ id: "i2" });
     expect(away.out.count).toBe(0);
     expect(away.text).toContain(
-      "i2 covered none of the 1 saved corridors from end to end.",
+      "i2 followed none of the 1 saved corridors all the way from end to end.",
     );
 
     vi.mocked(getActivity).mockResolvedValue({
@@ -337,7 +429,9 @@ describe("get-corridor-efforts", () => {
     vi.mocked(listActivities).mockResolvedValue([]);
     const none = await call({ corridor: "River path" });
     expect(none.out.corridors[0]!.directions).toEqual([]);
-    expect(none.text).toContain("No run in the history covers River path");
+    expect(none.text).toContain(
+      "No run in the history follows it all the way from end to end.",
+    );
     expect(none.text).toContain("History: no outdoor GPS run to look at.");
   });
 
@@ -349,7 +443,7 @@ describe("get-corridor-efforts", () => {
     const { out } = await call({ corridor: "River path" });
     expect(out.warnings).toEqual([
       "1 recent run had no GPS track and was left out.",
-      "The track history is still being built: for now it goes back to 2026-09-20.",
+      "The track history is still being built: for now it goes back to 2026-09-20. Counts, ranks, bests and trends can change until it is done: ask again later.",
     ]);
   });
 

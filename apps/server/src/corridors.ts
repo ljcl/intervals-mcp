@@ -54,7 +54,7 @@ export function linesOverlap(a: RouteTrack, b: RouteTrack): boolean {
 export const MAX_FOUND = 10;
 export const FOUND_NEAR_M = 5000;
 /** A run covers a line when it follows this share of its samples. */
-export const COVER_SHARE = 0.8;
+const COVER_SHARE = 0.8;
 export const MIN_CORRIDOR_M = 200;
 
 /** The words of a name as a set, so "Glebe  foreshore" and "glebe Foreshore" are one name. */
@@ -90,20 +90,23 @@ export function corridorHint<T extends { name: string }>(
   );
 }
 
-/** Loaded runs (indices of the follower index) that follow at least {@link COVER_SHARE} of a track. */
+/** Loaded runs (as indices of the follower index) that follow at least {@link COVER_SHARE} of a track, either way and not always in one go: a looser rule than {@link corridorPasses}. */
 export function coveringRuns(
   track: RouteTrack,
   followers: (track: RouteTrack, cap?: number) => Set<number>[],
-): number {
+): number[] {
   const sets = followers(track);
-  if (sets.length === 0) return 0;
   const counts = new Map<number, number>();
   for (const s of sets)
     for (const r of s) counts.set(r, (counts.get(r) ?? 0) + 1);
-  let n = 0;
-  for (const c of counts.values()) if (c >= COVER_SHARE * sets.length) n++;
-  return n;
+  return [...counts]
+    .filter(([, c]) => c >= COVER_SHARE * sets.length)
+    .map(([run]) => run);
 }
+
+/** The rule of {@link coveringRuns} in words. */
+export const followsMost = (runs: number) =>
+  `${runs === 1 ? "follows" : "follow"} ${COVER_SHARE * 100}% or more`;
 
 /** From per-sample known flags: [from_m, to_m] of each stretch of at least FOUND_MIN_M, gaps of up to FOUND_GAP_M carried. */
 export function knownStretches(flags: boolean[]): Array<[number, number]> {
@@ -192,7 +195,7 @@ export function foundStretches(
         from_km: Math.round(from_m / 10) / 100,
         to_km: Math.round(to_m / 10) / 100,
         length_m: Math.round(trackLength(track)),
-        runs: coveringRuns(track, followers),
+        runs: coveringRuns(track, followers).length,
         start: track.coordinates[0]!,
         end: track.coordinates.at(-1)!,
         track,

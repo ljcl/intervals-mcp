@@ -2958,7 +2958,7 @@ const CorridorEntrySchema = z.object({
     .int()
     .nullable()
     .describe(
-      "Runs that follow it, of those in history; null from manage-corridors, which reads no history",
+      "Runs that follow 80% or more of it, either way, of those in history; get-corridor-efforts times only the ones that follow it all the way from end to end, so it can list fewer; null from manage-corridors, which reads no history",
     ),
   distance_m: z
     .number()
@@ -3138,7 +3138,12 @@ export const RunHeatmapOutputSchema = z.object({
       z.object({
         route_id: z.string(),
         name: z.string(),
-        runs: z.number().int().describe("Runs on the map that follow it"),
+        runs: z
+          .number()
+          .int()
+          .describe(
+            "Runs on the map that follow 80% or more of it, either way; get-corridor-efforts times only the ones that follow it all the way from end to end, so it can list fewer",
+          ),
       }),
     )
     .describe("The saved corridors, most runs first"),
@@ -3160,6 +3165,13 @@ export const CorridorEffortsOutputSchema = z.object({
         ranks: z
           .boolean()
           .describe("False for a corridor too short to rank (under 400 m)"),
+        partial_runs: z
+          .number()
+          .int()
+          .nullable()
+          .describe(
+            "Runs in history that follow 80% or more of it but miss an end or leave the line on the way, so they are not timed; null when an activity was asked about",
+          ),
         directions: z
           .array(
             z.object({
@@ -3189,16 +3201,18 @@ export const CorridorEffortsOutputSchema = z.object({
               trend: z
                 .object({
                   recent_efforts: z.number().int(),
-                  recent_median_s: z.number().int(),
+                  recent_median_s: z.number().int().describe("Elapsed"),
+                  recent_median_moving_s: z.number().int(),
                   earlier_efforts: z.number().int(),
-                  earlier_median_s: z.number().int(),
+                  earlier_median_s: z.number().int().describe("Elapsed"),
+                  earlier_median_moving_s: z.number().int(),
                   verdict: EffortVerdictEnum.describe(
-                    "The recent median against the earlier one",
+                    "The recent median moving time against the earlier one",
                   ),
                 })
                 .nullable()
                 .describe(
-                  "The newer half of the ranked efforts against the older half; null under 4",
+                  "The newer half of the ranked efforts against the older half; null under 6",
                 ),
               efforts: z
                 .array(CorridorEffortSchema)

@@ -364,6 +364,22 @@ function decodeTrack(file: TrackFile): TimedTrack {
   };
 }
 
+/**
+ * A run's track from its streams exactly as {@link readTrack} gives it once
+ * the index has stored it, so an answer does not move when the fill gets to a
+ * run. Null without GPS.
+ */
+export function indexedTrack(
+  activity: TimedTrackActivity,
+  streams: TimedStreams,
+): TimedTrack | null {
+  const track = storedTrack(activity, streams);
+  return (
+    track &&
+    decodeTrack(encodeTrack(track, { analyzed: null, corrected: false }))
+  );
+}
+
 async function makeDir(): Promise<string> {
   const dir = tracksDir();
   await mkdir(dir, { recursive: true, mode: 0o700 });

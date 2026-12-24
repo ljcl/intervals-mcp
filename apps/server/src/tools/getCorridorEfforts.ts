@@ -5,7 +5,9 @@ import {
   type DirectionEfforts,
   type Effort,
   MIN_RANKED_M,
+  MIN_TREND_EFFORTS,
 } from "../corridorEfforts";
+import { coveringRuns, followsMost } from "../corridors";
 import { formatDuration, formatSigned } from "../formatters";
 import { getActivity } from "../intervalsClient";
 import { type RouteTrack } from "../mapAnchors";
@@ -13,6 +15,7 @@ import { placeNear } from "../osmIndex";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import { findCorridor, versionTrack } from "../routeBuilder";
 import { trackLength } from "../routeGeometry";
+import { lineFollowers } from "../routeScore";
 import {
   CorridorNotFoundError,
   isRouteId,
@@ -62,9 +65,12 @@ lists the corridors; manage-corridors saves one.
 
 Notes:
 - An effort covers the corridor from end to end and stays within 30 m of its
-  line. A run that laps it, or goes there and back, has several.
+  line. A run that laps it, or goes there and back, has several. partial_runs
+  counts the runs that follow most of it but miss an end or leave the line
+  on the way: not timed.
 - Ranked by elapsed time, stops included, and each direction on its own: the
-  two are never compared.
+  two are never compared. The trend compares moving time, from ${MIN_TREND_EFFORTS} ranked
+  efforts up.
 - Efforts within the time it takes to run 15 m are level, not faster or
   slower: GPS cannot separate them. Say so rather than naming a winner.
 - No rank on a corridor under ${MIN_RANKED_M} m, or for a pass that starts or stops
@@ -185,6 +191,14 @@ function corridorLines(c: CorridorOut, ofRun: boolean): string[] {
     lines.push(
       `  Under ${MIN_RANKED_M} m, so GPS error is too large a share of the time to rank efforts.`,
     );
+  if (c.directions.length === 0)
+    lines.push(
+      "  No run in the history follows it all the way from end to end.",
+    );
+  if (c.partial_runs)
+    lines.push(
+      `  ${c.partial_runs} ${c.directions.length > 0 ? "more " : ""}run${c.partial_runs === 1 ? "" : "s"} ${followsMost(c.partial_runs)} of this line but ${c.partial_runs === 1 ? "misses an end or leaves the line on the way, so it is" : "miss an end or leave the line on the way, so they are"} not timed.`,
+    );
   for (const d of c.directions) {
     const places =
       d.from_place && d.to_place ? ` (${d.from_place} to ${d.to_place})` : "";
@@ -196,7 +210,7 @@ function corridorLines(c: CorridorOut, ofRun: boolean): string[] {
       lines.push(`    Latest: ${effortLine(d.latest, d.ranked)}`);
     if (d.trend)
       lines.push(
-        `    Trend: median ${formatDuration(d.trend.recent_median_s)} over the newest ${d.trend.recent_efforts}, ${formatDuration(d.trend.earlier_median_s)} over the ${d.trend.earlier_efforts} before: ${d.trend.verdict}`,
+        `    Trend, stops left out: median ${formatDuration(d.trend.recent_median_moving_s)} over the newest ${d.trend.recent_efforts}, ${formatDuration(d.trend.earlier_median_moving_s)} over the ${d.trend.earlier_efforts} before: ${d.trend.verdict} (with stops ${formatDuration(d.trend.recent_median_s)} and ${formatDuration(d.trend.earlier_median_s)})`,
       );
     lines.push(ofRun ? "    This run:" : "    Efforts, newest first:");
     for (const e of d.efforts) lines.push(`      ${effortLine(e, d.ranked)}`);
@@ -265,6 +279,16 @@ export const getCorridorEffortsTool = {
         const line = versionTrack(route, latestVersion(route));
         progress(`Timing runs on ${route.name}`);
         let directions = await corridorHistory(runs, line);
+        let partial_runs: number | null = null;
+        if (args.id === undefined) {
+          const timedIds = new Set(
+            directions.flatMap((d) => d.efforts.map((e) => e.activity_id)),
+          );
+          partial_runs = coveringRuns(
+            line,
+            lineFollowers(runs.map((r) => r.track)),
+          ).filter((i) => !timedIds.has(runs[i]!.id)).length;
+        }
         if (run) {
           const { id } = run;
           directions = directions
@@ -279,6 +303,7 @@ export const getCorridorEffortsTool = {
           name: route.name,
           length_m: Math.round(trackLength(line)),
           ranks: trackLength(line) >= MIN_RANKED_M,
+          partial_runs,
           directions: directions.map((d) => ({
             ...d,
             this_run: run ? d.efforts.length : null,
@@ -319,15 +344,13 @@ export const getCorridorEffortsTool = {
           warnings: notes,
         };
         const lines = corridors.flatMap((c) =>
-          c.directions.length > 0
-            ? corridorLines(c, activityId !== null)
-            : [`No run in the history covers ${c.name} (${c.route_id}).`],
+          corridorLines(c, activityId !== null),
         );
         if (run && corridors.length === 0)
           lines.push(
             asked.length === 0
               ? "No saved corridors; manage-corridors add saves one."
-              : `${activityId} covered none of the ${asked.length} saved corridors from end to end.`,
+              : `${activityId} followed none of the ${asked.length} saved corridors all the way from end to end.`,
           );
         lines.push(reachText(loaded));
         for (const w of notes) lines.push(`Warning: ${w}`);

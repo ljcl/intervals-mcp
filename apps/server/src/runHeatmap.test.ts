@@ -472,6 +472,7 @@ describe("loadRunHeatmap", () => {
     expect(data.warnings).toEqual([
       expect.stringMatching(/not the whole range.*5 older.*TRACK_INDEX=on/),
     ]);
+    expect(data.warnings[0]).not.toContain("Ask again");
     expect(getActivityStreams).toHaveBeenCalledTimes(40);
   });
 
@@ -489,13 +490,15 @@ describe("loadRunHeatmap", () => {
     expect((await loadRunHeatmap("k", YEAR)).structured).toMatchObject({
       runs: 43,
       not_drawn: 2,
-      warnings: [expect.stringMatching(/2 older .* still filling/)],
+      warnings: [
+        expect.stringMatching(/2 older .* still filling .* Ask again later/),
+      ],
     });
     await rm(join(dir, "tracks"), { recursive: true });
     expect((await loadRunHeatmap("k", YEAR)).structured).toMatchObject({
       runs: 40,
       not_drawn: 5,
-      warnings: [expect.stringMatching(/still filling/)],
+      warnings: [expect.stringMatching(/still filling .* Ask again later/)],
     });
   });
 
@@ -514,7 +517,7 @@ describe("loadRunHeatmap", () => {
     ]);
     expect(loaded.data.corridors[0]!.path.length).toBeGreaterThan(1);
     expect(heatmapLines(loaded).join("\n")).toMatch(
-      /River path \(c\w+\): 3 runs/,
+      /River path \(c\w+\): 3 runs follow 80% or more of it/,
     );
   });
 

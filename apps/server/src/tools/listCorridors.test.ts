@@ -223,6 +223,7 @@ describe("list-corridors", () => {
     const text = (result as { content: { text: string }[] }).content[0]!.text;
     expect(text).toContain("No run passes that.");
     expect(text).toContain("Warning: The track history is still being filled");
+    expect(text).toContain("5 runs follow 80% or more of it");
   });
 
   describe("through", () => {

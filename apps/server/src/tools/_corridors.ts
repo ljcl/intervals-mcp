@@ -1,5 +1,5 @@
 /** What the corridor tools share: which corridors a run covered, and what list-corridors and manage-corridors report for one. */
-import { corridorPasses, coveringRuns } from "../corridors";
+import { corridorPasses, coveringRuns, followsMost } from "../corridors";
 import { haversineMeters, type LatLng, type RouteTrack } from "../mapAnchors";
 import { routeOsmStats } from "../osmIndex";
 import { versionTrack } from "../routeBuilder";
@@ -44,7 +44,7 @@ export function corridorEntry(
     path_share: stats ? Math.round(stats.path_share * 100) / 100 : null,
     one_way: route.one_way ?? false,
     from_run,
-    runs: followers ? coveringRuns(track, followers) : null,
+    runs: followers ? coveringRuns(track, followers).length : null,
     distance_m: near
       ? Math.round(
           Math.min(...track.coordinates.map((p) => haversineMeters(p, near))),
@@ -63,7 +63,10 @@ export function corridorLine(c: CorridorEntry): string {
   const parts = [`${km(c.length_m)} km`];
   if (c.path_share !== null)
     parts.push(`${Math.round(c.path_share * 100)}% paths`);
-  if (c.runs !== null) parts.push(`${c.runs} runs`);
+  if (c.runs !== null)
+    parts.push(
+      `${c.runs} run${c.runs === 1 ? "" : "s"} ${followsMost(c.runs)} of it`,
+    );
   if (c.distance_m !== null) parts.push(`${km(c.distance_m)} km away`);
   if (c.one_way) parts.push("one-way");
   if (c.from_run)

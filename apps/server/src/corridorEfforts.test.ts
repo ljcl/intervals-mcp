@@ -191,7 +191,11 @@ describe("compareTimes", () => {
 });
 
 describe("rankEfforts", () => {
-  const rank = async (times: number[], unranked: number[] = []) => {
+  const rank = async (
+    times: number[],
+    unranked: number[] = [],
+    stops: number[] = [],
+  ) => {
     const [pass] = await efforts(STRAIGHT);
     return rankEfforts(
       times.map((elapsed_s, i) => ({
@@ -199,6 +203,7 @@ describe("rankEfforts", () => {
         activity_id: `i${i}`,
         date: `2026-10-0${i + 1}`,
         elapsed_s,
+        moving_s: elapsed_s - (stops[i] ?? 0),
         unranked: unranked.includes(i)
           ? "starts 40 m inside the corridor"
           : null,
@@ -222,12 +227,56 @@ describe("rankEfforts", () => {
     expect(
       column(d, "previous").map((p) => p && [p.change_s, p.verdict]),
     ).toEqual([[18, "slower"], [2, "level"], [-10, "faster"], null]);
-    expect(d.trend).toEqual({
-      recent_efforts: 2,
-      recent_median_s: 261,
-      earlier_efforts: 2,
-      earlier_median_s: 255,
-      verdict: "slower",
+  });
+
+  it("compares moving time in the trend, and elapsed time in the ranks", async () => {
+    // The same running, with longer stops in the newer half.
+    const level = await rank(
+      [250, 252, 251, 290, 282, 301],
+      [],
+      [0, 0, 0, 40, 30, 50],
+    );
+    expect(level.trend).toEqual({
+      recent_efforts: 3,
+      recent_median_s: 290,
+      recent_median_moving_s: 251,
+      earlier_efforts: 3,
+      earlier_median_s: 251,
+      earlier_median_moving_s: 251,
+      verdict: "level",
+    });
+    expect(column(level, "rank")).toEqual([6, 4, 5, 1, 1, 1]);
+    // Quicker running behind a long stop.
+    const faster = await rank(
+      [250, 252, 251, 290, 282, 301],
+      [],
+      [0, 0, 0, 60, 50, 70],
+    );
+    expect(faster.trend?.verdict).toBe("faster");
+  });
+
+  it("gives no trend from under 6 ranked efforts", async () => {
+    expect((await rank([250, 250, 250, 290, 290])).trend).toBeNull();
+    expect((await rank([250, 250, 250, 290, 290, 290], [0])).trend).toBeNull();
+    expect((await rank([250, 250, 250, 290, 290, 290])).trend?.verdict).toBe(
+      "slower",
+    );
+  });
+
+  it("leaves an effort with no moving time out of the trend", async () => {
+    const still = [0, 0, 0, 250, 250, 250];
+    const six = await rank([250, 250, 250, 250, 250, 250], [], still);
+    expect(six).toMatchObject({ ranked: 6, trend: null });
+    const more = await rank(
+      [250, 250, 250, 250, 250, 250, 250],
+      [],
+      [0, 0, 0, 0, 0, 0, 250],
+    );
+    expect(more.trend).toMatchObject({
+      recent_efforts: 3,
+      recent_median_moving_s: 250,
+      earlier_efforts: 3,
+      verdict: "level",
     });
   });
 

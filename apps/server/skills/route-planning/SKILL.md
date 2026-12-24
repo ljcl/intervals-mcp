@@ -73,6 +73,9 @@ find a line to save as a corridor.
   with the run's `id`, `from_km` and `to_km`.
 - When `view-run-heatmap` gives `not_drawn` above 0, tell the athlete that
   the map is not the whole range, and from which date it starts (`from`).
+- While the server fills its track history (`history.waiting` above 0), the
+  corridor counts can still grow. Give the `from` date with them, and say
+  that a later answer can be fuller.
 - Deleting a corridor cannot be undone. Name the corridor and wait for a yes
   before you call `manage-corridors` with `delete`. A client that can show a
   form also asks the athlete to confirm it.

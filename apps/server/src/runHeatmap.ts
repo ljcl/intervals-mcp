@@ -14,7 +14,7 @@ import {
   type RunHeatmapData,
 } from "@intervals-mcp/data";
 import { type z } from "zod";
-import { coveringRuns } from "./corridors";
+import { coveringRuns, followsMost } from "./corridors";
 import { haversineMeters, type LatLng, type RouteTrack } from "./mapAnchors";
 import { placeNear } from "./osmIndex";
 import { NO_PROGRESS, type ReportProgress } from "./progress";
@@ -382,7 +382,7 @@ function partialNote({ runs, waiting, index }: RunsBetween): string | null {
     case "failed":
       return `This is not the whole range: ${missing}, because the server cannot read or write its track history. Its log says why.`;
     default:
-      return `This is not the whole range yet: ${missing}, because the server is still filling its track history.`;
+      return `This is not the whole range yet: ${missing}, because the server is still filling its track history. Ask again later for a fuller map.`;
   }
 }
 
@@ -476,7 +476,7 @@ async function savedCorridors(
   return routes
     .map((route) => {
       const track = versionTrack(route, latestVersion(route));
-      return { route, track, runs: coveringRuns(track, followers) };
+      return { route, track, runs: coveringRuns(track, followers).length };
     })
     .sort((a, b) => b.runs - a.runs);
 }
@@ -504,7 +504,9 @@ export function heatmapLines({ structured: s }: LoadedHeatmap): string[] {
   if (s.corridors.length > 0) {
     lines.push("Saved corridors:");
     for (const c of s.corridors)
-      lines.push(`${c.name} (${c.route_id}): ${count(c.runs, "run")}`);
+      lines.push(
+        `${c.name} (${c.route_id}): ${count(c.runs, "run")} ${followsMost(c.runs)} of it`,
+      );
   }
   for (const warning of s.warnings) lines.push(`Warning: ${warning}`);
   return lines;

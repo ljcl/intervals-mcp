@@ -34,7 +34,7 @@ known), and stretches their recent runs repeat that are not saved yet,
 for "which corridors do I have near
 the office?" or "what do I keep running that I have not named?". Each
 corridor gives its route_id, length, share on paths, how many runs
-follow it and how far it is from the search point.
+follow most of it and how far it is from the search point.
 
 through (one or two places) lists the newest 10 runs through them as well
 ("when did I last run past the lighthouse?").

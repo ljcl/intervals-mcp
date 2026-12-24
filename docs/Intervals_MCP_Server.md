@@ -303,7 +303,7 @@ With `sameRoute`, `same_route.history` says what was searched: `recent` is at
 most 40 runs in 180 days, `all` is every run in the server's track history.
 Say "in the last 180 days" for `recent`, never "the first time". While
 `waiting` is above 0 the history is still being filled, so give its `from`
-date with the answer.
+date with the answer, and say that a later answer can be fuller.
 
 #### Times on a saved corridor
 
@@ -317,6 +317,10 @@ covered. It ranks by elapsed time, and never one direction against the other.
   only when `scope` is `all` and `waiting` is 0.
 - The list mixes easy and hard runs. Before you call a change fitness, look at
   the heart rate, the efficiency and the temperature.
+- `trend` compares moving time, stops left out, and needs 6 ranked efforts.
+- `partial_runs` counts runs that follow most of the corridor but miss an end
+  or leave the line on the way. They are not timed, so `list-corridors` can
+  count more runs.
 - An effort with `unranked` has a time but no place in the order. Give the
   reason, not a rank.
 
@@ -741,6 +745,9 @@ find a line to save as a corridor.
   with the run's `id`, `from_km` and `to_km`.
 - When `view-run-heatmap` gives `not_drawn` above 0, tell the athlete that
   the map is not the whole range, and from which date it starts (`from`).
+- While the server fills its track history (`history.waiting` above 0), the
+  corridor counts can still grow. Give the `from` date with them, and say
+  that a later answer can be fuller.
 - Deleting a corridor cannot be undone. Name the corridor and wait for a yes
   before you call `manage-corridors` with `delete`. A client that can show a
   form also asks the athlete to confirm it.
