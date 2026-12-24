@@ -758,13 +758,23 @@ const CASES: Record<string, SizeCase[]> = {
       },
       setup: longRunStreams,
     },
+    {
+      // For get-corridor-efforts below: matching 25 runs to 20 km took over 5 s in CI.
+      label: "save km 0-2 of a 4 h run",
+      args: {
+        action: "add",
+        name: "short stretch",
+        activity: { id: ID, from_km: 0, to_km: 2 },
+      },
+      setup: longRunStreams,
+    },
   ],
   "list-corridors": [{ label: "no history", args: { near: "37.79,-122.39" } }],
   "get-corridor-efforts": [
     {
-      // The corridor that the manage-corridors case above saved.
+      // The corridor that the second manage-corridors case above saved.
       label: "25 efforts, the newest 20 listed",
-      args: { corridor: "response size" },
+      args: { corridor: "short stretch" },
       setup: () => {
         longRunStreams();
         vi.mocked(client.listActivities).mockImplementation(
