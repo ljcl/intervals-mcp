@@ -496,7 +496,8 @@ no rule uses it as a baseline or in an average.
 The weekly efficiency counts steady runs only. Which runs are steady is
 `isRepSession` in `repSession.ts`, which `list-activities` also asks before it
 names reps: intervals.icu groups 1 km auto-laps like reps, and counting groups
-left those runs out of the trend (#581).
+left those runs out of the trend (#581). A steady run cut into uneven laps by
+walk breaks and crossings is steady there too.
 
 An activity with no `icu_training_load` adds 0 to every load sum, and
 intervals.icu's own `atlLoad` has nothing for it either, so whole-body ATL and
@@ -739,8 +740,11 @@ the run's own peak, which made an easy run read as hard. The lap path drops
 sliver laps rather than the whole lap set (the 15 s minimum only for an
 unlabelled lap; a WORK lap with any speed is never a sliver), and needs 2 blocks of consecutive
 fast laps with slower laps between; `selectCleanWorkLaps` holds the lap
-rules, including the stricter test for 1 km or 1 mile auto-laps and the cut
-of a slow warm-up or cool-down lap at the edge of the first or last block.
+rules, including the stricter test for 1 km or 1 mile auto-laps, the cut
+of a slow warm-up or cool-down lap at the edge of the first or last block, and
+the refusal of a steady run that walk breaks cut into uneven stretches. The
+fast factor itself stays on the median lap: a time-weighted median would be the
+rep pace of a session that is mostly reps.
 
 **Similar sessions have one definition.** `intervalSimilarity.ts` holds the
 typical reps (within 20% of the median rep time), the interval-search band

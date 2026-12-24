@@ -120,6 +120,21 @@ const AUTO_LAP_SHARE = 0.7;
 export const AUTO_LAP_MIN_BLOCKS = 3;
 export const AUTO_LAP_FAST_FACTOR = 1.15;
 /**
+ * A steady run cut by walk breaks and crossings: the short slow laps pull the
+ * median lap speed down, so its ordinary running reads as fast. With no
+ * labels to say otherwise, this many laps whose fast blocks take this share of
+ * the lap time, differ this much in length and hardly repeat are not reps. Two
+ * sets of equal reps and a pyramid repeat their lengths. A ladder does not: with
+ * short recoveries and no long warm-up it looks the same, and is missed.
+ */
+const BROKEN_RUN_MIN_LAPS = 10;
+const BROKEN_RUN_FAST_SHARE = 0.8;
+const BROKEN_RUN_LENGTH_RATIO = 4;
+/** Most blocks, as a share, that may have another of the same time. */
+const BROKEN_RUN_MAX_REPEATED = 0.5;
+/** Block times within this fraction of the longer one are the same. */
+const SAME_TIME_TOLERANCE = 0.05;
+/**
  * At the outer edge of the first and the last fast block, a lap slower than
  * this fraction of the other blocks' median speed is a warm-up or
  * cool-down lap, not part of a rep. With walk or slow-jog recoveries the
@@ -412,6 +427,32 @@ function blockSpeed(block: IntervalLap[]): number {
   return time > 0 ? distance / time : 0;
 }
 
+const totalSeconds = (laps: IntervalLap[]): number =>
+  laps.reduce((sum, lap) => sum + lap.movingTimeS, 0);
+
+/**
+ * True when the fast blocks are uneven stretches of one steady run between
+ * short slow laps ({@link BROKEN_RUN_MIN_LAPS}).
+ */
+function isBrokenSteadyRun(
+  laps: IntervalLap[],
+  blocks: IntervalLap[][],
+): boolean {
+  if (laps.length < BROKEN_RUN_MIN_LAPS) return false;
+  const times = blocks.map(totalSeconds);
+  const repeated = times.filter((a, i) =>
+    times.some(
+      (b, j) =>
+        i !== j && Math.abs(a - b) <= SAME_TIME_TOLERANCE * Math.max(a, b),
+    ),
+  );
+  return (
+    repeated.length <= BROKEN_RUN_MAX_REPEATED * times.length &&
+    totalSeconds(blocks.flat()) >= BROKEN_RUN_FAST_SHARE * totalSeconds(laps) &&
+    Math.max(...times) > BROKEN_RUN_LENGTH_RATIO * Math.min(...times)
+  );
+}
+
 /** The upper median: for an even count, the higher of the two middle values. */
 function upperMedian(values: number[]): number {
   return [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
@@ -466,7 +507,8 @@ export interface CleanLapSet {
  * because a fast auto-lap is often only a downhill km. With 3 or more
  * blocks, a slow lap at the outer edge of the first or the last block is a
  * warm-up or cool-down lap, and it is cut before the cluster test
- * ({@link EDGE_LAP_SPEED_FACTOR}).
+ * ({@link EDGE_LAP_SPEED_FACTOR}). Without both labels, uneven stretches that
+ * take most of the run are not reps ({@link BROKEN_RUN_MIN_LAPS}).
  */
 export function selectCleanWorkLaps(laps: IntervalLap[]): CleanLapSet | null {
   const ordered = [...laps].sort((a, b) => a.lapIndex - b.lapIndex);
@@ -548,6 +590,8 @@ export function selectCleanWorkLaps(laps: IntervalLap[]): CleanLapSet | null {
         between.every((lap) => lap.type === "RECOVERY")
       ? "agree"
       : "disagree";
+
+  if (labels === "none" && isBrokenSteadyRun(valid, blocks)) return null;
 
   const autoLaps = isAutoLapSet(valid);
   if (autoLaps && labels !== "agree") {
@@ -691,9 +735,10 @@ export function lapsShowRepSession(
   const laps = intervals.map(toIntervalLap);
   const clean = selectCleanWorkLaps(laps);
   if (!clean) return false;
-  const seconds = (set: IntervalLap[]) =>
-    set.reduce((sum, lap) => sum + lap.movingTimeS, 0);
-  if (seconds(clean.blocks.flat()) < REP_SESSION_MIN_SHARE * seconds(laps))
+  if (
+    totalSeconds(clean.blocks.flat()) <
+    REP_SESSION_MIN_SHARE * totalSeconds(laps)
+  )
     return false;
   if (clean.labels === "agree" || !isEqualLapSet(laps)) return true;
   const graded = laps.map((lap, i) => ({

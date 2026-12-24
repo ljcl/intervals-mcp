@@ -781,6 +781,102 @@ describe("computeIntervalAnalysis — lap path", () => {
     expect(repsFromLaps(structuredLaps.slice(0, 2))).toBeNull();
   });
 
+  describe("a steady run cut by walk breaks", () => {
+    // Invented: uneven stretches near 6:00 /km, short slow laps between.
+    const broken: [number, number][] = [
+      [2400, 864],
+      [60, 55],
+      [900, 322],
+      [55, 50],
+      [120, 100],
+      [3000, 1086],
+      [52, 40],
+      [600, 215],
+      [90, 80],
+      [1800, 650],
+      [150, 110],
+      [60, 45],
+      [450, 163],
+      [200, 130],
+      [2700, 967],
+    ];
+    const lapsOf = (type: (i: number) => string) =>
+      broken.map(([d, s], i) => lap(i + 1, d, s, { type: type(i) }));
+    const allWork = lapsOf(() => "WORK");
+
+    it("does not take its uneven stretches for reps", () => {
+      expect(repsFromLaps(allWork)).toBeNull();
+      const analysis = computeIntervalAnalysis(
+        buildStreams([easy(4800)]),
+        allWork,
+      );
+      expect(analysis.isIntervals).toBe(false);
+      expect(analysis.reps).toEqual([]);
+    });
+
+    it("believes WORK/RECOVERY labels that match the laps", () => {
+      const labelled = lapsOf((i) =>
+        broken[i]![0] >= 450 ? "WORK" : "RECOVERY",
+      );
+      expect(repsFromLaps(labelled)).toHaveLength(7);
+    });
+
+    it("still reads stretches of similar length as reps", () => {
+      const even = broken.map(([d, s], i) =>
+        d >= 450
+          ? lap(i + 1, 1500, 540, { type: "WORK" })
+          : lap(i + 1, d, s, { type: "WORK" }),
+      );
+      expect(repsFromLaps(even)).toHaveLength(7);
+    });
+
+    it.each([
+      ["with a warm-up and a cool-down", 600],
+      ["with only a short jog at each end", 45],
+    ])("still reads a pyramid with jogs as reps, %s", (_, edgeS) => {
+      const rows = [1, 2, 3, 4, 5, 4, 3, 2, 1].flatMap((m) => [
+        [m * 250, m * 60] as const,
+        [100, 45] as const,
+      ]);
+      const edge = [edgeS * 2.5, edgeS] as const;
+      const laps = [edge, ...rows.slice(0, -1), edge].map(([d, s], i) =>
+        lap(i + 1, d, s, { type: "WORK" }),
+      );
+      expect(repsFromLaps(laps)).toHaveLength(9);
+    });
+
+    /** All-WORK reps [distance m, time s] with a walk around each. */
+    const withWalks = (reps: [number, number][], walkS: number) => {
+      const walk: [number, number] = [walkS * 1.5, walkS];
+      return [walk, ...reps.flatMap((rep) => [rep, walk])].map(([d, s], i) =>
+        lap(i + 1, d, s, { type: "WORK" }),
+      );
+    };
+    const minutes = (...mins: number[]) =>
+      mins.map((m): [number, number] => [m * 250, m * 60]);
+    const repeat = (n: number, rep: [number, number]) =>
+      Array.from({ length: n }, () => rep);
+
+    it.each<[string, [number, number][], number]>([
+      [
+        "5 x 1 km and 4 x 200 m",
+        [...repeat(5, [1000, 240]), ...repeat(4, [200, 45])],
+        30,
+      ],
+      [
+        "3 x 10 min and 4 x 30 s",
+        [...minutes(10, 10, 10), ...repeat(4, [130, 30])],
+        60,
+      ],
+      ["20 min and 4 x 1 min", minutes(20, 1, 1, 1, 1), 60],
+      ["a pyramid", minutes(1, 2, 3, 4, 5, 4, 3, 2, 1), 30],
+      ["four blocks of different lengths", minutes(15, 10, 5, 3), 60],
+    ])("still reads %s with short walks as reps", (_, reps, walkS) => {
+      const laps = withWalks(reps, walkS);
+      expect(repsFromLaps(laps)).toHaveLength(reps.length);
+    });
+  });
+
   describe("warm-up and cool-down laps at the edge (#84)", () => {
     /** Laps from [distance m, moving time s] pairs, in order. */
     const sequence = (...specs: Array<[number, number]>) =>
@@ -1185,6 +1281,23 @@ describe("lapsShowRepSession (#582)", () => {
         [1000, 340],
       ]),
     ).toBe(false);
+  });
+
+  it("does not take a steady run cut by walk breaks for reps", () => {
+    const rows: Row[] = [
+      [2400, 864],
+      [60, 55],
+      [900, 322],
+      [30, 28],
+      [3000, 1086],
+      [120, 100],
+      [600, 215],
+      [90, 80],
+      [1800, 650],
+    ];
+    // 5 stretches and 6 slow laps, so the median lap is a slow one.
+    const laps: Row[] = [...rows, [150, 110], [60, 45]];
+    expect(shows(laps, "Run", times(11, "WORK"))).toBe(false);
   });
 
   it("does not take downhill kilometres for reps", () => {
