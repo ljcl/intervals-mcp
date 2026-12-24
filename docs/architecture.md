@@ -131,10 +131,14 @@ never per-tool.
   message. A text read would replace the bytes that are not valid UTF-8.
 - `FetchClient` stops the upstream work of a cancelled call scope; see
   "Cancellation".
-- Two clients share the class: `intervalsApi` (intervals.icu, all athlete
+- Four clients share the class: `intervalsApi` (intervals.icu, all athlete
   data, through `intervalsClient.ts`) and `orsApi` (OpenRouteService routing
   and geocoding, `orsClient.ts`, paced 1.5 s apart for its 40 a minute, 10 s
-  cap, one retry). Do not add a client for data intervals.icu holds.
+  cap, one retry), `tileApi` (map tiles, `mapTiles.ts`) and `openMeteoApi`
+  (air quality and UV, `openMeteoClient.ts`, two 2 s attempts, at most 5 s in all,
+  kept an hour, used only while `AIR_QUALITY` is on; an answer with no usable value
+  is not kept, and a failed request is remembered for a minute). Do not add a client for data
+  intervals.icu holds.
 - A request with `readOnly: true` is a POST that changes nothing (ORS routing,
   which takes a body): it retries and caches like a GET, and its body is part of
   the cache key. Without the flag a POST is a write and is never retried.

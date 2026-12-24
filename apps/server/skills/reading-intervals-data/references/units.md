@@ -18,7 +18,8 @@
 - **Heart rate** is in beats per minute.
 - **Weather** is in °C, wind in km/h, and rain and snow in mm. In
   `get-run-conditions` rain is the total of one 3-hour step (`*_mm_per_3h`), not
-  a rate per hour.
+  a rate per hour. PM2.5 and ozone there are in µg/m³, and the UV index has no
+  unit.
 - **Load** is intervals.icu's own training-load unit
   (`icu_training_load`), summed or averaged per day or week, depending on
   the tool.
