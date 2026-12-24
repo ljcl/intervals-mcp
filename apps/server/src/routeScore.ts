@@ -225,7 +225,8 @@ export const KNOWN_STEP_M = 10;
 /** Headings within 30 degrees, either way. */
 const KNOWN_HEADING_COS = Math.cos(Math.PI / 6);
 
-interface Sample {
+/** A point of a line and its unit heading, in metres east and north of an origin. */
+export interface LineSample {
   x: number;
   y: number;
   dx: number;
@@ -233,7 +234,7 @@ interface Sample {
 }
 
 /** 10 m samples with unit headings, in metres east and north of `origin`. */
-function samples(track: RouteTrack, origin: LatLng): Sample[] {
+export function lineSamples(track: RouteTrack, origin: LatLng): LineSample[] {
   const n = Math.floor(trackLength(track) / KNOWN_STEP_M);
   if (n < 1) return [];
   const xy = Array.from({ length: n + 1 }, (_, i) =>
@@ -253,6 +254,41 @@ const sampleCount = (track: RouteTrack) => {
   return n < 1 ? 0 : n + 1;
 };
 
+/** Samples of one origin, each with a tag, found by the one rule for "on the same line": within KNOWN_MATCH_M, heading within 30 degrees either way. */
+export class LineGrid {
+  private readonly cells = new Map<
+    string,
+    Array<{ sample: LineSample; tag: number }>
+  >();
+
+  private static cell(v: number): number {
+    return Math.floor(v / KNOWN_MATCH_M);
+  }
+
+  add(sample: LineSample, tag: number): void {
+    const key = `${LineGrid.cell(sample.x)},${LineGrid.cell(sample.y)}`;
+    const list = this.cells.get(key);
+    if (list) list.push({ sample, tag });
+    else this.cells.set(key, [{ sample, tag }]);
+  }
+
+  /** Whether `test` holds for the tag of a sample on the same line as `s`; it stops at the first. */
+  some(s: LineSample, test: (tag: number) => boolean): boolean {
+    const cx = LineGrid.cell(s.x);
+    const cy = LineGrid.cell(s.y);
+    for (let i = cx - 1; i <= cx + 1; i++)
+      for (let j = cy - 1; j <= cy + 1; j++)
+        for (const { sample: o, tag } of this.cells.get(`${i},${j}`) ?? [])
+          if (
+            Math.hypot(o.x - s.x, o.y - s.y) <= KNOWN_MATCH_M &&
+            Math.abs(o.dx * s.dx + o.dy * s.dy) >= KNOWN_HEADING_COS &&
+            test(tag)
+          )
+            return true;
+    return false;
+  }
+}
+
 /**
  * A line index over `tracks`, built once: for each 10 m sample of a track,
  * the indices of `tracks` with a sample within KNOWN_MATCH_M heading within
@@ -267,30 +303,14 @@ export function lineFollowers(
   if (!origin)
     return (track) =>
       Array.from({ length: sampleCount(track) }, () => new Set<number>());
-  const cell = (v: number) => Math.floor(v / KNOWN_MATCH_M);
-  const grid = new Map<string, Array<Sample & { run: number }>>();
+  const grid = new LineGrid();
   tracks.forEach((t, r) => {
-    for (const s of samples(t, origin)) {
-      const key = `${cell(s.x)},${cell(s.y)}`;
-      const item = { ...s, run: r };
-      const list = grid.get(key);
-      if (list) list.push(item);
-      else grid.set(key, [item]);
-    }
+    for (const s of lineSamples(t, origin)) grid.add(s, r);
   });
   return (track, cap = Number.POSITIVE_INFINITY) =>
-    samples(track, origin).map((s) => {
+    lineSamples(track, origin).map((s) => {
       const seen = new Set<number>();
-      for (let i = cell(s.x) - 1; i <= cell(s.x) + 1; i++)
-        for (let j = cell(s.y) - 1; j <= cell(s.y) + 1; j++)
-          for (const o of grid.get(`${i},${j}`) ?? [])
-            if (
-              seen.size < cap &&
-              !seen.has(o.run) &&
-              Math.hypot(o.x - s.x, o.y - s.y) <= KNOWN_MATCH_M &&
-              Math.abs(o.dx * s.dx + o.dy * s.dy) >= KNOWN_HEADING_COS
-            )
-              seen.add(o.run);
+      grid.some(s, (run) => seen.add(run).size >= cap);
       return seen;
     });
 }

@@ -6,9 +6,17 @@
  * the tool's text names the colours. With basemap tiles (`mapTiles.ts`
  * fetches them; {@link planRouteMap} says which), the route is drawn on
  * the map, faded so the line stands out; without them, on a plain grid.
+ * The run heatmap's picture is made the same way ({@link renderHeatmapPng}).
  * Pure: pixels in, PNG bytes out (node:zlib for the deflate).
  */
 import { deflateSync } from "node:zlib";
+import {
+  HEAT_COLORS,
+  HEAT_CORRIDOR_COLORS,
+  heatStep,
+  type RunHeatmapData,
+  unpackHeatLine,
+} from "@intervals-mcp/data";
 import { paeth, type RgbImage } from "./pngDecode";
 import { type RouteMapData } from "./routeMapData";
 
@@ -249,21 +257,47 @@ function mercator([lat, lng]: [number, number]): [number, number] {
 }
 
 /**
- * Fits the track (and a compared version) into the picture in Web
- * Mercator, the projection of map tiles: with tiles, at the closest whole
- * zoom it fits (up to {@link MAX_TILE_ZOOM}), so tiles are drawn at their
- * own size; without, at the exact scale that fills the picture. Null when
- * the track has fewer than two points.
+ * Fits the track (and a compared version) into the picture; null when the
+ * track has fewer than two points.
  */
 export function planRouteMap(
   data: RouteMapData,
   withTiles: boolean,
 ): StaticMapPlan | null {
   if (data.coordinates.length < 2) return null;
-  const all = [
-    ...data.coordinates,
-    ...(data.route?.compare?.coordinates ?? []),
-  ].map(mercator);
+  return planPoints(
+    [...data.coordinates, ...(data.route?.compare?.coordinates ?? [])],
+    withTiles,
+  );
+}
+
+/** Fits the heatmap's opening area into the picture; null without a line. */
+export function planHeatmap(
+  data: RunHeatmapData,
+  withTiles: boolean,
+): StaticMapPlan | null {
+  if (!data.focus) return null;
+  const [[west, south], [east, north]] = data.focus;
+  return planPoints(
+    [
+      [south, west],
+      [north, east],
+    ],
+    withTiles,
+  );
+}
+
+/**
+ * Fits points into the picture in Web Mercator, the projection of map tiles:
+ * with tiles, at the closest whole zoom they fit (up to
+ * {@link MAX_TILE_ZOOM}), so tiles are drawn at their own size; without, at
+ * the exact scale that fills the picture.
+ */
+function planPoints(
+  points: Array<[number, number]>,
+  withTiles: boolean,
+): StaticMapPlan {
+  const all = points.map(mercator);
   const xs = all.map((p) => p[0]);
   const ys = all.map((p) => p[1]);
   const minX = Math.min(...xs);
@@ -308,24 +342,16 @@ export function planRouteMap(
   return { zoom, left, top, tiles };
 }
 
-/**
- * The route as a PNG, or null when it has fewer than two points. With
- * `tiles` (every tile {@link planRouteMap} named for tiles, by
- * {@link tileKey}), on the map; without, on a grid.
- */
-export function renderRoutePng(
-  data: RouteMapData,
-  tiles: ReadonlyMap<string, RgbImage> | null = null,
-): Uint8Array | null {
-  const plan = planRouteMap(data, tiles !== null);
-  if (!plan) return null;
-  const points = data.coordinates;
+type Tiles = ReadonlyMap<string, RgbImage>;
+type Path = Array<[number, number]>;
+
+/** The picture with its tiles, or its grid without them, and the map's points on it. */
+function startPicture(plan: StaticMapPlan, tiles: Tiles | null) {
   const world = TILE_SIZE * 2 ** plan.zoom;
   const project = (point: [number, number]): [number, number] => {
     const [x, y] = mercator(point);
     return [x * world - plan.left, y * world - plan.top];
   };
-
   const canvas = new Canvas(STATIC_MAP_WIDTH, STATIC_MAP_HEIGHT);
   if (tiles) {
     for (const tile of plan.tiles) {
@@ -339,10 +365,8 @@ export function renderRoutePng(
     for (let y = 0; y < STATIC_MAP_HEIGHT; y += 64)
       canvas.line(0, y, STATIC_MAP_WIDTH, y, 1, GRID);
   }
-
-  const xy = points.map(project);
   const polyline = (
-    path: Array<[number, number]>,
+    path: Path,
     from: number,
     to: number,
     width: number,
@@ -358,6 +382,54 @@ export function renderRoutePng(
       canvas.line(x0, y0, x1, y1, width, colour);
     }
   };
+  return { canvas, project, polyline };
+}
+
+const rgb = (hex: string): Rgb => [
+  Number.parseInt(hex.slice(1, 3), 16),
+  Number.parseInt(hex.slice(3, 5), 16),
+  Number.parseInt(hex.slice(5, 7), 16),
+];
+
+/**
+ * The run heatmap's opening area as a PNG: every line in its step's colour,
+ * the busiest on top, and the saved corridors as an outline beside them. Null
+ * without a line.
+ */
+export function renderHeatmapPng(
+  data: RunHeatmapData,
+  tiles: Tiles | null = null,
+): Uint8Array | null {
+  const plan = planHeatmap(data, tiles !== null);
+  if (!plan) return null;
+  const { canvas, project, polyline } = startPicture(plan, tiles);
+  for (const { path } of data.corridors) {
+    const xy = path.map(project);
+    polyline(xy, 0, xy.length, 10, rgb(HEAT_CORRIDOR_COLORS.light));
+    polyline(xy, 0, xy.length, 7, WHITE);
+  }
+  for (const packed of data.lines) {
+    const { runs, path } = unpackHeatLine(packed);
+    const step = heatStep(runs);
+    const xy = path.map(project);
+    polyline(xy, 0, xy.length, 2 + step / 3, rgb(HEAT_COLORS.light[step]!));
+  }
+  return encodePng(canvas);
+}
+
+/**
+ * The route as a PNG, or null when it has fewer than two points. With
+ * `tiles` (every tile {@link planRouteMap} named for tiles, by
+ * {@link tileKey}), on the map; without, on a grid.
+ */
+export function renderRoutePng(
+  data: RouteMapData,
+  tiles: Tiles | null = null,
+): Uint8Array | null {
+  const plan = planRouteMap(data, tiles !== null);
+  if (!plan) return null;
+  const { canvas, project, polyline } = startPicture(plan, tiles);
+  const xy = data.coordinates.map(project);
 
   const compare = data.route?.compare;
   if (compare) {

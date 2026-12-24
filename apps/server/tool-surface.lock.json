@@ -27,6 +27,7 @@
     "get-route-map-data": "3fbb62ec5b224fd4",
     "get-route-suggestions-data": "e79fba3ba036d9df",
     "get-run-conditions": "06948cd89d670386",
+    "get-run-heatmap-data": "e68a657d00587658",
     "get-running-dynamics": "8820e62f410fe405",
     "get-running-recap": "2892bd1d07aed28c",
     "get-running-summary": "11dec9bcb8e858d5",
@@ -52,6 +53,7 @@
     "view-fitness-trend": "d9c36ed553027941",
     "view-route-map": "76e205b4617e4eb7",
     "view-route-suggestions": "e97868b31c86c5b9",
+    "view-run-heatmap": "3dec47a9186b4c63",
     "view-training-load": "60beef127ffa794a",
     "view-wellness": "d5248403cc5c63f8"
   }

@@ -98,6 +98,7 @@ matching read tool (for example `get-fitness-trend` or `get-training-load`).
 | `view-cadence-trends` | `get-cadence-trend-data` | Cadence over time: timeline, scatter, zones and overlay views |
 | `view-route-map` | `get-route-map-data` | A GPS track with start and finish markers and optional waypoints. With `id`, `from_km` and `to_km`, only that part of a run, to check it before you save a corridor. With `route_id`, a stored route with a colour per section, km markers, via points, `compare_to_version`, and edits on the map (each one an `amend-route` call). A client without MCP Apps gets a picture |
 | `view-route-suggestions` | `get-route-suggestions-data` | Past and new routes for a planned run, with a picker, an elevation strip and any hill for repeats |
+| `view-run-heatmap` | `get-run-heatmap-data` | Everywhere the athlete ran between `oldest` and `newest` (default the last 12 months), each line coloured by its number of runs, with saved corridors on top. The result gives runs, different kilometres and the most-run places. A client without MCP Apps gets a picture |
 | `view-training-load` | `get-training-load-data` | Weekly volume bars with a trend line and volume-spike weeks, a weekly load line, and Fitness/Fatigue/Form tiles. `runOnly` picks the starting scope, and the chart toggles between whole body and runs only. `newest` shows a past block |
 | `view-compare-activities` | `get-compare-activities-data` | Two activities' streams overlaid, with a delta summary |
 | `view-activity-zones` | `get-activity-zones-data` | Time in zone as bars, for HR and, for a run, pace zones |
@@ -679,6 +680,9 @@ the setting is too high.
 
 `view-route-suggestions` shows the suggestions on a map with a picker.
 `view-route-map` draws a run or a stored route.
+`view-run-heatmap` maps everywhere the athlete ran in a date range, by how
+many runs used each line. Use it for "where have I run this year?" and to
+find a line to save as a corridor.
 
 ### How suggestions are chosen
 
@@ -728,6 +732,8 @@ the setting is too high.
   `applied: false`, a warning and the latest version.
 - To save a stretch as a corridor, check it first with `view-route-map`
   with the run's `id`, `from_km` and `to_km`.
+- When `view-run-heatmap` gives `not_drawn` above 0, tell the athlete that
+  the map is not the whole range, and from which date it starts (`from`).
 - Deleting a corridor cannot be undone. Name the corridor and wait for a yes
   before you call `manage-corridors` with `delete`. A client that can show a
   form also asks the athlete to confirm it.

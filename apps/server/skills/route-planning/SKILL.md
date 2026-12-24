@@ -19,6 +19,9 @@ description: Use to plan where the athlete should run, or to build, change, save
 
 `view-route-suggestions` shows the suggestions on a map with a picker.
 `view-route-map` draws a run or a stored route.
+`view-run-heatmap` maps everywhere the athlete ran in a date range, by how
+many runs used each line. Use it for "where have I run this year?" and to
+find a line to save as a corridor.
 
 ## How suggestions are chosen
 
@@ -68,6 +71,8 @@ description: Use to plan where the athlete should run, or to build, change, save
   `applied: false`, a warning and the latest version.
 - To save a stretch as a corridor, check it first with `view-route-map`
   with the run's `id`, `from_km` and `to_km`.
+- When `view-run-heatmap` gives `not_drawn` above 0, tell the athlete that
+  the map is not the whole range, and from which date it starts (`from`).
 - Deleting a corridor cannot be undone. Name the corridor and wait for a yes
   before you call `manage-corridors` with `delete`. A client that can show a
   form also asks the athlete to confirm it.

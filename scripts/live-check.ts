@@ -647,6 +647,39 @@ async function checkGetCorridorEfforts(): Promise<void> {
   }
 }
 
+async function checkRunHeatmap(): Promise<void> {
+  const name = "view-run-heatmap";
+  try {
+    const result = (await dispatchToolCall(
+      name,
+      {},
+      { client: { rendersApps: true } },
+    )) as {
+      structuredContent?: Record<string, unknown>;
+      isError?: boolean;
+      content?: Array<{ text?: unknown }>;
+    };
+    if (result.isError || !result.structuredContent) {
+      fail(name, errorSummary(result));
+      return;
+    }
+    const d = result.structuredContent as {
+      runs: number;
+      no_gps: number;
+      not_drawn: number;
+      distinct_km: number;
+      places: unknown[];
+    };
+    // Never print a place: it is where the athlete runs.
+    ok(
+      name,
+      `runs=${d.runs} no_gps=${d.no_gps} not_drawn=${d.not_drawn} distinct_km=${d.distinct_km} places=${d.places.length}`,
+    );
+  } catch (error) {
+    fail(name, throwSummary(error));
+  }
+}
+
 async function checkSuggestRunRoute(): Promise<void> {
   const name = "suggest-run-route";
   try {
@@ -1727,6 +1760,7 @@ await checkGetActivityZones();
 await checkCompareActivities();
 await checkGetCorridorEfforts();
 await checkGetHillAnalysis();
+await checkRunHeatmap();
 await checkSuggestRunRoute();
 await checkGetSplitAnalysis();
 await checkGetAerobicAnalysis();

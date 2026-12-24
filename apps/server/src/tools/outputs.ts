@@ -3093,6 +3093,58 @@ const CorridorEffortSchema = z.object({
     .describe("The ranked effort before this one in the same direction"),
 });
 
+/** view-run-heatmap's numbers; the lines go to the app alone. */
+export const RunHeatmapOutputSchema = z.object({
+  oldest: z.string(),
+  newest: z.string(),
+  activity_type: z.string().nullable().describe("Null for every run type"),
+  runs: z.number().int().describe("Runs on the map"),
+  from: z
+    .string()
+    .nullable()
+    .describe("The date of the earliest run on the map; null for none"),
+  no_gps: z
+    .number()
+    .int()
+    .describe("Runs in the range left out: no outdoor GPS track"),
+  not_drawn: z
+    .number()
+    .int()
+    .describe(
+      "Older outdoor runs in the range that the map does not have; above 0 the numbers are not for the whole range, and warnings says why",
+    ),
+  total_km: z.number().describe("The distance of the runs on the map"),
+  distinct_km: z
+    .number()
+    .describe("Kilometres of different lines, each counted once"),
+  places: z
+    .array(
+      z.object({
+        name: z
+          .string()
+          .nullable()
+          .describe(
+            "A park or street; null when the OpenStreetMap index has nothing near",
+          ),
+        lat: z.number(),
+        lng: z.number(),
+        runs: z.number().int(),
+        latest: z.string().describe("The date of the latest run there"),
+      }),
+    )
+    .describe("The most-run places, 1 km or more apart, at most 5"),
+  corridors: z
+    .array(
+      z.object({
+        route_id: z.string(),
+        name: z.string(),
+        runs: z.number().int().describe("Runs on the map that follow it"),
+      }),
+    )
+    .describe("The saved corridors, most runs first"),
+  warnings: z.array(z.string()),
+});
+
 export const CorridorEffortsOutputSchema = z.object({
   activity_id: z
     .string()

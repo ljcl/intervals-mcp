@@ -35,6 +35,7 @@ vi.mock("@modelcontextprotocol/ext-apps/react", async () => {
 // fetched, not what it draws.
 vi.mock("./RouteMap", () => ({ RouteMap: () => null }));
 vi.mock("./SuggestionMap", () => ({ SuggestionMap: () => null }));
+vi.mock("./RunHeatmap", () => ({ RunHeatmap: () => null }));
 
 function fakeHostApp() {
   const calls: ToolCall[] = [];
@@ -89,6 +90,31 @@ describe("route-map main", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     document.body.innerHTML = "";
+    delete document.documentElement.dataset.view;
+  });
+
+  it("fetches the heatmap on the heatmap page, with or without arguments", async () => {
+    document.documentElement.dataset.view = "heatmap";
+    const { calls, sendInput } = await mountApp();
+
+    await sendInput({});
+    expect(calls.at(-1)).toEqual({
+      name: "get-run-heatmap-data",
+      arguments: {},
+    });
+    await sendInput({
+      oldest: "2026-01-01",
+      end_date: "2026-06-30",
+      activity_type: "TrailRun",
+    });
+    expect(calls.at(-1)).toEqual({
+      name: "get-run-heatmap-data",
+      arguments: {
+        oldest: "2026-01-01",
+        newest: "2026-06-30",
+        activityType: "TrailRun",
+      },
+    });
   });
 
   it("waits for the tool result, then fetches the run it pinned", async () => {

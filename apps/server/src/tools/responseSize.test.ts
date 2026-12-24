@@ -912,6 +912,13 @@ const CASES: Record<string, SizeCase[]> = {
   "view-cadence-trends": [{ label: "728 days", args: { days: 728 } }],
   "view-route-map": [{ label: "default", args: { id: ID } }],
   "view-route-suggestions": [{ label: "default", args: {} }],
+  "view-run-heatmap": [
+    { label: "default", args: {} },
+    {
+      label: "ten years",
+      args: { oldest: "2016-10-01", newest: "2026-09-28" },
+    },
+  ],
   "view-training-load": [{ label: "365 days", args: { days: 365 } }],
   "view-fitness-trend": [{ label: "365 days", args: { days: 365 } }],
   "view-activity-zones": [{ label: "default", args: { id: ID } }],

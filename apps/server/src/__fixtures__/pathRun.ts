@@ -1,4 +1,4 @@
-/** A made-up run along straight legs, at one sample a second, for the corridor timing tests. */
+/** A made-up run along straight legs, at one sample a second, for the corridor timing and heatmap tests. */
 import { type IntervalsStream } from "../intervalsClient";
 import { type LatLng } from "../mapAnchors";
 

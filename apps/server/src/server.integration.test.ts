@@ -1284,6 +1284,25 @@ describe("resources/read", () => {
     expect(contents[0]?._meta?.ui?.csp?.connectDomains).toContain(TILE_ORIGIN);
   });
 
+  it("marks the page of the run heatmap, whose arguments look like route suggestions'", async () => {
+    const client = await connectTestClient();
+    const read = async (uri: string) => {
+      const { result } = await client.send("resources/read", { uri });
+      const contents = result?.contents as Array<{
+        text: string;
+        _meta?: { ui?: { csp?: { connectDomains?: string[] } } };
+      }>;
+      return contents[0]!;
+    };
+
+    const heatmap = await read("ui://route-map/heatmap.html");
+    expect(heatmap.text).toMatch(/<html[^>]* data-view="heatmap"/);
+    expect(heatmap._meta?.ui?.csp?.connectDomains).toContain(TILE_ORIGIN);
+    expect((await read(ROUTE_MAP_URI)).text).not.toMatch(
+      /<html[^>]* data-view=/,
+    );
+  });
+
   it("serves the file an export-route link names", async () => {
     const { SUNDAY_ACTIVITY, SUNDAY_ID, sundayStreams } = await import(
       "./__fixtures__/sundayRoute"

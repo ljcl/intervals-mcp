@@ -1,3 +1,4 @@
+import { type RunHeatmapData } from "@intervals-mcp/data";
 import {
   type AppMode,
   AppRoot,
@@ -13,8 +14,9 @@ import { createRoot } from "react-dom/client";
 import { LoadingSkeleton } from "./LoadingSkeleton";
 import { RouteMap } from "./RouteMap";
 import { RouteView } from "./RouteView";
+import { RunHeatmap } from "./RunHeatmap";
 import { SuggestionMap } from "./SuggestionMap";
-import { parseToolArgs } from "./toolArgs";
+import { type PageView, parseToolArgs } from "./toolArgs";
 import {
   type AppArgs,
   type RouteMapData,
@@ -100,26 +102,66 @@ function SuggestionContent({
   );
 }
 
+function HeatmapContent({
+  app,
+  args,
+  hostCtx,
+  mode,
+  viewToolRegistry,
+}: ContentProps & { args: Record<string, unknown> }) {
+  const { data, loading, error, progress, retry } =
+    useServerToolData<RunHeatmapData>(app, "get-run-heatmap-data", { ...args });
+
+  return (
+    <AppShell hostCtx={hostCtx} mode={mode} app={app}>
+      {loading ? (
+        <LoadingSkeleton label="Loading run heatmap" progress={progress} />
+      ) : error || !data ? (
+        <ErrorState
+          message={error ?? "No run heatmap available"}
+          onRetry={retry}
+        />
+      ) : (
+        <RunHeatmap
+          data={data}
+          mode={mode}
+          app={app ?? undefined}
+          viewToolRegistry={viewToolRegistry}
+        />
+      )}
+    </AppShell>
+  );
+}
+
 function AppContent({
   toolArgs,
   ...rest
 }: ContentProps & { toolArgs: AppArgs }) {
   if (!("kind" in toolArgs))
     return <ActivityContent toolArgs={toolArgs} {...rest} />;
-  return toolArgs.kind === "route" ? (
-    <RouteView args={toolArgs} {...rest} />
-  ) : (
-    <SuggestionContent args={toolArgs.args} {...rest} />
-  );
+  switch (toolArgs.kind) {
+    case "route":
+      return <RouteView args={toolArgs} {...rest} />;
+    case "heatmap":
+      return <HeatmapContent args={toolArgs.args} {...rest} />;
+    case "suggestion":
+      return <SuggestionContent args={toolArgs.args} {...rest} />;
+  }
 }
+
+const pageView = document.documentElement.dataset.view as PageView;
 
 function Root() {
   return (
     <AppRoot<AppArgs>
       appInfo={{ name: "Route Map", version: "1.0.0" }}
-      parseToolInput={parseToolArgs}
+      parseToolInput={(raw) => parseToolArgs(raw, pageView)}
       viewTools={VIEW_TOOLS}
-      loading={<LoadingSkeleton />}
+      loading={
+        <LoadingSkeleton
+          label={pageView === "heatmap" ? "Loading run heatmap" : undefined}
+        />
+      }
     >
       {({ app, toolArgs, hostCtx, mode, viewToolRegistry }) => (
         <AppContent

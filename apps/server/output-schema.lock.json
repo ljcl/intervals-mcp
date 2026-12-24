@@ -2545,6 +2545,28 @@
       "locked: boolean",
       "warnings: array"
     ],
+    "view-run-heatmap": [
+      "activity_type: null string",
+      "corridors: array",
+      "corridors[].name: string",
+      "corridors[].route_id: string",
+      "corridors[].runs: integer",
+      "distinct_km: number",
+      "from: null string",
+      "newest: string",
+      "no_gps: integer",
+      "not_drawn: integer",
+      "oldest: string",
+      "places: array",
+      "places[].lat: number",
+      "places[].latest: string",
+      "places[].lng: number",
+      "places[].name: null string",
+      "places[].runs: integer",
+      "runs: integer",
+      "total_km: number",
+      "warnings: array"
+    ],
     "view-wellness": [
       "baseline?.hrv_rmssd_ms.avg_60d: null number",
       "baseline?.hrv_rmssd_ms.avg_7d: null number",

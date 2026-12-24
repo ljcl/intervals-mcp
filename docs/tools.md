@@ -2225,7 +2225,8 @@ the UI renders. `view-compare-activities`/`get-compare-activities-data`,
 `view-training-load`/`get-training-load-data`, `view-activity-chart`/
 `get-activity-streams-raw`, `view-cadence-trends`/`get-cadence-trend-data`,
 `view-route-map`/`get-route-map-data` and
-`view-route-suggestions`/`get-route-suggestions-data` and
+`view-route-suggestions`/`get-route-suggestions-data`,
+`view-run-heatmap`/`get-run-heatmap-data` and
 `view-wellness`/`get-wellness-trend-data` are all ported to intervals.icu.
 
 App tool inputs follow the one scheme (docs/architecture.md, Input validation):
@@ -2239,6 +2240,9 @@ optional `newest`, the same field as the text tool. The old
 through the alias layer, and so are `endDate`, `end_date`, `asOf` and `as_of`
 for `newest`. `view-wellness` and its feed take get-wellness's `oldest` and
 `newest`, with `oldest` defaulting to 29 days before `newest` (a 30-day chart).
+`view-run-heatmap` and its feed take `oldest`, `newest` (at most 3,660 days,
+default the last 365) and `activityType` (`Run` or `TrailRun`; every run type
+without it).
 
 | Tool | Description |
 | ---- | ----------- |
@@ -2250,6 +2254,8 @@ for `newest`. `view-wellness` and its feed take get-wellness's `oldest` and
 | `get-route-map-data` | `[lat, lng]` coordinates from the activity's latlng stream plus index-aligned metric streams and WORK-interval end markers for the route map UI; for a `route_id`, the version's sections, via points, km markers and a compared version (app-only) |
 | `view-route-suggestions` | Map of one planned run's suggested routes: a picker over past and generated routes (at most 3, labels carry the score), an elevation strip and any hill for repeats marked; takes `suggest-run-route`'s arguments except `days` (MCP App) |
 | `get-route-suggestions-data` | One planned run's candidate routes as route-map payloads (coordinates, distance and altitude streams, hill and via markers, and the text's numbers per candidate) for the suggestion mode of the route-map UI; an argument error comes back as a message payload, not an error (app-only) |
+| `view-run-heatmap` | Map of everywhere the athlete ran in a range: each line coloured by how many runs used it, saved corridors outlined, opening on the most-run area; a tap on a line gives its number of runs and the latest one. The result gives runs, runs without GPS, kilometres of different lines and up to 5 most-run places, never the lines. A client without MCP Apps gets a picture. See [Run heatmap](#run-heatmap) (MCP App) |
+| `get-run-heatmap-data` | The heatmap's lines as packed integer deltas with a number of runs and a latest run each, the saved corridors, the opening area and the places, at most 250,000 characters of lines (app-only) |
 | `view-training-load` | Weekly running-volume bars with a rolling trend line, volume-spike warning weeks, a weekly load line, and Fitness/Fatigue/Form tiles; `runOnly` picks the scope load and CTL/ATL/TSB cover, and a Whole body/Runs only toggle in the card switches it, caching each side; `newest` ends the chart on a past date, and a past partial week is labelled partial. Its text adds a `Scope:` line (whole-body with the activity types, or run-only, and where CTL/ATL came from) and a `Current (as of DATE): CTL x / ATL y / TSB +z` line when fitness is known (`End of window` and a `Past window:` line for a past window); its `Load:` total is the payload's `totals.load` (MCP App) |
 | `get-training-load-data` | Per-week volume, trend value, warning flags, weekly load, and current CTL/ATL/TSB for the training-load UI; `runOnly` (default false) switches load and CTL/ATL/TSB between whole-body and run-only, while volume and spike warnings stay run-based (app-only) |
 | `view-compare-activities` | Interactive overlay of two activities' streams on a shared distance/time axis with a delta summary (MCP App) |
@@ -2313,6 +2319,9 @@ Then the data:
   the call. Images and files ride in the result's `attachments`,
   which the `tools/call` handler appends to `content`; the text logic above
   reads text blocks only.
+- `view-run-heatmap` attaches a picture in the same way
+  (`renderHeatmapPicture`, `renderHeatmapPng`): the most-run area, one
+  colour scale, saved corridors with a teal outline.
 - `view-cadence-trends` has no twin; its own lines are the data
   (`cadenceTrendLines`, `cadenceTrendData.ts`): each run's date, name,
   id, distance, pace and cadence (the 60 newest, with a count of the rest), the
@@ -2344,8 +2353,28 @@ than calling the map empty, and lists waypoints without the map legend.
 | `view-activity-zones` | `zone distribution chart` | `get-activity-zones` | `get-activity-zones` |
 | `view-route-map` | `route map` | `get-hill-analysis`, after its own lines | `get-activity` |
 | `view-route-suggestions` | `route suggestions map` | `suggest-run-route` | `suggest-run-route` |
+| `view-run-heatmap` | `run heatmap` | none: its lines are the data | none |
 | `view-compare-activities` | `activity comparison` | `compare-activities` | `compare-activities` |
 | `view-wellness` | `wellness trend chart` | `get-wellness` | none: the twin's error is the view's |
+
+### Run heatmap
+
+`view-run-heatmap` (#605, `runHeatmap.ts`) counts runs on shared lines:
+
+- A run counts once on a line, however often it laps it or in which
+  direction. The number under a tap, the colour and the legend are the same
+  number.
+- Treadmill, manual and virtual runs and runs with no recorded track are left
+  out and counted (`no_gps`).
+- With `TRACK_INDEX` on, every run in the range is drawn. Off, or while the
+  index is still filling, the newest 40 runs without a stored track are read
+  from intervals.icu. The rest are counted in `not_drawn`, `from` is the date
+  of the oldest run drawn, and a warning says that the map is not the whole
+  range and how to get it. A range of 40 runs or fewer is complete without
+  the index.
+- Places are at least 1 km apart, on lines that at least 2 runs used, and
+  named from the OpenStreetMap index when there is one.
+- A list of streets never run is out of scope.
 
 Every `*-data` app-only tool reads intervals.icu streams through
 `loadIntervalsStreams` (see docs/architecture.md#streams) and downsamples to

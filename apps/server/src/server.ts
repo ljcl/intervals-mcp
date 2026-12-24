@@ -72,7 +72,12 @@ import {
 } from "./latestActivity";
 import { loadFitnessTrend } from "./loadFitnessTrend";
 import { type WaypointInput } from "./mapAnchors";
-import { basemapText, type RoutePicture, renderRoutePicture } from "./mapTiles";
+import {
+  basemapText,
+  type RoutePicture,
+  renderHeatmapPicture,
+  renderRoutePicture,
+} from "./mapTiles";
 import {
   createProgressReporter,
   NO_PROGRESS,
@@ -100,6 +105,7 @@ import {
   type RouteSuggestionArgs,
   RouteSuggestionError,
 } from "./routeSuggestions";
+import { heatmapLines, type LoadedHeatmap, loadRunHeatmap } from "./runHeatmap";
 import { SERVER_INFO } from "./serverInfo";
 import { readSkillFile, registerSkills } from "./skills";
 import { SECTION_COLOUR_NAMES } from "./staticMap";
@@ -165,7 +171,11 @@ import { listActivitiesTool } from "./tools/listActivities";
 import { listCorridorsTool } from "./tools/listCorridors";
 import { listGearTool } from "./tools/listGear";
 import { manageCorridorsTool } from "./tools/manageCorridors";
-import { WellnessOutputSchema } from "./tools/outputs";
+import {
+  RunHeatmapOutputSchema,
+  WellnessOutputSchema,
+  warnOnSchemaDrift,
+} from "./tools/outputs";
 import { searchWellnessCommentsTool } from "./tools/searchWellnessComments";
 import { stitchRouteTool } from "./tools/stitchRoute";
 import {
@@ -187,6 +197,7 @@ import {
   dateInputSchema,
   resolveWindowEnd,
   todayLocal,
+  validateRange,
   type WindowEnd,
 } from "./utils/localDate";
 import { isPaceActivity } from "./utils/running";
@@ -431,6 +442,25 @@ const wellnessTrendInput = z.object({
   newest: getWellnessTool.inputSchema.shape.newest,
 });
 
+/** The first year of a heatmap that names no oldest, and the longest range. */
+const HEATMAP_DEFAULT_DAYS = 365;
+const HEATMAP_MAX_DAYS = 3660;
+
+const runHeatmapInput = z.object({
+  oldest: dateInputSchema
+    .optional()
+    .describe(
+      "First day (YYYY-MM-DD). Defaults to 12 months ending on newest. A range can span 10 years.",
+    ),
+  newest: dateInputSchema
+    .optional()
+    .describe("Last day (YYYY-MM-DD). Defaults to today."),
+  activityType: z
+    .enum(["Run", "TrailRun"])
+    .optional()
+    .describe("Only this run type. Default every outdoor run."),
+});
+
 const APP_TOOL_INPUT_SCHEMAS: Record<string, z.ZodType> = {
   "view-activity-chart": z.object({
     id: intervalsActivityIdInput("The intervals.icu activity id to visualize."),
@@ -452,6 +482,8 @@ const APP_TOOL_INPUT_SCHEMAS: Record<string, z.ZodType> = {
   "get-route-suggestions-data": suggestRunRouteTool.inputSchema.omit({
     days: true,
   }),
+  "view-run-heatmap": runHeatmapInput,
+  "get-run-heatmap-data": runHeatmapInput,
   "view-training-load": trainingLoadInput,
   "get-training-load-data": trainingLoadInput,
   "view-fitness-trend": fitnessTrendInput,
@@ -501,6 +533,12 @@ interface AppResource {
   title: string;
   /** Bundled single-file HTML, resolved at startup. */
   htmlPath: string;
+  /**
+   * Which view of a package that has more than one this resource opens, as
+   * `data-view` on the page's html element. For a view whose arguments cannot
+   * tell it apart: the app sees only the arguments, not the tool's name.
+   */
+  view?: string;
   /** Extra `_meta.ui` fields beyond the shared prefersBorder (e.g. csp). */
   ui?: Record<string, unknown>;
 }
@@ -533,6 +571,14 @@ const APP_RESOURCES: AppResource[] = [
     name: "Route Map",
     title: "Route map",
     htmlPath: appHtmlRequire.resolve("@intervals-mcp/route-map/app.html"),
+    ui: { csp: ROUTE_MAP_CSP },
+  },
+  {
+    uri: "ui://route-map/heatmap.html",
+    name: "Run Heatmap",
+    title: "Run heatmap",
+    htmlPath: appHtmlRequire.resolve("@intervals-mcp/route-map/app.html"),
+    view: "heatmap",
     ui: { csp: ROUTE_MAP_CSP },
   },
   {
@@ -783,6 +829,36 @@ function buildToolDefs(): ToolDef[] {
     annotations: READ_ONLY,
     _meta: {
       ui: { resourceUri: "ui://route-map/app.html", visibility: ["app"] },
+    },
+  });
+
+  defs.push({
+    name: "view-run-heatmap",
+    title: "Run heatmap",
+    description:
+      "Open a map of everywhere the athlete has run in a date range, the last 12 months by default: every line they ran, coloured and widened by how many runs used it (see the legend), with saved corridors marked. " +
+      'Use it for "where have I run this year?", "show all my runs on one map", "which streets do I run most?" or to spot a line worth saving as a corridor. ' +
+      "The result gives the number of runs, the kilometres of different lines and the most-run places, so no second call is needed; it has no list of streets never run. " +
+      "For one run or one stored route use view-route-map, for times over one stretch get-corridor-efforts, and for stretches to save list-corridors. " +
+      "A run counts once on a line however often it laps it. Treadmill and other runs without GPS are left out and counted. " +
+      "Without a track history on the server (TRACK_INDEX) only the newest 40 runs are drawn: not_drawn and warnings then say what is missing, so tell the athlete. " +
+      "A client that does not report MCP Apps support gets a picture of the most-run area.",
+    inputSchema: toInputSchema(runHeatmapInput),
+    outputSchema: toOutputSchema(RunHeatmapOutputSchema),
+    annotations: READ_ONLY,
+    _meta: { ui: { resourceUri: "ui://route-map/heatmap.html" } },
+  });
+
+  defs.push({
+    name: "get-run-heatmap-data",
+    title: "Run heatmap data",
+    description:
+      "Internal data feed for the run heatmap UI: the lines the athlete's runs share, each with its number of runs and latest run, as packed whole numbers, plus the saved corridors, the opening area and the most-run places as JSON. " +
+      "The view-run-heatmap app calls this; not intended for direct model use.",
+    inputSchema: toInputSchema(runHeatmapInput),
+    annotations: READ_ONLY,
+    _meta: {
+      ui: { resourceUri: "ui://route-map/heatmap.html", visibility: ["app"] },
     },
   });
 
@@ -2001,6 +2077,86 @@ async function handleViewRouteMap(
   return attachments ? { ...result, attachments } : result;
 }
 
+/** The heatmap for the tools' arguments, or the result that says what is wrong with them. */
+async function loadHeatmap(
+  args: Record<string, unknown>,
+  token: string,
+  progress: ReportProgress,
+): Promise<LoadedHeatmap | { invalid: ToolCallResult }> {
+  const { oldest, newest, activityType } = args as z.infer<
+    typeof runHeatmapInput
+  >;
+  const invalid = (message: string) => ({
+    invalid: {
+      isError: true,
+      content: [{ type: "text", text: prefixedErrorText(message) }],
+    },
+  });
+  const end = resolveWindowEnd(newest, todayLocal(getTimeZone()));
+  if ("error" in end) return invalid(end.error);
+  const range = {
+    oldest: oldest ?? addDays(end.endDate, -(HEATMAP_DEFAULT_DAYS - 1)),
+    newest: end.endDate,
+  };
+  const wrong = validateRange(range.oldest, range.newest, HEATMAP_MAX_DAYS);
+  if (wrong) return invalid(wrong.message);
+  return loadRunHeatmap(token, { ...range, activityType }, progress);
+}
+
+async function handleGetRunHeatmapData(
+  args: Record<string, unknown>,
+  token: string,
+  progress: ReportProgress,
+): Promise<ToolCallResult> {
+  const loaded = await loadHeatmap(args, token, progress);
+  if ("invalid" in loaded) return loaded.invalid;
+  return { content: [{ type: "text", text: JSON.stringify(loaded.data) }] };
+}
+
+async function handleViewRunHeatmap(
+  args: Record<string, unknown>,
+  token: string,
+  progress: ReportProgress,
+  context: ToolCallContext,
+): Promise<ToolCallResult> {
+  const loaded = await loadHeatmap(args, token, progress);
+  if ("invalid" in loaded) return loaded.invalid;
+  const picture = context.clientRendersApps
+    ? null
+    : await renderHeatmapPicture(loaded.data);
+  const lines = heatmapLines(loaded);
+  if (picture)
+    lines.push(
+      `A picture of the most-run area is attached: darker lines have more runs, and saved corridors have a teal outline; ${basemapText(picture)}.`,
+    );
+  const result = await viewResult(
+    async () => lines,
+    { kind: "run heatmap" },
+    args,
+    token,
+    progress,
+    context,
+  );
+  warnOnSchemaDrift(
+    "view-run-heatmap",
+    RunHeatmapOutputSchema,
+    loaded.structured,
+  );
+  return {
+    ...result,
+    structuredContent: loaded.structured,
+    ...(picture && {
+      attachments: [
+        {
+          type: "image" as const,
+          data: Buffer.from(picture.png).toString("base64"),
+          mimeType: "image/png",
+        },
+      ],
+    }),
+  };
+}
+
 /** A route builder or store error as the view's result; null for any other error. */
 function routeErrorResultOrNull(error: unknown): ToolCallResult | null {
   if (!(error instanceof RouteBuildError)) return null;
@@ -2250,6 +2406,8 @@ const APP_TOOL_HANDLERS: Record<
   "get-route-map-data": handleGetRouteMapData,
   "view-route-suggestions": handleViewRouteSuggestions,
   "get-route-suggestions-data": handleGetRouteSuggestionsData,
+  "view-run-heatmap": handleViewRunHeatmap,
+  "get-run-heatmap-data": handleGetRunHeatmapData,
   "view-training-load": handleViewTrainingLoad,
   "get-training-load-data": handleGetTrainingLoadData,
   "view-fitness-trend": handleViewFitnessTrend,
@@ -2703,7 +2861,9 @@ export function createServer({
         {
           uri,
           mimeType: MCP_APP_MIME_TYPE,
-          text: html,
+          text: resource.view
+            ? html.replace("<html", `<html data-view="${resource.view}"`)
+            : html,
           _meta: appResourceMeta(resource),
         },
       ],

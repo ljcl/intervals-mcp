@@ -12,11 +12,9 @@
 
 import { useDocumentTheme } from "@modelcontextprotocol/ext-apps/react";
 import * as maplibregl from "maplibre-gl";
-import workerCode from "maplibre-gl/dist/maplibre-gl-worker.mjs?bundled-raw";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type SplitMarker, type WaypointMarker } from "./annotations";
 import {
-  BASEMAP_PADDING,
   type CameraFrame,
   type CameraReport,
   createBasemapCamera,
@@ -33,40 +31,16 @@ import {
   viasToGeoJson,
   waypointsToGeoJson,
 } from "./basemapData";
+import {
+  type Basemap,
+  type BasemapOverlays,
+  createBasemap,
+  STYLE_URLS,
+} from "./basemapMap";
 import { type ColorRun } from "./metrics";
 import styles from "./RouteMap.module.css";
 import { type StretchMarker } from "./routeLayers";
 import { type RouteVia } from "./types";
-import "maplibre-gl/dist/maplibre-gl.css";
-
-// MapLibre runs all source processing in a Web Worker, and by default (v6)
-// spawns it from `new URL("./maplibre-gl-worker.mjs", import.meta.url)` — a
-// sibling ES module importing a shared chunk. Inside the single HTML file
-// vite-plugin-singlefile produces there are no sibling files, and a worker
-// re-bundled naively by the app build historically lost its GeoJSON code path
-// (geojson-vt ended up referenced from a scope the worker cannot see), so
-// vector tiles still rendered but every GeoJSON overlay — the track, markers
-// — threw in the worker and silently vanished. v5's answer was
-// its pre-built self-contained CSP worker; v6 dropped that build, so the
-// `?bundled-raw` import (the `bundledRawWorker` plugin in
-// @intervals-mcp/vite-config) flattens the worker's import graph into one
-// self-contained script in a dedicated build, which we hand over as a Blob
-// URL exactly as before. The blob's origin matches the document's, so
-// MapLibre spawns it directly as a module worker.
-maplibregl.setWorkerUrl(
-  URL.createObjectURL(
-    new Blob([workerCode], { type: "application/javascript" }),
-  ),
-);
-
-/** OpenFreeMap style per host theme; both stay on the origin `ROUTE_MAP_CSP`
- * allows (their tiles, sprites and glyphs too). */
-export const STYLE_URLS = {
-  light: "https://tiles.openfreemap.org/styles/liberty",
-  dark: "https://tiles.openfreemap.org/styles/dark",
-} as const;
-/** If the style hasn't loaded by then, treat tiles as unavailable. */
-const LOAD_TIMEOUT_MS = 12000;
 
 /** Plain-track color when no metric is selected (matches the SVG view). */
 const FALLBACK_TRACK_COLOR = "#3b82f6";
@@ -175,12 +149,10 @@ export function BasemapView({
   // useHostStyles puts the host theme on the document; this follows it.
   const styleUrl = STYLE_URLS[useDocumentTheme()];
   const styleUrlRef = useRef(styleUrl);
-  /** Swaps the style in place, keeping the camera; set by the map effect. */
-  const restyleRef = useRef<((url: string) => void) | null>(null);
+  const basemapRef = useRef<Basemap | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const cameraRef = useRef<ReturnType<typeof createBasemapCamera> | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const loadedRef = useRef(false);
   // Tooltip anchor in container pixels, recomputed on scrub and camera moves.
   const [tipPoint, setTipPoint] = useState<{ x: number; y: number } | null>(
     null,
@@ -217,45 +189,6 @@ export function BasemapView({
     const bounds = trackBounds(coordinatesRef.current);
     if (!bounds) return;
 
-    const map = new maplibregl.Map({
-      container,
-      style: styleUrlRef.current,
-      bounds,
-      fitBoundsOptions: { padding: BASEMAP_PADDING },
-      // Two-finger pan on touch, ctrl/cmd+wheel zoom on desktop: the map sits
-      // inside a scrollable conversation and must not trap the scroll.
-      cooperativeGestures: true,
-      attributionControl: { compact: true },
-    });
-    mapRef.current = map;
-    // Registered ahead of the layer setup below, so its load listener reads
-    // the whole-route fit zoom before anything else runs on load.
-    cameraRef.current = createBasemapCamera(map, (camera) =>
-      onCameraRef.current?.(camera),
-    );
-
-    let failTimer: ReturnType<typeof setTimeout> | undefined;
-    const watchStyleLoad = () => {
-      clearTimeout(failTimer);
-      failTimer = setTimeout(() => {
-        if (!loadedRef.current) onFailRef.current();
-      }, LOAD_TIMEOUT_MS);
-    };
-    watchStyleLoad();
-
-    map.on("error", (e) => {
-      // An error before the style itself loads means no usable basemap
-      // (blocked origin, offline, bad style) — fall back. Once the style is
-      // in, individual tile/sprite errors are cosmetic and must not nuke the
-      // map back to the grid.
-      if (!loadedRef.current && !map.isStyleLoaded()) {
-        clearTimeout(failTimer);
-        onFailRef.current();
-      } else {
-        console.warn("route-map basemap: maplibre error", e.error);
-      }
-    });
-
     const popup = new maplibregl.Popup({
       closeButton: false,
       closeOnClick: false,
@@ -263,49 +196,20 @@ export function BasemapView({
     });
 
     // A new style starts empty, so the overlays go on again with each one.
-    const addOverlays = () => {
-      loadedRef.current = true;
-      clearTimeout(failTimer);
-
+    const addOverlays = ({ map, addSource, addLayer }: BasemapOverlays) => {
       const coords = coordinatesRef.current;
       const { splitMarkers, waypointMarkers, stretches } =
         annotationsRef.current;
       const overlay = routeRef.current;
 
-      // Guard every add individually: maplibre's addSource throws
-      // synchronously (e.g. on a duplicate id), and an unguarded throw here
-      // aborted the whole handler — one bad call blanked every layer while
-      // the basemap kept rendering. Failures are logged with their id so a
-      // report from the host console pins the root cause.
-      const addSourceSafe = (
-        id: string,
-        spec: maplibregl.SourceSpecification,
-      ) => {
-        try {
-          map.addSource(id, spec);
-        } catch (error) {
-          console.error(`route-map basemap: addSource "${id}" failed`, error);
-        }
-      };
-      const addLayerSafe = (spec: maplibregl.AddLayerObject) => {
-        try {
-          map.addLayer(spec);
-        } catch (error) {
-          console.error(
-            `route-map basemap: addLayer "${spec.id}" failed`,
-            error,
-          );
-        }
-      };
-
       // A stored route: the compared version dashed under everything, and
       // a halo under the part that changed.
       if (overlay?.compare && overlay.compare.length > 1) {
-        addSourceSafe("compare", {
+        addSource("compare", {
           type: "geojson",
           data: trackToGeoJson(overlay.compare, [], BASEMAP_COLORS.compare),
         });
-        addLayerSafe({
+        addLayer({
           id: "compare-line",
           type: "line",
           source: "compare",
@@ -319,7 +223,7 @@ export function BasemapView({
         });
       }
       if (overlay?.changed) {
-        addSourceSafe("changed", {
+        addSource("changed", {
           type: "geojson",
           data: rangeToGeoJson(
             coords,
@@ -328,7 +232,7 @@ export function BasemapView({
             BASEMAP_COLORS.changed,
           ),
         });
-        addLayerSafe({
+        addLayer({
           id: "changed-halo",
           type: "line",
           source: "changed",
@@ -341,8 +245,8 @@ export function BasemapView({
         });
       }
 
-      addSourceSafe("track", { type: "geojson", data: trackRef.current });
-      addLayerSafe({
+      addSource("track", { type: "geojson", data: trackRef.current });
+      addLayer({
         id: "track-casing",
         type: "line",
         source: "track",
@@ -353,7 +257,7 @@ export function BasemapView({
           "line-opacity": 0.9,
         },
       });
-      addLayerSafe({
+      addLayer({
         id: "track-line",
         type: "line",
         source: "track",
@@ -362,11 +266,11 @@ export function BasemapView({
       });
 
       // Stretch pins: a wide, light band in the pin's colour over the line.
-      addSourceSafe("stretches", {
+      addSource("stretches", {
         type: "geojson",
         data: stretchesToGeoJson(coords, stretches),
       });
-      addLayerSafe({
+      addLayer({
         id: STRETCHES_LAYER,
         type: "line",
         source: "stretches",
@@ -378,11 +282,11 @@ export function BasemapView({
         },
       });
 
-      addSourceSafe("splits", {
+      addSource("splits", {
         type: "geojson",
         data: splitsToGeoJson(coords, splitMarkers),
       });
-      addLayerSafe({
+      addLayer({
         id: SPLITS_LAYER,
         type: "circle",
         source: "splits",
@@ -395,11 +299,11 @@ export function BasemapView({
       });
 
       // Waypoints: caller-pinned markers, colored per kind (fuel/climb/…).
-      addSourceSafe("waypoints", {
+      addSource("waypoints", {
         type: "geojson",
         data: waypointsToGeoJson(coords, waypointMarkers),
       });
-      addLayerSafe({
+      addLayer({
         id: WAYPOINTS_LAYER,
         type: "circle",
         source: "waypoints",
@@ -410,7 +314,7 @@ export function BasemapView({
           "circle-stroke-width": 2,
         },
       });
-      addLayerSafe({
+      addLayer({
         id: WAYPOINTS_DOT_LAYER,
         type: "circle",
         source: "waypoints",
@@ -420,11 +324,11 @@ export function BasemapView({
       // Via points: dark circles, a turnaround in amber; the selected one
       // has a wider ring.
       if (overlay && overlay.vias.length > 0) {
-        addSourceSafe("vias", {
+        addSource("vias", {
           type: "geojson",
           data: viasToGeoJson(overlay.vias, overlay.selectedViaId),
         });
-        addLayerSafe({
+        addLayer({
           id: VIAS_LAYER,
           type: "circle",
           source: "vias",
@@ -474,8 +378,8 @@ export function BasemapView({
             : [],
         ),
       };
-      addSourceSafe("endpoints", { type: "geojson", data: endpoints });
-      addLayerSafe({
+      addSource("endpoints", { type: "geojson", data: endpoints });
+      addLayer({
         id: "endpoints",
         type: "circle",
         source: "endpoints",
@@ -493,11 +397,11 @@ export function BasemapView({
         },
       });
 
-      addSourceSafe("scrub", {
+      addSource("scrub", {
         type: "geojson",
         data: scrubPointGeoJson(coords, scrubIndexRef.current),
       });
-      addLayerSafe({
+      addLayer({
         id: "scrub",
         type: "circle",
         source: "scrub",
@@ -527,9 +431,23 @@ export function BasemapView({
       setLoaded(true);
     };
 
-    map.on("load", () => {
-      addOverlays();
+    const basemap = createBasemap({
+      container,
+      styleUrl: styleUrlRef.current,
+      bounds,
+      onCreate: (created) => {
+        cameraRef.current = createBasemapCamera(created, (camera) =>
+          onCameraRef.current?.(camera),
+        );
+      },
+      addOverlays,
+      onFail: () => onFailRef.current(),
+    });
+    const { map } = basemap;
+    mapRef.current = map;
+    basemapRef.current = basemap;
 
+    map.on("load", () => {
       // Hover popups for the point markers ("Lap 2"). Bound only to layers
       // that actually got added: delegated listeners on a missing layer make
       // maplibre error on every pointer move.
@@ -548,21 +466,8 @@ export function BasemapView({
       }
     });
 
-    // Delegated hover listeners survive a style swap (MapLibre skips layers
-    // that are missing meanwhile); the overlays themselves must be re-added.
-    // Until the new style loads, an error falls back to the grid as at mount.
-    restyleRef.current = (url) => {
-      const overlaysLive = loadedRef.current;
-      loadedRef.current = false;
-      setLoaded(false);
-      watchStyleLoad();
-      map.setStyle(url, { diff: false });
-      // Before the first load, `load` itself adds them to the new style.
-      if (overlaysLive) map.once("style.load", addOverlays);
-    };
-
     const scrubAt = (lngLat: maplibregl.LngLat) => {
-      if (!loadedRef.current) return;
+      if (!basemap.isLoaded()) return;
       onScrubRef.current(
         nearestLatLngIndex(coordinatesRef.current, lngLat.lat, lngLat.lng),
       );
@@ -653,13 +558,11 @@ export function BasemapView({
     map.on("move", repositionTip);
 
     return () => {
-      clearTimeout(failTimer);
       mapRef.current = null;
       cameraRef.current = null;
-      restyleRef.current = null;
-      loadedRef.current = false;
+      basemapRef.current = null;
       popup.remove();
-      map.remove();
+      basemap.remove();
     };
     // The map is created once per mount; data changes remount via key.
   }, []);
@@ -668,7 +571,8 @@ export function BasemapView({
   useEffect(() => {
     if (styleUrl === styleUrlRef.current) return;
     styleUrlRef.current = styleUrl;
-    restyleRef.current?.(styleUrl);
+    setLoaded(false);
+    basemapRef.current?.restyle(styleUrl);
   }, [styleUrl]);
 
   // Declared after the map-creation effect so the camera exists on mount; a

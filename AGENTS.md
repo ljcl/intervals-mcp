@@ -135,6 +135,8 @@ breaking them has shipped bugs — do not work around them locally.
   trend): `corridorEfforts.ts`, on the passes of `corridorPasses` in
   `corridors.ts`, the one rule for route planning too.
   Stream wire precision: `STREAM_DECIMALS` in `streamPrecision.ts`.
+  The run heatmap's lines and their run counts: `runHeatmap.ts`; its colour
+  scale and packed lines: `heatmap.ts` in `packages/data`.
   The fallback picture of a map (Web Mercator plan, tiles, line):
   `planRouteMap`/`renderRoutePng` in `staticMap.ts`; PNG reading:
   `decodePng` in `pngDecode.ts`.
@@ -358,7 +360,7 @@ breaking them has shipped bugs — do not work around them locally.
 - `packages/activity-chart/` — React + Recharts MCP App for interactive activity charts
 - `packages/cadence-trends/` — React + Recharts MCP App for cadence trend analysis
 - `packages/training-load/` — React + Recharts MCP App for weekly training volume with trend line and injury-risk warnings
-- `packages/route-map/` — React MCP App for activity GPS maps (MapLibre basemap by default, pure-SVG offline grid fallback; no Recharts)
+- `packages/route-map/` — React MCP App for activity GPS maps, stored routes, route suggestions and the run heatmap (MapLibre basemap by default, pure-SVG offline grid fallback; no Recharts)
 - `packages/compare-activities/` — React + Recharts MCP App overlaying two activities' streams with a delta summary
 - `packages/activity-zones/`: React + Recharts MCP App for per-activity HR and pace time-in-zone distribution (power zones dropped for now; see docs/api-notes.md)
 - `packages/fitness-trend/` — React + Recharts MCP App charting CTL/ATL/TSB with warning bands and a dashed taper, calendar-plan or rest projection

@@ -111,6 +111,8 @@ const APP_TOOL_CALLS: Array<[string, Record<string, unknown>]> = [
   ["get-route-map-data", { id: "123" }],
   ["view-route-suggestions", {}],
   ["get-route-suggestions-data", {}],
+  ["view-run-heatmap", {}],
+  ["get-run-heatmap-data", {}],
   ["view-training-load", {}],
   ["get-training-load-data", {}],
   ["view-activity-zones", { id: "123" }],
@@ -2907,6 +2909,15 @@ describe("view tools and hosts that cannot render MCP Apps (#77)", () => {
         name: "suggest-run-route",
         args: { via: ["-33.8738,151.1847", "-33.86884,151.18512"] },
       },
+    },
+    {
+      name: "view-run-heatmap",
+      args: {},
+      arrange: () => {
+        mockedIntervalsList.mockResolvedValue([run()]);
+      },
+      // Its lines are the data (runs, distinct km, places): no footer.
+      kind: "run heatmap",
     },
     {
       name: "view-compare-activities",

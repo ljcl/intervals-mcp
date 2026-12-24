@@ -1,4 +1,9 @@
-import { ID_ARG_KEYS, toolArgId, toolArgRecord } from "@intervals-mcp/ui";
+import {
+  ID_ARG_KEYS,
+  toolArgId,
+  toolArgRecord,
+  windowToolArgs,
+} from "@intervals-mcp/ui";
 import {
   type AppArgs,
   type RouteArgs,
@@ -15,6 +20,11 @@ const SUGGESTION_KEYS = [
   "shape",
   "terrain",
 ] as const;
+
+const HEATMAP_KEYS = ["oldest", "newest", "activityType"] as const;
+
+/** Which view the page opens as: the server puts `data-view` on the html element for a view its arguments cannot tell apart (`APP_RESOURCES` in server.ts). */
+export type PageView = "heatmap" | undefined;
 
 /** Version fields a stored route's map takes, passed through when they are
  * positive whole numbers; the server checks that each one exists. */
@@ -47,10 +57,13 @@ function routeArgs(routeId: string, args: Record<string, unknown>): RouteArgs {
  * (its version fields and waypoints pass through); with an id it is the
  * activity map (waypoints pass through); with neither it is
  * view-route-suggestions, whose arguments are all optional, so there is no
- * missing-id case.
+ * missing-id case. The heatmap page takes view-run-heatmap's arguments,
+ * which are all optional too.
  */
-export function parseToolArgs(raw: unknown): AppArgs {
+export function parseToolArgs(raw: unknown, view?: PageView): AppArgs {
   const args = toolArgRecord(raw);
+  if (view === "heatmap")
+    return { kind: "heatmap", args: windowToolArgs(args, HEATMAP_KEYS) };
   const routeId = typeof args.route_id === "string" ? args.route_id.trim() : "";
   if (routeId !== "") return routeArgs(routeId, args);
   const id = toolArgId(args, ...ID_ARG_KEYS);
