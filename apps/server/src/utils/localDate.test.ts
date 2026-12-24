@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   dateInputSchema,
+  dayLabel,
   daysBetween,
   isValidCalendarDate,
   isValidTimeZone,
+  nowLocal,
   resolveWindowEnd,
   startOfWeekMonday,
   todayLocal,
@@ -28,6 +30,20 @@ describe("todayLocal", () => {
     const now = new Date("2026-09-24T02:25:25Z");
     expect(todayLocal("America/New_York", now)).toBe("2026-09-23");
   });
+});
+
+describe("nowLocal", () => {
+  it.each([
+    ["UTC", "2026-09-24 14:05"],
+    ["Australia/Sydney", "2026-09-25 00:05"],
+    ["America/New_York", "2026-09-24 10:05"],
+  ])("gives the 24-hour wall clock in %s", (tz, expected) => {
+    expect(nowLocal(tz, new Date("2026-09-24T14:05:25Z"))).toBe(expected);
+  });
+});
+
+it("dayLabel names the weekday", () => {
+  expect(dayLabel("2026-12-23")).toBe("Wed 2026-12-23");
 });
 
 describe("isValidTimeZone", () => {

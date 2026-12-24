@@ -81,6 +81,9 @@ const { getBestEffortsTool } = await import(
 const { getPlannedWorkoutsTool } = await import(
   "../apps/server/src/tools/getPlannedWorkouts"
 );
+const { getRunConditionsTool } = await import(
+  "../apps/server/src/tools/getRunConditions"
+);
 const { getRacePredictionTool } = await import(
   "../apps/server/src/tools/getRacePrediction"
 );
@@ -147,6 +150,7 @@ for (const tool of [
   getIntervalAnalysisTool,
   getBestEffortsTool,
   getPlannedWorkoutsTool,
+  getRunConditionsTool,
   getRacePredictionTool,
   getAthleteStatsTool,
   getRunningRecapTool,
@@ -1024,6 +1028,49 @@ async function checkGetPlannedWorkouts(): Promise<void> {
   }
 }
 
+async function checkGetRunConditions(): Promise<void> {
+  const name = "get-run-conditions";
+  try {
+    // A fixed length, so the check does not depend on the plan.
+    const result = (await getRunConditionsTool.execute(
+      { durationMin: 60 },
+      apiKey,
+      NO_PROGRESS,
+    )) as {
+      structuredContent?: Record<string, unknown>;
+      isError?: boolean;
+      content?: Array<{ text?: unknown }>;
+    };
+    if (result.isError || !result.structuredContent) {
+      fail(name, errorSummary(result));
+      return;
+    }
+    const s = result.structuredContent as {
+      status: string;
+      location: string | null;
+      windows: Record<string, unknown>[];
+      day: unknown;
+      recent_run: unknown;
+      warnings: string[];
+    };
+    // A field gone from every window means that intervals.icu changed a row.
+    const missing = Object.keys(s.windows[0] ?? {}).filter((key) =>
+      s.windows.every((w) => w[key] === null),
+    );
+    if (missing.length > 0) {
+      fail(name, `no value in any window for ${missing.join(", ")}`);
+      return;
+    }
+    // Never the location's label or the forecast: they say where the athlete is.
+    ok(
+      name,
+      `status=${s.status} location=${s.location === null ? "null" : "set"} windows=${s.windows.length} day=${s.day ? "set" : "null"} recent_run=${s.recent_run ? "set" : "null"} warnings=${s.warnings.length}`,
+    );
+  } catch (error) {
+    fail(name, throwSummary(error));
+  }
+}
+
 async function checkGetAthleteZones(): Promise<void> {
   const name = "get-athlete-zones";
   try {
@@ -1607,6 +1654,7 @@ await checkGetAthleteStats();
 await checkGetRunningRecap();
 await checkGetAthleteZones();
 await checkGetPlannedWorkouts();
+await checkGetRunConditions();
 const fitnessTrendCurrent = await checkGetFitnessTrendWholeBody();
 await checkFitnessTrendMatchesWellness(fitnessTrendCurrent);
 await checkGetFitnessTrendRunOnly();

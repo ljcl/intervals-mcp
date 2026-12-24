@@ -20,7 +20,7 @@ for the write tools. The full per-tool schemas are in [tools.md](tools.md).
 
 - **Reading intervals.icu data** (skill `reading-intervals-data`): Use for the basics behind any answer from this intervals.icu server. Covers finding an activity id, the input names, which unit a number is in, which view tool opens a chart and how to change a chart that is open, why a chart has gaps, and why a change made on intervals.icu does not show here yet.
 - **Analysing a run** (skill `run-analysis`): Use to analyse one activity or to compare two. Covers the run summary, laps, splits, hills, intervals, aerobic decoupling, running dynamics, time in zones, raw streams and weather, which tool to call first and which analysis fits which session, and how to read moving time, zone bounds, other sports and similar sessions.
-- **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about today's planned session and the week against the plan, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
+- **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
 - **Planning and changing routes** (skill `route-planning`): Use to plan where the athlete should run, or to build, change, save, map or export a route. Covers route suggestions from past runs and generated routes, stitched routes, amending a stored route by version, saved running corridors, route maps and GPX or GeoJSON files.
 - **Changing the athlete's intervals.icu data** (skill `activity-writes`): Use before you change the athlete's intervals.icu data with update-activity, update-wellness or update-gear. Covers renaming or annotating a run, setting its gear, RPE or feel, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
 
@@ -159,6 +159,7 @@ Reads are cached for a short time, so the same data is not fetched again:
 | Activity detail, streams and intervals, and gear | 10 minutes |
 | Sport settings | 1 hour (every group at once, as `get-athlete-zones` reads them: 10 minutes) |
 | Activity list, and planned workouts | 1 minute |
+| Weather forecast | 10 minutes |
 | Wellness | 5 minutes |
 | Pace and heart rate curves | 10 minutes |
 
@@ -192,6 +193,9 @@ here.
   `get-race-prediction` gives distance in metres (`units.distance: "m"`,
   `distance_m` fields).
 - **Heart rate** is in beats per minute.
+- **Weather** is in °C, wind in km/h, and rain and snow in mm. In
+  `get-run-conditions` rain is the total of one 3-hour step (`*_mm_per_3h`), not
+  a rate per hour.
 - **Load** is intervals.icu's own training-load unit
   (`icu_training_load`), summed or averaged per day or week, depending on
   the tool.
@@ -298,7 +302,8 @@ workout weather there). Feels-like, wind and rain come from intervals.icu's
 own weather service, which many older runs do not have. A temperature from the
 file can be a watch sensor's reading, which a wrist warms. When the dew points
 in `compare-activities` differ by more than 5 °C, it says so: part of the
-heart rate difference can be the weather.
+heart rate difference can be the weather. For the forecast of a run that is
+still to come, use `get-run-conditions`.
 
 The wind is modelled, so buildings and trees change it at street level: call
 it modelled wind. The headwind and tailwind shares count directions, not
@@ -345,6 +350,7 @@ flagged (`is_strava_stub`). Do not expect streams or laps for it.
 | Tool | Answers | Key inputs |
 | ---- | ------- | ---------- |
 | `get-planned-workouts` | What am I running today? How is this week going against the plan? What did I do of last week's plan? | `oldest`, `newest` (default Monday of this week to 6 days after today, at most 42 days) |
+| `get-run-conditions` | When should I run tomorrow to beat the heat? Will it rain on my long run? | `date` (default today), `earliestStart`, `latestStart`, `durationMin` (default the next planned run's time) |
 | `get-fitness-trend` | Am I fresh or fatigued? What if I taper for a race? | `days`, `newest`, `runOnly`, `projectDays`/`plannedLoads`/`calendarPlan`, `targetDate`/`targetTsb` |
 | `get-training-load` | Weekly volume, volume-spike flags, long run, HR zone split, weekly load; am I faster at the same heart rate, or is it the weather? How did my long runs progress, and is my heart rate drift better? | `days`, `newest`, `runOnly`, `longRunDrift` |
 | `get-athlete-stats` | Run totals with the longest run, and totals for every sport (strength sessions, swim distance), for this week, month and year to date, last year to date, and any date range | `oldest`, `newest` (an optional range) |
@@ -416,6 +422,31 @@ the run that completed each one.
   names its last planned day, so do not say that nothing is planned after it.
 - This server never changes the plan. The app that writes it does, such as
   RunFun.
+
+### The best time to run
+
+`get-run-conditions` ranks the start times of one day from the weather
+forecast, for the run that is planned.
+
+- Name the location with the answer. It is a fixed intervals.icu setting, so
+  the forecast is wrong when the athlete is somewhere else. Ask when they may be
+  travelling.
+- The forecast has 3-hour steps. Give the range of starts, and do not turn it
+  into an exact minute.
+- Each value is the worst of the 3-hour steps around the whole run. For a long
+  run, say how it feels at the end too: `feels_like_end_from_c` to
+  `feels_like_end_to_c`, for the first and the last start of the range.
+- When no time is dry, `warnings` says so. Say it before you give the best time.
+- The order is in `ranking`. It knows nothing of the athlete's day: a time in the
+  dark, or one that does not suit them, can lead. Offer the next one. Feels-like
+  leaves out the wind, so mention strong gusts.
+- `status: daily_only` means the day is past the 3-hour steps. Give the whole-day
+  row, and say that a better answer comes about 5 days before.
+- When `heat_note` is set, tell the athlete to run by effort. Do not work out a
+  slower pace.
+- It suggests a time. Moving the workout is done in the app that writes the plan.
+
+For the weather of a finished run, use `get-running-summary`.
 
 ### Workflows
 

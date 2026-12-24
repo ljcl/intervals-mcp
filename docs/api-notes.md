@@ -1174,6 +1174,58 @@ Tool results on i50548661 (tool handlers called directly with the live key):
   with #517: an indoor run gets no stream read, and `get-activity` and
   `get-running-summary` say that the run is indoors and report no weather).
 
+## Weather forecast (2026-12-24, #592, live read-only)
+
+One account with one enabled location, five reads over 36 minutes. The spec
+types only the location fields, so parse defensively. `runConditions.ts` and
+`loadRunConditions.ts` (`get-run-conditions`) are the readers.
+
+- `GET /athlete/0/weather-forecast` returns `{forecasts: [...]}`. Each entry has
+  `id`, `provider` (`OPEN_WEATHER` is the only one in the spec), `location`,
+  `label`, `lat`, `lon`, `error` (null here), `daily` and `hourly`.
+  `GET /athlete/0/weather-config` returns the same location fields plus
+  `enabled`. The forecast response has no `enabled`, although the spec types it.
+- Coordinates are only in `lat` and `lon` on the entry. `location` is a longer
+  place string that can be more precise than `label`. Keep `label`, drop the rest.
+- `daily` has 14 rows, today included. `hourly` has 40 rows in 3-hour steps
+  (`mins` is always 180), so the last is 117 hours after the first.
+- There is no `dt`. A row's `id` is local wall-clock time with no offset:
+  `YYYY-MM-DD HH:mm`, or `YYYY-MM-DD` for a day. The 3-hour rows sit on the UTC
+  3-hour grid, so their local hours depend on the offset. Whether the zone is the
+  athlete's or the location's is not verified: both have the same offset here.
+- Both row types have `pressure`, `humidity`, `dew_point`, `clouds`,
+  `wind_speed`, `wind_gust`, `wind_deg`, `rain`, `snow` and
+  `weather: [{id, main, description, icon}]` (`main` is always null). 3-hour rows
+  add `temp` and `feels_like` as numbers. Daily rows have them as objects
+  (`morn`, `day`, `eve`, `night`; `temp` also `min` and `max`) and add `sunrise`,
+  `sunset` (`HH:mm`, local) and `moon_phase` (always 0, so not filled).
+- Temperatures are in C: `dew_point` is the Magnus formula (17.368, 238.88) on
+  `temp` and `humidity` within 0.002 degrees on all 40 rows.
+- `feels_like` ignores wind in the mild range seen: the simple heat index from
+  `temp` and `humidity` gives it within 0.01 degrees on 38 of 40 rows.
+- Rain is mm, a total per row and not a rate: on three full days the 3-hour rows
+  sum to the daily value within 0.01, on a fourth within 0.06. Snow was always 0;
+  OpenWeather documents mm.
+- Wind and gust are almost certainly m/s, whatever the athlete's `wind_speed`
+  setting (KMH here). Values converted from 2-decimal m/s to km/h would all fit a
+  multiple of 0.036 after rounding; 29 of 108 did, which is chance (28%).
+  OpenWeather's metric unit is m/s. Not compared with another wind source.
+- OpenWeather documents 3-hour rain as the volume for the last 3 hours, so a
+  row's rain falls before its label. The data here fits both directions, so this
+  is not verified live. A window should use the rows on both sides of it.
+- The row for a time was still first 1.5 minutes after it and gone 11 minutes
+  after it. A run that starts now has no row at or before its start.
+- Daily `wind_speed` and `wind_gust` are the day's maximum. Do not use the daily
+  `dew_point`: it pairs `temp.max` with one humidity value, so it reads too high,
+  once above `temp.day`.
+- Updates: every read, 9 minutes apart, changed the first 1 to 3 rows and today's
+  daily row slightly (about 0.3 degrees at most). Later rows, rain and wind did not
+  change in 36 minutes. No field says when the forecast was fetched. Response
+  headers were not inspected.
+- Not verified: several locations, a disabled one, none at all, a non-null
+  `error`, a Fahrenheit account, a daylight saving change, and how often the later
+  rows refresh. The location states need a `PUT` to test.
+
 ## OpenRouteService (route suggestions, verified 2026-11-03)
 
 Base `https://api.heigit.org` since #538, key in `Authorization: <key>` (no

@@ -41,6 +41,7 @@ vi.mock("../intervalsClient", async (importOriginal) => {
     getAthleteFormAsPercent: vi.fn(async () => false),
     listActivities: vi.fn(),
     listPlannedWorkouts: vi.fn(),
+    getWeatherForecasts: vi.fn(),
     searchActivities: vi.fn(),
     searchActivitiesByIntervals: vi.fn(),
     getActivitiesByIds: vi.fn(),
@@ -129,6 +130,38 @@ function plannedIn(range: client.DateRange): client.IntervalsEvent[] {
   );
 }
 
+/** 5 days of 3-hour rows from tomorrow, wet and dry in turn, and 14 daily rows. */
+function forecastFromTomorrow(): client.IntervalsForecast[] {
+  const dates = Array.from({ length: 14 }, (_, i) =>
+    addDays(new Date().toISOString().slice(0, 10), i + 1),
+  );
+  const row = { wind_speed: 11.11, wind_gust: 22.22, rain: 12.34, snow: 1.23 };
+  return [
+    {
+      label: "Exampleton",
+      daily: dates.map((id) => ({
+        ...row,
+        id,
+        sunrise: "06:31",
+        sunset: "19:24",
+        temp: { min: 12.34, max: 31.23 },
+        feels_like: { morn: 13.45, day: 32.34, eve: 21.23 },
+        weather: [{ description: "heavy intensity shower rain" }],
+      })),
+      hourly: dates.slice(0, 5).flatMap((date) =>
+        ["00", "03", "06", "09", "12", "15", "18", "21"].map((hour) => ({
+          ...row,
+          id: `${date} ${hour}:00`,
+          temp: 28.76,
+          feels_like: 31.23,
+          humidity: 87,
+          dew_point: 21.234567,
+        })),
+      ),
+    },
+  ];
+}
+
 /** One fixture wellness row per day of the window. */
 function wellnessIn(range: client.DateRange): client.IntervalsWellness[] {
   const base = wellnessFixture as unknown as client.IntervalsWellness[];
@@ -156,6 +189,9 @@ beforeEach(() => {
   );
   vi.mocked(client.listPlannedWorkouts).mockImplementation(
     async (_key, range) => plannedIn(range),
+  );
+  vi.mocked(client.getWeatherForecasts).mockImplementation(async () =>
+    forecastFromTomorrow(),
   );
   vi.mocked(client.searchActivitiesByIntervals).mockResolvedValue([]);
   vi.mocked(client.getActivitiesByIds).mockResolvedValue([]);
@@ -872,6 +908,20 @@ const CASES: Record<string, SizeCase[]> = {
     },
   ],
   "get-athlete-zones": [{ label: "Run with HR curves", args: {} }],
+  "get-run-conditions": [
+    {
+      label: "every start of a day",
+      args: {
+        date: addDays(new Date().toISOString().slice(0, 10), 2),
+        earliestStart: "00:00",
+        latestStart: "23:59",
+      },
+      check: (result) => {
+        const sc = result.structuredContent as { windows: unknown[] };
+        expect(sc.windows.length).toBeGreaterThan(5);
+      },
+    },
+  ],
   "get-planned-workouts": [
     { label: "default", args: {} },
     {

@@ -12,6 +12,7 @@ Reads are cached for a short time, so the same data is not fetched again:
 | Activity detail, streams and intervals, and gear | 10 minutes |
 | Sport settings | 1 hour (every group at once, as `get-athlete-zones` reads them: 10 minutes) |
 | Activity list, and planned workouts | 1 minute |
+| Weather forecast | 10 minutes |
 | Wellness | 5 minutes |
 | Pace and heart rate curves | 10 minutes |
 

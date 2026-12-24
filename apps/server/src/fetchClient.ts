@@ -1190,6 +1190,9 @@ export function intervalsCacheTtl(path: string): number | null {
   // Planned calendar events (route suggestions): same freshness as the
   // activity listing, so an edit to the plan shows up quickly.
   if (/^\/athlete\/[^/]+\/events$/.test(path)) return MINUTE_MS;
+  // Weather forecast: the nearest rows change every few minutes, by about
+  // 0.3 degrees; the later ones do not (docs/api-notes.md).
+  if (/^\/athlete\/[^/]+\/weather-forecast$/.test(path)) return 10 * MINUTE_MS;
   // Athlete pace curves: recomputed from an athlete's history, which
   // changes at most a few times a day.
   if (/^\/athlete\/[^/]+\/pace-curves\.json$/.test(path)) return 10 * MINUTE_MS;

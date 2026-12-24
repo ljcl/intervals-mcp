@@ -21,6 +21,7 @@ import { NO_PROGRESS, type ReportProgress } from "../progress";
 import {
   addDays,
   dateInputSchema,
+  dayLabel,
   startOfWeekMonday,
   todayLocal,
   validateRange,
@@ -83,11 +84,6 @@ const inputSchema = z.object({
 
 type GetPlannedWorkoutsInput = z.infer<typeof inputSchema>;
 type PlannedWorkoutsResponse = z.infer<typeof PlannedWorkoutsOutputSchema>;
-
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-/** "Wed 2026-12-23", so a plan reads by weekday. */
-const dayLabel = (ymd: string) =>
-  `${WEEKDAYS[new Date(`${ymd}T00:00:00Z`).getUTCDay()]} ${ymd}`;
 
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 

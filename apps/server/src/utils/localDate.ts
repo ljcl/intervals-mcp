@@ -22,6 +22,22 @@ export function todayLocal(tz: string, now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(now);
 }
 
+/** The wall clock in `tz`, `YYYY-MM-DD HH:mm`. `now` as in {@link todayLocal}. */
+export function nowLocal(tz: string, now: Date = new Date()): string {
+  const time = new Intl.DateTimeFormat("en-GB", {
+    timeZone: tz,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(now);
+  return `${todayLocal(tz, now)} ${time}`;
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** "Wed 2026-12-23", so a plan or a forecast reads by weekday. */
+export const dayLabel = (ymd: string) =>
+  `${WEEKDAYS[new Date(`${ymd}T00:00:00Z`).getUTCDay()]} ${ymd}`;
+
 /**
  * True when `tz` is a zone {@link todayLocal} accepts. It makes the same Intl
  * call, so validation and use cannot disagree. It does not trim.

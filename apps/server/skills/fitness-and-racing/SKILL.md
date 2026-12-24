@@ -1,6 +1,6 @@
 ---
 name: fitness-and-racing
-description: Use for questions about today's planned session and the week against the plan, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
+description: Use for questions about today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
 ---
 
 # Fitness, load and racing
@@ -10,6 +10,7 @@ description: Use for questions about today's planned session and the week agains
 | Tool | Answers | Key inputs |
 | ---- | ------- | ---------- |
 | `get-planned-workouts` | What am I running today? How is this week going against the plan? What did I do of last week's plan? | `oldest`, `newest` (default Monday of this week to 6 days after today, at most 42 days) |
+| `get-run-conditions` | When should I run tomorrow to beat the heat? Will it rain on my long run? | `date` (default today), `earliestStart`, `latestStart`, `durationMin` (default the next planned run's time) |
 | `get-fitness-trend` | Am I fresh or fatigued? What if I taper for a race? | `days`, `newest`, `runOnly`, `projectDays`/`plannedLoads`/`calendarPlan`, `targetDate`/`targetTsb` |
 | `get-training-load` | Weekly volume, volume-spike flags, long run, HR zone split, weekly load; am I faster at the same heart rate, or is it the weather? How did my long runs progress, and is my heart rate drift better? | `days`, `newest`, `runOnly`, `longRunDrift` |
 | `get-athlete-stats` | Run totals with the longest run, and totals for every sport (strength sessions, swim distance), for this week, month and year to date, last year to date, and any date range | `oldest`, `newest` (an optional range) |
@@ -81,6 +82,31 @@ the run that completed each one.
   names its last planned day, so do not say that nothing is planned after it.
 - This server never changes the plan. The app that writes it does, such as
   RunFun.
+
+## The best time to run
+
+`get-run-conditions` ranks the start times of one day from the weather
+forecast, for the run that is planned.
+
+- Name the location with the answer. It is a fixed intervals.icu setting, so
+  the forecast is wrong when the athlete is somewhere else. Ask when they may be
+  travelling.
+- The forecast has 3-hour steps. Give the range of starts, and do not turn it
+  into an exact minute.
+- Each value is the worst of the 3-hour steps around the whole run. For a long
+  run, say how it feels at the end too: `feels_like_end_from_c` to
+  `feels_like_end_to_c`, for the first and the last start of the range.
+- When no time is dry, `warnings` says so. Say it before you give the best time.
+- The order is in `ranking`. It knows nothing of the athlete's day: a time in the
+  dark, or one that does not suit them, can lead. Offer the next one. Feels-like
+  leaves out the wind, so mention strong gusts.
+- `status: daily_only` means the day is past the 3-hour steps. Give the whole-day
+  row, and say that a better answer comes about 5 days before.
+- When `heat_note` is set, tell the athlete to run by effort. Do not work out a
+  slower pace.
+- It suggests a time. Moving the workout is done in the app that writes the plan.
+
+For the weather of a finished run, use `get-running-summary`.
 
 ## Workflows
 

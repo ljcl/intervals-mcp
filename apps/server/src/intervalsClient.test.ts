@@ -16,6 +16,7 @@ import sportSettings from "./__fixtures__/intervals/sport-settings-run.json";
 import streams from "./__fixtures__/intervals/streams.json";
 import streamsHilly from "./__fixtures__/intervals/streams-hilly.json";
 import streamsMultilap from "./__fixtures__/intervals/streams-multilap.json";
+import weatherForecast from "./__fixtures__/intervals/weather-forecast.json";
 import wellness from "./__fixtures__/intervals/wellness.json";
 import { intervalsApi, RateLimitError } from "./fetchClient";
 import {
@@ -29,7 +30,9 @@ import {
   getAthleteHrCurves,
   getAthletePaceCurves,
   getAthleteTimeZone,
+  getForecastLocations,
   getSportSettings,
+  getWeatherForecasts,
   getWellness,
   getWellnessDay,
   IntervalsApiError,
@@ -1237,6 +1240,80 @@ describe("intervalsClient", () => {
     const calls = mockJson(activity);
     await expect(getActivity("", "i1")).rejects.toThrow(/API key/);
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("weather forecast reads", () => {
+  it("keeps the label and the rows, and drops every coordinate and the place string", async () => {
+    const calls = mockJson(weatherForecast);
+    const forecasts = await getWeatherForecasts("k");
+    expect(new URL(calls[0]!.url).pathname).toBe(
+      "/api/v1/athlete/0/weather-forecast",
+    );
+    expect(Object.keys(forecasts[0]!).sort()).toEqual([
+      "daily",
+      "error",
+      "hourly",
+      "label",
+    ]);
+    expect(forecasts[0]?.label).toBe("Exampleton");
+    expect(forecasts[0]?.daily).toHaveLength(14);
+    expect(forecasts[0]?.hourly).toHaveLength(40);
+    expect(JSON.stringify(forecasts)).not.toMatch(
+      /12\.3456|45\.6789|Testland|"lat"|"lon"|"location"/,
+    );
+  });
+
+  it("reads a bad value in a row as absent", async () => {
+    mockJson({
+      forecasts: [
+        { label: 5, hourly: [{ id: "2031-03-03 09:00", temp: "warm" }] },
+      ],
+    });
+    const [forecast] = await getWeatherForecasts("k");
+    expect(forecast).toMatchObject({
+      label: null,
+      hourly: [{ id: "2031-03-03 09:00", temp: null }],
+    });
+  });
+
+  it("reads a missing list as no location", async () => {
+    mockJson({});
+    expect(await getWeatherForecasts("k")).toEqual([]);
+    expect(await getForecastLocations("k")).toEqual([]);
+  });
+
+  it("reads the locations with only their label and whether each is on", async () => {
+    const calls = mockJson({
+      forecasts: [
+        {
+          id: 1,
+          provider: "OPEN_WEATHER",
+          location: "Exampleton,Testland",
+          label: "Exampleton",
+          lat: 12.3456,
+          lon: -45.6789,
+          enabled: false,
+        },
+      ],
+    });
+    expect(await getForecastLocations("k")).toEqual([
+      { label: "Exampleton", enabled: false },
+    ]);
+    expect(new URL(calls[0]!.url).pathname).toBe(
+      "/api/v1/athlete/0/weather-config",
+    );
+  });
+
+  it("keeps the status on failure", async () => {
+    mockJson({ message: "boom" }, 404);
+    await expect(getWeatherForecasts("k")).rejects.toBeInstanceOf(
+      IntervalsApiError,
+    );
+    mockJson({ message: "boom" }, 404);
+    await expect(getForecastLocations("k")).rejects.toBeInstanceOf(
+      IntervalsApiError,
+    );
   });
 });
 
