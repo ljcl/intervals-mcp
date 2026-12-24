@@ -113,6 +113,8 @@ export type TemperatureBasis = "drift" | "efficiency" | "all";
 export interface LongRunTrend {
   earlier: LongRunHalf;
   later: LongRunHalf;
+  /** Date of the run that an odd count leaves out of both halves, else null. */
+  middleDate: string | null;
   /** `later` minus `earlier`. */
   changeKm: number;
   /** `later` against `earlier`, %; null when a half has no efficiency. */
@@ -126,17 +128,22 @@ export interface LongRunTrend {
 
 /**
  * The comparable long runs ({@link isComparable}) in an earlier and a later
- * half; an odd count leaves the middle run out. Null with fewer than 2.
+ * half; an odd count leaves `middle` out of both. Null with fewer than 2.
  */
 export function longRunHalves<A extends TrainingLoadActivity>(
   rows: LongRunRow<A>[],
-): { earlier: LongRunRow<A>[]; later: LongRunRow<A>[] } | null {
+): {
+  earlier: LongRunRow<A>[];
+  later: LongRunRow<A>[];
+  middle: LongRunRow<A> | null;
+} | null {
   const comparable = rows.filter(isComparable);
   const count = Math.floor(comparable.length / 2);
   if (count === 0) return null;
   return {
     earlier: comparable.slice(0, count),
     later: comparable.slice(-count),
+    middle: comparable.length % 2 === 1 ? comparable[count]! : null,
   };
 }
 
@@ -183,6 +190,7 @@ export function longRunTrend(
   return {
     earlier: { ...earlier, temperature: temperatures.earlier },
     later: { ...later, temperature: temperatures.later },
+    middleDate: halves.middle?.date ?? null,
     changeKm: round(later.km - earlier.km, 2),
     efficiencyChangePct: efChange,
     driftChangePts: driftChange,

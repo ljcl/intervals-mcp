@@ -57,6 +57,9 @@ scores, a sharp rise in volume and the best time to run.
   known. After a rate limit, try again later.
 - `recovery.date` can be before today. Then say which day the values are from,
   and do not call them last night's.
+- `today_scores` has the sleep score and readiness that the athlete's device or
+  app gave today, also when the night has not synced. Give them as that app's
+  own scores: they have no usual range here, and can change when it syncs.
 - `form` is whole-body, as in `get-fitness-trend`. When `warnings` says that an
   activity has no load, form looks fresher than it is.
 - A newest injury score of 2 or more sets `care_note`: tell the athlete to ease off, or
@@ -81,8 +84,8 @@ scores, a sharp rise in volume and the best time to run.
 - When the text says that today has not synced yet, say so. It is not a night
   with no data. Give `last_synced_day` with its date, and do not call it last
   night.
-- A score the athlete logged today still shows, since it does not come from
-  the device.
+- A score for today still shows: one the athlete logged, or a sleep score or
+  readiness that came before the night's HRV, resting HR and sleep hours.
 - For "is that low?", use `baseline`: the 7-day average is below, within or
   above the athlete's usual range (the 60 days before, plus or minus 1
   standard deviation). Do not work out another average, and do not judge one
@@ -167,6 +170,8 @@ The `weekly-review` prompt runs this sequence.
 - A month, week or streak at the edge of the period counts only its days
   inside. `complete: false` marks such a month or week, so do not call it a
   low one.
+- Races are only the runs marked as a race in intervals.icu. When there are
+  none, do not say that the athlete did not race.
 - `all_time_best` marks a time that no other run beats, up to today.
 
 The `recap` prompt runs this sequence.
@@ -278,7 +283,8 @@ the later ones. Do not open each run for this.
 - `weather_note` and `temperature_not_compared` read as above, for the change
   that `temperature_basis` names. Cooler air lowers drift too, so give the note
   with a better drift.
-- Races and rep sessions are listed and marked, not compared. When
+- Races and rep sessions are listed and marked, not compared. With an odd
+  number of runs the middle one is in neither half: the text gives its date. When
   `drift_pct` is null, give the reason in `drift_note`.
 - A longer run drifts more, so give the distances with a change in drift.
 

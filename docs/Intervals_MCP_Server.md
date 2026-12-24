@@ -45,7 +45,7 @@ chart (an MCP App) for the same data.
 
 | Tool | Answers | Key inputs |
 | ---- | ------- | ---------- |
-| `list-activities` | What did I do recently? What is this activity's id? When did I last do X? Which runs were over 25 km, which were races, what are my longest runs? Each entry has `tags`, `race` and `achievement_types` (a best or a threshold rise) | `oldest`/`newest` (YYYY-MM-DD, default the last 28 days), `type` (`runs` for Run/TrailRun/VirtualRun, one type, or a comma list), `nameContains`, `textContains` (name or description, in the window; "which runs did I note knee pain in?"), `search` (all history: a name substring or `#tag`), `minDistanceKm`/`maxDistanceKm`, `race`, `gearId`, `indoor`, `allHistory` (every year; not with `oldest`), `sort` (`newest` or `longest`), `limit` |
+| `list-activities` | What did I do recently? What is this activity's id? When did I last do X? Which runs were over 25 km, which were races, what are my longest runs? Each entry has `tags`, `race` and `achievement_types` (a best or a threshold rise) | `oldest`/`newest` (YYYY-MM-DD, default the last 28 days), `type` (`runs` for Run/TrailRun/VirtualRun, one type, or a comma list), `nameContains`, `textContains` (name or description, in the window; "which runs did I note knee pain in?"), `search` (all history: text in the name or description, or `#tag`), `minDistanceKm`/`maxDistanceKm`, `race`, `gearId`, `indoor`, `allHistory` (every year; not with `oldest`), `sort` (`newest` or `longest`), `limit` |
 | `get-activity` | Full detail on one activity: gear name, swim pace per 100 m, HR recovery, and any best or threshold rise intervals.icu marked (an LTHR_UP is its estimate, not a changed setting; for a run PB, use `get-best-efforts`) | `id` |
 | `list-gear` | What shoes or bikes do I have, their mileage, reminders and auto-assign rules? | `includeRetired` |
 | `get-wellness` | HRV, resting HR, sleep, weight, CTL/ATL/TSB and how I felt, for a day or a range, and whether HRV, resting HR and sleep are in my usual range | `date`, or `oldest`/`newest` (up to 366 days; past 90 days it gives weekly averages without the usual range, CTL/ATL/TSB, ramp, sleep score, SpO2, respiration or comments) |
@@ -56,7 +56,7 @@ Let `list-activities` filter and sort; do not page through years of rows.
 `allHistory: true`. "My five longest runs" is `type: "runs"`,
 `sort: "longest"`, `allHistory: true`, `limit: 5`. "Which races have I done?"
 is `race: true`, `allHistory: true`; it finds only activities marked as a race
-in intervals.icu. `allHistory` stops after two empty years in a row:
+in intervals.icu, so when it finds none, `search` for the race by name. `allHistory` stops after two empty years in a row:
 `history_note` names the call for anything older, so make it when the athlete
 may have trained before that gap. For the fastest, use `get-best-efforts`.
 
@@ -425,6 +425,9 @@ scores, a sharp rise in volume and the best time to run.
   known. After a rate limit, try again later.
 - `recovery.date` can be before today. Then say which day the values are from,
   and do not call them last night's.
+- `today_scores` has the sleep score and readiness that the athlete's device or
+  app gave today, also when the night has not synced. Give them as that app's
+  own scores: they have no usual range here, and can change when it syncs.
 - `form` is whole-body, as in `get-fitness-trend`. When `warnings` says that an
   activity has no load, form looks fresher than it is.
 - A newest injury score of 2 or more sets `care_note`: tell the athlete to ease off, or
@@ -449,8 +452,8 @@ scores, a sharp rise in volume and the best time to run.
 - When the text says that today has not synced yet, say so. It is not a night
   with no data. Give `last_synced_day` with its date, and do not call it last
   night.
-- A score the athlete logged today still shows, since it does not come from
-  the device.
+- A score for today still shows: one the athlete logged, or a sleep score or
+  readiness that came before the night's HRV, resting HR and sleep hours.
 - For "is that low?", use `baseline`: the 7-day average is below, within or
   above the athlete's usual range (the 60 days before, plus or minus 1
   standard deviation). Do not work out another average, and do not judge one
@@ -535,6 +538,8 @@ The `weekly-review` prompt runs this sequence.
 - A month, week or streak at the edge of the period counts only its days
   inside. `complete: false` marks such a month or week, so do not call it a
   low one.
+- Races are only the runs marked as a race in intervals.icu. When there are
+  none, do not say that the athlete did not race.
 - `all_time_best` marks a time that no other run beats, up to today.
 
 The `recap` prompt runs this sequence.
@@ -646,7 +651,8 @@ the later ones. Do not open each run for this.
 - `weather_note` and `temperature_not_compared` read as above, for the change
   that `temperature_basis` names. Cooler air lowers drift too, so give the note
   with a better drift.
-- Races and rep sessions are listed and marked, not compared. When
+- Races and rep sessions are listed and marked, not compared. With an odd
+  number of runs the middle one is in neither half: the text gives its date. When
   `drift_pct` is null, give the reason in `drift_note`.
 - A longer run drifts more, so give the distances with a change in drift.
 

@@ -289,9 +289,11 @@ describe("get-daily-brief on a normal morning", () => {
           injury: 1,
           comments: "Legs a little heavy after the long run, slept well.",
         },
+        [TODAY]: { ...NOT_SYNCED, sleepScore: 88, readiness: 61 },
       }),
     );
     const { data, text } = await brief();
+    expect(data.today_scores).toMatchObject({ sleep_score: 88, readiness: 61 });
     expect(data.recent_activities).toHaveLength(5);
     expect(text.length).toBeLessThan(3000);
     expect(JSON.stringify(data).length).toBeLessThan(4300);
@@ -404,12 +406,48 @@ describe("get-daily-brief on other mornings", () => {
     const { data, text } = await brief();
     expect(data.recovery).toMatchObject({ date: day(-1), synced_today: false });
     expect(data.missing[0]).toBe(
-      `Today's HRV, resting HR and sleep: not synced yet. The newest day with any is ${day(-1)}: do not call it last night.`,
+      `Today's HRV, resting HR and sleep hours: not synced yet. The newest day with any is ${day(-1)}: do not call it last night.`,
     );
-    expect(data.headline).toContain("last night has not synced yet, and over");
+    expect(data.headline).toContain(
+      "last night's HRV, resting heart rate and sleep hours have not synced yet, and over",
+    );
     expect(text).toContain("Recovery (Sun 2031-03-02, not today):");
     // The row still has today's fitness and fatigue.
     expect(data.form!.as_of).toBe(TODAY);
+  });
+
+  it("shows today's sleep score and readiness, synced or not, and never yesterday's", async () => {
+    const line = "Scores for today from the athlete's device or app: ";
+    const scores = { sleepScore: 88, readiness: 61 };
+    wellness.mockImplementation(
+      rows({ [TODAY]: { ...NOT_SYNCED, ...scores } }),
+    );
+    const unsynced = await brief();
+    expect(unsynced.data.recovery).toMatchObject({
+      date: day(-1),
+      synced_today: false,
+    });
+    expect(unsynced.data.today_scores).toEqual({
+      sleep_score: 88,
+      readiness: 61,
+    });
+    expect(unsynced.text).toContain(`${line}sleep score 88, readiness 61.`);
+
+    wellness.mockImplementation(rows({ [TODAY]: { readiness: 61 } }));
+    const synced = await brief();
+    expect(synced.data.recovery!.synced_today).toBe(true);
+    expect(synced.data.today_scores).toEqual({
+      sleep_score: null,
+      readiness: 61,
+    });
+    expect(synced.text).toContain(`${line}readiness 61.`);
+
+    wellness.mockImplementation(
+      rows({ [TODAY]: NOT_SYNCED, [day(-1)]: scores }),
+    );
+    const yesterday = await brief();
+    expect(yesterday.data.today_scores).toBeNull();
+    expect(yesterday.text).not.toContain(line);
   });
 
   it("reads a rest day as no workout planned, with no forecast read", async () => {
@@ -607,7 +645,7 @@ describe("get-daily-brief on other mornings", () => {
     );
     expect(data.missing).toEqual(
       expect.arrayContaining([
-        `HRV and sleep: none on ${TODAY}.`,
+        `HRV and sleep hours: none on ${TODAY}.`,
         `Form for today: the newest day with it is ${day(-2)}.`,
       ]),
     );

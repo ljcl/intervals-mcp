@@ -150,6 +150,24 @@ describe("getRunningRecapTool", () => {
     expect(text).toContain("2026-07: 0 runs, 0.00 km");
   });
 
+  it("says that no run is marked as a race, only when there are runs and none is", async () => {
+    const none =
+      "Races: none marked as a race in intervals.icu. A race that was not marked there is not counted.";
+    const marked = await recap();
+    expect(marked.text).toContain("Races (1)");
+    expect(marked.text).not.toContain(none);
+
+    mockedList.mockResolvedValue(
+      ACTIVITIES.map((a) => ({ ...a, race: false })),
+    );
+    const unmarked = await recap();
+    expect(unmarked.data?.race_count).toBe(0);
+    expect(unmarked.text).toContain(none);
+
+    mockedList.mockResolvedValue([]);
+    expect((await recap()).text).not.toContain("Races");
+  });
+
   it("marks the bests against all time and the period before", async () => {
     const { data, text } = await recap();
 

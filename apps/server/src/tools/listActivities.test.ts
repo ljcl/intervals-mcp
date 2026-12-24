@@ -807,7 +807,32 @@ describe("listActivitiesTool.execute search", () => {
     );
 
     expect(result.content[0]!.text).toContain(
-      "search returns at most 200 matches, the most recent first; narrow the query, or call without search, with nameContains and allHistory: true, to reach older ones.",
+      "search returns at most 200 matches, the most recent first; narrow the query, or call without search, with textContains and allHistory: true, to reach older ones.",
+    );
+  });
+
+  it("does not send a capped #tag search to textContains, which reads no tags", async () => {
+    mockedSearch.mockResolvedValueOnce(
+      Array.from({ length: 200 }, (_, n) => ({
+        ...twoYearsAgo,
+        id: `i9${n}`,
+      })) as IntervalsActivity[],
+    );
+
+    const result = await listActivitiesTool.execute(
+      { search: "#club", limit: 5 },
+      "key",
+    );
+
+    expect(result.content[0]!.text).toContain(
+      "search returns at most 200 matches, the most recent first; narrow the query to reach older ones.",
+    );
+    expect(result.content[0]!.text).not.toContain("textContains");
+  });
+
+  it("says either text input gives an excerpt, not both together", () => {
+    expect(listActivitiesTool.description).toContain(
+      "With either, a match\nin the description comes with an excerpt.",
     );
   });
 
@@ -1012,9 +1037,56 @@ describe("list-activities textContains", () => {
     );
 
     expect(result.content[0]!.text).toContain(
-      "textContains is ignored with search",
+      "textContains is ignored with search, which already matches names and descriptions; put the text in search.",
     );
     expect(mockedListActivities).not.toHaveBeenCalled();
+  });
+});
+
+describe("list-activities search in descriptions", () => {
+  const found = (id: string, name: string, description: string | null) =>
+    ({
+      ...fixture[0]!,
+      id,
+      name,
+      description,
+      start_date_local: "2026-09-23T07:00:00",
+    }) as IntervalsActivity;
+  const search = async (query: string, rows: IntervalsActivity[]) => {
+    mockedSearch.mockReset().mockResolvedValueOnce(rows);
+    const result = await listActivitiesTool.execute(
+      { search: query, limit: 30 },
+      "key",
+    );
+    return {
+      text: result.content[0]!.text,
+      excerpts: result.structuredContent!.activities.map((a) => [
+        a.id,
+        a.description_excerpt,
+      ]),
+    };
+  };
+
+  it("shows why a row matched when its name does not have the text", async () => {
+    const { text, excerpts } = await search("Half", [
+      found("i911", "Easy long run", "Felt good, even second half."),
+      found("i912", "Half marathon", "Even first half."),
+      // The match rule is intervals.icu's: a row it returns is never dropped.
+      found("i913", "Easy run", null),
+    ]);
+    expect(excerpts).toEqual([
+      ["i911", "Felt good, even second half."],
+      ["i912", undefined],
+      ["i913", undefined],
+    ]);
+    expect(text).toContain('  description: "Felt good, even second half."');
+  });
+
+  it("gives no excerpt for a tag search", async () => {
+    const { excerpts } = await search("#club", [
+      found("i914", "Easy run", "With the #club group."),
+    ]);
+    expect(excerpts).toEqual([["i914", undefined]]);
   });
 });
 
@@ -1222,8 +1294,21 @@ describe("list-activities filters", () => {
     serve(rows);
     const result = await run({ type: "runs", minDistanceKm: 50, race: true });
     expect(result.content[0]!.text).toBe(
-      'Activities 2026-08-28 to 2026-09-24: showing 0 of 0\nNo activity matched type: "runs", minDistanceKm: 50, race: true.',
+      'Activities 2026-08-28 to 2026-09-24: showing 0 of 0\nNo activity matched type: "runs", minDistanceKm: 50, race: true.\nOnly activities marked as a race in intervals.icu count, and a race may not be marked. Look for it by name with search and no race filter, or mark it in intervals.icu.',
     );
+  });
+
+  it("says that a race may not be marked only when race: true finds none", async () => {
+    serve(rows);
+    for (const input of [
+      { race: true },
+      { race: false },
+      { race: false, minDistanceKm: 500 },
+      { minDistanceKm: 500 },
+    ]) {
+      const result = await run(input);
+      expect(result.content[0]!.text).not.toContain("may not be marked");
+    }
   });
 
   it("counts the Strava stubs a filter cannot judge instead of guessing", async () => {
