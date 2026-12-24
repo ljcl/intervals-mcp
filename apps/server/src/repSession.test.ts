@@ -45,6 +45,67 @@ describe("isRepSession on the fixtures", () => {
   });
 });
 
+describe("isRepSession: a steady run cut by walk breaks is not reps", () => {
+  // Invented: 13 laps in 12 groups that cover all 80 minutes.
+  const uneven = [
+    "1x 14m24s 146bpm",
+    "1x 55s 138bpm",
+    "1x 5m22s 150bpm",
+    "2x 28s 141bpm",
+    "1x 1m40s 144bpm",
+    "1x 18m6s 153bpm",
+    "1x 3m35s 152bpm",
+    "1x 1m20s 143bpm",
+    "1x 10m50s 155bpm",
+    "1x 2m43s 156bpm",
+    "1x 2m10s 147bpm",
+    "1x 18m0s 158bpm",
+  ];
+
+  it("reads uneven laps that cover the whole run as steady", () => {
+    expect(isRepSession(row(13, 80, uneven))).toBe(false);
+  });
+
+  it("keeps a run with a group of 3 as reps", () => {
+    const three = uneven.with(3, "3x 28s 172bpm");
+    expect(isRepSession(row(13, 80, three))).toBe(true);
+  });
+
+  it("keeps a run whose recoveries are left out as reps", () => {
+    expect(isRepSession(row(15, 95, uneven))).toBe(true);
+  });
+
+  it("keeps a run with fewer laps as reps", () => {
+    const few = ["1x 20m0s 150bpm", "2x 5m0s 165bpm", "1x 12m0s 152bpm"];
+    expect(isRepSession(row(7.2, 42, few))).toBe(true);
+  });
+
+  it("keeps a pyramid with standing rests as reps", () => {
+    const pyramid = [
+      "1x 10m0s 135bpm",
+      "2x 1m0s 165bpm",
+      "2x 2m0s 168bpm",
+      "2x 3m0s 170bpm",
+      "2x 4m0s 172bpm",
+      "1x 5m0s 174bpm",
+      "1x 9m0s 142bpm",
+    ];
+    expect(isRepSession(row(9.5, 44, pyramid))).toBe(true);
+  });
+
+  it.each([
+    ["distance", ["40s", "1m24s", "2m10s", "2m57s", "3m45s", "4m34s"], 35],
+    ["time", ["1m0s", "2m0s", "3m0s", "4m0s", "5m0s", "6m0s"], 40.5],
+  ])("keeps a %s ladder with standing rests as reps", (_, reps, minutes) => {
+    const ladder = [
+      "1x 10m0s 135bpm",
+      ...reps.map((time) => `1x ${time} 168bpm`),
+      "1x 9m0s 142bpm",
+    ];
+    expect(isRepSession(row(8, minutes, ladder))).toBe(true);
+  });
+});
+
 describe("isRepSession: auto-laps are not reps", () => {
   // Invented runs.
   it.each<[string, RepSessionRow]>([

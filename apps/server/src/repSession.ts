@@ -54,6 +54,18 @@ const EASY_LAP_HR = 0.88;
  * this share of what the slow laps took extra, those laps hold stops.
  */
 const STOPPED_SHARE = 0.5;
+/**
+ * A steady run cut by walk breaks and crossings: at least this many laps, no
+ * group over this count, at most this share of the laps in a repeated group,
+ * several very short laps (most ladders have 0 or 1), and groups that cover the
+ * moving time. Coverage alone proves little: standing rests are not in it.
+ */
+const BROKEN_RUN_MIN_LAPS = 8;
+const BROKEN_RUN_MAX_COUNT = 2;
+const BROKEN_RUN_MAX_REPEATED = 0.25;
+const BROKEN_RUN_MIN_COVERAGE = 0.95;
+const BROKEN_RUN_MIN_SHORT_LAPS = 2;
+const BROKEN_RUN_SHORT_LAP_S = 60;
 
 interface Group {
   count: number;
@@ -79,6 +91,26 @@ function parseGroup(entry: string): Group {
 const lapCount = (groups: Group[]): number =>
   groups.reduce((n, g) => n + g.count, 0);
 
+const coveredSeconds = (groups: TimedGroup[]): number =>
+  groups.reduce((s, g) => s + g.count * g.seconds, 0);
+
+/**
+ * Whether the laps are uneven stretches of one run, with hardly a repeat and
+ * short breaks between.
+ */
+function isBrokenSteadyRun(groups: TimedGroup[], movingS: number): boolean {
+  const laps = lapCount(groups);
+  const repeated = groups.filter((g) => g.count > 1);
+  const short = groups.filter((g) => g.seconds < BROKEN_RUN_SHORT_LAP_S);
+  return (
+    laps >= BROKEN_RUN_MIN_LAPS &&
+    repeated.every((g) => g.count <= BROKEN_RUN_MAX_COUNT) &&
+    lapCount(repeated) <= BROKEN_RUN_MAX_REPEATED * laps &&
+    lapCount(short) >= BROKEN_RUN_MIN_SHORT_LAPS &&
+    coveredSeconds(groups) >= BROKEN_RUN_MIN_COVERAGE * movingS
+  );
+}
+
 /** Whether laps of `lapM` metres account for the whole activity. */
 function areAutoLaps(
   groups: TimedGroup[],
@@ -100,7 +132,7 @@ function areAutoLaps(
   // Below 0 when a long part lap counted as a whole one.
   if (-leftM > Math.max((1 - MIN_WHOLE_LAP) * lapM, perLapM)) return false;
 
-  const coveredS = groups.reduce((s, g) => s + g.count * g.seconds, 0);
+  const coveredS = coveredSeconds(groups);
   if (coveredS < MIN_COVERAGE * movingS) return false;
 
   const [fastest] = whole
@@ -133,9 +165,12 @@ function areAutoLaps(
 
 /**
  * True when the activity has more than one work interval and they are not
- * auto-laps. 1 km or 1 mile reps with standing rests and no warm-up or
- * cool-down look the same as auto-laps in a list row, and read as steady. So
- * do 1 km reps between slightly slower kilometres at a similar heart rate.
+ * auto-laps or the uneven stretches of a steady run cut by walk breaks. 1 km
+ * or 1 mile reps with standing rests and no warm-up or cool-down look the same
+ * as auto-laps in a list row, and read as steady. So do 1 km reps between
+ * slightly slower kilometres at a similar heart rate, and a session of 8 or
+ * more laps, warm-up and cool-down included, that nearly all differ in time,
+ * with 2 or more under 60 s and its recoveries standing or listed.
  * Without a distance, a moving time or a rep time there is nothing to test,
  * so repeated intervals stay reps.
  */
@@ -150,6 +185,7 @@ export function isRepSession(row: RepSessionRow): boolean {
   if (distanceM <= 0 || movingS <= 0) return true;
   const timed = groups.filter((g): g is TimedGroup => g.seconds !== null);
   if (timed.length < groups.length) return true;
+  if (isBrokenSteadyRun(timed, movingS)) return false;
   return !AUTO_LAP_LENGTHS_M.some((lapM) =>
     areAutoLaps(timed, distanceM, movingS, lapM),
   );

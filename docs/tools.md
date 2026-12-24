@@ -1462,7 +1462,13 @@ speeds are not tightly clustered (rain, sweat). On an auto-lap set (most
 laps 1 km or 1 mile) a fast lap is often a downhill km, so the laps count
 only when intervals.icu's labels match (every fast lap WORK, every lap
 between RECOVERY) or there are 3 reps each at least 1.15 times the speed of
-the laps between. Labels that do not match the fast laps lower confidence.
+the laps between. A steady run cut by walk breaks and crossings is not reps:
+without both labels, 10 or more laps whose fast blocks take at least 80% of the
+lap time, the longest over 4 times the shortest and at most half the blocks within
+5% of another's time, fall back to streams. An unlabelled ladder with short
+recoveries and no long warm-up or cool-down in its laps looks the same and is
+missed; two sets of equal reps and a pyramid are kept.
+Labels that do not match the fast laps lower confidence.
 At the outer edge of the first and the last fast block, a lap slower than
 80% of the other blocks' median speed (about 25% slower pace) is a warm-up or
 cool-down lap, not part of a rep. This happens when the recoveries are walks: the median lap is
@@ -2003,11 +2009,16 @@ least 90% of its moving time, with no repeated shorter group and at most one
 lap that is a warm-up or a float. Such a lap is over 1.25 times slower than the
 fastest repeated group, unless the elapsed times show that it holds a stop, or
 over 1.12 times slower with a heart rate at least 12% lower, on both sides of
-that group. Recoveries are
+that group. A steady run cut by walk breaks is not a rep session either: 8 or
+more laps that cover at least 95% of the moving time, 2 or more of them under
+60 s, at most a quarter in a repeated group and no group over 2. Recoveries are
 not in the summary, so a session leaves more distance or time over, or shows
 its warm-up as slow laps. In doubt a run is steady: 1 km reps with standing
 rests and no warm-up, or with only slightly slower kilometres between them,
-look the same as auto-laps in a list row. A run over
+look the same as auto-laps in a list row. A session of 8 or more laps, warm-up
+and cool-down included, looks like a broken-up run when nearly all differ in
+time, 2 or more are under 60 s, and the rests are standing (not in the moving
+time) or listed as laps. A run over
 very uneven ground, with km times that differ by more than that, can still
 read as reps. A week with none reports
 `null`, not 0. `efficiency_trend` (`efficiencyTrend`) pools the earlier half

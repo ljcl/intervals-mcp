@@ -43,6 +43,30 @@ describe("longRunRows", () => {
   });
 });
 
+describe("a long run cut by walk breaks", () => {
+  it("is compared like any steady run", () => {
+    // 10 laps of different times that cover the whole 100 minutes.
+    const interval_summary = [
+      "1x 21m0s 146bpm",
+      "1x 50s 138bpm",
+      "1x 9m10s 150bpm",
+      "1x 1m30s 141bpm",
+      "1x 26m0s 152bpm",
+      "1x 35s 140bpm",
+      "1x 6m25s 151bpm",
+      "1x 2m15s 143bpm",
+      "1x 19m15s 154bpm",
+      "1x 13m0s 156bpm",
+    ];
+    const rows = rowsOf([sunday(0), sunday(1, { interval_summary })]);
+    expect(rows[1]).toMatchObject({ repSession: false });
+    expect(longRunTrend(rows)!.later).toMatchObject({
+      runs: 1,
+      efficiency: { ef: 1.2, runs: 1 },
+    });
+  });
+});
+
 describe("longRunTrend", () => {
   it("leaves the middle run of an odd count out", () => {
     const trend = longRunTrend(
