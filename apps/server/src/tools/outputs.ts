@@ -860,6 +860,25 @@ const SameRouteRunSchema = z.object({
     ),
   temperature_c: z.number().nullable(),
 });
+/** How far back a tool that compares tracks looked (`historyScope`). */
+const HistoryScopeSchema = z.object({
+  scope: z
+    .enum(["recent", "all"])
+    .describe(
+      "recent: at most 40 outdoor GPS runs in 180 days; all: every one in the server's track history (TRACK_INDEX)",
+    ),
+  from: z
+    .string()
+    .nullable()
+    .describe("Every run on or after this date was looked at; null for none"),
+  waiting: z
+    .number()
+    .int()
+    .nullable()
+    .describe(
+      "Older runs not in the track history yet, 0 when it is complete; null when scope is recent, or before the first listing is done",
+    ),
+});
 // With sameRoute and no earlier match there is no comparison, so only units
 // stays required; a host with the older list cannot send sameRoute.
 export const CompareActivitiesOutputSchema =
@@ -872,7 +891,18 @@ export const CompareActivitiesOutputSchema =
           runs: z
             .array(SameRouteRunSchema)
             .describe(
-              "Earlier runs on the same route, either direction, newest first: the outdoor GPS runs in the 180 days before it, at most 40",
+              "Earlier runs on the same route, either direction, newest first, at most 40",
+            ),
+          total: z
+            .number()
+            .int()
+            .describe("Earlier runs on the same route in all"),
+          history: HistoryScopeSchema,
+          history_note: z
+            .string()
+            .nullable()
+            .describe(
+              "How far back the track history goes while the server fills it; null when complete or off",
             ),
           compared_with: z
             .string()
@@ -2928,7 +2958,7 @@ const CorridorEntrySchema = z.object({
     .int()
     .nullable()
     .describe(
-      "Loaded runs that follow it; null from manage-corridors, which reads no history",
+      "Runs that follow it, of those in history; null from manage-corridors, which reads no history",
     ),
   distance_m: z
     .number()
@@ -2986,7 +3016,7 @@ export const CorridorListOutputSchema = z.object({
           ),
       }),
     )
-    .describe("Stretches the runs repeat that are not saved"),
+    .describe("Stretches the recent runs repeat that are not saved"),
   through: z
     .array(
       z.object({
@@ -3004,8 +3034,11 @@ export const CorridorListOutputSchema = z.object({
     )
     .nullable()
     .describe(
-      "Recent runs through the asked places, newest first; null when not asked",
+      "Runs through the asked places, newest first, at most 10; null when not asked",
     ),
+  history: HistoryScopeSchema.describe(
+    "The runs that corridors.runs and through looked at",
+  ),
   warnings: z.array(z.string()),
 });
 

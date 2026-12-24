@@ -3,19 +3,24 @@
  * tracks, grouped by start point. The heaviest cluster is the usual start;
  * a cluster's runs are the past-run candidates from that start.
  */
+import { trackIndexEnabled } from "./config";
 import { resolveElevation } from "./elevationSource";
-import { listActivities } from "./intervalsClient";
+import { type IntervalsActivity, listActivities } from "./intervalsClient";
 import {
   IntervalsStreamsUnavailableError,
   loadIntervalsStreams,
 } from "./intervalsStreams";
-import {
-  cumulativeDistances,
-  haversineMeters,
-  type LatLng,
-  type RouteTrack,
-} from "./mapAnchors";
+import { haversineMeters, type LatLng, type RouteTrack } from "./mapAnchors";
 import { NO_PROGRESS, type ReportProgress } from "./progress";
+import {
+  type IndexedRun,
+  isCurrent,
+  readTrack,
+  readTrackIndex,
+  type TrackIndex,
+  trackFromStreams,
+  trackStoreFailed,
+} from "./trackStore";
 import { addDays, daysBetween } from "./utils/localDate";
 import { isIndoor } from "./utils/running";
 
@@ -45,6 +50,41 @@ export interface StartCluster {
   weight: number;
   /** Newest first. */
   runs: RunStart[];
+}
+
+/**
+ * recent: at most {@link MAX_HISTORY_RUNS} runs of the last
+ * {@link HISTORY_DAYS} days, which rules that count runs are tuned for. all:
+ * those, plus every older run in the track index (`trackStore.ts`) when
+ * TRACK_INDEX is on.
+ */
+export type HistoryWindow = "recent" | "all";
+
+/** Set when `loadRunStarts` was asked for all runs and there is a track index, or one is being built. */
+export interface FullHistory {
+  /** The runs a "recent" read gives. */
+  recent: RunStart[];
+  /** Every run on or after this date is in `runs`; null without a run. */
+  from: string | null;
+  /** Older runs not in the index yet; null until the first listing is done. */
+  waiting: number | null;
+}
+
+export interface LoadedRuns {
+  /** Newest first. */
+  runs: RunStart[];
+  /** Recent runs without a GPS track. */
+  skipped: number;
+  history?: FullHistory;
+}
+
+/** An outdoor run with a distance: the only activities with a track worth reading (#517). */
+export function isOutdoorRun(activity: IntervalsActivity): boolean {
+  return (
+    OUTDOOR_RUN_TYPES.has(activity.type ?? "") &&
+    (activity.distance ?? 0) > 0 &&
+    !isIndoor(activity)
+  );
 }
 
 /** Groups runs (newest first) by start within {@link CLUSTER_RADIUS_M}, heaviest first. */
@@ -82,9 +122,49 @@ export function nearestCluster(
   return best?.cluster ?? null;
 }
 
+/** A recent run's track: from the index when that is current, else its streams. Null without GPS. */
+async function recentTrack(
+  apiKey: string,
+  activity: IntervalsActivity,
+  index: TrackIndex | null,
+): Promise<RouteTrack | null> {
+  const indexed = index?.runs.get(activity.id);
+  if (
+    indexed?.read &&
+    isCurrent(indexed, {
+      analyzed: activity.analyzed ?? null,
+      corrected: activity.use_elevation_correction === true,
+    })
+  ) {
+    if (!indexed.read.track) return null;
+    const stored = await readTrack(activity.id);
+    if (stored) return stored;
+  }
+  try {
+    const streams = await loadIntervalsStreams(apiKey, activity.id, [
+      "latlng",
+      "distance",
+      "altitude",
+      "fixed_altitude",
+    ]);
+    return (
+      trackFromStreams(
+        streams.latlng,
+        streams.distance,
+        resolveElevation(activity, streams).altitude,
+      )?.track ?? null
+    );
+  } catch (error) {
+    // Only a run with no streams is skipped; a rate limit, outage or cancel fails the call.
+    if (!(error instanceof IntervalsStreamsUnavailableError)) throw error;
+    return null;
+  }
+}
+
 /**
- * Recent outdoor runs with GPS as tracks, newest first. One stream read per
- * run (cached by FetchClient). A run that cannot be read is left out and
+ * Outdoor runs with GPS as tracks, newest first, up to `today`. An "all" read
+ * takes a run in the track index from disk; any other recent run costs one
+ * stream read (cached by FetchClient). A run that cannot be read is left out and
  * counted, never fatal: the history is a hint, not the answer. A track's
  * altitude is the stream `resolveElevation` chooses, corrected when the
  * activity has correction on, so the climb the route tools sum from a past
@@ -95,77 +175,161 @@ export async function loadRunStarts(
   apiKey: string,
   today: string,
   progress: ReportProgress = NO_PROGRESS,
-): Promise<{ runs: RunStart[]; skipped: number }> {
+  window: HistoryWindow = "recent",
+): Promise<LoadedRuns> {
   const activities = await listActivities(apiKey, {
     oldest: addDays(today, -HISTORY_DAYS),
     newest: today,
   });
-  const candidates = activities
-    // An indoor run has no GPS track, so it gets no stream read (#517).
-    .filter(
-      (a) =>
-        OUTDOOR_RUN_TYPES.has(a.type ?? "") &&
-        (a.distance ?? 0) > 0 &&
-        !isIndoor(a),
-    )
-    .slice(0, MAX_HISTORY_RUNS);
+  const outdoor = activities.filter(isOutdoorRun);
+  const candidates = outdoor.slice(0, MAX_HISTORY_RUNS);
+  // A stored track is thinned, which moves the climb and length of a route made from it.
+  const index = window === "all" ? await readTrackIndex() : null;
 
-  const runs: RunStart[] = [];
+  const recent: Dated[] = [];
   let skipped = 0;
-  for (const [index, activity] of candidates.entries()) {
+  for (const [i, activity] of candidates.entries()) {
     progress(
-      `Reading where recent runs started (${index + 1} of ${candidates.length})`,
+      `Reading where recent runs started (${i + 1} of ${candidates.length})`,
     );
-    let track: RouteTrack | null;
-    try {
-      const streams = await loadIntervalsStreams(apiKey, activity.id, [
-        "latlng",
-        "distance",
-        "altitude",
-        "fixed_altitude",
-      ]);
-      track = trackFromStreams(
-        streams.latlng,
-        streams.distance,
-        resolveElevation(activity, streams).altitude,
-      );
-    } catch (error) {
-      // Only a run with no streams is skipped; a rate limit, outage or cancel fails the call.
-      if (!(error instanceof IntervalsStreamsUnavailableError)) throw error;
-      track = null;
-    }
+    const track = await recentTrack(apiKey, activity, index);
     if (!track) {
       skipped += 1;
       continue;
     }
-    runs.push({
-      id: activity.id,
-      date: activity.start_date_local.slice(0, 10),
-      name: activity.name ?? "Run",
-      distance_m: activity.distance ?? 0,
-      climb_m: activity.total_elevation_gain ?? null,
-      track,
+    const start = activity.start_date_local;
+    recent.push({
+      start,
+      run: {
+        id: activity.id,
+        date: start.slice(0, 10),
+        name: activity.name ?? "Run",
+        distance_m: activity.distance ?? 0,
+        climb_m: activity.total_elevation_gain ?? null,
+        track,
+      },
     });
   }
-  return { runs, skipped };
+  const runs = recent.map((r) => r.run);
+  // With no index and none being built, this is a recent read, and says so.
+  if (
+    window === "recent" ||
+    !trackIndexEnabled() ||
+    (!index && trackStoreFailed())
+  )
+    return { runs, skipped };
+  if (!index)
+    return {
+      runs,
+      skipped,
+      history: {
+        recent: runs,
+        from: runs.at(-1)?.date ?? null,
+        waiting: null,
+      },
+    };
+
+  progress("Reading the track history");
+  const older = await olderRuns(index, today, outdoor);
+  const all = [...recent, ...older.runs].sort((a, b) =>
+    b.start.localeCompare(a.start),
+  );
+  // Whole down to the newest run still missing; every recent run is in.
+  const whole = all.filter(
+    (r) => r.start > older.newestMissing || recent.includes(r),
+  );
+  return {
+    runs: all.map((r) => r.run),
+    skipped,
+    history: {
+      recent: runs,
+      from: whole.at(-1)?.run.date ?? null,
+      waiting: index.listed ? older.missing : null,
+    },
+  };
 }
 
-/** Aligned columns with null positions dropped; null when fewer than 2 points. */
-function trackFromStreams(
-  latlng: (LatLng | null)[] | undefined,
-  distance: (number | null)[] | undefined,
-  altitude: (number | null)[] | undefined,
-): RouteTrack | null {
-  if (!latlng) return null;
-  const keep = latlng.flatMap((point, i) => (point ? [i] : []));
-  if (keep.length < 2) return null;
-  const coordinates = keep.map((i) => latlng[i] as LatLng);
-  const recorded = distance ? keep.map((i) => distance[i] ?? null) : null;
-  return {
-    coordinates,
-    distance: recorded?.every((d) => d !== null)
-      ? (recorded as number[])
-      : cumulativeDistances(coordinates),
-    altitude: keep.map((i) => altitude?.[i] ?? null),
+/** A run with its full local start time, to order runs of one day. */
+interface Dated {
+  start: string;
+  run: RunStart;
+}
+
+/** Track files open at once. */
+const READ_AT_ONCE = 32;
+
+/** The index's runs up to `today` that a recent read leaves out. `outdoor` is that read's whole listing. */
+async function olderRuns(
+  index: TrackIndex,
+  today: string,
+  outdoor: IntervalsActivity[],
+): Promise<{ runs: Dated[]; missing: number; newestMissing: string }> {
+  const windowStart = addDays(today, -HISTORY_DAYS);
+  const recentIds = new Set(
+    outdoor.slice(0, MAX_HISTORY_RUNS).map((a) => a.id),
+  );
+  const rows = new Map(outdoor.map((a) => [a.id, a]));
+  const wanted: IndexedRun[] = [];
+  let missing = 0;
+  let newestMissing = "";
+  const miss = (start: string) => {
+    missing += 1;
+    if (start > newestMissing) newestMissing = start;
   };
+  for (const run of index.runs.values()) {
+    const date = run.start.slice(0, 10);
+    if (date > today || recentIds.has(run.id)) continue;
+    // Listed just now without it: deleted since the last fill.
+    if (date >= windowStart && !rows.has(run.id)) continue;
+    if (!run.read) miss(run.start);
+    else if (run.read.track) wanted.push(run);
+  }
+  for (const row of outdoor.slice(MAX_HISTORY_RUNS))
+    if (!index.runs.has(row.id)) miss(row.start_date_local);
+
+  const runs: Dated[] = [];
+  for (let i = 0; i < wanted.length; i += READ_AT_ONCE) {
+    const batch = wanted.slice(i, i + READ_AT_ONCE);
+    const tracks = await Promise.all(batch.map((run) => readTrack(run.id)));
+    batch.forEach((run, k) => {
+      const track = tracks[k];
+      if (!track) {
+        miss(run.start);
+        return;
+      }
+      runs.push({
+        start: run.start,
+        run: {
+          id: run.id,
+          date: run.start.slice(0, 10),
+          name: run.name,
+          distance_m: run.distance_m,
+          climb_m: run.climb_m,
+          track,
+        },
+      });
+    });
+  }
+  return { runs, missing, newestMissing };
+}
+
+/** How far back a result looked, as the tools send it. */
+export function historyScope(loaded: LoadedRuns) {
+  const { history, runs } = loaded;
+  return {
+    scope: history ? ("all" as const) : ("recent" as const),
+    from: history ? history.from : (runs.at(-1)?.date ?? null),
+    waiting: history ? history.waiting : null,
+  };
+}
+
+/** Says how far back the history goes while the index is being filled; null when it is whole, or off. */
+export function historyNote(history: FullHistory | undefined): string | null {
+  if (!history || history.waiting === 0) return null;
+  const back = history.from
+    ? `it goes back to ${history.from}`
+    : "it has no run yet";
+  return history.waiting === null
+    ? `The track history is still being built: for now ${back}.`
+    : `The track history is still being filled: for now ${back}, and ${history.waiting} older run${history.waiting === 1 ? " is" : "s are"} not in it yet.`;
 }

@@ -17,8 +17,9 @@ rate limits, and endpoint security. For the code behind these see
 | `ORS_API_KEY` | No | OpenRouteService key (free Standard plan, 200 routes a day) for generated routes in `suggest-run-route`. Unset, it offers past runs and stitched routes only and place names cannot be looked up |
 | `HOME_START` | No | Usual run start as `lat,lng`, e.g. `37.79,-122.39`. Unset, the start is inferred from recent GPS runs; a malformed value stops startup |
 | `OSM_EXTRACT_URL` | No | URL of an `.osm.pbf` for the local OpenStreetMap index that ranks route suggestions (crossings, signals, off-road paths, main roads, parks). Needs `HOME_START`; the index keeps 25 km around it. A city extract is smallest, e.g. `https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.pbf` (55 MB, weekly); a Geofabrik region also works (Australia is 973 MB). Unset: crossings are not counted. A value that is not an http(s) URL stops startup |
-| `DATA_DIR` | No | Directory for stored routes (`stitch-route`, `amend-route`, and the routes `suggest-run-route` generates). Default `./data`; the image sets `/data`, which `docker-compose.yml` mounts as the named volume `route-data` |
+| `DATA_DIR` | No | Directory for stored routes (`stitch-route`, `amend-route`, and the routes `suggest-run-route` generates). With `TRACK_INDEX` on, run tracks too. Default `./data`; the image sets `/data`, which `docker-compose.yml` mounts as the named volume `route-data` |
 | `ROUTE_RETENTION_DAYS` | No | Days a stored route that is not read or changed is kept, 1-3650 (default 30). A suggested route nobody used is kept 3 days. A bad value stops startup |
+| `TRACK_INDEX` | No | `on` keeps a simplified track of every outdoor run in `<DATA_DIR>/tracks`, so same-route matching and corridor counts cover the whole history instead of the last 40 runs. Default `off`: the files are a full location history. Any other value stops startup. See [Track index](#track-index) |
 | `STATIC_MAP_TILE_URL` | No | Raster tiles under the map picture `view-route-map` gives a client without MCP Apps: an http(s) URL with `{z}`, `{x}` and `{y}` of 256-pixel PNG tiles. Unset: OpenStreetMap's `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. `none` (or `off`): no basemap, and the server sends no tile requests. Any other value stops startup. See [Map tiles](#map-tiles) |
 | `STATIC_MAP_ATTRIBUTION` | No | The tiles' attribution, which the tool text gives with the picture. Default `© OpenStreetMap contributors`; set it when `STATIC_MAP_TILE_URL` names another provider |
 | `PUBLIC_URL` | No | Public URL, e.g. `https://your-machine.tail1234.ts.net` (a trailing `/mcp` is ignored). The base of `export-route` download links: unset, `export-route` gives no download link, only the resource link. Warns at startup when `/mcp` is exposed without `MCP_AUTH_TOKEN`, and its host is allowed as a browser `Origin` on `/mcp` besides localhost |
@@ -29,7 +30,7 @@ The server checks its configuration before it listens. Each of these prints
 one line that names the variable: a missing `INTERVALS_API_KEY`, a `TZ` that
 `Intl` does not know, a `PORT` outside 1-65535, a malformed
 `INTERVALS_ATHLETE_ID`, a `ROUTE_RETENTION_DAYS` that is not a whole number
-from 1 to 3650, and an `MCP_AUTH_TOKEN` with surrounding whitespace.
+from 1 to 3650, a `TRACK_INDEX` that is neither `on` nor `off`, and an `MCP_AUTH_TOKEN` with surrounding whitespace.
 The server reports all of them at once and exits with code 1. A token shorter
 than 32 characters only logs a `WARNING`.
 
@@ -492,10 +493,11 @@ What leaves the server:
 
 ## Stored routes
 
-Stored routes are the server's only state on disk: one JSON file per route
-in `<DATA_DIR>/routes`, holding the route's tracks, so it holds parts of
-the athlete's GPS tracks and the places they named. Protect the volume as
-you would the API key's data.
+Stored routes are the only athlete data the server keeps on disk unless the
+[track index](#track-index) is on: one JSON file per route in
+`<DATA_DIR>/routes`, holding the route's tracks, so it holds parts of the
+athlete's GPS tracks and the places they named. Protect the volume as you
+would the API key's data.
 
 - Each file is replaced whole through a temporary file and a rename, so a
   crash leaves the old version. Back up the directory (or the
@@ -509,6 +511,65 @@ you would the API key's data.
 - One server process owns the directory: changes to one route are put in
   order inside the process, not across processes. Do not point two
   replicas at one `DATA_DIR`.
+
+## Track index
+
+Off by default. With `TRACK_INDEX=on` the server keeps a simplified track of
+every outdoor run in `<DATA_DIR>/tracks` (`/data/tracks` on the `route-data`
+volume). `compare-activities` with `sameRoute` then finds an earlier run on the
+same route however old it is, and `list-corridors` counts every run. Off, both
+look at no more than 40 runs of the last 180 days. Route suggestions always use
+those recent runs, read from intervals.icu, so the index does not change them.
+
+**The files are the athlete's full location history**: where and when every
+outdoor run went, home included. They are readable by the server's user only
+and are never sent anywhere, but anyone who can read the volume or a backup of
+it can read them. A 9 km run takes about 21 KB, so 500 runs are about 10 MB.
+
+To turn it off, unset `TRACK_INDEX` (or set `off`) and restart. The server then
+neither reads nor writes the files, but they stay on disk, and the startup log
+says so. To delete them, remove the `tracks` directory. The image has no shell,
+so for the compose volume (`docker volume ls` gives its full name):
+
+```bash
+docker run --rm -v <project>_route-data:/data busybox rm -r /data/tracks
+```
+
+The index is only a copy: deleted while it is on, it is filled again from the
+next hourly pass. With another `INTERVALS_API_KEY` or `INTERVALS_ATHLETE_ID` the
+earlier index is not used: after the next whole listing the files of runs this
+athlete still has are kept, and the others are deleted. `index.json` holds a
+hash of the two to tell them apart.
+
+A background job fills it, at startup and then hourly:
+
+- It lists the last year (the whole history at startup, for a new index and
+  once a day). The whole history ends at 3 years in a row without any activity:
+  runs from before such a gap are not listed, and no result says so. Then it
+  reads each run it does not have, newest first. A track file that turns out
+  to be damaged is read again at the next pass. A run whose `analyzed` time
+  or elevation correction changed is read again, and a deleted run is dropped
+  once a complete listing of its dates no longer has it.
+- It sends one request at a time, 3 seconds apart, and waits while a tool call
+  runs. 500 runs take about 25 minutes. intervals.icu can re-analyse every run
+  at once, for example after a zone change; those reads take the same time.
+- It stops at a rate limit, for an hour or the server's `Retry-After` if that
+  is longer. It also stops for the UTC day once this process has sent 2,500
+  requests, half of the draft daily limit.
+- A restart carries on with the runs that are left. Until the first fill is
+  done, results say how far back the history goes.
+- When the directory cannot be read or written, the pass stops before it asks
+  intervals.icu for anything. Without an index to read, the tools then read
+  recent runs as they do with the index off, and their results say so.
+
+Log lines, on stderr, hold counts and no run:
+
+- `Track index: off (...)`, or `Track index: off, but <dir> still holds N run
+  tracks; ...`, at startup.
+- `Track index <dir>: N run tracks` at startup when it is on.
+- `Track index: reading N of N outdoor runs`, then `Track index: read N runs,
+  N still to read` for each pass with something to read.
+- `Track index: stopped (<reason>). Trying again in an hour.` for a failure.
 
 ## OpenStreetMap index
 
@@ -558,9 +619,9 @@ days old.
 ## Docker notes
 
 The image is distroless and runs as non-root **UID 65534**. Credentials
-come from `INTERVALS_API_KEY` on every start. The one persistent state is
-the route store at `/data` (`DATA_DIR`), which the image makes owned by
-UID 65534. `docker-compose.yml` mounts the named volume `route-data` there,
+come from `INTERVALS_API_KEY` on every start. The persistent state is
+`/data` (`DATA_DIR`): stored routes, the OpenStreetMap index and, when it is
+on, the track index. The image makes it owned by UID 65534. `docker-compose.yml` mounts the named volume `route-data` there,
 so stored routes survive `docker compose up -d` recreating the container,
 an image update, and `docker compose down` (but not `down -v`). With
 `docker run`, add `-v route-data:/data`; without a volume, routes live in the

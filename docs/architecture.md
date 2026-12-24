@@ -198,6 +198,9 @@ the singleton on the real clock under vitest's default fake timers, which fake
 the global `setTimeout`, so under fake timers a request that must wait for
 its slot needs the timers advanced.
 
+A background read sends `noRetry`: one attempt, so it never takes a second
+slot while a call waits (`trackIndexFill.ts`).
+
 The attempt counters' rolling 15 minutes and UTC day use the wall clock
 (`wallNow`), like intervals.icu's own windows. If the wall clock steps back,
 the counters can over-count until it catches up.
@@ -1049,7 +1052,8 @@ stay in `ToolCallContext`. `dispatchToolCall` opens the scope once, from the
 `signal` the `tools/call` handler passes (`ctx.mcpReq.signal`). The scope
 covers argument validation, `"latest"` resolution and the handler.
 `FetchClient` reads it. Work meant to outlive a call must not start inside
-one.
+one. `liveCalls()` counts the open scopes, for background work that gives way
+to calls (`trackIndexFill.ts`).
 
 The SDK aborts `ctx.mcpReq.signal` when:
 
@@ -1359,6 +1363,50 @@ docker-compose.yml).
   (`download_url: null`). A restart ends every link. A path on the
   server's disk is no use to a remote client, so the server writes no
   file for one.
+
+## Track index
+
+`trackStore.ts` keeps a simplified track of every outdoor run in
+`<DATA_DIR>/tracks` while `TRACK_INDEX` is on (#602). It is off by default,
+because the files are a full location history (docs/operations.md).
+
+- One `<activity id>.json` per run holds recorded samples 5 m apart
+  (`thinIndices`, the spacing of stored routes) as integer deltas: position,
+  distance, altitude, and elapsed and moving seconds. At 5 m no corridor match
+  changed against the full track in the probe; at 10 m some did
+  (docs/api-notes.md). A backward step in the recorded distance becomes a
+  running maximum, because `indexAtDistance` assumes there is none.
+- `index.json` lists every known run with its list row's `analyzed` and
+  elevation correction, and the values its track was read with. So the file is
+  also the list of work left, and a restart carries on from it. An index that
+  is cut off, of another format or of another owner (a hash of the athlete id
+  and the API key, since the default id only means the key's owner) is not
+  read, and the fill starts an empty one. Any other read error stops the pass.
+- Each track file holds the values it was read with too, so `adoptTracks`
+  rebuilds a lost index from the files. `deleteStrayFiles` runs only once the
+  whole history is listed. A file that does not decode is noted when it is read
+  and fetched again by the next pass.
+- `trackIndexFill.ts` fills it from `index.ts`, never from a tool call: at
+  startup and hourly. It reads through `loadIntervalsStreams` and
+  `resolveElevation` with `skipCache` and `noRetry`, so it evicts no cached read
+  and sends each request once. Before every request it waits 3 seconds and
+  then until `liveCalls()` (`callScope.ts`) is 0, so a call finds at most one
+  of its requests ahead in the pacing queue. New runs go before changed ones.
+  A 429 stops the pass and holds the next one off. The whole history is listed
+  a year at a time and ends after `EMPTY_YEARS` (3) years without an activity.
+- A run is dropped only when a complete listing of its dates lacks it.
+  `analyzed` does not move on every edit, so the name comes from the list row.
+- `loadRunStarts` (`startClusters.ts`) serves it. Its window is explicit:
+  `"recent"` (at most 40 runs of 180 days) for route suggestions, start
+  clusters, known lines and found stretches, whose thresholds count runs, and
+  `"all"` for `sameRoute`, corridor counts and `through`. `"all"` takes a
+  recent run from disk when its row still matches the index, else from its
+  streams. `"recent"` always reads the streams: a thinned track has a slightly
+  different climb, and a route built from it a different length. `"all"`
+  returns the recent runs apart (`history.recent`) and how far back the
+  history is whole (`historyScope`, `historyNote`). With no index and a
+  directory the fill could not use (`trackStoreFailed`), `"all"` gives a
+  recent read and says so.
 
 ## Skills over MCP
 

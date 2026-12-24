@@ -12,6 +12,7 @@ import { startOsmIndexRefresh } from "./osmIndexRefresh";
 import { routeStoreInfo } from "./routeStore";
 import { createServer } from "./server";
 import { loadSkillCatalog } from "./skills";
+import { startTrackIndexFill } from "./trackIndexFill";
 import { SERVER_COMMIT, SERVER_VERSION } from "./version";
 
 // Every bad variable gets its own line, then the process stops.
@@ -48,6 +49,9 @@ console.error(
 
 // Builds or refreshes the OpenStreetMap index in the background (osmIndexRefresh.ts).
 startOsmIndexRefresh();
+
+// Adds the athlete's runs to the track index in the background, when it is on (trackIndexFill.ts).
+void startTrackIndexFill();
 
 const PORT = getPort();
 const HOST = "0.0.0.0";

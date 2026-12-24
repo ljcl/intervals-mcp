@@ -32,10 +32,13 @@ services:
       # Days a stored route (stitch-route, amend-route) is kept after its last
       # use; blank means 30.
       - ROUTE_RETENTION_DAYS=${ROUTE_RETENTION_DAYS:-}
+      # "on" keeps the track of every outdoor run on the volume below, a full
+      # location history; blank means off.
+      - TRACK_INDEX=${TRACK_INDEX:-}
       # Keep in step with ports; the image's healthcheck reads PORT.
       - PORT=3000
     volumes:
-      # Stored routes (DATA_DIR=/data in the image). A named volume outlives
+      # Stored routes and, with TRACK_INDEX=on, run tracks (DATA_DIR=/data in the image). A named volume outlives
       # the container, so routes survive `docker compose up -d` recreating it.
       - route-data:/data
 

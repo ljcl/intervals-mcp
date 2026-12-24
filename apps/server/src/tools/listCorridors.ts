@@ -12,7 +12,12 @@ import {
   resolveStart,
   viaTarget,
 } from "../routeSuggestions";
-import { clusterStarts, loadRunStarts } from "../startClusters";
+import {
+  clusterStarts,
+  historyNote,
+  historyScope,
+  loadRunStarts,
+} from "../startClusters";
 import { READ_ONLY } from "./_annotations";
 import { corridorEntry, corridorLine } from "./_corridors";
 import { noteToolFailure, prefixedErrorText, toolErrorText } from "./_errors";
@@ -28,10 +33,11 @@ again, kept as stored routes) nearest first (by name when no start is
 known), and stretches their recent runs repeat that are not saved yet,
 for "which corridors do I have near
 the office?" or "what do I keep running that I have not named?". Each
-corridor gives its route_id, length, share on paths, how many recent runs
+corridor gives its route_id, length, share on paths, how many runs
 follow it and how far it is from the search point.
 
-through (one or two places) lists recent runs through them as well.
+through (one or two places) lists the newest 10 runs through them as well
+("when did I last run past the lighthouse?").
 
 Then: manage-corridors add to save a found stretch (its activity_id and km
 range), rename, set one-way or delete. view-route-map with a corridor's
@@ -42,9 +48,11 @@ Notes:
 - near is a place with its city, or lat,lng; default HOME_START, else the
   athlete's usual start. A place name is sent to OpenRouteService for
   lookup.
-- Reads the athlete's recent runs (up to 180 days); found stretches are the
-  parts of them 1 km or longer that several runs share, most-run first, cut
-  at saved corridors; a closed loop is left out.
+- Counts and through use every outdoor GPS run when the server keeps a track
+  history, else at most 40 of the last 180 days; history says which. Found
+  stretches always come from those recent runs: the parts of them 1 km or
+  longer that several runs share, most-run first, cut at saved corridors; a
+  closed loop is left out.
 `;
 
 const inputSchema = z.object({
@@ -54,7 +62,7 @@ const inputSchema = z.object({
     .max(2)
     .optional()
     .describe(
-      "One or two places (with city, or lat,lng): recent runs through the place, or the part between two",
+      "One or two places (with city, or lat,lng): runs through the place, or the part between two",
     ),
   near: placeText
     .optional()
@@ -89,16 +97,15 @@ export const listCorridorsTool = {
   ) => {
     try {
       const env = routeSuggestionEnv();
-      const { runs, skipped } = await loadRunStarts(
-        apiKey,
-        env.today,
-        progress,
-      );
+      const loaded = await loadRunStarts(apiKey, env.today, progress, "all");
+      const { runs, skipped, history } = loaded;
+      // The usual start and the found stretches count runs, so they keep the recent ones.
+      const recent = history?.recent ?? runs;
       // Without near, a missing start only drops the ordering and the found stretches.
       const near = await resolveStart(
         args.near,
         env,
-        clusterStarts(runs, env.today),
+        clusterStarts(recent, env.today),
       ).catch((error) => {
         if (!args.near && error instanceof RouteSuggestionError) return null;
         throw error;
@@ -121,7 +128,7 @@ export const listCorridorsTool = {
         .sort((a, b) => (near ? (a.distance_m ?? 0) - (b.distance_m ?? 0) : 0));
       const savedTracks = saved.map((c) => versionTrack(c, latestVersion(c)));
       const foundRaw = near
-        ? foundStretches(runs, savedTracks, near.point)
+        ? foundStretches(recent, savedTracks, near.point)
         : [];
       const found = foundRaw.map((f, i) => ({
         n: i + 1,
@@ -153,6 +160,8 @@ export const listCorridorsTool = {
               `${skipped} recent run${skipped === 1 ? "" : "s"} had no GPS track and ${skipped === 1 ? "was" : "were"} left out.`,
             ]
           : [];
+      const note = historyNote(history);
+      if (note) warnings.push(note);
       const structured = {
         count: corridors.length,
         near: near
@@ -165,6 +174,7 @@ export const listCorridorsTool = {
         corridors,
         found,
         through,
+        history: historyScope(loaded),
         warnings,
       };
       warnOnSchemaDrift(name, CorridorListOutputSchema, structured);
@@ -185,7 +195,8 @@ export const listCorridorsTool = {
       }
       if (through) {
         lines.push("Runs through that:");
-        if (through.length === 0) lines.push("No recent run passes that.");
+        if (through.length === 0)
+          lines.push(`No ${history ? "" : "recent "}run passes that.`);
         for (const t of through)
           lines.push(
             `${t.name} ${t.date} (${t.activity_id}) km ${t.from_km.toFixed(2)}${t.to_km === null ? "" : `-${t.to_km.toFixed(2)}`}${t.to_km !== null && t.from_km > t.to_km ? " (other way)" : ""}`,

@@ -4,6 +4,7 @@ import {
   type CallFailure,
   type CallScope,
   currentCallSignal,
+  liveCalls,
   noteCallFailure,
   runInCallScope,
   throwIfCancelled,
@@ -128,5 +129,31 @@ describe("noteCallFailure", () => {
     ]);
     expect(a.failure).toEqual({ error_class: "A", http_status: 404 });
     expect(b.failure).toEqual({ error_class: "B", http_status: 429 });
+  });
+});
+
+describe("liveCalls", () => {
+  it("counts a call until its promise settles, also when it fails", async () => {
+    let finish!: () => void;
+    const held = runInCallScope(
+      {},
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    const failing = runInCallScope({}, () => Promise.reject(new Error("no")));
+    expect(liveCalls()).toBe(2);
+    await expect(failing).rejects.toThrow("no");
+    expect(liveCalls()).toBe(1);
+    finish();
+    await held;
+    expect(liveCalls()).toBe(0);
+  });
+
+  it("releases a call that throws before it returns a promise", () => {
+    expect(() =>
+      runInCallScope({}, () => {
+        throw new Error("no");
+      }),
+    ).toThrow("no");
+    expect(liveCalls()).toBe(0);
   });
 });

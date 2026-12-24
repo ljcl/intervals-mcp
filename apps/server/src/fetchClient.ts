@@ -213,6 +213,13 @@ interface FetchConfig {
    */
   skipCache?: boolean;
   /**
+   * One attempt only: a transient fault or a 429 fails at once. For background
+   * reads (`trackIndexFill.ts`), which stop and try again much later, so they
+   * never hold a pacing slot again while a tool call waits. Ignored on a
+   * cacheable read, which other callers can share: send `skipCache` with it.
+   */
+  noRetry?: boolean;
+  /**
    * A POST that reads and changes nothing upstream (a routing query): cached
    * and coalesced like a GET, keyed by URL plus body, retried like a GET,
    * interruptible like a GET, and never invalidating cached reads.
@@ -805,6 +812,7 @@ export class FetchClient {
         signal === undefined
           ? undefined
           : { signal, interruptAttempt: isRetriable },
+        requestConfig.noRetry ? 0 : this.maxRetries,
       );
       if (cache && !isRetriable) this.invalidateWritten(requestConfig.url);
       return { data };
@@ -943,6 +951,7 @@ export class FetchClient {
     responseType: FetchConfig["responseType"],
     isRetriable: boolean,
     cancel: AttemptCancel | undefined,
+    maxRetries: number = this.maxRetries,
   ): Promise<{ data: T; bytes: number }> {
     const signal = cancel?.signal;
     const what = `Request to ${url}`;
@@ -1002,7 +1011,7 @@ export class FetchClient {
         // fetch and the body read reject on network faults (ECONNRESET, DNS,
         // etc.) and on our own timeout. Both are transient, so safe reads
         // back off and retry.
-        if (isRetriable && attempt < this.maxRetries) {
+        if (isRetriable && attempt < maxRetries) {
           await abandonOnAbort(
             this.sleep(this.backoffDelay(attempt)),
             signal,
@@ -1040,7 +1049,7 @@ export class FetchClient {
 
           if (
             isRetriable &&
-            attempt < this.maxRetries &&
+            attempt < maxRetries &&
             retryAfterMs <= this.maxRetryAfterMs
           ) {
             await abandonOnAbort(this.sleep(retryAfterMs), signal, what);
@@ -1063,7 +1072,7 @@ export class FetchClient {
         if (
           TRANSIENT_STATUSES.has(status) &&
           isRetriable &&
-          attempt < this.maxRetries
+          attempt < maxRetries
         ) {
           await abandonOnAbort(
             this.sleep(this.backoffDelay(attempt)),

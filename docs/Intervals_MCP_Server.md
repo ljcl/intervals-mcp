@@ -242,7 +242,7 @@ sequence, and adds that day's wellness from `get-wellness`.
 | `get-split-analysis` | Did I positive-split, or was that the hills? Which half was into the wind? | `id`, `elevationSource` |
 | `get-aerobic-analysis` | Did I decouple? What is my efficiency factor? | `id`, `basis` (`gap`, `pace` or `power`; `gap` corrects for hills), `elevationSource` (`both` shows decoupling on each elevation source and warns when they disagree) |
 | `get-interval-analysis` | Pace and HR per rep, and did the reps fade? Did I hit my target paces? Am I faster than the last times I did this workout? Are my threshold sessions getting better? | `id`, `findSimilar`, `similarBy` |
-| `compare-activities` | How does this run compare with that one? Was the gap there from km 1 (conditions) or did it grow (fatigue)? Was the weather different? Am I getting faster on my usual loop? | `activityId1` and `activityId2`, or `activityId1` with `sameRoute: true` |
+| `compare-activities` | How does this run compare with that one? Was the gap there from km 1 (conditions) or did it grow (fatigue)? Was the weather different? Am I getting faster on my usual loop? When did I last run this loop? | `activityId1` and `activityId2`, or `activityId1` with `sameRoute: true` |
 
 ### Rules for reading the numbers
 
@@ -294,6 +294,14 @@ description, and do not work out a pace.
 - Cadence is doubled to steps/min for Run, TrailRun, VirtualRun, Walk and
   Hike. A swim gives its stroke rate in strokes/min, and other sports give
   the raw rate in rpm (`units.cadence_label`).
+
+#### How far back a route's history goes
+
+With `sameRoute`, `same_route.history` says what was searched: `recent` is at
+most 40 runs in 180 days, `all` is every run in the server's track history.
+Say "in the last 180 days" for `recent`, never "the first time". While
+`waiting` is above 0 the history is still being filled, so give its `from`
+date with the answer.
 
 #### Weather
 
@@ -645,7 +653,7 @@ the setting is too high.
 | `suggest-run-route` | Where should I run my planned run? Past runs from that start that fit the distance and terrain, plus a newly generated route, each with a `route_id` to stitch, map or export it. See "How suggestions are chosen" below | `date`, `days`, `distanceKm`, `start`, `end`, `via` (one place or a list, in order), `shape`, `terrain`, `prefer` |
 | `stitch-route` | Run my Sunday route, but add a 1 km out-and-back toward Iron Cove at halfway. Joins km ranges of past runs, stored routes, saved corridors, routed sections and out-and-backs into one stored route; gaps over 30 m are routed. Returns a `route_id`, version 1, and each section's km, source, climb and path share | `segments` (`activity`, `route`, `corridor`, `generated`, `out_and_back`), `name` |
 | `amend-route` | Move the turnaround 200 m west; go through the park; cut km 3-4; swap a section for a saved corridor (`replace_section` with `corridor`); make it 15 km; undo. Routes only the changed part into a new version, keeps every old one, and says the distance change and the km that changed | `route_id`, `base_version` (must be the latest), `operations` |
-| `list-corridors` | Which corridors have I saved near the office? What do I keep running that I have not named? Saved corridors nearest first, and stretches that recent runs repeat; with `through` (one or two places), the recent runs that pass them | `near`, `through` |
+| `list-corridors` | Which corridors have I saved near the office? What do I keep running that I have not named? Saved corridors nearest first, and stretches that recent runs repeat; with `through` (one or two places), the newest runs that pass them. `history` says how far back it looked | `near`, `through` |
 | `manage-corridors` | Save km 3-5.4 of Sunday's run as Glebe foreshore; rename it; mark it one-way; re-cut it from another run (`recut`); forget it. A saved corridor can be a `via` in `suggest-run-route`, and a section in `stitch-route` and `amend-route` | `action`, `route_id`, `name`, `one_way`, `activity`, `route` |
 | `export-route` | Send me the GPX. A stored route's version, or a past run, as a GPX or GeoJSON file with a waypoint every km | `route_id` + `version`, or `id`; `format`, `waypoints` |
 

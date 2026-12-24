@@ -136,7 +136,8 @@ breaking them has shipped bugs — do not work around them locally.
   `planRouteMap`/`renderRoutePng` in `staticMap.ts`; PNG reading:
   `decodePng` in `pngDecode.ts`.
   Hill for repeats: `bestRepeatHill` in `hillAnalysis.ts`. Start clusters:
-  `startClusters.ts`. Route candidate rules (past-run matching, terrain bands,
+  `startClusters.ts`, with the run history and how far back it goes
+  (`historyScope`, `historyNote`). Route candidate rules (past-run matching, terrain bands,
   generated climb): `routeCandidates.ts`. Waterfront loops (edge windows,
   their waypoints, near corridors): `waterfrontRoute.ts`. Stitched via legs (passes, sections,
   same line, combinations, fills): `historyLegs.ts`. Stored-route track math
@@ -201,6 +202,13 @@ breaking them has shipped bugs — do not work around them locally.
   bearer secret), `view-route-map` draws it. An image or a
   file's link rides in the result's `attachments`, which only the
   `tools/call` handler adds to `content`.
+- **The track index lives in `trackStore.ts`** (`<DATA_DIR>/tracks`, off
+  unless `TRACK_INDEX` is on: it is a full location history). Only
+  `trackIndexFill.ts` fills it, never a tool call: one request at a time, none
+  while `liveCalls()` is above 0, `noRetry`, and a run is dropped only after a
+  complete listing of its dates. A disk fault stops a pass; it is never read as
+  an empty index. Tools read it through `loadRunStarts` with an explicit
+  window; rules that count runs keep `"recent"`.
 - **Skills have one home: `apps/server/skills/<name>/`**, served by
   `skills.ts` (`io.modelcontextprotocol/skills`, SEP-2640) on the 2026-07-28
   era only. The catalog is read once at startup and held in memory;

@@ -1470,3 +1470,26 @@ so nothing here is verified for rMSSD. One athlete only.
 
 Not verified: rMSSD, other athletes, and how the exporter reduces a day's
 SDNN samples to one value.
+
+## Track history (2026-12-24, #602, live read-only)
+
+GET requests only: the activity list for 600 days and the streams of recent
+outdoor runs. One watch model.
+
+- `analyzed` on a list row is the time of the last analysis. It moves when
+  intervals.icu analyses the activity again (a bulk re-analysis, or a write of
+  ignore marks), not on every edit: a Feel change in the web UI did not move
+  it. `icu_sync_date` was the same on every row, and there is no `updated`
+  field.
+- So the track index reads a run again when `analyzed` or
+  `use_elevation_correction` differs from the stored value, and takes the name
+  from the list row. A bulk analysis can mark most runs at once.
+- Not verified, because each needs a write: that the correction switch alone
+  moves `analyzed`; that a name, description, RPE or gear write leaves it; what
+  a trim or a replaced file does; how a deleted activity appears (the index
+  takes it to be missing from the list).
+- `distance` stepped back once, by up to 3.1 m, in about one run in seven.
+- Track size for a 9 km run with position, distance, altitude, elapsed and
+  moving time: 61 KB as plain JSON at 5 m spacing, 21 KB as integer deltas (33
+  and 13 KB at 10 m). Against the full track, 5 m changed no corridor match
+  and 10 m changed about 1 in 200.
