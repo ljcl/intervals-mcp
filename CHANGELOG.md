@@ -1,5 +1,15 @@
 # Changelog
 
+## [3.6.1](https://github.com/ljcl/intervals-mcp/compare/v3.6.0...v3.6.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **server:** make corridor counts, trends and found stretches consistent ([#661](https://github.com/ljcl/intervals-mcp/issues/661)) ([5827383](https://github.com/ljcl/intervals-mcp/commit/58273835600c6d2c9dddee4c1bef5a6cd9d40dd6))
+* **server:** rank run times by the stated 1 °C rule and show the cold end ([#658](https://github.com/ljcl/intervals-mcp/issues/658)) ([04ec693](https://github.com/ljcl/intervals-mcp/commit/04ec69390abf6f04797b28059ce706420f3d6131))
+* **server:** say what races, long run halves, the brief and search leave out ([#660](https://github.com/ljcl/intervals-mcp/issues/660)) ([f954f73](https://github.com/ljcl/intervals-mcp/commit/f954f73e311776478ee5a18c617befeae524a857))
+* **server:** stop reading a broken-up easy run as a rep session ([#659](https://github.com/ljcl/intervals-mcp/issues/659)) ([942509a](https://github.com/ljcl/intervals-mcp/commit/942509a071f1fb11ffb063f18e7845efda5c9424))
+
 ## [3.6.0](https://github.com/ljcl/intervals-mcp/compare/v3.5.0...v3.6.0) (2026-12-24)
 
 
