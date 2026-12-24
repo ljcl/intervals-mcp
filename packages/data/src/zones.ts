@@ -83,6 +83,18 @@ export interface IntensitySplit {
  * tell "no data" apart from 0% checks the total itself.
  */
 export function intensitySplit(secondsByZone: number[]): IntensitySplit {
+  const { easy, moderate, hard } = intensitySeconds(secondsByZone);
+  const total = easy + moderate + hard || 1;
+  const pct = (v: number) => Math.round((v / total) * 1000) / 10;
+  return { easyPct: pct(easy), moderatePct: pct(moderate), hardPct: pct(hard) };
+}
+
+/** The seconds behind {@link intensitySplit}, by the same rule. */
+export function intensitySeconds(secondsByZone: number[]): {
+  easy: number;
+  moderate: number;
+  hard: number;
+} {
   let easy = 0;
   let moderate = 0;
   let hard = 0;
@@ -91,9 +103,7 @@ export function intensitySplit(secondsByZone: number[]): IntensitySplit {
     else if (i === 2) moderate += seconds;
     else hard += seconds;
   });
-  const total = easy + moderate + hard || 1;
-  const pct = (v: number) => Math.round((v / total) * 1000) / 10;
-  return { easyPct: pct(easy), moderatePct: pct(moderate), hardPct: pct(hard) };
+  return { easy, moderate, hard };
 }
 
 /** A pace set's basis in a word: "GAP" or "pace". */

@@ -3863,6 +3863,183 @@ export const RunConditionsOutputSchema = z.object({
   warnings: z.array(z.string()),
 });
 
+// ---------- get-daily-brief ----------
+const BriefSessionFields = {
+  event_id: z.number(),
+  date: z.string(),
+  type: z.string(),
+  name: z.string(),
+  status: z
+    .string()
+    .describe("done (intervals.icu paired it with an activity) or to_do"),
+  planned_distance_km: z.number().nullable(),
+  planned_time_s: z.number().nullable(),
+  planned_load: z.number().nullable(),
+  activity_id: z
+    .string()
+    .nullable()
+    .describe("The activity that completed it; null when to_do"),
+};
+const BriefMeasureSchema = z
+  .object({
+    value: z.number().nullable().describe("On the date of recovery.date"),
+    avg_7d: z.number().nullable().describe("The 7 days to today"),
+    days_7d: z.number(),
+    avg_60d: z.number().nullable(),
+    days_60d: z.number(),
+    usual_low: z.number().nullable(),
+    usual_high: z.number().nullable(),
+    status: z
+      .string()
+      .nullable()
+      .describe(
+        "avg_7d against the usual range: below, within or above; null with too few days",
+      ),
+  })
+  .nullable();
+export const DailyBriefOutputSchema = z.object({
+  today: z.string(),
+  headline: z.string().describe("The facts in one sentence, to read aloud"),
+  sessions_today: z
+    .array(
+      z.object({
+        ...BriefSessionFields,
+        steps: z.array(z.string()),
+        target_source: z
+          .string()
+          .describe("steps, some_steps, text (read description) or none"),
+        description: z
+          .string()
+          .nullable()
+          .describe("Null when every main step has a target"),
+      }),
+    )
+    .nullable()
+    .describe(
+      "Empty: no workout is planned today (races and notes are not read). Null: the plan was not read",
+    ),
+  next_sessions: z
+    .array(z.object(BriefSessionFields))
+    .nullable()
+    .describe("The sessions of the next two days that have any"),
+  plan_read_to: z.string().describe("Last day of the calendar read"),
+  recovery: z
+    .object({
+      date: z
+        .string()
+        .nullable()
+        .describe(
+          "The newest synced day; null when none of the last 8 days has synced",
+        ),
+      synced_today: z.boolean(),
+      hrv_rmssd_ms: BriefMeasureSchema,
+      hrv_sdnn_ms: BriefMeasureSchema,
+      resting_hr: BriefMeasureSchema,
+      sleep_hours: BriefMeasureSchema,
+    })
+    .nullable()
+    .describe("A measure with no value in the last 67 days is null"),
+  form: z
+    .object({
+      as_of: z.string(),
+      scope: z.string().describe("whole-body: every sport"),
+      ctl: z.number(),
+      atl: z.number(),
+      tsb: z.number(),
+      state: z
+        .string()
+        .describe(
+          "Which is higher, fitness (ctl) or fatigue (atl): the sign of tsb in words, not a verdict",
+        ),
+      ctl_7d_delta: z.number().nullable(),
+      tsb_7d_delta: z.number().nullable(),
+    })
+    .nullable(),
+  recent_from: z
+    .string()
+    .describe("First of the 3 days, today included, of the two lists below"),
+  recent_activities: z
+    .array(
+      z.object({
+        activity_id: z.string(),
+        date: z.string(),
+        type: z.string(),
+        name: z.string(),
+        distance_km: z.number().nullable(),
+        moving_time_s: z.number().nullable(),
+        load: z.number().nullable().describe("Null is unknown, not 0"),
+        hard_zone_s: z
+          .number()
+          .nullable()
+          .describe(
+            "Runs only: time in HR zone 4 and above; null with no zone times",
+          ),
+        hard_zone_pct: z.number().nullable(),
+      }),
+    )
+    .nullable()
+    .describe("Every sport, newest first; null when not read"),
+  logged_scores: z
+    .array(
+      z.object({
+        date: z.string(),
+        soreness: z.number().nullable(),
+        fatigue: z.number().nullable(),
+        injury: z.number().nullable(),
+        labels: z.string().nullable().describe("The scores with their labels"),
+        comment: z.string().nullable().describe("Ends in (cut) when shortened"),
+      }),
+    )
+    .nullable()
+    .describe("Newest first; 1 is the best state and 4 the worst"),
+  care_note: z
+    .string()
+    .nullable()
+    .describe("Set when the newest injury score in logged_scores is 2 or more"),
+  volume_spikes: z
+    .array(z.object({ week_starting: z.string(), reason: z.string() }))
+    .nullable()
+    .describe("This week's and last week's run volume; empty with no spike"),
+  best_time: z
+    .object({
+      event_id: z.number(),
+      session: z.string(),
+      duration_min: z.number(),
+      location: z
+        .string()
+        .nullable()
+        .describe(
+          "A fixed intervals.icu setting: wrong when the athlete is elsewhere",
+        ),
+      start_from: z.string().describe("HH:mm local"),
+      start_to: z.string(),
+      dry: z.boolean().nullable(),
+      rain_max_mm_per_3h: z.number().nullable(),
+      snow_max_mm_per_3h: z.number().nullable(),
+      feels_like_max_c: z.number().nullable(),
+      dew_point_max_c: z.number().nullable(),
+      gust_max_kmh: z.number().nullable(),
+      daylight: z.string().nullable().describe("all, part or none"),
+      heat_note: z.string().nullable(),
+    })
+    .nullable()
+    .describe(
+      "For the first outdoor run still to do today; null with none, or when missing says why",
+    ),
+  missing: z
+    .array(z.string())
+    .describe("Each input that was absent or could not be read, and why"),
+  warnings: z.array(z.string()),
+  units: z.object({
+    distance: z.literal("km"),
+    time: z.literal("s"),
+    load: z.literal("intervals.icu training load"),
+    hrv: z.literal("ms"),
+    resting_hr: z.literal("bpm"),
+    sleep: z.literal("hours"),
+  }),
+});
+
 // ---------- get-athlete-zones ----------
 const AthleteHrZoneSchema = z.object({
   zone: z.number().int().describe("1-based zone number"),

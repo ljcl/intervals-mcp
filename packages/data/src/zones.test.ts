@@ -3,6 +3,7 @@ import { speedDisplayForSport } from "./speed";
 import {
   dominantBucket,
   hrZoneRangeText,
+  intensitySeconds,
   intensitySplit,
   paceBasisLabel,
   paceBasisNote,
@@ -74,6 +75,16 @@ describe("intensitySplit", () => {
       easyPct: 0,
       moderatePct: 0,
       hardPct: 0,
+    });
+  });
+});
+
+describe("intensitySeconds", () => {
+  it("sums the seconds of the same bands as the split", () => {
+    expect(intensitySeconds([600, 1800, 900, 500, 200])).toEqual({
+      easy: 2400,
+      moderate: 900,
+      hard: 700,
     });
   });
 });

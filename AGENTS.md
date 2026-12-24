@@ -127,8 +127,8 @@ breaking them has shipped bugs — do not work around them locally.
   their earlier half against the later: `longRunProgress.ts`. An activity whose training load is
   missing: `isLoadMissing`, and its warnings `missingLoadWarnings`, there too
   (both trend tools, the load line of `get-activity`). The easy/moderate/hard split of zone
-  seconds: `intensitySplit` in `packages/data` (`zones.ts`; the activity-zones
-  app and `get-training-load` import it). Speed to pace/speed, its
+  seconds: `intensitySplit` (its seconds: `intensitySeconds`) in `packages/data`
+  (`zones.ts`; the activity-zones app and `get-training-load` import it). Speed to pace/speed, its
   label and unit in the MCP Apps: `speedDisplay` in `packages/data/src/speed.ts`;
   in the text tools: `sportSpeed` in `utils/running.ts`, which wraps it.
   Stream wire precision: `STREAM_DECIMALS` in `streamPrecision.ts`.
@@ -161,6 +161,9 @@ breaking them has shipped bugs — do not work around them locally.
   Forecast windows, their ranking and the heat note (never a pace):
   `runConditions.ts`, read by `loadRunConditions.ts`; the forecast's coordinates
   and place string are dropped at the parse in `intervalsClient.ts`.
+  The daily brief's choice of facts and its headline (never a score or a
+  verdict, and no number of its own): `dailyBrief.ts`; it reads the default ranges
+  of the tools that own the numbers, so they share cached reads.
   Weather, dew point, wind (m/s to km/h, headwind notes, wind by half) and the
   weather note: `activityWeather.ts` (FIT humidity read by `fitWeather.ts`);
   the temperature of two halves of a block, on one source:

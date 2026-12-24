@@ -19,6 +19,7 @@ import { NO_PROGRESS, type ReportProgress } from "../progress";
 import {
   aggregateWeeks,
   baselineWeeks,
+  DEFAULT_LOAD_DAYS,
   type EfficiencyHalf,
   efficiencyTrend,
   getWeekStart,
@@ -85,7 +86,7 @@ const inputSchema = z.object({
     .int()
     .positive()
     .max(365)
-    .default(28)
+    .default(DEFAULT_LOAD_DAYS)
     .describe(
       "Number of days to look back (default: 28 for 4 weeks, max: 365)",
     ),
@@ -211,7 +212,7 @@ export const getTrainingLoadTool = {
   outputSchema: TrainingLoadOutputSchema,
   execute: async (
     {
-      days = 28,
+      days = DEFAULT_LOAD_DAYS,
       runOnly = false,
       newest,
       longRunDrift = false,

@@ -37,7 +37,7 @@ import { isIndoor } from "./utils/running";
 export const DEFAULT_EARLIEST_START = "05:00";
 export const DEFAULT_LATEST_START = "21:00";
 /** Days read for the next planned run, the asked day included. */
-const PLAN_LOOKAHEAD_DAYS = 14;
+export const PLAN_LOOKAHEAD_DAYS = 14;
 /** The recent run is from these last days and within this share of the duration. */
 const RECENT_RUN_DAYS = 42;
 const RECENT_RUN_TOLERANCE = 0.2;
