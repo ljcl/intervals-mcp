@@ -1,14 +1,37 @@
 import { describe, expect, it } from "vitest";
 import {
+  type ActivityWind,
   buildActivityWeather,
   compareTemperatures,
   dewPointC,
   formatTemperatureAverage,
   formatWeatherLine,
+  halvesWindNote,
   temperatureReading,
   weatherDifference,
   weatherNote,
+  windNote,
 } from "./activityWeather";
+
+const NO_WIND = {
+  wind_speed_kmh: null,
+  wind_gust_kmh: null,
+  wind_from_deg: null,
+  wind_from: null,
+  headwind_pct: null,
+  tailwind_pct: null,
+  max_rain_mm_per_h: null,
+};
+
+/** An activity record's wind and rain as intervals.icu sends them, in m/s. */
+const windRecord = {
+  average_wind_speed: 4,
+  average_wind_gust: 9.2,
+  prevailing_wind_deg: 202,
+  headwind_percent: 40.4,
+  tailwind_percent: 37.6,
+  max_rain: 0.54,
+};
 
 describe("dewPointC", () => {
   it.each([
@@ -54,6 +77,7 @@ describe("buildActivityWeather", () => {
       feels_like_c: 22,
       humidity_pct: 87,
       dew_point_c: 15.8,
+      ...NO_WIND,
     });
   });
 
@@ -69,6 +93,7 @@ describe("buildActivityWeather", () => {
       feels_like_c: null,
       humidity_pct: null,
       dew_point_c: null,
+      ...NO_WIND,
     });
   });
 
@@ -89,6 +114,53 @@ describe("buildActivityWeather", () => {
     ).toMatchObject({ temperature_c: 18, dew_point_c: 15.8 });
   });
 
+  it("converts the wind from m/s and names where it blows from (#595)", () => {
+    expect(buildActivityWeather(windRecord, null)).toMatchObject({
+      wind_speed_kmh: 14.4,
+      wind_gust_kmh: 33.1,
+      wind_from_deg: 202,
+      wind_from: "SSW",
+      headwind_pct: 40,
+      tailwind_pct: 38,
+      max_rain_mm_per_h: 0.54,
+    });
+  });
+
+  it.each([
+    [0, "N"],
+    [22, "NNE"],
+    [45, "NE"],
+    [180, "S"],
+    [337, "NNW"],
+    [360, "N"],
+  ])("reads %s degrees as %s", (deg, point) => {
+    expect(
+      buildActivityWeather({ ...windRecord, prevailing_wind_deg: deg }, null)
+        ?.wind_from,
+    ).toBe(point);
+  });
+
+  it("does not read a 0 for rain or the shares as weather without a wind speed", () => {
+    expect(
+      buildActivityWeather(
+        {
+          average_wind_speed: null,
+          prevailing_wind_deg: 0,
+          headwind_percent: 0,
+          tailwind_percent: 0,
+          max_rain: 0,
+        },
+        null,
+      ),
+    ).toBeNull();
+  });
+
+  it("has no wind for an indoor activity", () => {
+    expect(
+      buildActivityWeather({ ...windRecord, trainer: true }, null),
+    ).toBeNull();
+  });
+
   it("is null when there is no weather at all", () => {
     expect(buildActivityWeather({}, null)).toBeNull();
   });
@@ -103,9 +175,88 @@ describe("formatWeatherLine", () => {
         feels_like_c: null,
         humidity_pct: 87,
         dew_point_c: 15.8,
+        ...NO_WIND,
       }),
     ).toBe("Weather: 18 °C, humidity 87%, dew point 15.8 °C (activity file)");
     expect(formatWeatherLine(null)).toBeNull();
+  });
+
+  it("adds the wind with its unit, the crosswind the shares leave, and the rain", () => {
+    expect(
+      formatWeatherLine(
+        buildActivityWeather({ ...windRecord, average_temp: 18 }, null),
+      ),
+    ).toBe(
+      "Weather: 18 °C (activity file); modelled wind 14.4 km/h from the SSW, gusts 33.1 km/h, headwind 40%, tailwind 38%, crosswind 22%, rain up to 0.54 mm/h",
+    );
+  });
+
+  it("prints a wind with nothing else, and says when it was dry", () => {
+    expect(
+      formatWeatherLine(
+        buildActivityWeather({ average_wind_speed: 2, max_rain: 0 }, null),
+      ),
+    ).toBe("Weather: modelled wind 7.2 km/h, no rain");
+    expect(
+      formatWeatherLine(
+        buildActivityWeather({ average_wind_speed: 2, max_rain: 0.04 }, null),
+      ),
+    ).toBe("Weather: modelled wind 7.2 km/h, rain up to 0.04 mm/h");
+  });
+});
+
+const wind = (speed: number | null, head: number | null): ActivityWind => ({
+  wind_speed_kmh: speed,
+  wind_gust_kmh: null,
+  wind_from_deg: null,
+  wind_from: null,
+  headwind_pct: head,
+  tailwind_pct: null,
+});
+
+describe("windNote", () => {
+  const run = (speed: number, head: number) =>
+    buildActivityWeather(
+      { average_wind_speed: speed, headwind_percent: head },
+      null,
+    );
+
+  it("gives both headwind shares and names no cause", () => {
+    expect(windNote(run(4, 22), run(2, 42))).toBe(
+      "The headwind share differs: 22% of activity 1 (modelled wind 14.4 km/h) and 42% of activity 2 (7.2 km/h). No pace is corrected for wind.",
+    );
+  });
+
+  it("says nothing under 20 points, under 3 m/s on both, or without wind on a side", () => {
+    expect(windNote(run(4, 22), run(4, 41))).toBeNull();
+    expect(windNote(run(2.9, 10), run(2.9, 60))).toBeNull();
+    expect(windNote(run(3, 10), run(1, 60))).not.toBeNull();
+    expect(windNote(run(4, 22), null)).toBeNull();
+  });
+});
+
+describe("halvesWindNote", () => {
+  it("names the half that was into the wind", () => {
+    expect(halvesWindNote(wind(18, 2), wind(16, 86))).toBe(
+      "The second half was mostly into the wind: headwind for 2% of the first half and 86% of the second (modelled wind 18 and 16 km/h). The verdict is not corrected for wind.",
+    );
+    expect(halvesWindNote(wind(18, 45), wind(16, 5))).toMatch(
+      /^The first half was more into the wind:/,
+    );
+  });
+
+  it("says nothing under 30 points or in a light wind", () => {
+    expect(halvesWindNote(wind(18, 20), wind(18, 49))).toBeNull();
+    expect(halvesWindNote(wind(10, 2), wind(10, 86))).toBeNull();
+    expect(halvesWindNote(wind(18, null), wind(18, 86))).toBeNull();
+  });
+
+  it("needs the wind in the half it names, not in the other", () => {
+    expect(halvesWindNote(wind(3, 80), wind(12, 20))).toBeNull();
+    expect(halvesWindNote(wind(12, 20), wind(3, 80))).toBeNull();
+    expect(halvesWindNote(wind(12, 80), wind(3, 20))).toMatch(
+      /^The first half was mostly into the wind:/,
+    );
   });
 });
 
@@ -116,6 +267,7 @@ describe("weatherNote", () => {
     feels_like_c: null,
     humidity_pct: dewPoint == null ? null : 70,
     dew_point_c: dewPoint,
+    ...NO_WIND,
   });
 
   it("notes a dew point gap above 5 °C, signed activity 2 minus activity 1", () => {

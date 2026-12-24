@@ -23,6 +23,12 @@ export function indoorActivity(base: IntervalsActivity): IntervalsActivity {
     icu_efficiency_factor: null,
     average_weather_temp: 18.4,
     average_feels_like: 17.9,
+    average_wind_speed: 4,
+    average_wind_gust: 9,
+    prevailing_wind_deg: 180,
+    headwind_percent: 30,
+    tailwind_percent: 30,
+    max_rain: 0.4,
     has_weather: true,
     stream_types: [
       "time",

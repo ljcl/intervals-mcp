@@ -7,6 +7,7 @@ import {
   loadActivityWeather,
   weatherDifference,
   weatherNote,
+  windNote,
 } from "../activityWeather";
 import { speedEfficiencyFactor } from "../aerobicAnalysis";
 import {
@@ -82,9 +83,9 @@ Notes:
   faster.
 - The efficiency comparison needs heart rate in both runs. A change beyond
   3% reads as improved or declined.
-- Weather per run (temperature, and humidity and dew point from the FIT
-  file) with the difference; a note when the dew point differs by more than
-  5 °C, as heat and humidity raise HR.
+- Weather per run (temperature, humidity and dew point from the FIT file,
+  modelled wind and rain); a note when the dew point differs by more than
+  5 °C, as heat raises HR, or the headwind share by 20 points or more.
 - A non-running activity on either side gives a warning, not an error. A
   swim side shows pace per 100 m and another sport speed in km/h; the pace
   difference, efficiency and per-km table are for runs only.
@@ -545,7 +546,11 @@ export function buildComparison(
       elevation_gain_m: elevationDiff,
       weather: weatherDiff,
     },
-    weather_note: weatherNote(weatherDiff),
+    // Heat and wind are separate sentences: either can stand alone.
+    weather_note:
+      [weatherNote(weatherDiff), windNote(summary1.weather, summary2.weather)]
+        .filter(Boolean)
+        .join(" ") || null,
     elevation_note: mixedElevationNote(
       summary1.elevation_source,
       summary2.elevation_source,

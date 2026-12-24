@@ -80,6 +80,23 @@ export interface IntervalsStreams {
    * Above 0, an index from intervals.icu (such as an activity's
    * `ignore_parts`) no longer points at the same sample here. */
   droppedSamples?: number;
+  /** Each sample's index in the raw streams. Set by `loadIntervalsStreams`
+   * only when it dropped samples; without it the two are the same. */
+  rawIndices?: number[];
+}
+
+/**
+ * The raw-stream index of a loaded sample, for a request that takes stream
+ * indexes (`getActivityWeatherSummary`). `index` may be `streams.length`:
+ * the raw length, an exclusive end that includes trailing dropped samples.
+ */
+export function rawStreamIndex(
+  streams: Pick<IntervalsStreams, "length" | "droppedSamples" | "rawIndices">,
+  index: number,
+): number {
+  if (index >= streams.length)
+    return streams.length + (streams.droppedSamples ?? 0);
+  return streams.rawIndices?.[index] ?? index;
 }
 
 /** What `loadIntervalsStreams` can be called for. Only activities today. */
@@ -264,6 +281,7 @@ export async function loadIntervalsStreams(
     length: time.length,
     droppedSamples: timeStream.data.length - time.length,
   };
+  if (result.droppedSamples) result.rawIndices = keepIndices;
   const aligned = (stream: IntervalsStream) =>
     keepIndices.map((index) => stream.data[index] ?? null);
 

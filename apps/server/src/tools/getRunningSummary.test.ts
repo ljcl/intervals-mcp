@@ -485,9 +485,41 @@ describe("getRunningSummaryTool.execute", () => {
       feels_like_c: null,
       humidity_pct: 69,
       dew_point_c: 16.1,
+      wind_speed_kmh: null,
+      wind_gust_kmh: null,
+      wind_from_deg: null,
+      wind_from: null,
+      headwind_pct: null,
+      tailwind_pct: null,
+      max_rain_mm_per_h: null,
     });
     expect(result.content[0]?.text).toContain(
       "Weather: 22 °C, humidity 69%, dew point 16.1 °C (activity file)",
+    );
+  });
+
+  it("adds intervals.icu's wind and rain to the weather line (#595)", async () => {
+    mockedGetActivity.mockResolvedValueOnce({
+      ...runActivityWithIntervals,
+      average_wind_speed: 5,
+      average_wind_gust: 10,
+      prevailing_wind_deg: 180,
+      headwind_percent: 40,
+      tailwind_percent: 35,
+      max_rain: 1.2,
+    });
+    mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
+
+    const result = await getRunningSummaryTool.execute(
+      { id: "i189807578" },
+      "key",
+    );
+
+    expect(
+      RunningSummaryOutputSchema.parse(result.structuredContent).weather,
+    ).toMatchObject({ wind_speed_kmh: 18, max_rain_mm_per_h: 1.2 });
+    expect(result.content[0]?.text).toContain(
+      "(activity file); modelled wind 18 km/h from the S, gusts 36 km/h, headwind 40%, tailwind 35%, crosswind 25%, rain up to 1.2 mm/h",
     );
   });
 

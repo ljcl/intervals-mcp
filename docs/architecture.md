@@ -215,6 +215,7 @@ per-tool. Path patterns and current TTLs (`fetchClient.ts`):
 | `/activity/{id}/intervals` | 10m | Same |
 | `/activity/{id}` | 10m | Invalidated on `update-activity` writes |
 | `/activity/{id}/file` | 10m | The original upload's bytes, read for its weather (`activityWeather.ts`); it never changes, and the TTL bounds the memory a 150 KB to 1 MB file holds |
+| `/activity/{id}/weather-summary` | 10m | Wind over part of an activity, one read per half (`loadWindByHalf`) |
 | `/athlete/{id}/gear` | 10m | Rarely changes; invalidated on `update-activity` and `update-gear` writes |
 | `/athlete/{id}/sport-settings/{sport}` | 1h | Rarely changes |
 | `/athlete/{id}/sport-settings` | 10m | Every group at once (`get-athlete-zones`); shorter than one sport's settings, so a changed LTHR shows soon |
@@ -356,7 +357,9 @@ was about 130 KB of chart JSON, and is now about 58 KB.
 sample in every other stream, and reports how many in `droppedSamples`.
 After a drop, an index that intervals.icu gives into the raw streams (an
 activity's `ignore_parts`) points at the wrong sample. So `get-best-efforts`
-applies those parts only when `droppedSamples` is 0 (#82).
+applies those parts only when `droppedSamples` is 0 (#82). The other way,
+`rawStreamIndex` turns a loaded sample's index into the raw one for a request
+that takes stream indexes (`weather-summary`, #595).
 
 ## Analysis math: one home per definition
 
@@ -759,6 +762,14 @@ temperature of an earlier half of a block against a later one
 `get-training-load`):
 list rows only, one source for both halves, and no comparison when none
 covers both.
+
+The wind and rain come from the activity record (`windOf`, which also reads a
+weather summary, and is the one place m/s becomes km/h). `windNote` compares
+two activities' headwind shares, and `loadWindByHalf` reads the wind over each
+half of a run for get-split-analysis: two requests, and none unless the record
+already has wind, because asking intervals.icu for missing weather can make it
+analyse the activity again (docs/api-notes.md). The wind is modelled, so no
+pace is corrected for it.
 
 **Where two runs' difference starts has one home.** `compareKmSplits` in
 `kmComparison.ts` pairs two runs' 1 km splits, which come from

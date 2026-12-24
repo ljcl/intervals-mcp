@@ -158,10 +158,14 @@ breaking them has shipped bugs — do not work around them locally.
   `elevationSource: "both"`, each source
   (`resolveBothElevations`), its summed gain (`streamGainM`) and the
   sensitivity warnings, whose thresholds are `ELEVATION_SENSITIVITY` there.
-  Weather, dew point and the weather note: `activityWeather.ts` (FIT
-  humidity read by `fitWeather.ts`); the temperature of two halves of a
-  block, on one source: `compareTemperatures` there. Two runs' per-km difference and its
-  drift verdict: `compareKmSplits` in `kmComparison.ts`, on the splits of
+  Weather, dew point, wind (m/s to km/h, headwind notes, wind by half) and the
+  weather note: `activityWeather.ts` (FIT humidity read by `fitWeather.ts`);
+  the temperature of two halves of a block, on one source:
+  `compareTemperatures` there.
+  Read `weather-summary` only for an activity whose record already has wind,
+  and never call `/activity/{id}/map?weather=true`: that GET re-analyses the
+  activity and stores the result (docs/api-notes.md). Two runs' per-km
+  difference and its drift verdict: `compareKmSplits` in `kmComparison.ts`, on the splits of
   `loadSplitAnalysis` (`get-split-analysis`). Stream decoupling/EF:
   `streamAerobicAnalysis` (`get-aerobic-analysis`, `get-running-summary`,
   the long runs of `get-training-load` through `tools/_longRunDrift.ts`).

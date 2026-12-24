@@ -3,20 +3,42 @@
  * get-running-summary and compare-activities all build it here. So is the
  * temperature of one group of runs against another ({@link compareTemperatures}).
  *
- * intervals.icu's activity record has its own weather service's temperature
- * (`average_weather_temp`, null unless the athlete's settings fetch it) and
- * the file's average temperature (`average_temp`), but never humidity. The
- * humidity, and so the dew point, comes from the original FIT file
- * (`fitWeather.ts`). Heat and humidity raise heart rate at the same pace, so
- * two runs compared without them can read conditions as fitness.
+ * intervals.icu's activity record has its own weather service's temperature,
+ * wind and rain (null when it has none) and the file's average temperature
+ * (`average_temp`), but never humidity. The humidity, and so the dew point,
+ * comes from the original FIT file (`fitWeather.ts`). Heat and humidity raise
+ * heart rate at the same pace, so two runs compared without them can read
+ * conditions as fitness.
+ *
+ * The wind is modelled: buildings and trees change it at street level. So
+ * the texts call it that, and no pace cost is given for it.
  */
 
+import { speedDisplayForSport } from "@intervals-mcp/data";
 import { type FitWeather, readFitWeather } from "./fitWeather";
 import { formatSigned, round } from "./formatters";
-import { getActivityFile, type IntervalsActivity } from "./intervalsClient";
+import {
+  getActivityFile,
+  getActivityWeatherSummary,
+  type IntervalsActivity,
+  type IntervalsWeatherSummary,
+} from "./intervalsClient";
 import { isIndoor } from "./utils/running";
 
-export interface ActivityWeather {
+/** intervals.icu's modelled wind over an activity, or over part of one. */
+export interface ActivityWind {
+  wind_speed_kmh: number | null;
+  wind_gust_kmh: number | null;
+  /** Degrees the wind blows from (180 is a south wind). */
+  wind_from_deg: number | null;
+  /** The same as a compass point, e.g. "SSW". */
+  wind_from: string | null;
+  /** Share run into the wind, %. What the two shares leave is crosswind. */
+  headwind_pct: number | null;
+  tailwind_pct: number | null;
+}
+
+export interface ActivityWeather extends ActivityWind {
   /** °C. */
   temperature_c: number | null;
   /**
@@ -31,6 +53,50 @@ export interface ActivityWeather {
   humidity_pct: number | null;
   /** °C, from the file's own temperature and humidity (Magnus formula). */
   dew_point_c: number | null;
+  /** The wettest hour's rain, showers included; a rate, not a total. */
+  max_rain_mm_per_h: number | null;
+}
+
+const NO_WIND: ActivityWind = {
+  wind_speed_kmh: null,
+  wind_gust_kmh: null,
+  wind_from_deg: null,
+  wind_from: null,
+  headwind_pct: null,
+  tailwind_pct: null,
+};
+
+/** intervals.icu sends wind in m/s; the one place it becomes km/h. */
+const windKmh = (mps: number | null | undefined): number | null => {
+  const kmh = speedDisplayForSport("other").fromMps(mps);
+  return kmh == null ? null : round(kmh, 1);
+};
+
+const COMPASS_POINTS =
+  "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW".split(" ");
+
+const roundOrNull = (value: number | null | undefined): number | null =>
+  value == null ? null : round(value);
+
+/**
+ * The wind of an activity record or a weather summary, which use the same
+ * field names. Null without a wind speed: a summary with no weather still
+ * has 0 for the shares and the direction, which is not a reading.
+ */
+function windOf(source: IntervalsWeatherSummary): ActivityWind | null {
+  if (source.average_wind_speed == null) return null;
+  const deg = source.prevailing_wind_deg ?? null;
+  return {
+    wind_speed_kmh: windKmh(source.average_wind_speed),
+    wind_gust_kmh: windKmh(source.average_wind_gust),
+    wind_from_deg: deg,
+    wind_from:
+      deg == null
+        ? null
+        : (COMPASS_POINTS[Math.round(deg / 22.5) % 16] ?? null),
+    headwind_pct: roundOrNull(source.headwind_percent),
+    tailwind_pct: roundOrNull(source.tailwind_percent),
+  };
 }
 
 /**
@@ -59,7 +125,12 @@ export function dewPointC(temperatureC: number, humidityPct: number): number {
 export function buildActivityWeather(
   activity: Pick<
     IntervalsActivity,
-    "average_weather_temp" | "average_feels_like" | "average_temp" | "trainer"
+    | "average_weather_temp"
+    | "average_feels_like"
+    | "average_temp"
+    | "trainer"
+    | "max_rain"
+    | keyof IntervalsWeatherSummary
   >,
   fit: FitWeather | null,
 ): ActivityWeather | null {
@@ -78,6 +149,7 @@ export function buildActivityWeather(
     temperature = activity.average_temp ?? null;
     source = temperature == null ? null : "file";
   }
+  const wind = windOf(activity);
   const weather: ActivityWeather = {
     temperature_c: temperature == null ? null : round(temperature, 1),
     temperature_source: source,
@@ -90,6 +162,13 @@ export function buildActivityWeather(
       humidity != null && fileTemperature != null
         ? round(dewPointC(fileTemperature, humidity), 1)
         : null,
+    ...(wind ?? NO_WIND),
+    // Read only beside a wind: a 0 without weather is not a dry run. Two
+    // decimals, so that a trace of rain does not become a 0.
+    max_rain_mm_per_h:
+      wind == null || activity.max_rain == null
+        ? null
+        : round(activity.max_rain, 2),
   };
   return Object.values(weather).every((v) => v == null) ? null : weather;
 }
@@ -132,6 +211,21 @@ export const SOURCE_TEXT = {
   file: "activity file",
 } as const;
 
+/** "wind 14.4 km/h from the SSW" and the shares, for one line of text. */
+function windParts(wind: ActivityWind): string[] {
+  if (wind.wind_speed_kmh == null) return [];
+  const from = wind.wind_from ? ` from the ${wind.wind_from}` : "";
+  const parts = [`modelled wind ${wind.wind_speed_kmh} km/h${from}`];
+  if (wind.wind_gust_kmh != null)
+    parts.push(`gusts ${wind.wind_gust_kmh} km/h`);
+  const { headwind_pct: head, tailwind_pct: tail } = wind;
+  if (head != null && tail != null)
+    parts.push(
+      `headwind ${head}%, tailwind ${tail}%, crosswind ${Math.max(0, 100 - head - tail)}%`,
+    );
+  return parts;
+}
+
 /** The text line for one activity's weather, or null when it has none. */
 export function formatWeatherLine(
   weather: ActivityWeather | null,
@@ -148,7 +242,15 @@ export function formatWeatherLine(
   const source = weather.temperature_source
     ? ` (${SOURCE_TEXT[weather.temperature_source]})`
     : "";
-  return `Weather: ${parts.join(", ")}${source}`;
+  const sky = windParts(weather);
+  if (weather.max_rain_mm_per_h != null)
+    sky.push(
+      weather.max_rain_mm_per_h > 0
+        ? `rain up to ${weather.max_rain_mm_per_h} mm/h`
+        : "no rain",
+    );
+  const groups = [`${parts.join(", ")}${source}`, sky.join(", ")];
+  return `Weather: ${groups.filter(Boolean).join("; ")}`;
 }
 
 /** Activity 2 minus activity 1, for each weather value both sides have. */
@@ -360,4 +462,119 @@ export function formatTemperatureAverage(
 ): string {
   if (!average) return "unknown";
   return `${average.temperatureC} °C from ${average.runs} of ${total} run${total === 1 ? "" : "s"} (${SOURCE_TEXT[average.source]})`;
+}
+
+/**
+ * The least average wind worth a sentence, km/h (3 m/s): the shares count
+ * directions and ignore how strong the wind was.
+ */
+export const WIND_NOTE_MIN_KMH = 10.8;
+/** Headwind-share gap between two activities worth a sentence, in points. */
+export const WIND_NOTE_RUNS_PTS = 20;
+/** The same between one run's halves, which swing more (docs/api-notes.md). */
+export const WIND_NOTE_HALVES_PTS = 30;
+
+/** True when both sides have a headwind share, at least `points` apart. */
+function headwindDiffers(
+  a: ActivityWind | null,
+  b: ActivityWind | null,
+  points: number,
+): boolean {
+  if (a?.headwind_pct == null || b?.headwind_pct == null) return false;
+  return Math.abs(a.headwind_pct - b.headwind_pct) >= points;
+}
+
+/**
+ * A sentence with both headwind shares when two activities' differ by
+ * {@link WIND_NOTE_RUNS_PTS} or more and either had enough wind. It states the shares and names no
+ * cause. Separate from {@link weatherNote}, which is about heat and is null
+ * when the dew points are close.
+ */
+export function windNote(
+  weather1: ActivityWeather | null,
+  weather2: ActivityWeather | null,
+): string | null {
+  if (!headwindDiffers(weather1, weather2, WIND_NOTE_RUNS_PTS)) return null;
+  const strongest = Math.max(
+    weather1?.wind_speed_kmh ?? 0,
+    weather2?.wind_speed_kmh ?? 0,
+  );
+  if (strongest < WIND_NOTE_MIN_KMH) return null;
+  return `The headwind share differs: ${weather1?.headwind_pct}% of activity 1 (modelled wind ${weather1?.wind_speed_kmh} km/h) and ${weather2?.headwind_pct}% of activity 2 (${weather2?.wind_speed_kmh} km/h). No pace is corrected for wind.`;
+}
+
+/** The wind over each half of a run, and a sentence when they differ a lot. */
+export interface WindByHalf {
+  first_half: ActivityWind;
+  second_half: ActivityWind;
+  note: string | null;
+}
+
+/**
+ * The sentence for {@link WindByHalf}: which half was into the wind. That
+ * half needs the wind itself: a strong wind in the other half does not make
+ * a calm one hard.
+ */
+export function halvesWindNote(
+  first: ActivityWind,
+  second: ActivityWind,
+): string | null {
+  if (!headwindDiffers(first, second, WIND_NOTE_HALVES_PTS)) return null;
+  const firstShare = first.headwind_pct ?? 0;
+  const secondShare = second.headwind_pct ?? 0;
+  const [half, share, speed] =
+    firstShare > secondShare
+      ? ["first", firstShare, first.wind_speed_kmh]
+      : ["second", secondShare, second.wind_speed_kmh];
+  if ((speed ?? 0) < WIND_NOTE_MIN_KMH) return null;
+  return `The ${half} half was ${share > 50 ? "mostly" : "more"} into the wind: headwind for ${firstShare}% of the first half and ${secondShare}% of the second (modelled wind ${first.wind_speed_kmh} and ${second.wind_speed_kmh} km/h). The verdict is not corrected for wind.`;
+}
+
+/**
+ * The wind over each half of a run: two requests, and none for a run whose
+ * own record has no wind or that was indoors (the invariant on
+ * {@link getActivityWeatherSummary}). `halves` are raw stream indexes. Null
+ * when either half has no wind; a failed read is logged and is null too, so
+ * the wind never fails the call it adds to.
+ */
+export async function loadWindByHalf(
+  apiKey: string,
+  id: string,
+  activity: IntervalsActivity,
+  halves: { mid: number; end: number },
+): Promise<WindByHalf | null> {
+  if (isIndoor(activity) || activity.average_wind_speed == null) return null;
+  try {
+    const [first, second] = (
+      await Promise.all([
+        getActivityWeatherSummary(apiKey, id, { start: 0, end: halves.mid }),
+        getActivityWeatherSummary(apiKey, id, {
+          start: halves.mid,
+          end: halves.end,
+        }),
+      ])
+    ).map(windOf);
+    if (!first || !second) return null;
+    return {
+      first_half: first,
+      second_half: second,
+      note: halvesWindNote(first, second),
+    };
+  } catch (error) {
+    console.error(
+      `Wind by half for activity ${activity.id} not read: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+}
+
+/** The text lines for {@link WindByHalf}: both halves, then the sentence. */
+export function windByHalfLines(wind: WindByHalf | null): string[] {
+  if (!wind) return [];
+  const lines = [
+    `  First half: ${windParts(wind.first_half).join(", ")}`,
+    `  Second half: ${windParts(wind.second_half).join(", ")}`,
+  ];
+  if (wind.note) lines.push(`  ${wind.note}`);
+  return ["Wind by half:", ...lines, ""];
 }

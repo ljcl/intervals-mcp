@@ -91,7 +91,11 @@ export interface CompareData {
     interpretation: string;
     note: string;
   } | null;
-  /** Why an HR difference may be the weather, when the dew point or temperature differs enough. */
+  /**
+   * Why an HR difference may be the weather, when the dew point or temperature
+   * differs enough, and both headwind shares when they differ enough. Either
+   * can be there alone.
+   */
   weather_note: string | null;
   warnings?: string[];
 }

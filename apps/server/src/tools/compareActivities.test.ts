@@ -526,6 +526,33 @@ describe("compare-activities execute", () => {
     expect(text).toMatch(/^Weather note: The dew point differs by \+16\.7 °C/m);
   });
 
+  it("gives both headwind shares when they differ a lot, with the dew points close (#595)", async () => {
+    mockedGetActivity.mockResolvedValueOnce(
+      fakeActivity({ average_wind_speed: 5, headwind_percent: 20 }),
+    );
+    mockedGetActivity.mockResolvedValueOnce({
+      ...faster,
+      average_wind_speed: 4,
+      headwind_percent: 45,
+    });
+
+    const result = await compareActivitiesTool.execute(
+      { activityId1: "i100", activityId2: "i200" },
+      "test-token",
+    );
+
+    const structured = CompareActivitiesOutputSchema.parse(
+      result.structuredContent,
+    );
+    expect(structured.activity_1?.weather?.wind_speed_kmh).toBe(18);
+    expect(structured.weather_note).toBe(
+      "The headwind share differs: 20% of activity 1 (modelled wind 18 km/h) and 45% of activity 2 (14.4 km/h). No pace is corrected for wind.",
+    );
+    expect(result.content[0]?.text).toContain(
+      `Weather note: ${structured.weather_note}`,
+    );
+  });
+
   it("gives no weather note when the dew points are within 5 °C", async () => {
     mockedGetActivity.mockResolvedValueOnce(
       fakeActivity({ file_type: "fit", average_temp: 18 }),

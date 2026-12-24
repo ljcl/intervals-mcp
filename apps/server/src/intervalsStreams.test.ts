@@ -16,6 +16,7 @@ import {
   MOVING_GAP_THRESHOLD_SECONDS,
   MOVING_MIN_VELOCITY_MPS,
   OPTIONAL_STREAM_TYPES,
+  rawStreamIndex,
 } from "./intervalsStreams";
 import { computeSplitAnalysis } from "./splitAnalysis";
 
@@ -462,6 +463,19 @@ describe("loadIntervalsStreams", () => {
       expect(streams.length).toBe(3);
       // A caller holding raw indices (ignore_parts) must know they shifted.
       expect(streams.droppedSamples).toBe(1);
+      expect([0, 1, 2, 3].map((i) => rawStreamIndex(streams, i))).toEqual([
+        0, 2, 3, 4,
+      ]);
+    });
+
+    it("counts trailing dropped samples in the raw length", async () => {
+      mockedGet.mockResolvedValueOnce({
+        data: [{ type: "time", data: [0, 1, null] }],
+      });
+
+      const streams = await loadIntervalsStreams("key", "i1", ["time"]);
+
+      expect(rawStreamIndex(streams, streams.length)).toBe(3);
     });
 
     it("throws IntervalsStreamsUnavailableError when every time sample is null", async () => {

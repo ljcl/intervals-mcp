@@ -149,6 +149,13 @@ describe("mapActivityDetail", () => {
       feels_like_c: null,
       humidity_pct: null,
       dew_point_c: null,
+      wind_speed_kmh: null,
+      wind_gust_kmh: null,
+      wind_from_deg: null,
+      wind_from: null,
+      headwind_pct: null,
+      tailwind_pct: null,
+      max_rain_mm_per_h: null,
     });
     expect(detail.description).toBeNull();
     expect(detail.units).toEqual({
@@ -162,6 +169,32 @@ describe("mapActivityDetail", () => {
       cadence: "spm",
       temp: "C",
     });
+  });
+
+  it("shows the wind and rain intervals.icu has for the activity (#595)", async () => {
+    mockedGetActivity.mockResolvedValue({
+      ...runActivityWithIntervals,
+      average_wind_speed: 5,
+      prevailing_wind_deg: 180,
+      headwind_percent: 40,
+      tailwind_percent: 35,
+      max_rain: 0,
+    });
+    mockedGetSportSettings.mockResolvedValue(sportSettingsRun);
+
+    const result = await getActivityTool.execute(
+      { id: "i189807578", includeIntervals: false },
+      "key",
+    );
+
+    expect(result.structuredContent?.weather).toMatchObject({
+      wind_speed_kmh: 18,
+      headwind_pct: 40,
+      max_rain_mm_per_h: 0,
+    });
+    expect(result.content[0]?.text).toContain(
+      "Weather: 22 °C (activity file); modelled wind 18 km/h from the S, headwind 40%, tailwind 35%, crosswind 25%, no rain",
+    );
   });
 
   it("builds HR zones from the activity's own icu_hr_zones and zone times", () => {

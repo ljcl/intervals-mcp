@@ -555,6 +555,30 @@ const movingTimeSourceField = <T extends "intervals.icu" | "streams" | "lap">(
 ) => z.literal(source).describe(MOVING_TIME_SOURCE_TEXT);
 
 // ---------- weather (activityWeather.ts) ----------
+const ActivityWindSchema = z.object({
+  wind_speed_kmh: z
+    .number()
+    .nullable()
+    .describe(
+      "Average wind from intervals.icu's weather service. Modelled: buildings and trees change it at street level. Null when intervals.icu has no wind",
+    ),
+  wind_gust_kmh: z.number().nullable(),
+  wind_from_deg: z
+    .number()
+    .nullable()
+    .describe("Where the wind blows from; 180 is a south wind"),
+  wind_from: z
+    .string()
+    .nullable()
+    .describe('wind_from_deg as a compass point, e.g. "SSW"'),
+  headwind_pct: z
+    .number()
+    .nullable()
+    .describe(
+      "Share run into the wind, whatever its strength; what headwind and tailwind leave of 100 is crosswind. The two are close on a route that returns to its start",
+    ),
+  tailwind_pct: z.number().nullable(),
+});
 const ActivityWeatherSchema = z.object({
   temperature_c: z.number().nullable(),
   temperature_source: z
@@ -578,6 +602,13 @@ const ActivityWeatherSchema = z.object({
     .nullable()
     .describe(
       "From the file's own temperature and humidity (Magnus formula); null without both",
+    ),
+  ...ActivityWindSchema.shape,
+  max_rain_mm_per_h: z
+    .number()
+    .nullable()
+    .describe(
+      "Rain in the wettest hour of the activity, not a total; null when intervals.icu has no weather",
     ),
 });
 
@@ -686,7 +717,7 @@ const CompareSideSchema = z.object({
   efficiency_factor: z.number().nullable(),
   running_dynamics: CompareRunningDynamicsSchema.nullable(),
   weather: ActivityWeatherSchema.nullable().describe(
-    "Temperature, and humidity and dew point from the FIT file; null when the activity has no weather",
+    "Temperature, humidity and dew point from the FIT file, modelled wind and rain; null when the activity has no weather",
   ),
 });
 export const CompareActivitiesComparisonSchema = z.object({
@@ -725,7 +756,7 @@ export const CompareActivitiesComparisonSchema = z.object({
     .string()
     .nullable()
     .describe(
-      "Set when the dew point differs by more than 5 °C (or, without a dew point on both sides, the temperature): the weather can explain part of the HR difference",
+      "Set when the dew point differs by more than 5 °C (or, without a dew point on both sides, the temperature): the weather can explain part of the HR difference. Also gives both headwind shares when they differ by 20 points or more in at least 10.8 km/h of wind; that sentence names no cause",
     ),
   elevation_note: z
     .string()
@@ -1504,6 +1535,21 @@ export const SplitAnalysisOutputSchema = z.object({
     })
     .nullable()
     .describe(comparisonDescription("")),
+  wind_by_half: z
+    .object({
+      first_half: ActivityWindSchema,
+      second_half: ActivityWindSchema,
+      note: z
+        .string()
+        .nullable()
+        .describe(
+          "Set when the halves' headwind shares differ by 30 points or more and the half with the larger share had at least 10.8 km/h of wind. The verdict is not corrected for wind",
+        ),
+    })
+    .nullable()
+    .describe(
+      "Modelled wind over each of the verdict's halves; null when intervals.icu has no wind for the run, when there is no verdict, or when the wind could not be read",
+    ),
   units: z.object({
     distance: z.literal("km"),
     elevation: z.literal("m"),
