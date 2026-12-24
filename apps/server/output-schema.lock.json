@@ -2305,6 +2305,24 @@
       "units.distance: =\"km\" string",
       "units: object"
     ],
+    "log-activity": [
+      "activity.activity_id: string",
+      "activity.description: null string",
+      "activity.distance_km: null number",
+      "activity.feel: null number",
+      "activity.gear_id: null string",
+      "activity.gear_name: null string",
+      "activity.moving_time_s: null number",
+      "activity.name: null string",
+      "activity.rpe: null number",
+      "activity.start_date_local: string",
+      "activity.training_load: null number",
+      "activity.type: null string",
+      "activity.url: string",
+      "activity: null object",
+      "logged: boolean",
+      "warnings: array"
+    ],
     "manage-corridors": [
       "action: =\"add\" =\"delete\" =\"recut\" =\"rename\" =\"set_one_way\" string",
       "corridor.created_at: string",

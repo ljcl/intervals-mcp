@@ -33,6 +33,29 @@ export function nowLocal(tz: string, now: Date = new Date()): string {
   return `${todayLocal(tz, now)} ${time}`;
 }
 
+/** How far the wall clock in `tz` is ahead of UTC at `instant`, in ms. */
+function zoneOffsetMs(instant: number, tz: string): number {
+  const minute = Math.floor(instant / 60_000) * 60_000;
+  const wall = nowLocal(tz, new Date(minute)).replace(" ", "T");
+  return Date.parse(`${wall}:00Z`) - minute;
+}
+
+/**
+ * The instants (ms) at which the clock in `tz` shows `local`
+ * (`YYYY-MM-DDTHH:mm:ss`, no zone), earliest first: one as a rule, none for a
+ * time a clock change skips, two for a time it repeats.
+ */
+export function localInstants(local: string, tz: string): number[] {
+  const wall = Date.parse(`${local.slice(0, 19)}Z`);
+  const offsets = [-86_400_000, 86_400_000].map((shift) =>
+    zoneOffsetMs(wall + shift, tz),
+  );
+  return [...new Set(offsets)]
+    .map((offset) => wall - offset)
+    .filter((instant) => instant + zoneOffsetMs(instant, tz) === wall)
+    .sort((a, b) => a - b);
+}
+
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /** "Wed 2026-12-23", so a plan or a forecast reads by weekday. */
 export const dayLabel = (ymd: string) =>

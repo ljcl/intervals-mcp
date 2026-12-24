@@ -286,6 +286,17 @@ breaking them has shipped bugs — do not work around them locally.
   bound to the same change by `requestState`; a decline sends nothing. The
   same round guards an `update-gear` retirement and a `manage-corridors`
   delete.
+- **`log-activity` adds a completed run and nothing else.** One POST, never
+  retried. It refuses a run that ends after now or overlaps a listed activity
+  (`findOverlaps` in `utils/manualActivity.ts`: elapsed time, compared as
+  instants through `localInstants`, fresh list from two days before), and
+  always confirms through `confirmWrite`; an overlap in doubt is refused when
+  the client cannot confirm. The list, the confirmation and the POST run under
+  one in-process lock, so two calls cannot both send. The duplicate
+  check never relies on `external_id`. The confirmation says that
+  intervals.icu can assign the default shoe; the reply names the stored gear
+  and says when there is no load. `createManualActivity` invalidates every
+  read a new activity changes, whatever the outcome.
 - **Annotations come from the three `_annotations.ts` constants**, never inline
   objects — they decide whether hosts grant reads durably or re-prompt forever.
   `READ_ONLY` states `destructiveHint: false` explicitly (its documented

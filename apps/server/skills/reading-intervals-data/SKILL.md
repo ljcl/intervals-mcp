@@ -11,8 +11,8 @@ This server connects you to one athlete's intervals.icu account:
 - detailed run analysis: hills, splits, intervals, aerobic decoupling and
   race prediction
 - route planning from the athlete's own runs
-- three write tools: change an activity's name, description, gear, RPE or
-  feel; log how the athlete feels on a day; and retire gear or set its
+- four write tools: add a run that was not recorded; change an activity's
+  name, description, gear, RPE or feel; log how the athlete feels on a day; and retire gear or set its
   mileage reminders
 
 Read tools give numbers with explicit units, and they flag missing or

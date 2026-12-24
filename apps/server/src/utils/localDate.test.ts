@@ -6,6 +6,7 @@ import {
   daysBetween,
   isValidCalendarDate,
   isValidTimeZone,
+  localInstants,
   nowLocal,
   resolveWindowEnd,
   startOfWeekMonday,
@@ -231,5 +232,27 @@ describe("resolveWindowEnd", () => {
       error:
         "newest 2026-10-09 is after today (2026-10-08). Use today or an earlier date, or leave newest out to end the window today.",
     });
+  });
+});
+
+describe("localInstants", () => {
+  const iso = (local: string, tz: string) =>
+    localInstants(local, tz).map((ms) => new Date(ms).toISOString());
+
+  it("gives the one instant of an ordinary time", () => {
+    expect(iso("2031-03-02T07:00:00", "Australia/Sydney")).toEqual([
+      "2031-03-01T20:00:00.000Z",
+    ]);
+    expect(iso("2031-03-02T07:00:30", "Asia/Kathmandu")).toEqual([
+      "2031-03-02T01:15:30.000Z",
+    ]);
+  });
+
+  it("gives none for a skipped time and two for a repeated one", () => {
+    expect(iso("2031-10-05T02:30:00", "Australia/Sydney")).toEqual([]);
+    expect(iso("2031-04-06T02:30:00", "Australia/Sydney")).toEqual([
+      "2031-04-05T15:30:00.000Z",
+      "2031-04-05T16:30:00.000Z",
+    ]);
   });
 });

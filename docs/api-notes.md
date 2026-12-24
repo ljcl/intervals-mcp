@@ -37,6 +37,7 @@ Paths below are relative to the base URL above (spec lists them as `/api/v1/...`
 | Gear reminders | `POST /athlete/{id}/gear/{gearId}/reminder`; `PUT` (`reset`, `snoozeDays` query) and `DELETE /athlete/{id}/gear/{gearId}/reminder/{reminderId}` |
 | Interval search | `GET /athlete/{id}/activities/interval-search` |
 | Planned workouts | `GET /athlete/{id}/events` |
+| Manual activity | `POST /athlete/{id}/activities/manual` (create one; see [Manual activity](#manual-activity-2026-12-24-604-live-write-probe-user-approved)) |
 | Activities by id | `GET /athlete/{athleteId}/activities/{ids}` (comma-separated) |
 
 ## Writes
@@ -1544,3 +1545,35 @@ and with gzip.
   simplified at 5 m: about 2,500 lines and 10,000 points for that year.
 - With 6 m of noise the pieces gave 144 KB and 826 km, so the cap is 250 KB.
 - Drawing time: docs/mcp-apps.md, Route Map.
+
+## Manual activity (2026-12-24, #604, live write probe, user-approved)
+
+One `POST /athlete/{id}/activities/manual` and one `PUT` on the new activity,
+approved by the user before running. The body was `start_date_local` (no zone),
+`type: "Run"`, `name`, `distance` (m), `moving_time` (s) and `external_id`.
+
+- The POST answers 200 with the full activity; its `id` has the `i` prefix. A
+  `GET` 5 seconds later was the same, so the response is already analysed.
+- `elapsed_time` was not sent and is stored equal to `moving_time`.
+  `start_date` (UTC) is worked out from the athlete's time zone. `source` is
+  `MANUAL`. `external_id` is stored and returned.
+- **Gear side effect.** No gear was sent, but intervals.icu gave the run the
+  default shoe for runs, and that shoe's distance and activity count went up.
+  The activity's `gear` has the id, with `name` and `distance` null, as on
+  other activities.
+- **Load without heart rate.** `icu_training_load` was there at once, equal to
+  `pace_load` with `hr_load` null, from the threshold pace. CTL and ATL of that
+  day and each later day had moved on the next wellness read.
+- `PUT` with `icu_rpe` and `feel` stored both and set `session_rpe` (RPE times
+  minutes). The load did not change, so RPE did not feed it.
+- `/streams` answers 200 with `[]`. `/intervals` answers 200 with
+  `icu_intervals: null` and `icu_groups: null`, so both schemas take null.
+- Not probed: a body without `external_id` or without a distance; RPE, feel or
+  a description in the POST; other run types and other sports; which fields
+  are required; what a matching `external_id` does here (the spec promises an
+  upsert only on `/manual/bulk`); whether a new run is paired with a planned
+  workout; what a later sync of a recording of the same run does (a second
+  activity, a merge or a replacement); what a repeated POST does; and
+  `icu_intervals` in `GET /activity/{id}?intervals=true` for a manual entry.
+  `log-activity` sends no `external_id`. It sends RPE, feel and the description
+  in the POST and warns when the re-read does not show them.

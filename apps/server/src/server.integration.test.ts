@@ -20,6 +20,7 @@ import { getTimeZone, setAthleteTimeZone } from "./config";
 import { serverInstructions } from "./instructions";
 import {
   createGearReminder,
+  createManualActivity,
   getActivity,
   getActivityStreams,
   getAthletePaceCurves,
@@ -56,6 +57,7 @@ vi.mock("./intervalsClient", async (importOriginal) => {
     listGear: vi.fn(),
     updateGear: vi.fn(),
     createGearReminder: vi.fn(),
+    createManualActivity: vi.fn(),
   };
 });
 
@@ -96,7 +98,7 @@ const LONGEST_TIME_ZONE = "America/Argentina/ComodRivadavia";
 
 /** A tool name as a description mentions one, e.g. "use get-fitness-trend". */
 const TOOL_NAME_MENTION =
-  /\b(?:get|list|view|compare|update)-[a-z]+(?:-[a-z]+)*\b/g;
+  /\b(?:get|list|log|view|compare|update)-[a-z]+(?:-[a-z]+)*\b/g;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -712,6 +714,26 @@ describe("tools/call replace confirmation (#417)", () => {
     vi.mocked(listGear).mockReset();
     vi.mocked(updateGear).mockReset();
   });
+
+  it("asks before log-activity adds a run (#604)", async () => {
+    vi.mocked(listActivities).mockResolvedValue([]);
+    const client = await connectTestClient();
+    const { result } = await client.send("tools/call", {
+      name: "log-activity",
+      arguments: {
+        date: "2020-03-01",
+        startTime: "07:00",
+        distanceKm: 8,
+        movingTimeSec: 2700,
+      },
+      _meta: { [CLIENT_CAPABILITIES_META_KEY]: ELICITING },
+    });
+    expect(result?.resultType).toBe("input_required");
+    expect(JSON.stringify(result?.inputRequests)).toContain(
+      "your default shoe",
+    );
+    expect(createManualActivity).not.toHaveBeenCalled();
+  });
 });
 
 describe("tools/call on a view-* tool", () => {
@@ -837,6 +859,7 @@ describe("2025-era requests (claude.ai's MCP Apps loader)", () => {
   });
 
   const WRITES = [
+    "log-activity",
     "update-activity",
     "update-wellness",
     "update-gear",
@@ -863,6 +886,15 @@ describe("2025-era requests (claude.ai's MCP Apps loader)", () => {
 
   it.each([
     ["update-activity", { id: "123", name: "x" }],
+    [
+      "log-activity",
+      {
+        date: "2020-03-01",
+        startTime: "07:00",
+        distanceKm: 8,
+        movingTimeSec: 2700,
+      },
+    ],
     ["update-wellness", { soreness: 2 }],
     ["update-gear", { gearId: "71459", retired: true }],
   ])("refuses %s, even past a spoofed Mcp-Name", async (tool, args) => {
@@ -884,6 +916,8 @@ describe("2025-era requests (claude.ai's MCP Apps loader)", () => {
     expect(mockedIntervalsActivity).not.toHaveBeenCalled();
     expect(vi.mocked(getWellnessDay)).not.toHaveBeenCalled();
     expect(vi.mocked(listGear)).not.toHaveBeenCalled();
+    expect(vi.mocked(listActivities)).not.toHaveBeenCalled();
+    expect(vi.mocked(createManualActivity)).not.toHaveBeenCalled();
     expect(vi.mocked(updateActivity)).not.toHaveBeenCalled();
     expect(vi.mocked(updateWellness)).not.toHaveBeenCalled();
     expect(vi.mocked(updateGear)).not.toHaveBeenCalled();

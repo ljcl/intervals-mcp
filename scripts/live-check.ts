@@ -6,7 +6,7 @@
  * through their exported `Tool.execute`; app data tools (`get-*-data`,
  * private handlers in `server.ts`) go through the same `dispatchToolCall` a
  * real request uses. The write tools
- * (`update-activity`, `update-wellness`, `update-gear`) are deliberately not
+ * (`log-activity`, `update-activity`, `update-wellness`, `update-gear`) are deliberately not
  * called here; `update-activity` and `update-gear` were each checked once,
  * separately, with explicit user approval (see docs/api-notes.md's
  * "update-activity live write check" and "Gear live write check").

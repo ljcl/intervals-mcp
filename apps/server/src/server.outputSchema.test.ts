@@ -148,6 +148,7 @@ vi.mock("./intervalsClient", async (importOriginal) => {
         hourly: hourly.map(move),
       }));
     }),
+    createManualActivity: vi.fn(async () => ({ id: activity.id })),
     updateGear: vi.fn(async () => structuredClone(gear[0])),
     createGearReminder: vi.fn(async () => structuredClone(gear[0])),
     resetGearReminder: vi.fn(async () => structuredClone(gear[0])),
@@ -283,6 +284,17 @@ const CALLS: Array<[tool: string, args: Record<string, unknown>]> = [
   // The re-read is the recorded day, so the write echoes a not-applied
   // warning: the larger shape.
   ["update-wellness", { date: wellness[0]!.id, soreness: 3, injury: null }],
+  // The re-read is the recorded run, so it echoes not-stored warnings.
+  [
+    "log-activity",
+    {
+      date: "2020-03-01",
+      startTime: "07:00",
+      distanceKm: 8,
+      movingTimeSec: 2700,
+      rpe: 3,
+    },
+  ],
   ["update-gear", { gearId: gear[0]!.id, retired: true }],
   ["update-gear", { gearId: gear[0]!.id, addReminderKm: 700 }],
 ];
