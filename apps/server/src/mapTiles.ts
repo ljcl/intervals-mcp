@@ -1,5 +1,5 @@
 /**
- * The basemap under view-route-map's picture, for a client that does not
+ * The basemap under view-route-map's and view-run-heatmap's picture, for a client that does not
  * render MCP Apps: raster tiles from STATIC_MAP_TILE_URL (OpenStreetMap's
  * by default, `getStaticMapTiles()` in `config.ts`), decoded
  * (`pngDecode.ts`) and drawn under the route (`staticMap.ts`).
@@ -16,14 +16,18 @@
  * reads) never fails the call: the picture is drawn without a basemap and
  * the text says so. Only a cancelled call stops it.
  */
+import { type RunHeatmapData } from "@intervals-mcp/data";
 import { CallCancelledError } from "./callScope";
 import { getStaticMapTiles } from "./config";
 import { FetchClient } from "./fetchClient";
 import { decodePng, type RgbImage } from "./pngDecode";
 import { type RouteMapData } from "./routeMapData";
 import {
+  planHeatmap,
   planRouteMap,
+  renderHeatmapPng,
   renderRoutePng,
+  type StaticMapPlan,
   type TileRef,
   tileKey,
 } from "./staticMap";
@@ -111,30 +115,50 @@ async function loadTiles(
 }
 
 /**
- * The route as a PNG on the basemap, or on a grid when the basemap is off
- * or a tile could not be loaded; null when the track has fewer than two
- * points.
+ * A map as a PNG on the basemap, or on a grid when the basemap is off or a
+ * tile could not be loaded; null when `draw` has nothing to draw.
  */
-export async function renderRoutePicture(
-  data: RouteMapData,
+async function renderPicture(
+  planTiles: () => StaticMapPlan | null,
+  draw: (tiles: Map<string, RgbImage> | null) => Uint8Array | null,
 ): Promise<RoutePicture | null> {
   const config = getStaticMapTiles();
-  const plan = config ? planRouteMap(data, true) : null;
+  const plan = config ? planTiles() : null;
   if (config && plan) {
     const tiles = await loadTiles(config.urlTemplate, plan.tiles);
     if (tiles) {
-      const png = renderRoutePng(data, tiles);
+      const png = draw(tiles);
       if (png)
         return { png, basemap: "tiles", attribution: config.attribution };
     }
   }
-  const png = renderRoutePng(data);
+  const png = draw(null);
   if (!png) return null;
   return {
     png,
     basemap: config ? "unavailable" : "off",
     attribution: null,
   };
+}
+
+/** The route's picture; null when the track has fewer than two points. */
+export function renderRoutePicture(
+  data: RouteMapData,
+): Promise<RoutePicture | null> {
+  return renderPicture(
+    () => planRouteMap(data, true),
+    (tiles) => renderRoutePng(data, tiles),
+  );
+}
+
+/** The run heatmap's picture; null when it has no line. */
+export function renderHeatmapPicture(
+  data: RunHeatmapData,
+): Promise<RoutePicture | null> {
+  return renderPicture(
+    () => planHeatmap(data, true),
+    (tiles) => renderHeatmapPng(data, tiles),
+  );
 }
 
 /** The picture's basemap in the words of the tool text. */

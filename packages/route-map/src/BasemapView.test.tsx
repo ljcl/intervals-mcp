@@ -14,8 +14,8 @@ import {
   type BasemapEdit,
   type BasemapRouteOverlay,
   BasemapView,
-  STYLE_URLS,
 } from "./BasemapView";
+import { STYLE_URLS } from "./basemapMap";
 
 type Handler = (...args: unknown[]) => void;
 

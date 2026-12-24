@@ -26,7 +26,7 @@ import {
   trackStoreFailed,
 } from "./trackStore";
 import { addDays, daysBetween } from "./utils/localDate";
-import { isIndoor } from "./utils/running";
+import { isIndoor, PACE_ACTIVITY_TYPES } from "./utils/running";
 
 export const CLUSTER_RADIUS_M = 300;
 export const RECENCY_HALF_LIFE_DAYS = 60;
@@ -352,6 +352,76 @@ async function olderRuns(
     });
   }
   return { runs, missing, newestMissing };
+}
+
+/** The runs of a range with a track, and what is not among them. */
+export interface RunsBetween {
+  /** Newest first. */
+  runs: RunStart[];
+  /** Runs in the range without an outdoor GPS track: a treadmill, a manual entry, a virtual run. */
+  no_gps: number;
+  /** Outdoor runs in the range whose track could not be read here. */
+  waiting: number;
+  /** Where the older tracks come from. "building": on, with no index yet; "failed": on, and the disk fails. */
+  index: "off" | "on" | "building" | "failed";
+}
+
+/**
+ * Every run between two dates, of `type` or of any run type. The newest
+ * {@link MAX_HISTORY_RUNS} are read as `loadRunStarts` reads recent runs, so a
+ * call without the track index costs no more stream reads; an older one comes
+ * from the index, or counts as waiting.
+ */
+export async function loadRunsBetween(
+  apiKey: string,
+  range: { oldest: string; newest: string },
+  type: string | undefined,
+  progress: ReportProgress = NO_PROGRESS,
+): Promise<RunsBetween> {
+  const listed = (await listActivities(apiKey, range, progress)).filter((a) =>
+    type ? a.type === type : PACE_ACTIVITY_TYPES.has(a.type ?? ""),
+  );
+  const outdoor = listed.filter(isOutdoorRun);
+  const index = await readTrackIndex();
+  const newest = outdoor.slice(0, MAX_HISTORY_RUNS);
+  const runs: RunStart[] = [];
+  let no_gps = listed.length - outdoor.length;
+  let waiting = 0;
+  for (const [i, activity] of newest.entries()) {
+    progress(`Reading run tracks (${i + 1} of ${newest.length})`);
+    const track = await recentTrack(apiKey, activity, index, false);
+    if (track) runs.push(runStart(activity, track));
+    else no_gps += 1;
+  }
+  const stored: IntervalsActivity[] = [];
+  for (const activity of outdoor.slice(MAX_HISTORY_RUNS)) {
+    const read = index?.runs.get(activity.id)?.read;
+    if (!read) waiting += 1;
+    else if (read.track) stored.push(activity);
+    else no_gps += 1;
+  }
+  if (stored.length > 0) progress("Reading the track history");
+  for (let i = 0; i < stored.length; i += READ_AT_ONCE) {
+    const batch = stored.slice(i, i + READ_AT_ONCE);
+    const tracks = await Promise.all(batch.map((a) => readTrack(a.id)));
+    batch.forEach((activity, k) => {
+      const track = tracks[k];
+      if (track) runs.push(runStart(activity, track));
+      else waiting += 1;
+    });
+  }
+  return {
+    runs,
+    no_gps,
+    waiting,
+    index: !trackIndexEnabled()
+      ? "off"
+      : index
+        ? "on"
+        : trackStoreFailed()
+          ? "failed"
+          : "building",
+  };
 }
 
 /** How far back a result looked, as the tools send it. */

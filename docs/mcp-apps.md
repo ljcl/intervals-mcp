@@ -345,6 +345,9 @@ The most complex app; defaults to a MapLibre basemap with a pure-SVG offline
 grid fallback (no Recharts). Calls `get-route-map-data` (app-only) with
 `id`.
 
+- `basemapMap.ts` makes the MapLibre map for every mode: the style, its
+  load timeout and fallback, guarded layer adds, and the style swap on a theme
+  change.
 - Suggestion mode: with no `id` the app is `view-route-suggestions` and
   calls `get-route-suggestions-data` (app-only) with the tool's arguments;
   `SuggestionMap` wraps `RouteMap` and passes its picker (one entry per
@@ -369,6 +372,30 @@ grid fallback (no Recharts). Calls `get-route-map-data` (app-only) with
   the `select-route` view tool (1-based `option`, installed by
   `SuggestionMap`) switches the candidate; with no candidate the context
   says why.
+- Heatmap mode (`view-run-heatmap`): the same HTML is served as
+  `ui://route-map/heatmap.html` with `data-view="heatmap"` on `<html>`
+  (`view` in `APP_RESOURCES`), because the app sees a tool's arguments and
+  not its name, and these arguments are all optional, as the suggestions'
+  are. `RunHeatmap.tsx` calls `get-run-heatmap-data` once and unpacks the lines
+  with `unpackHeatLine`. `HeatmapBasemap.tsx` draws them as one MapLibre
+  layer, colour and width by `heatStep`, with the saved corridors as an
+  outline; `HeatmapGrid.tsx` is the offline fallback, one SVG path per step.
+  A tap or the pointer picks the nearest line (`pickLine`,
+  `heatmapLayers.ts`); the most-run places are buttons that move the map and
+  pick the line, so the numbers are there without a pointer. `set-viewport`
+  takes only `reset` here.
+- Heatmap drawing time, headless desktop Chromium with a GPU, 360 px wide at
+  3x, median of 3, from the map's creation to its last long task:
+
+  | Story | Lines | Points | JSON (gzip) | Full speed | CPU 4x slower | 6x slower |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | `MobileFullYearBasemap` | 2,478 | 9,912 | 102 KB (25 KB) | 0.3 s | 1.0 s | 1.6 s |
+  | `MobilePayloadCapBasemap` | 5,724 | 22,896 | 238 KB (57 KB) | 0.3 s | 1.1 s | 1.7 s |
+
+  The longest task is about the same in both (0.4 s at 4x, 0.7 s at 6x), so
+  the basemap costs that, not the lines. A pan or a zoom stays at 17 ms a
+  frame (95th percentile), the longest frame 67 ms. Not measured in the
+  Claude iOS app: #605 stays open for that check.
 - Route mode: with a `route_id` the app is a stored route
   (`toolArgs.ts` passes `route_id`, `version`, `compare_to_version`,
   `waypoints` and `waypoints_version` to `get-route-map-data`).

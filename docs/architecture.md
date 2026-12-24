@@ -1350,6 +1350,8 @@ docker-compose.yml).
   tile server. The tool text carries the attribution
   (`STATIC_MAP_ATTRIBUTION`); the picture has no text, as the server has
   no fonts.
+  `view-run-heatmap`'s picture takes the same path (`renderHeatmapPicture`,
+  `planHeatmap`, `renderHeatmapPng`).
 - A client that cannot read resources cannot hand a linked file to the
   athlete, so `export-route` also gives `download_url`, in its text and
   `structuredContent`: `offerDownload` (`fileDownloads.ts`) keeps the same
@@ -1410,6 +1412,26 @@ because the files are a full location history (docs/operations.md).
   history is whole (`historyScope`, `historyNote`). With no index and a
   directory the fill could not use (`trackStoreFailed`), `"all"` gives a
   recent read and says so.
+
+## Run heatmap
+
+`runHeatmap.ts` builds `view-run-heatmap`'s lines (#605). The rule is
+`lineFollowers`' (`LineGrid`, `routeScore.ts`): a 10 m sample within 20 m and
+30 degrees of a kept sample is the same line, otherwise it is a new one. So
+GPS noise does not make parallel lines, as a grid does (docs/api-notes.md).
+
+- Runs go in newest first. A second pass cuts the kept lines where their
+  count changes step on the scale, and a run is on a piece when it follows at least half of it.
+  A run is in a piece's set once, so laps do not add to it.
+- `loadRunsBetween` (`startClusters.ts`) reads the runs: from the track index,
+  else the newest 40 from their streams, with the number left out and why.
+- `fitLines` keeps the lines within 250,000 characters: simplified to 5 m,
+  then to 8 m, then the lines with the fewest runs go, and a warning says so.
+- The scale (`HEAT_STEPS`, `HEAT_COLORS`, 9 steps of one hue per theme) and
+  the packed line format are in `packages/data/src/heatmap.ts`, for the app
+  and the picture alike.
+- The model gets the numbers and place points rounded to about 100 m. The
+  lines go only to `get-run-heatmap-data`.
 
 ## Skills over MCP
 

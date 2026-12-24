@@ -278,6 +278,7 @@ const CALLS: Array<[tool: string, args: Record<string, unknown>]> = [
   ["get-wellness", { oldest: wellness[0]!.id, newest: wellness.at(-1)!.id }],
   ["search-wellness-comments", { query: "CALF" }],
   ["view-wellness", { oldest: wellness[0]!.id, newest: wellness.at(-1)!.id }],
+  ["view-run-heatmap", {}],
   ["get-athlete-zones", {}],
   // The re-read is the recorded day, so the write echoes a not-applied
   // warning: the larger shape.

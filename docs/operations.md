@@ -19,8 +19,8 @@ rate limits, and endpoint security. For the code behind these see
 | `OSM_EXTRACT_URL` | No | URL of an `.osm.pbf` for the local OpenStreetMap index that ranks route suggestions (crossings, signals, off-road paths, main roads, parks). Needs `HOME_START`; the index keeps 25 km around it. A city extract is smallest, e.g. `https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.pbf` (55 MB, weekly); a Geofabrik region also works (Australia is 973 MB). Unset: crossings are not counted. A value that is not an http(s) URL stops startup |
 | `DATA_DIR` | No | Directory for stored routes (`stitch-route`, `amend-route`, and the routes `suggest-run-route` generates). With `TRACK_INDEX` on, run tracks too. Default `./data`; the image sets `/data`, which `docker-compose.yml` mounts as the named volume `route-data` |
 | `ROUTE_RETENTION_DAYS` | No | Days a stored route that is not read or changed is kept, 1-3650 (default 30). A suggested route nobody used is kept 3 days. A bad value stops startup |
-| `TRACK_INDEX` | No | `on` keeps a simplified track of every outdoor run in `<DATA_DIR>/tracks`, so same-route matching, corridor counts and corridor efforts cover the whole history instead of the last 40 runs. Default `off`: the files are a full location history. Any other value stops startup. See [Track index](#track-index) |
-| `STATIC_MAP_TILE_URL` | No | Raster tiles under the map picture `view-route-map` gives a client without MCP Apps: an http(s) URL with `{z}`, `{x}` and `{y}` of 256-pixel PNG tiles. Unset: OpenStreetMap's `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. `none` (or `off`): no basemap, and the server sends no tile requests. Any other value stops startup. See [Map tiles](#map-tiles) |
+| `TRACK_INDEX` | No | `on` keeps a simplified track of every outdoor run in `<DATA_DIR>/tracks`, so same-route matching, corridor counts, corridor efforts and the run heatmap cover the whole history instead of the last 40 runs. Default `off`: the files are a full location history. Any other value stops startup. See [Track index](#track-index) |
+| `STATIC_MAP_TILE_URL` | No | Raster tiles under the map picture `view-route-map` or `view-run-heatmap` gives a client without MCP Apps: an http(s) URL with `{z}`, `{x}` and `{y}` of 256-pixel PNG tiles. Unset: OpenStreetMap's `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. `none` (or `off`): no basemap, and the server sends no tile requests. Any other value stops startup. See [Map tiles](#map-tiles) |
 | `STATIC_MAP_ATTRIBUTION` | No | The tiles' attribution, which the tool text gives with the picture. Default `© OpenStreetMap contributors`; set it when `STATIC_MAP_TILE_URL` names another provider |
 | `PUBLIC_URL` | No | Public URL, e.g. `https://your-machine.tail1234.ts.net` (a trailing `/mcp` is ignored). The base of `export-route` download links: unset, `export-route` gives no download link, only the resource link. Warns at startup when `/mcp` is exposed without `MCP_AUTH_TOKEN`, and its host is allowed as a browser `Origin` on `/mcp` besides localhost |
 
@@ -347,12 +347,14 @@ docker compose logs | grep '"event":"tool_call"' | grep -v '"client_name"'
 
 ## Map tiles
 
-A client without MCP Apps gets `view-route-map` as a picture. The server
+A client without MCP Apps gets `view-route-map` and `view-run-heatmap` as a
+picture. The server
 draws it on raster map tiles from `STATIC_MAP_TILE_URL`, by default
 OpenStreetMap's standard tiles (`tile.openstreetmap.org`).
 
 - **What leaves the server.** Each picture fetches up to 12 tiles around
-  the route. So the tile server sees the area of each route you draw
+  the route, or in the most-run area. So the tile server sees the area of
+  each map you draw
   (often near home) and this server's IP address, but no activity data.
   Set `STATIC_MAP_TILE_URL=none` to send no tile requests: the picture
   then has a plain grid.
@@ -519,7 +521,8 @@ every outdoor run in `<DATA_DIR>/tracks` (`/data/tracks` on the `route-data`
 volume). `compare-activities` with `sameRoute` then finds an earlier run on the
 same route however old it is, `list-corridors` counts every run and
 `get-corridor-efforts` times every run. Off, all three look at no more than 40
-runs of the last 180 days. Route suggestions always use those recent runs, read
+runs of the last 180 days. `view-run-heatmap` maps every run in its range; off,
+it draws only the newest 40 and says so. Route suggestions always use those recent runs, read
 from intervals.icu, so the index does not change them.
 
 **The files are the athlete's full location history**: where and when every

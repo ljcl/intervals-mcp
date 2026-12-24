@@ -237,6 +237,12 @@ export interface SuggestionArgs {
   args: Record<string, unknown>;
 }
 
+/** Tool input for `view-run-heatmap`: every field optional, passed through for the server to validate. */
+export interface HeatmapArgs {
+  kind: "heatmap";
+  args: Record<string, unknown>;
+}
+
 /** Tool input for `view-route-map` with a `route_id`: one stored route. */
 export interface RouteArgs {
   kind: "route";
@@ -248,4 +254,4 @@ export interface RouteArgs {
   waypoints_version?: number;
 }
 
-export type AppArgs = ToolArgs | SuggestionArgs | RouteArgs;
+export type AppArgs = ToolArgs | SuggestionArgs | HeatmapArgs | RouteArgs;

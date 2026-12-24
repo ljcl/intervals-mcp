@@ -1524,3 +1524,22 @@ directions, the source run left out.
 - Timed on tracks at 5 m spacing, a 400 m effort is within 0.7 s of the full
   track (p95).
 - Not verified: other watches, and corridors of 3 km or more.
+
+## Run heatmap payload (2026-12-24, #605, synthetic tracks)
+
+A made-up year around an invented place: 200 runs, 2,678 km, 741 km of
+different streets, about 3 m of position noise. Counts in 9 steps, sizes raw
+and with gzip.
+
+| Method | GeoJSON, 5 decimals | Integer deltas, 1e-5 degrees | Different km |
+| --- | --- | --- | --- |
+| Grid 10 m | 3,470 / 305 KB | 577 / 171 KB | 1,329 |
+| Grid 25 m | 1,364 / 117 KB | 240 / 66 KB | 1,100 |
+| Grid 50 m | 547 / 48 KB | 99 / 26 KB | 952 |
+| Shared line pieces, 20 m | 409 / 58 KB | 93 / 35 KB | 756 |
+
+- GPS noise puts one street in two rows of a grid, so a grid overstates the
+  distance and splits the run counts. `runHeatmap.ts` uses line pieces
+  simplified at 5 m: about 2,500 lines and 10,000 points for that year.
+- With 6 m of noise the pieces gave 144 KB and 826 km, so the cap is 250 KB.
+- Drawing time: docs/mcp-apps.md, Route Map.

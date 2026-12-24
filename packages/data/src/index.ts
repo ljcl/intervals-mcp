@@ -29,6 +29,17 @@ export {
   windowShortLabel,
 } from "./formatting";
 export {
+  HEAT_COLORS,
+  HEAT_CORRIDOR_COLORS,
+  HEAT_STEPS,
+  type HeatBounds,
+  type HeatLine,
+  heatStep,
+  packHeatLine,
+  type RunHeatmapData,
+  unpackHeatLine,
+} from "./heatmap";
+export {
   colorForValue,
   normalizeValue,
   percentileDomain,
