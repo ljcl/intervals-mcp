@@ -155,6 +155,22 @@ const EfficiencyHalfSchema = z.object({
   runs: z.number().int(),
   from_week: z.string().describe("Monday of the first week pooled"),
   to_week: z.string().describe("Monday of the last week pooled"),
+  temperature_c: z
+    .number()
+    .nullable()
+    .describe(
+      "Average temperature of these runs, weighted by moving time. Null when none has one; an indoor run has none",
+    ),
+  temperature_source: z
+    .enum(["intervals.icu", "file"])
+    .nullable()
+    .describe(
+      "intervals.icu: its weather service; file: the uploaded files. The same in both halves whenever one source covers both",
+    ),
+  temperature_runs: z
+    .number()
+    .int()
+    .describe("Runs behind temperature_c, out of runs"),
 });
 export const TrainingLoadOutputSchema = z.object({
   period: z.object({
@@ -223,6 +239,22 @@ export const TrainingLoadOutputSchema = z.object({
       change_pct: z
         .number()
         .describe("later against earlier, %: above 0 is faster at the same HR"),
+      temperature_change_c: z
+        .number()
+        .nullable()
+        .describe(
+          "later minus earlier, °C. Null when no one source covers both halves: do not compare their temperatures then",
+        ),
+      temperature_not_compared: z
+        .string()
+        .nullable()
+        .describe("Why temperature_change_c is null; null when it is not"),
+      weather_note: z
+        .string()
+        .nullable()
+        .describe(
+          "Set when the halves differ by more than 5 °C: how that can hide or flatter a fitness change. Temperature only, no humidity. The efficiency figures are not corrected for it",
+        ),
     })
     .nullable()
     .describe(

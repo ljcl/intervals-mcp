@@ -6,6 +6,13 @@
  * prose warnings.
  */
 import { type IntensitySplit, intensitySplit } from "@intervals-mcp/data";
+import {
+  compareTemperatures,
+  type TemperatureAverage,
+  type TemperatureComparison,
+  type TemperatureReading,
+  temperatureReading,
+} from "./activityWeather";
 import { speedEfficiencyFactor } from "./aerobicAnalysis";
 import { RUN_TYPES } from "./fitnessTrend";
 import { isRepSession } from "./repSession";
@@ -199,6 +206,11 @@ export interface TrainingLoadActivity {
   average_heartrate?: number | null;
   /** intervals.icu's detected work intervals, e.g. "5x 4m51s 164bpm". */
   interval_summary?: string[] | null;
+  /** °C from the uploaded file, and from intervals.icu's weather service. */
+  average_temp?: number | null;
+  average_weather_temp?: number | null;
+  /** True for an indoor activity. */
+  trainer?: boolean | null;
 }
 
 /**
@@ -444,6 +456,8 @@ export interface WeekBucket {
   efWeighted: number;
   efSeconds: number;
   efRuns: number;
+  /** Temperatures of the same steady runs, one reading per run. */
+  efTemperatures: TemperatureReading[];
 }
 
 const emptyBucket = (weekStarting: string): WeekBucket => ({
@@ -461,6 +475,7 @@ const emptyBucket = (weekStarting: string): WeekBucket => ({
   efWeighted: 0,
   efSeconds: 0,
   efRuns: 0,
+  efTemperatures: [],
 });
 
 /**
@@ -497,6 +512,8 @@ export interface EfficiencyHalf extends Efficiency {
   /** Mondays of the first and last week pooled. */
   fromWeek: string;
   toWeek: string;
+  /** Over the runs of `ef` that have one; null with none. */
+  temperature: TemperatureAverage | null;
 }
 
 export interface EfficiencyTrend {
@@ -504,12 +521,15 @@ export interface EfficiencyTrend {
   later: EfficiencyHalf;
   /** `later` against `earlier`, %, one decimal: above 0 is faster at the same HR. */
   changePct: number;
+  /** The halves' temperatures compared: see `compareTemperatures`. */
+  weather: Pick<TemperatureComparison, "changeC" | "notCompared" | "note">;
 }
 
 /**
  * Efficiency across the window: the complete weeks with a steady run, the
  * earlier half pooled against the later half (an odd count leaves the middle
- * week out). Null with fewer than 2 such weeks.
+ * week out). Null with fewer than 2 such weeks. The temperatures only say
+ * how to read the change; they never correct it.
  */
 export function efficiencyTrend(
   complete: WeekBucket[],
@@ -517,17 +537,28 @@ export function efficiencyTrend(
   const weeks = complete.filter((b) => b.efRuns > 0);
   const half = Math.floor(weeks.length / 2);
   if (half === 0) return null;
-  const pool = (slice: WeekBucket[]): EfficiencyHalf => ({
+  const earlierWeeks = weeks.slice(0, half);
+  const laterWeeks = weeks.slice(-half);
+  const { changeC, notCompared, note, ...temperatures } = compareTemperatures(
+    earlierWeeks.flatMap((b) => b.efTemperatures),
+    laterWeeks.flatMap((b) => b.efTemperatures),
+  );
+  const pool = (
+    slice: WeekBucket[],
+    temperature: TemperatureAverage | null,
+  ): EfficiencyHalf => ({
     ...pooledEfficiency(slice)!,
     fromWeek: slice[0]!.weekStarting,
     toWeek: slice[slice.length - 1]!.weekStarting,
+    temperature,
   });
-  const earlier = pool(weeks.slice(0, half));
-  const later = pool(weeks.slice(-half));
+  const earlier = pool(earlierWeeks, temperatures.earlier);
+  const later = pool(laterWeeks, temperatures.later);
   return {
     earlier,
     later,
     changePct: Math.round(((later.ef - earlier.ef) / earlier.ef) * 1000) / 10,
+    weather: { changeC, notCompared, note },
   };
 }
 
@@ -649,6 +680,9 @@ export function aggregateWeeks(
       bucket.efWeighted += ef * activity.moving_time!;
       bucket.efSeconds += activity.moving_time!;
       bucket.efRuns += 1;
+      bucket.efTemperatures.push(
+        temperatureReading(activity, activity.moving_time!),
+      );
     }
     buckets.set(weekKey, bucket);
   }

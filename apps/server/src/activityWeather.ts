@@ -1,6 +1,7 @@
 /**
  * The weather of one activity, the one home for it: get-activity,
- * get-running-summary and compare-activities all build it here.
+ * get-running-summary and compare-activities all build it here. So is the
+ * temperature of one group of runs against another ({@link compareTemperatures}).
  *
  * intervals.icu's activity record has its own weather service's temperature
  * (`average_weather_temp`, null unless the athlete's settings fetch it) and
@@ -196,4 +197,155 @@ export function weatherNote(difference: WeatherDifference): string | null {
   )
     return `The temperature differs by ${formatSigned(difference.temperature_c, 1)} °C (activity 2 minus activity 1; no dew point on both sides): ${effect}.`;
   return null;
+}
+
+export type TemperatureSource = NonNullable<
+  ActivityWeather["temperature_source"]
+>;
+
+/** Weather service first, as in {@link buildActivityWeather}. */
+const TEMPERATURE_SOURCES: TemperatureSource[] = ["intervals.icu", "file"];
+
+/** One run's temperature from each source, °C, and the seconds that weight it. */
+export interface TemperatureReading {
+  seconds: number;
+  temperatures: Record<TemperatureSource, number | null>;
+}
+
+/**
+ * The temperatures an activity list row carries, each source apart, so a
+ * caller can pick one source for a whole block, rounded as
+ * {@link buildActivityWeather} rounds them. No request and no file read.
+ * Both are null indoors: the record has the weather outdoors.
+ */
+export function temperatureReading(
+  activity: Pick<
+    IntervalsActivity,
+    "average_weather_temp" | "average_temp" | "trainer"
+  >,
+  seconds: number,
+): TemperatureReading {
+  const indoor = isIndoor(activity);
+  const celsius = (value: number | null | undefined) =>
+    indoor || value == null ? null : round(value, 1);
+  return {
+    seconds,
+    temperatures: {
+      "intervals.icu": celsius(activity.average_weather_temp),
+      file: celsius(activity.average_temp),
+    },
+  };
+}
+
+/** The time-weighted temperature of a group of runs, from one source. */
+export interface TemperatureAverage {
+  temperatureC: number;
+  source: TemperatureSource;
+  /** Runs with a temperature from `source`; the others are left out. */
+  runs: number;
+}
+
+export interface TemperatureComparison {
+  /** Null when no run of the half has a temperature. */
+  earlier: TemperatureAverage | null;
+  later: TemperatureAverage | null;
+  /** `later` minus `earlier`, °C; null when no source covers both halves. */
+  changeC: number | null;
+  /** Why `changeC` is null; null when it is not. */
+  notCompared: string | null;
+  /** Set when `changeC` is past {@link WEATHER_NOTE_THRESHOLD_C}. */
+  note: string | null;
+}
+
+function averageTemperature(
+  readings: TemperatureReading[],
+  source: TemperatureSource,
+): TemperatureAverage | null {
+  const known = readings.flatMap(({ seconds, temperatures }) => {
+    const celsius = temperatures[source];
+    return celsius === null ? [] : [{ seconds, celsius }];
+  });
+  if (known.length === 0) return null;
+  const seconds = known.reduce((sum, r) => sum + r.seconds, 0);
+  const weighted = known.reduce((sum, r) => sum + r.celsius * r.seconds, 0);
+  return {
+    temperatureC: round(weighted / seconds, 1),
+    source,
+    runs: known.length,
+  };
+}
+
+/**
+ * The later half of a block against the earlier one, on one source for both:
+ * a change of source part-way would read as a change in the weather. Of the
+ * sources with a run in each half, it takes the one with more runs in its
+ * thinner half, the weather service on a tie. With none, each half keeps its
+ * own temperature and nothing is compared.
+ */
+export function compareTemperatures(
+  earlier: TemperatureReading[],
+  later: TemperatureReading[],
+): TemperatureComparison {
+  const candidates = TEMPERATURE_SOURCES.map((source) => ({
+    earlier: averageTemperature(earlier, source),
+    later: averageTemperature(later, source),
+  }));
+  const most = (score: (c: (typeof candidates)[number]) => number) =>
+    candidates.reduce((best, c) => (score(c) > score(best) ? c : best));
+  const shared = most((c) =>
+    Math.min(c.earlier?.runs ?? 0, c.later?.runs ?? 0),
+  );
+  if (shared.earlier && shared.later) {
+    const changeC = round(
+      shared.later.temperatureC - shared.earlier.temperatureC,
+      1,
+    );
+    return {
+      earlier: shared.earlier,
+      later: shared.later,
+      changeC,
+      notCompared: null,
+      note: temperatureNote(changeC),
+    };
+  }
+
+  const own = {
+    earlier: most((c) => c.earlier?.runs ?? 0).earlier,
+    later: most((c) => c.later?.runs ?? 0).later,
+  };
+  const without =
+    !own.earlier && !own.later
+      ? "either"
+      : !own.earlier
+        ? "the earlier"
+        : !own.later
+          ? "the later"
+          : null;
+  return {
+    ...own,
+    changeC: null,
+    notCompared: without
+      ? `The temperatures cannot be compared: no run in ${without} half has one.`
+      : "The temperatures cannot be compared: they come from a different source in each half.",
+    note: null,
+  };
+}
+
+/** What a warmer or cooler later half does to a fitness comparison. */
+function temperatureNote(changeC: number): string | null {
+  if (Math.abs(changeC) <= WEATHER_NOTE_THRESHOLD_C) return null;
+  const effect =
+    changeC > 0
+      ? "warmer: heat raises heart rate at the same pace, so this can hide a gain in fitness"
+      : "cooler: cooler air lowers heart rate at the same pace, so this can make fitness look better than it is";
+  return `The later half was ${Math.abs(changeC)} °C ${effect}. This is temperature only, without humidity.`;
+}
+
+/** "18 °C from 3 of 4 runs (activity file)"; `total` counts the half's runs. */
+export function formatTemperatureAverage(
+  average: TemperatureAverage | null,
+  total: number,
+): string {
+  if (!average) return "unknown";
+  return `${average.temperatureC} °C from ${average.runs} of ${total} run${total === 1 ? "" : "s"} (${SOURCE_TEXT[average.source]})`;
 }
