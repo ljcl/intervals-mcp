@@ -18,6 +18,8 @@ import { RUN_TYPES } from "./fitnessTrend";
 import { isRepSession } from "./repSession";
 import { addDays, daysBetween, startOfWeekMonday } from "./utils/localDate";
 
+/** Days get-training-load looks back when the caller gives none. */
+export const DEFAULT_LOAD_DAYS = 28;
 /** Complete weeks before a week that its recent (chronic) average reads. */
 const CHRONIC_WEEKS = 4;
 /** Fewest complete weeks a recent average needs: fewer is not a baseline. */
@@ -580,7 +582,9 @@ export function efficiencyTrend(
  * changed after the run), or no time in any zone. Same trust rule as
  * `buildZoneSet` in activityZones.ts.
  */
-function runZoneSeconds(activity: TrainingLoadActivity): number[] | null {
+export function runZoneSeconds(
+  activity: Pick<TrainingLoadActivity, "icu_hr_zones" | "icu_hr_zone_times">,
+): number[] | null {
   const bounds = activity.icu_hr_zones;
   const times = activity.icu_hr_zone_times;
   if (!bounds?.length || !times || times.length !== bounds.length) return null;

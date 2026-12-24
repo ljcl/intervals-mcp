@@ -81,6 +81,9 @@ const { getBestEffortsTool } = await import(
 const { getPlannedWorkoutsTool } = await import(
   "../apps/server/src/tools/getPlannedWorkouts"
 );
+const { getDailyBriefTool } = await import(
+  "../apps/server/src/tools/getDailyBrief"
+);
 const { getRunConditionsTool } = await import(
   "../apps/server/src/tools/getRunConditions"
 );
@@ -151,6 +154,7 @@ for (const tool of [
   getBestEffortsTool,
   getPlannedWorkoutsTool,
   getRunConditionsTool,
+  getDailyBriefTool,
   getRacePredictionTool,
   getAthleteStatsTool,
   getRunningRecapTool,
@@ -1071,6 +1075,50 @@ async function checkGetRunConditions(): Promise<void> {
   }
 }
 
+async function checkGetDailyBrief(): Promise<void> {
+  const name = "get-daily-brief";
+  try {
+    const result = (await getDailyBriefTool.execute(
+      {},
+      apiKey,
+      NO_PROGRESS,
+    )) as {
+      structuredContent?: Record<string, unknown>;
+      isError?: boolean;
+      content?: Array<{ text?: unknown }>;
+    };
+    if (result.isError || !result.structuredContent) {
+      fail(name, errorSummary(result));
+      return;
+    }
+    const s = result.structuredContent as {
+      sessions_today: unknown[] | null;
+      next_sessions: unknown[] | null;
+      recovery: { synced_today: boolean } | null;
+      form: unknown;
+      recent_activities: unknown[] | null;
+      volume_spikes: unknown[] | null;
+      best_time: unknown;
+      missing: string[];
+      warnings: string[];
+    };
+    const failed = (
+      ["sessions_today", "recovery", "form", "recent_activities"] as const
+    ).filter((part) => s[part] === null);
+    if (failed.length > 0) {
+      fail(name, `no value for ${failed.join(", ")}`);
+      return;
+    }
+    // Counts and sizes only: the rest is how the athlete is and where they run.
+    ok(
+      name,
+      `sessions_today=${s.sessions_today?.length} next_sessions=${s.next_sessions?.length} synced_today=${s.recovery?.synced_today} recent_activities=${s.recent_activities?.length} volume_spikes=${s.volume_spikes?.length} best_time=${s.best_time ? "set" : "null"} missing=${s.missing.length} warnings=${s.warnings.length} text_chars=${String(result.content?.[0]?.text ?? "").length} structured_chars=${JSON.stringify(s).length}`,
+    );
+  } catch (error) {
+    fail(name, throwSummary(error));
+  }
+}
+
 async function checkGetAthleteZones(): Promise<void> {
   const name = "get-athlete-zones";
   try {
@@ -1655,6 +1703,7 @@ await checkGetRunningRecap();
 await checkGetAthleteZones();
 await checkGetPlannedWorkouts();
 await checkGetRunConditions();
+await checkGetDailyBrief();
 const fitnessTrendCurrent = await checkGetFitnessTrendWholeBody();
 await checkFitnessTrendMatchesWellness(fitnessTrendCurrent);
 await checkGetFitnessTrendRunOnly();

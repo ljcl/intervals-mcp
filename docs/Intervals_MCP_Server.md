@@ -20,7 +20,7 @@ for the write tools. The full per-tool schemas are in [tools.md](tools.md).
 
 - **Reading intervals.icu data** (skill `reading-intervals-data`): Use for the basics behind any answer from this intervals.icu server. Covers finding an activity id, the input names, which unit a number is in, which view tool opens a chart and how to change a chart that is open, why a chart has gaps, and why a change made on intervals.icu does not show here yet.
 - **Analysing a run** (skill `run-analysis`): Use to analyse one activity or to compare two. Covers the run summary, laps, splits, hills, intervals, aerobic decoupling, running dynamics, time in zones, raw streams and weather, which tool to call first and which analysis fits which session, and how to read moving time, zone bounds, other sports and similar sessions.
-- **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
+- **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about whether to run hard today, a morning brief, today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
 - **Planning and changing routes** (skill `route-planning`): Use to plan where the athlete should run, or to build, change, save, map or export a route. Covers route suggestions from past runs and generated routes, stitched routes, amending a stored route by version, saved running corridors, route maps and GPX or GeoJSON files.
 - **Changing the athlete's intervals.icu data** (skill `activity-writes`): Use before you change the athlete's intervals.icu data with update-activity, update-wellness or update-gear. Covers renaming or annotating a run, setting its gear, RPE or feel, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
 
@@ -349,6 +349,7 @@ flagged (`is_strava_stub`). Do not expect streams or laps for it.
 
 | Tool | Answers | Key inputs |
 | ---- | ------- | ---------- |
+| `get-daily-brief` | Should I run hard today? Am I fresh enough for today's session? What does my day look like? | none |
 | `get-planned-workouts` | What am I running today? How is this week going against the plan? What did I do of last week's plan? | `oldest`, `newest` (default Monday of this week to 6 days after today, at most 42 days) |
 | `get-run-conditions` | When should I run tomorrow to beat the heat? Will it rain on my long run? | `date` (default today), `earliestStart`, `latestStart`, `durationMin` (default the next planned run's time) |
 | `get-fitness-trend` | Am I fresh or fatigued? What if I taper for a race? | `days`, `newest`, `runOnly`, `projectDays`/`plannedLoads`/`calendarPlan`, `targetDate`/`targetTsb` |
@@ -381,6 +382,37 @@ For a chart of the same numbers, use `view-fitness-trend`,
 - If a warning names an activity with no training load, fitness and fatigue
   are too low from that date. Say so before you explain a drop, and do not
   estimate the missing load.
+
+### Should I run hard today?
+
+Call `get-daily-brief` first, and usually nothing else. It has today's sessions,
+recovery against the athlete's usual range, form, the last 3 days, logged
+scores, a sharp rise in volume and the best time to run.
+
+- It gives facts, with no score and no verdict. You give the advice: weigh the
+  facts against the session that is planned, and name the two or three that
+  decide it. For a quick or spoken answer, start from `headline`.
+- `missing` names each input that was absent or not read. A brief with no
+  recovery data cannot say that the athlete is recovered, so say what is not
+  known. After a rate limit, try again later.
+- `recovery.date` can be before today. Then say which day the values are from,
+  and do not call them last night's.
+- `form` is whole-body, as in `get-fitness-trend`. When `warnings` says that an
+  activity has no load, form looks fresher than it is.
+- A newest injury score of 2 or more sets `care_note`: tell the athlete to ease off, or
+  to get it checked. Do the same when a comment is about pain or illness. Do not
+  name a diagnosis, and do not advise a hard session over it.
+- When nobody has logged how they feel, ask. To log it, use `update-wellness`.
+- Only planned workouts are read. When none is planned today, do not call it a
+  rest day before you ask about a race: races and notes on the calendar are not
+  in the brief.
+- When an activity recorded today could be a session still to do, `warnings` says so:
+  ask whether that was the session.
+- `best_time` is only the first choice, which can be in the dark, wet or hot: say so when
+  it is. Its times are when to start, not the whole run. For the other
+  times, call `get-run-conditions`.
+- When the advice is to change the session, the athlete changes it in the app
+  that writes the plan, such as RunFun.
 
 ### Last night, and how recovered I am
 

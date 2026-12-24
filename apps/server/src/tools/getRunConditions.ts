@@ -92,7 +92,7 @@ const value = (label: string, n: number | null, unit: string) =>
 const range = (from: string | number | null, to: string | number | null) =>
   from === to ? `${from}` : `${from} to ${to}`;
 
-const DAYLIGHT_TEXT: Record<string, string> = {
+export const DAYLIGHT_TEXT: Record<string, string> = {
   all: "in daylight",
   part: "partly in the dark",
   none: "in the dark",

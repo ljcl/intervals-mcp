@@ -58,6 +58,7 @@ export {
   dominantBucket,
   hrZoneRangeText,
   type IntensitySplit,
+  intensitySeconds,
   intensitySplit,
   type PaceBasis,
   paceBasisLabel,

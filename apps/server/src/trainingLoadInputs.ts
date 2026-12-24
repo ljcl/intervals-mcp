@@ -50,6 +50,43 @@ export interface TrainingLoadInputs {
   missingLoad: string[];
 }
 
+const localDay = (a: IntervalsActivity) => a.start_date_local.split("T")[0]!;
+const isRun = (a: IntervalsActivity) => RUN_TYPES.includes(a.type ?? "");
+
+/**
+ * Every activity of `lookback`, its runs, and the runs of the 4 weeks before
+ * it. One listing from the baseline start, split by date: the baseline runs
+ * only feed the warnings, the window's activities everything else. No upper
+ * bound: aggregateWeeks keeps a week after the last one that only a time-zone
+ * mismatch can produce. The daily brief reads its volume spikes from this
+ * too, so both send one cached request.
+ */
+export async function loadWindowActivities(
+  apiKey: string,
+  lookback: TrainingLoadWindow,
+  progress: ReportProgress = NO_PROGRESS,
+): Promise<{
+  activities: IntervalsActivity[];
+  runs: IntervalsActivity[];
+  baselineRuns: IntervalsActivity[];
+}> {
+  const { baselineStartDate, startDate, endDate } = lookback;
+  progress(`Listing activities ${baselineStartDate} to ${endDate}…`, {
+    important: true,
+  });
+  const listed = await listActivities(
+    apiKey,
+    { oldest: baselineStartDate, newest: endDate },
+    progress,
+  );
+  const activities = listed.filter((a) => localDay(a) >= startDate);
+  return {
+    activities,
+    runs: activities.filter(isRun),
+    baselineRuns: listed.filter((a) => isRun(a) && localDay(a) < startDate),
+  };
+}
+
 /**
  * Fetches and classifies training-load inputs for `days` back from
  * `end.endDate` (today, or the caller's `newest`, from `resolveWindowEnd`),
@@ -70,12 +107,10 @@ export async function loadTrainingLoadInputs(
   const { days, runOnly, end } = options;
   const lookback = trainingLoadWindow(days, end.endDate, end.endsToday);
   const { baselineStartDate, startDate: windowStart, endDate } = lookback;
-  const localDay = (a: IntervalsActivity) => a.start_date_local.split("T")[0]!;
   const inWindow = (a: IntervalsActivity) =>
     localDay(a) >= windowStart && localDay(a) <= endDate;
   const inBaseline = (a: IntervalsActivity) =>
     localDay(a) >= baselineStartDate && localDay(a) < windowStart;
-  const isRun = (a: IntervalsActivity) => RUN_TYPES.includes(a.type ?? "");
 
   if (runOnly) {
     // Counted back from the window's last day (today, or newest) by the
@@ -123,20 +158,11 @@ export async function loadTrainingLoadInputs(
     };
   }
 
-  // One listing from the baseline start, split by date: the baseline runs
-  // only feed the warnings, the window's activities everything else. No
-  // upper bound, as before: aggregateWeeks keeps a week after the last
-  // one that only a time-zone mismatch can produce.
-  progress(`Listing activities ${baselineStartDate} to ${endDate}…`, {
-    important: true,
-  });
-  const listed = await listActivities(
+  const { activities, runs, baselineRuns } = await loadWindowActivities(
     apiKey,
-    { oldest: baselineStartDate, newest: endDate },
+    lookback,
     progress,
   );
-  const activities = listed.filter((a) => localDay(a) >= windowStart);
-  const runs = activities.filter(isRun);
 
   progress(`Fetching wellness ${windowStart} to ${endDate}…`);
   const { series } = await loadWellnessFitnessSeries(apiKey, {
@@ -151,7 +177,7 @@ export async function loadTrainingLoadInputs(
   return {
     lookback,
     runs,
-    baselineRuns: listed.filter((a) => isRun(a) && inBaseline(a)),
+    baselineRuns,
     loadActivities: activities,
     current,
     source: "intervals.icu",

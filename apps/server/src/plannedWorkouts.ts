@@ -146,7 +146,8 @@ const isRunType = (item: { type?: string | null }) =>
 const sum = <T>(items: T[], pick: (item: T) => number | null | undefined) =>
   items.reduce((total, item) => total + (pick(item) ?? 0), 0);
 
-function doneActivity(a: IntervalsActivity): DoneActivity {
+/** `a` as every list of recorded activities beside the plan shows it. */
+export function doneActivity(a: IntervalsActivity): DoneActivity {
   const type = a.type ?? "Workout";
   const distance = orNull(a.distance);
   const time = orNull(a.moving_time);

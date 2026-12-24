@@ -64,6 +64,7 @@ describe("activity-list requests per aggregate call (#321)", () => {
   it.each<[string, Record<string, unknown>]>([
     ["get-athlete-stats", {}],
     ["get-running-recap", {}],
+    ["get-daily-brief", {}],
     ["get-running-recap", { oldest: "2024-01-01", newest: "2024-12-31" }],
     ["list-activities", { days: 366 }],
     ["get-training-load", { days: 365 }],
@@ -77,5 +78,17 @@ describe("activity-list requests per aggregate call (#321)", () => {
     expect(result.isError, JSON.stringify(result.content)).toBeUndefined();
     expect(listingReads().length).toBeGreaterThan(0);
     expect(listingReads().length).toBeLessThanOrEqual(2);
+  });
+
+  it("get-daily-brief makes 3 requests with no run today, and its follow-up calls reuse them", async () => {
+    await dispatchToolCall("get-daily-brief", {});
+    const paths = wire.map(({ pathname }) => pathname.split("/").at(-1));
+    expect(paths.sort()).toEqual(["activities", "events", "wellness"]);
+
+    wire = [];
+    await dispatchToolCall("get-wellness", {});
+    expect(wire).toEqual([]);
+    await dispatchToolCall("get-training-load", {});
+    expect(listingReads()).toEqual([]);
   });
 });

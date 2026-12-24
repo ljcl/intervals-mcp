@@ -271,6 +271,7 @@ const CALLS: Array<[tool: string, args: Record<string, unknown>]> = [
     { date: addDays(todayLocal("UTC"), 2), durationMin: 60 },
   ],
   ["get-run-conditions", { date: addDays(todayLocal("UTC"), 11) }],
+  ["get-daily-brief", {}],
   ["get-wellness", {}],
   ["get-wellness", { oldest: wellness[0]!.id, newest: wellness.at(-1)!.id }],
   ["search-wellness-comments", { query: "CALF" }],

@@ -259,16 +259,19 @@ export function ctlAtlTsb(
   };
 }
 
+/** The parts of a day that a change over time reads. */
+type TrendPoint = Pick<FitnessTrendDay, "date" | "ctl" | "tsb">;
+
 /**
  * `metric` on `day` minus `metric` exactly `days` calendar days earlier, or
  * null when the series has no day on that date. Looked up by date, not by
  * array index: a whole-body series leaves out days with no wellness, so an
  * index 7 back can be 9 calendar days back.
  */
-function deltaLookup(series: FitnessTrendDay[]) {
+function deltaLookup(series: TrendPoint[]) {
   const byDate = new Map(series.map((day) => [day.date, day]));
   return (
-    day: FitnessTrendDay,
+    day: TrendPoint,
     days: number,
     metric: "ctl" | "tsb",
   ): number | null => {
@@ -295,9 +298,9 @@ export const TREND_LOOKBACK_DAYS = 7;
  * payload) all read it.
  */
 export function ctlDelta(
-  series: FitnessTrendDay[],
+  series: TrendPoint[],
   days: number,
-  lookback: FitnessTrendDay[] = [],
+  lookback: TrendPoint[] = [],
 ) {
   const last = series[series.length - 1];
   return last ? deltaLookup([...lookback, ...series])(last, days, "ctl") : null;
@@ -305,9 +308,9 @@ export function ctlDelta(
 
 /** TSB change over the `days` calendar days to the last day; see {@link ctlDelta}. */
 export function tsbDelta(
-  series: FitnessTrendDay[],
+  series: TrendPoint[],
   days: number,
-  lookback: FitnessTrendDay[] = [],
+  lookback: TrendPoint[] = [],
 ) {
   const last = series[series.length - 1];
   return last ? deltaLookup([...lookback, ...series])(last, days, "tsb") : null;

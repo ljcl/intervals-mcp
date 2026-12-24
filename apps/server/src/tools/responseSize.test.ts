@@ -922,6 +922,16 @@ const CASES: Record<string, SizeCase[]> = {
       },
     },
   ],
+  "get-daily-brief": [
+    {
+      label: "two long sessions a day",
+      args: {},
+      check: (result) => {
+        const sc = result.structuredContent as { sessions_today: unknown[] };
+        expect(sc.sessions_today).toHaveLength(2);
+      },
+    },
+  ],
   "get-planned-workouts": [
     { label: "default", args: {} },
     {
