@@ -560,7 +560,35 @@ const CASES: Record<string, SizeCase[]> = {
       },
     },
   ],
-  "get-training-load": [{ label: "365 days", args: { days: 365 } }],
+  "get-training-load": [
+    { label: "365 days", args: { days: 365 } },
+    {
+      // Every week with a run list and long run details does not fit: the
+      // comparison is what must stay.
+      label: "365 days with long run drift",
+      args: { days: 365, longRunDrift: true },
+      setup: longRunStreams,
+      check: (result) => {
+        const { long_run_trend } = result.structuredContent as {
+          long_run_trend: { drift_change_pts: number | null };
+        };
+        expect(long_run_trend.drift_change_pts).not.toBeNull();
+        expect(result.content[0]?.text).toContain("  Drift: ");
+      },
+    },
+    {
+      label: "26 weeks with long run drift",
+      args: { days: 182, longRunDrift: true },
+      setup: longRunStreams,
+      check: (result) => {
+        const { weekly_breakdown: weeks } = result.structuredContent as {
+          weekly_breakdown: { long_run: unknown }[];
+        };
+        expect(weeks.length).toBeGreaterThanOrEqual(26);
+        expect(weeks.every((w) => w.long_run != null)).toBe(true);
+      },
+    },
+  ],
   "get-fitness-trend": [
     {
       label: "365 days, 60-day projection",

@@ -127,7 +127,7 @@ export async function loadActivityWeather(
   return buildActivityWeather(activity, fit);
 }
 
-const SOURCE_TEXT = {
+export const SOURCE_TEXT = {
   "intervals.icu": "intervals.icu weather",
   file: "activity file",
 } as const;
@@ -235,6 +235,18 @@ export function temperatureReading(
       file: celsius(activity.average_temp),
     },
   };
+}
+
+/** The source most of `readings` have, the weather service on a tie; null with none. */
+export function mostCommonTemperatureSource(
+  readings: TemperatureReading[],
+): TemperatureSource | null {
+  const count = (source: TemperatureSource) =>
+    readings.filter((r) => r.temperatures[source] !== null).length;
+  const most = TEMPERATURE_SOURCES.reduce((best, source) =>
+    count(source) > count(best) ? source : best,
+  );
+  return count(most) > 0 ? most : null;
 }
 
 /** The time-weighted temperature of a group of runs, from one source. */

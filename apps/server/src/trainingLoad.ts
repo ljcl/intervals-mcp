@@ -483,7 +483,9 @@ const emptyBucket = (weekStarting: string): WeekBucket => ({
  * when it is not a steady run of 20 minutes or more: a rep session
  * ({@link isRepSession}) averages work and recovery HR together.
  */
-function steadyRunEfficiency(activity: TrainingLoadActivity): number | null {
+export function steadyRunEfficiency(
+  activity: TrainingLoadActivity,
+): number | null {
   const { gap, average_heartrate: hr } = activity;
   if ((activity.moving_time ?? 0) < MIN_EFFICIENCY_RUN_S) return null;
   if (!gap || gap <= 0 || !hr || hr <= 0) return null;
@@ -500,12 +502,22 @@ export interface Efficiency {
  * Efficiency factor over the steady runs in `buckets`, weighted by moving
  * time. Null when none has one: unknown, not 0.
  */
-export function pooledEfficiency(buckets: WeekBucket[]): Efficiency | null {
+export function pooledEfficiency(
+  buckets: Pick<WeekBucket, "efRuns" | "efWeighted" | "efSeconds">[],
+): Efficiency | null {
   const runs = buckets.reduce((n, b) => n + b.efRuns, 0);
   if (runs === 0) return null;
   const weighted = buckets.reduce((n, b) => n + b.efWeighted, 0);
   const seconds = buckets.reduce((n, b) => n + b.efSeconds, 0);
   return { ef: Math.round((weighted / seconds) * 1000) / 1000, runs };
+}
+
+/** `later` against `earlier`, %, one decimal: above 0 is faster at the same HR. */
+export function efficiencyChangePct(
+  earlier: Efficiency,
+  later: Efficiency,
+): number {
+  return Math.round(((later.ef - earlier.ef) / earlier.ef) * 1000) / 10;
 }
 
 export interface EfficiencyHalf extends Efficiency {
@@ -557,7 +569,7 @@ export function efficiencyTrend(
   return {
     earlier,
     later,
-    changePct: Math.round(((later.ef - earlier.ef) / earlier.ef) * 1000) / 10,
+    changePct: efficiencyChangePct(earlier, later),
     weather: { changeC, notCompared, note },
   };
 }

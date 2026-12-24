@@ -123,7 +123,8 @@ breaking them has shipped bugs — do not work around them locally.
   `compare-activities`). Training-load weeks, warnings and trend:
   `trainingLoadWindow`/`aggregateWeeks`/`selectRunWeeks` in `trainingLoad.ts`
   (shared by `get-training-load` and its app feed); a week's long run and
-  HR zone seconds are summed there too. An activity whose training load is
+  HR zone seconds are summed there too. A block's long runs side by side and
+  their earlier half against the later: `longRunProgress.ts`. An activity whose training load is
   missing: `isLoadMissing`, and its warnings `missingLoadWarnings`, there too
   (both trend tools, the load line of `get-activity`). The easy/moderate/hard split of zone
   seconds: `intensitySplit` in `packages/data` (`zones.ts`; the activity-zones
@@ -162,7 +163,8 @@ breaking them has shipped bugs — do not work around them locally.
   block, on one source: `compareTemperatures` there. Two runs' per-km difference and its
   drift verdict: `compareKmSplits` in `kmComparison.ts`, on the splits of
   `loadSplitAnalysis` (`get-split-analysis`). Stream decoupling/EF:
-  `streamAerobicAnalysis` (`get-aerobic-analysis`, `get-running-summary`).
+  `streamAerobicAnalysis` (`get-aerobic-analysis`, `get-running-summary`,
+  the long runs of `get-training-load` through `tools/_longRunDrift.ts`).
   Usual range of HRV, resting HR and sleep (7-day average against the 60 days
   before): `wellnessBaseline` in `wellnessBaseline.ts`, its wording
   `usualRangeText` in `packages/data`; whether a day has synced:

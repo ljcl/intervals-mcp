@@ -11,7 +11,7 @@ description: Use for questions about today's planned session and the week agains
 | ---- | ------- | ---------- |
 | `get-planned-workouts` | What am I running today? How is this week going against the plan? What did I do of last week's plan? | `oldest`, `newest` (default Monday of this week to 6 days after today, at most 42 days) |
 | `get-fitness-trend` | Am I fresh or fatigued? What if I taper for a race? | `days`, `newest`, `runOnly`, `projectDays`/`plannedLoads`/`calendarPlan`, `targetDate`/`targetTsb` |
-| `get-training-load` | Weekly volume, volume-spike flags, long run, HR zone split, weekly load; am I faster at the same heart rate, or is it the weather? | `days`, `newest`, `runOnly` |
+| `get-training-load` | Weekly volume, volume-spike flags, long run, HR zone split, weekly load; am I faster at the same heart rate, or is it the weather? How did my long runs progress, and is my heart rate drift better? | `days`, `newest`, `runOnly`, `longRunDrift` |
 | `get-athlete-stats` | Run totals with the longest run, and totals for every sport (strength sessions, swim distance), for this week, month and year to date, last year to date, and any date range | `oldest`, `newest` (an optional range) |
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
 | `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime` |
@@ -188,6 +188,22 @@ and later weeks. Heat raises heart rate at the same pace.
 - It is temperature only, with no humidity, and the efficiency figures are not
   corrected for it. Look at `temperature_runs` against `runs` too: a few runs
   may not speak for the half.
+
+### Long runs over a block
+
+`get-training-load` lists each week's long run with its pace, GAP, heart rate,
+efficiency and temperature, and `long_run_trend` sets the earlier ones against
+the later ones. Do not open each run for this.
+
+- Set `longRunDrift: true` only for a question about drift: it reads the
+  streams of up to 12 runs and is slower. A lower `drift_pct` later means that
+  heart rate rose less at the same effort.
+- `weather_note` and `temperature_not_compared` read as above, for the change
+  that `temperature_basis` names. Cooler air lowers drift too, so give the note
+  with a better drift.
+- Races and rep sessions are listed and marked, not compared. When
+  `drift_pct` is null, give the reason in `drift_note`.
+- A longer run drifts more, so give the distances with a change in drift.
 
 ### The threshold checks are hints
 
