@@ -90,6 +90,16 @@ export function startOfWeekMonday(ymd: string): string {
   return addDays(ymd, -daysSinceMonday);
 }
 
+/** First day of the local calendar month containing `ymd`. */
+export function startOfMonth(ymd: string): string {
+  return `${ymd.slice(0, 7)}-01`;
+}
+
+/** 1 January of the local calendar year containing `ymd`. */
+export function startOfYear(ymd: string): string {
+  return `${ymd.slice(0, 4)}-01-01`;
+}
+
 /**
  * True when `ymd` is both `YYYY-MM-DD` shaped and a real calendar date.
  * `Date.UTC` silently rolls an out-of-range month/day forward (e.g.

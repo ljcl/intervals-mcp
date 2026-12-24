@@ -87,6 +87,9 @@ const { getRacePredictionTool } = await import(
 const { getAthleteStatsTool } = await import(
   "../apps/server/src/tools/getAthleteStats"
 );
+const { getRunningRecapTool } = await import(
+  "../apps/server/src/tools/getRunningRecap"
+);
 const { getAthleteZonesTool } = await import(
   "../apps/server/src/tools/getAthleteZones"
 );
@@ -146,6 +149,7 @@ for (const tool of [
   getPlannedWorkoutsTool,
   getRacePredictionTool,
   getAthleteStatsTool,
+  getRunningRecapTool,
   getAthleteZonesTool,
   getFitnessTrendTool,
   getTrainingLoadTool,
@@ -866,6 +870,47 @@ async function checkGetRacePrediction(): Promise<void> {
   }
 }
 
+async function checkGetRunningRecap(): Promise<void> {
+  const name = "get-running-recap";
+  try {
+    const result = (await getRunningRecapTool.execute(
+      {},
+      apiKey,
+      NO_PROGRESS,
+    )) as {
+      structuredContent?: Record<string, unknown>;
+      isError?: boolean;
+      content?: Array<{ text?: unknown }>;
+    };
+    if (result.isError || !result.structuredContent) {
+      fail(name, errorSummary(result));
+      return;
+    }
+    type Totals = { runs: number; moving_time_s: number; load: number };
+    const d = result.structuredContent as {
+      totals: Totals;
+      months: Totals[];
+      warnings: string[];
+    };
+    for (const key of ["runs", "moving_time_s", "load"] as const) {
+      const sum = d.months.reduce((acc, month) => acc + month[key], 0);
+      if (sum !== d.totals[key]) {
+        fail(name, `${key}: month sum ${sum} != total ${d.totals[key]}`, {
+          athleteData: true,
+        });
+        return;
+      }
+    }
+    if (d.warnings.length > 0) {
+      fail(name, d.warnings.join(" "));
+      return;
+    }
+    ok(name, `months=${d.months.length} month_sums_match=true`);
+  } catch (error) {
+    fail(name, throwSummary(error));
+  }
+}
+
 async function checkGetAthleteStats(): Promise<void> {
   const name = "get-athlete-stats";
   try {
@@ -920,9 +965,8 @@ async function checkGetAthleteStats(): Promise<void> {
       const { getWellness } = await import(
         "../apps/server/src/intervalsClient"
       );
-      const { todayLocal } = await import("../apps/server/src/utils/localDate");
-      const { startOfYear } = await import(
-        "../apps/server/src/tools/getAthleteStats"
+      const { startOfYear, todayLocal } = await import(
+        "../apps/server/src/utils/localDate"
       );
       const today = todayLocal(getTimeZone());
       const wellness = await getWellness(
@@ -1560,6 +1604,7 @@ await checkGetBestEfforts();
 await checkGetBestEffortsActivity();
 await checkGetRacePrediction();
 await checkGetAthleteStats();
+await checkGetRunningRecap();
 await checkGetAthleteZones();
 await checkGetPlannedWorkouts();
 const fitnessTrendCurrent = await checkGetFitnessTrendWholeBody();

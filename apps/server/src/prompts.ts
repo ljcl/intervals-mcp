@@ -14,7 +14,13 @@ import { matchEnum } from "./argAliases";
 import { getTimeZone } from "./config";
 import { MAX_TAPER_DAYS, taperTargetDateError } from "./fitnessTrend";
 import { RACE_DISTANCES } from "./racePrediction";
-import { addDays, daysBetween, todayLocal } from "./utils/localDate";
+import {
+  addDays,
+  daysBetween,
+  isValidCalendarDate,
+  startOfMonth,
+  todayLocal,
+} from "./utils/localDate";
 
 export interface PromptArgumentDefinition {
   name: string;
@@ -75,6 +81,23 @@ function raceDistance(raw: string | undefined): string | null {
   throw invalidParams(
     `distance "${raw}" is not one of: ${RACE_DISTANCE_NAMES.join(", ")}.`,
   );
+}
+
+/** get-running-recap's arguments for "month", "year", YYYY-MM or YYYY. */
+function recapArgs(raw: string | undefined, today: string): string {
+  if (!raw || raw === "year" || raw === today.slice(0, 4)) return "period=year";
+  if (raw === "month" || raw === today.slice(0, 7)) return "period=month";
+  const isYear = /^\d{4}$/.test(raw);
+  const oldest = isYear ? `${raw}-01-01` : `${raw}-01`;
+  if (!isValidCalendarDate(oldest) || oldest > today) {
+    throw invalidParams(
+      `period must be month, year, a past month (YYYY-MM) or a past year (YYYY); got "${raw}".`,
+    );
+  }
+  const newest = isYear
+    ? `${raw}-12-31`
+    : addDays(startOfMonth(addDays(oldest, 31)), -1);
+  return `oldest=${oldest} and newest=${newest}`;
 }
 
 /** get-fitness-trend's own targetTsb bounds and default. */
@@ -225,6 +248,31 @@ const PROMPTS: PromptDefinition[] = [
         "3. Call get-wellness with date set to the run's date, for how I came into it (sleep, HRV, resting HR, soreness).",
         "",
         "Finish with: what the run shows, how it compares with the planned workout (for an easy run: did the pace and HR zones stay as easy as planned?), and one thing to carry into the next run. If no planned workout is linked, or it could not be read, say which and do not guess the intent. Keep it grounded in the numbers you fetched.",
+      ].join("\n"),
+  },
+  {
+    name: "recap",
+    title: "Running recap",
+    description:
+      "Recap a month or a year of running: totals against the period before, the biggest month, streaks, standout runs, races and best times.",
+    arguments: [
+      {
+        name: "period",
+        description:
+          "month or year (so far), a past month (YYYY-MM) or a past year (YYYY). Default: year",
+        required: false,
+      },
+    ],
+    completions: { period: ["month", "year"] },
+    build: (args, { today }) =>
+      [
+        `Recap my running. Today is ${today}.`,
+        "",
+        "Steps:",
+        `1. Call get-running-recap with ${recapArgs(args.period, today)}: totals, the change on the period before, month rows, streaks, standout runs, races and best times.`,
+        "2. Pick at most 2 runs that stand out (a race, the longest run, an all-time best) and call get-running-summary for each.",
+        "",
+        "Finish with: the period in two or three sentences, what changed on the period before, the highlights with their dates, and one thing to build on. If the period is not finished, say so, and compare only the same number of days. If load_missing is above 0, say that the load is too low. Keep it grounded in the numbers you fetched.",
       ].join("\n"),
   },
   {

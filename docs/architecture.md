@@ -1252,6 +1252,8 @@ over 25,000 tokens: a 61 KB `get-activity-streams` payload and a 150 KB
   adds a fifth full `by_type`, which can pass the budget, so that response
   is measured: over it, the text lists types for the range only and says
   so, and `structuredContent` keeps every row.
+- `get-running-recap` has at most 13 month rows and 10 distances, so only its
+  race list is cut (`fitListToBudget`; `race_count` stays the full count).
 - `get-training-load` over a year of weeks measures its text plus structured part
   and trims the oldest weeks first, with a warning: a week loses its per-run
   `activities` list and its `long_run` details together, so recent weeks keep

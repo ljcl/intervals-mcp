@@ -116,6 +116,7 @@ descriptions.
 | `get-best-efforts` | Best times at standard running distances, or pool swim distances with pace per 100 m: over your history from intervals.icu's pace curves (optionally by month, quarter or year, with critical speed), or inside one run with where each started |
 | `get-race-prediction` | Predicted race times from intervals.icu pace-curve points (Riegel) alongside intervals.icu's own critical-speed model, with confidence, source point, and km goal-pace splits |
 | `get-athlete-stats` | Run totals and totals for every sport (count, moving time, distance, whole-body load and calories per activity type) for this week, the last 4 weeks, this month and YTD, plus last year to date (totals only for all sports) and any `oldest`/`newest` range, each run set naming its longest run, aggregated from list-activities data |
+| `get-running-recap` | A month, a year or any range up to 366 days of running: totals against the period before, a row per calendar month, the biggest month and week, active days, streaks, the longest and hilliest run, races, and the best times set in the period |
 | `get-fitness-trend` | Fitness/fatigue/form (CTL/ATL/TSB), whole-body from intervals.icu wellness or run-only computed locally, with rest, planned-load or intervals.icu calendar projection and a solved taper to a target form on a target date; `newest` reads a past window, with no projection or taper |
 | `get-training-load` | Weekly running volume and volume-spike warnings, each week's long run with its pace, GAP, heart rate, efficiency and temperature, the earlier long runs against the later ones (with their heart rate drift when `longRunDrift` is set), the weekly HR zone split (easy/moderate/hard), weekly efficiency and its trend with the temperature behind it, weekly intervals.icu training load and the types it covers, plus current CTL/ATL/TSB; `newest` ends the weeks on a past date |
 | `get-planned-workouts` | Planned workouts from the intervals.icu calendar with their steps and targets, each done, to do or not done with the activity that completed it, the runs no planned workout covers, and run totals per week, planned against done; this week and the next 6 days by default |
@@ -1646,6 +1647,38 @@ in that worst case), so when the response would pass the budget the text
 lists types for the range only and says so; `structuredContent` keeps every
 period's rows (about 29,900).
 
+`get-running-recap` recaps one period: `period` (`month` or `year`, the current
+one so far; year by default) or `oldest`/`newest` (at most 366 days; `newest`
+defaults to today). Its rules live in `runningRecap.ts`:
+
+- Totals and month rows come from `aggregateRunTotals` (`runTotals.ts`), the
+  same function `get-athlete-stats` uses, so they are equal for the same dates.
+  Month rows add up to the total; distance and climb are rounded per row, so
+  their sums can differ by rounding.
+- `previous` is the period before. Whole calendar months are compared with as
+  many calendar months before them (a quarter with the quarter before, a year
+  with the year before), any other range with the same number of days before
+  it. A period that includes today is not finished (`finished: false`, "in
+  progress" in the text) and is compared with the same number of days from the
+  start of the period before, or all of it when that is shorter. This counts
+  days, so after February in or after a leap year it can differ by one day from
+  `last_year_to_date`, which matches the calendar date.
+- Weeks are Monday to Sunday, from `aggregateWeeks`. Every number reads only
+  days inside the period: a week across its edge counts its days inside, with
+  `complete: false`, and a streak is cut at the edge. A streak of weeks needs
+  one run in each week. The latest of equal streaks is given.
+- A month with no runs is a row of zeros. Months after today are left out.
+- `load_missing` counts runs with no training load. The text says that the load
+  is too low.
+- `bests` reads the all-time curve, the period and the period before in one
+  pace-curve request, matched to distances as `get-best-efforts` does.
+  `all_time_best` compares with the curve of today. When that read fails,
+  `bests` is null and `warnings` says why; the rest is still returned. A period
+  with no runs makes no curve request.
+
+It reads the activities in one client read (up to 2 windows for a year). The
+answer is text only, with no card.
+
 `get-fitness-trend` computes the classic CTL/ATL/TSB performance-management
 chart two ways. Whole-body (default) reads CTL/ATL straight off
 intervals.icu's own daily wellness record (`source: "intervals.icu"`),
@@ -2211,6 +2244,7 @@ Reusable multi-step workflows a host can offer as slash commands or starters.
 | `annotate-last-run` | `id` (optional, defaults to the newest Run, TrailRun or VirtualRun; `activity_id` still accepted) | Analyses a run and appends a short coaching note to its activity description. Confirms before writing |
 | `race-readiness` | `raceDate` (required, after today, at most 180 days ahead), `distance` (optional), `targetTsb` (optional, default 10) | Race-day form, the taper that lands on it and the form the calendar plan reaches, predicted time, last 7 days of recovery, recent load; ends with a ready / nearly / not-yet verdict |
 | `run-debrief` | `id` (optional, defaults to the newest run) | The run summary with its plan, then the one analysis that fits the session (intervals with `findSimilar`, splits, hills or aerobic), plus that day's wellness |
+| `recap` | `period` (optional: `month`, `year`, `YYYY-MM` or `YYYY`; default `year`) | The recap of that month or year, then the summary of at most 2 standout runs |
 | `injury-check` | none | Volume-spike warnings, the 4-week HRV and resting-HR trend, form flags and shoe mileage (the athlete's gear reminders first); ends with a risk read and what to change, not a diagnosis |
 
 In Claude Desktop and Claude Code these appear in the prompt picker once the
@@ -2221,7 +2255,8 @@ A bad argument (`weeks: 100`, a past `raceDate`, an unknown distance) is
 rejected with Invalid Params (-32602) naming the fix, rather than rendering a
 workflow the tools would then refuse. The server advertises `completions`:
 `completion/complete` suggests race distances and `targetTsb` values for
-`race-readiness` and review lengths for `weekly-review`. Activity ids get no
+`race-readiness`, review lengths for `weekly-review` and `month` or `year` for
+`recap`. Activity ids get no
 suggestions, because a completion is a bare value with no label and each
 keystroke would cost an intervals.icu request.
 
@@ -2237,7 +2272,7 @@ links to relatively.
 | ----- | ------------ | ----- |
 | `reading-intervals-data` | The basics behind any answer: activity ids, input names, units, which view tool opens a chart and how to change an open one, gaps in charts, pacing and cache delays | `SKILL.md`, `references/units.md`, `references/caching.md` |
 | `run-analysis` | One activity or two compared: which tool first, which analysis fits the session, moving time, zone bounds, other sports, weather, similar sessions | `SKILL.md` |
-| `fitness-and-racing` | Fitness, fatigue and form, training load, totals, best efforts, race predictions, tapers, zones and thresholds, recovery; the weekly review, race readiness and injury check; whole-body versus run-only | `SKILL.md` |
+| `fitness-and-racing` | Fitness, fatigue and form, training load, totals, a recap of a month or a year, best efforts, race predictions, tapers, zones and thresholds, recovery; the weekly review, race readiness and injury check; whole-body versus run-only | `SKILL.md` |
 | `route-planning` | Where to run, and building, changing, saving, mapping or exporting a route | `SKILL.md` |
 | `activity-writes` | Before `update-activity`, `update-wellness` or `update-gear`: confirming a change, keeping existing text, retrying after an ambiguous write | `SKILL.md`, `references/wellness-scores.md` |
 
@@ -2325,6 +2360,8 @@ These examples assume you already have an activity id to pass to a tool.
 **Stats**
 
 - "What are my running stats for this year?"
+- "How was my year of running, and what was my biggest month?"
+- "How does this month compare with last month?"
 - "How many strength sessions have I done this month?"
 - "How far have I swum this year?"
 

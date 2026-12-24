@@ -2,15 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handledRateLimit } from "../__fixtures__";
 import activitiesFixture from "../__fixtures__/intervals/activities.json";
 import { type IntervalsActivity, listActivities } from "../intervalsClient";
+import { aggregateRunTotals } from "../runTotals";
+import { startOfMonth, startOfYear } from "../utils/localDate";
 import { PACE_ACTIVITY_TYPES } from "../utils/running";
 import {
-  aggregateRunTotals,
   aggregateSportTotals,
   formatAthleteStatsText,
   getAthleteStatsTool,
   sameDateLastYear,
-  startOfMonth,
-  startOfYear,
 } from "./getAthleteStats";
 import { listActivitiesTool } from "./listActivities";
 import { AthleteStatsOutputSchema } from "./outputs";

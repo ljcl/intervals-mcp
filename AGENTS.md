@@ -172,6 +172,9 @@ breaking them has shipped bugs — do not work around them locally.
   Reading all history in 366-day windows, and when it stops:
   `readHistoryWindows` in `utils/historyWindows.ts` (`list-activities`,
   `search-wellness-comments`).
+  Run totals over a period and their text line: `runTotals.ts` (shared by
+  `get-athlete-stats` and `get-running-recap`); recap periods, streaks and
+  month rows: `runningRecap.ts`.
   Cadence pace zones and the cadence-against-pace slope: `cadence.ts` in
   `packages/data`. Each pace names its moving time (`moving_time_source`).
   Text tool and app reading different copies is the failure mode these prevent.
