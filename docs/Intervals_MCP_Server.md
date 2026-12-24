@@ -22,7 +22,7 @@ for the write tools. The full per-tool schemas are in [tools.md](tools.md).
 - **Analysing a run** (skill `run-analysis`): Use to analyse one activity or to compare two. Covers the run summary, laps, splits, hills, intervals, aerobic decoupling, running dynamics, time in zones, raw streams, weather and times on a saved corridor, which tool to call first and which analysis fits which session, and how to read moving time, zone bounds, other sports and similar sessions.
 - **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about whether to run hard today, a morning brief, today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
 - **Planning and changing routes** (skill `route-planning`): Use to plan where the athlete should run, or to build, change, save, map or export a route. Covers route suggestions from past runs and generated routes, stitched routes, amending a stored route by version, saved running corridors, route maps and GPX or GeoJSON files.
-- **Changing the athlete's intervals.icu data** (skill `activity-writes`): Use before you change the athlete's intervals.icu data with update-activity, update-wellness or update-gear. Covers renaming or annotating a run, setting its gear, RPE or feel, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
+- **Changing the athlete's intervals.icu data** (skill `activity-writes`): Use before you change the athlete's intervals.icu data with log-activity, update-activity, update-wellness or update-gear. Covers adding a run the watch missed, renaming or annotating a run, setting its gear, RPE or feel, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
 
 ## Reading intervals.icu data
 
@@ -32,8 +32,8 @@ This server connects you to one athlete's intervals.icu account:
 - detailed run analysis: hills, splits, intervals, aerobic decoupling and
   race prediction
 - route planning from the athlete's own runs
-- three write tools: change an activity's name, description, gear, RPE or
-  feel; log how the athlete feels on a day; and retire gear or set its
+- four write tools: add a run that was not recorded; change an activity's
+  name, description, gear, RPE or feel; log how the athlete feels on a day; and retire gear or set its
   mileage reminders
 
 Read tools give numbers with explicit units, and they flag missing or
@@ -166,6 +166,8 @@ Reads are cached for a short time, so the same data is not fetched again:
 
 After a write, the server clears the entries the write changed:
 
+- `log-activity` clears the activity lists, gear, wellness, curves and planned
+  workouts.
 - `update-activity` clears that activity and the related list and gear
   entries.
 - `update-wellness` clears the wellness entries.
@@ -754,10 +756,11 @@ find a line to save as a corridor.
 
 ## Changing the athlete's intervals.icu data
 
-Three tools write to intervals.icu:
+Four tools write to intervals.icu:
 
 | Tool | Changes | Key inputs |
 | --- | --- | --- |
+| `log-activity` | Adds one completed run that intervals.icu does not have ("my watch died, add yesterday's run") | `date`, `startTime`, `distanceKm`, `movingTimeSec`, `type`, `name`, `description`, `rpe`, `feel` |
 | `update-activity` | One activity's name, description, gear, RPE (1 to 10) or feel (1 to 5) | `id`, `name`, `description`, `descriptionMode`, `gearId`, `rpe`, `feel` |
 | `update-wellness` | One day's soreness, fatigue, stress, mood, motivation, injury, sleep quality and comments ("log today: legs sore, left calf tight") | `date`, `soreness`, `fatigue`, `stress`, `mood`, `motivation`, `injury`, `sleepQuality`, `comments`, `commentsMode` |
 | `update-gear` | One gear item: retire it, put it back in use, add a distance reminder or reset one ("remind me at 700 km on the new pair; retire the old ones") | `gearId`, one of `retired`, `addReminderKm` (+ `reminderName`), `resetReminderId` |
@@ -785,8 +788,9 @@ route store, not in intervals.icu.
 
 On a client with form-mode elicitation, some writes first open a
 confirmation in the host: a `replace` that would drop existing text (it
-shows the current and the new text), and retiring gear with `update-gear`
-(it names the item and its distance). Nothing is sent until the athlete
+shows the current and the new text), retiring gear with `update-gear`
+(it names the item and its distance), and every `log-activity` (it shows the
+whole entry). Nothing is sent until the athlete
 accepts. If the athlete declines,
 nothing changed: say so, and do not send the call again unless they ask.
 
@@ -795,8 +799,37 @@ nothing changed: say so, and do not send the call again unless they ask.
 Each tool reads the data fresh and sends one write, which is never retried.
 If the reply says it cannot tell whether the change landed (the write timed
 out, or the confirming re-read failed), **do not send the same call again**.
-Re-read with `get-activity`, `get-wellness` or `list-gear`, tell the athlete
-what the data shows now, and write again only if the change is not there.
+Re-read with `get-activity`, `get-wellness`, `list-gear`, or `list-activities`
+after `log-activity`, tell the athlete
+what the data shows now, and write again only if the change is not there. A
+logged run can take a minute to show in `list-activities`, so check twice.
+
+### log-activity
+
+- **Look first.** Check `list-activities` for that day. If the run is there,
+  use `update-activity`.
+- Ask for the start time, distance or moving time when the athlete did not
+  give it. Never estimate one. `movingTimeSec` is seconds: 45 minutes is 2700.
+- Before the yes, show every value and say three things: intervals.icu can
+  give the run the default shoe and add the distance to that shoe, it can
+  compute a training load from the pace, and a recording that syncs later can be
+  a duplicate, so check for two entries then. This server cannot delete an
+  activity.
+- It adds runs only (`Run`, `TrailRun`, `VirtualRun`), and completed ones only.
+  It writes no calendar event. intervals.icu may link the run to a planned
+  workout; that is not checked, so look at `get-planned-workouts` afterwards if
+  the day had one.
+- `movingTimeSec` leaves stops out, and it is stored as the elapsed time too, so
+  the overlap check does not see a long stop.
+- A run that overlaps another activity is refused, and the error names that
+  activity. Check the time with the athlete. Do not move the start to get past
+  the refusal. When an overlap is in doubt (an activity shortly before has no
+  duration, or the clock repeats that hour), the host asks the athlete, or the
+  run is refused when it cannot ask. The athlete can then add it in
+  intervals.icu.
+- Afterwards, tell the athlete which gear and which training load the reply
+  shows. If it is the wrong pair, offer to change it with `update-activity`. If
+  it says there is no load, say that load and fitness do not count the run.
 
 ### update-activity
 

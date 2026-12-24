@@ -43,7 +43,8 @@ const name = "update-activity";
 const description = `
 Updates one intervals.icu activity's name, description, gear, RPE or feel.
 It writes data: confirm the change with the athlete first. To log how the
-athlete feels on a day, use update-wellness.
+athlete feels on a day, use update-wellness. To add a run that is missing,
+use log-activity.
 To add a note, use descriptionMode "append" so the existing description
 stays.
 

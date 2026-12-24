@@ -20,7 +20,8 @@ reports which ([operations.md](operations.md#time-zone)).
 > `update-gear` send the requests the intervals.icu web app sends (read from
 > its code, docs/api-notes.md). `update-gear`'s add-reminder and reset paths
 > had one approved live write check (2026-10-27); `update-wellness` has not
-> had one yet. Every MCP App tool below
+> had one yet. The request behind `log-activity` had one approved live probe
+> (2026-12-24, docs/api-notes.md); the tool itself has not been run live. Every MCP App tool below
 > (see [Visualization tools](#visualization-tools)) reads intervals.icu
 > streams and activity data through the same adapter; the retired Strava
 > client has been deleted from the codebase (see AGENTS.md).
@@ -80,8 +81,8 @@ still shows an entry tool missed, and say in the PR that the lock changed.
 The server sends a short orientation as its MCP `instructions` in
 `server/discover`, so every chat starts with the rules: where ids come from,
 which tool to call first, how to route fitness questions, the whole-body
-versus run-only rule, units and time zone, and how to use the three write
-tools safely. The text lives in `apps/server/src/instructions.ts`. Keep it under
+versus run-only rule, units and time zone, and how to use the write tools
+safely. The text lives in `apps/server/src/instructions.ts`. Keep it under
 1,800 characters with the longest time zone name it can carry (32 characters,
 `America/Argentina/ComodRivadavia`); the integration test measures both the
 configured zone and that one. When you rename, add or remove a tool, check the routing
@@ -129,6 +130,7 @@ descriptions.
 | `get-corridor-efforts` | Every run over a saved corridor timed like a private segment (`corridor`, a name or `route_id`), or one run on each corridor it covered (`id`): elapsed and moving time, pace, GAP, average HR, efficiency, temperature, rank and change from the effort before, with each direction's best, latest and trend; close efforts are called level, and `history` says how far back it looked (read-only) |
 | `manage-corridors` | Save a corridor from a past run's km range, two places a run passes, or a stored route's km range; re-cut it (`recut`, a new version, same id), rename it, mark it one-way, or delete it (destructive); `action`, `route_id`, `name`, `one_way`, `activity`, `route` |
 | `export-route` | A stored route's version or a past run's GPS track as a GPX or GeoJSON file, with a waypoint every km and any pins: a browser download URL that works for 1 hour (needs `PUBLIC_URL`), and a resource link the client reads |
+| `log-activity` | Add a completed run that was not recorded (date, start time, distance, moving time, optional name, note, RPE and feel), echoing what intervals.icu stored, gear and training load included (write tool) |
 | `update-activity` | Update an activity's name, description, gear, RPE, or feel, echoing before/after values, with gear names (write tool) |
 | `update-wellness` | Log how the athlete feels on a day (soreness, fatigue, stress, mood, motivation, injury, sleep quality, comments), echoing before/after values (write tool) |
 | `update-gear` | Retire or un-retire a gear item, or add or reset a distance reminder on it, echoing before/after values (write tool) |
@@ -2135,6 +2137,30 @@ back from the window's last day (today, or `newest`), so `current` matches
 `get-fitness-trend`'s run-only value for the same `newest`; it already
 covers the 4 baseline weeks.
 
+`log-activity` adds one completed run (#604): `date`, `startTime` (HH:mm,
+local), `distanceKm` and `movingTimeSec`, plus optional `type` (`Run`, the
+default, `TrailRun` or `VirtualRun`), `name`, `description`, `rpe` and `feel`.
+It writes no calendar event. These send nothing: a run that ends after now, a
+pace outside 1:30 to 30:00 /km (most likely a unit slip), and a run that shares
+time with an activity in a fresh list from two days before to the day it ends.
+So does a start that a clock change skips. The overlap uses each activity's
+elapsed time, and the error names the activity. The run's own length is its
+moving time, which intervals.icu stores as the elapsed time too, so a long stop
+is not seen. An activity with no stored time that started up to 6 hours before
+cannot be checked, nor can one that overlaps only one reading of a start the
+clock repeats: the form names it, and without a form the run is refused. A
+client with form-mode elicitation always asks the athlete first; the form shows
+the entry and says that intervals.icu can give the run the default shoe and add
+its distance to that shoe, can compute a load from the pace, and that a later
+sync of the same run can be a duplicate. A decline sends nothing and answers
+with `logged: false` and `activity: null`. Then it sends one unretried `POST`,
+re-reads the activity and reports what was stored: the gear by name,
+`training_load` (null, with a warning, when there is none), and a warning for
+each value that differs from the entry. A timeout, 5xx or network fault says
+the run may already exist and points at `list-activities`, twice, a minute
+apart, because that read is cached for a minute; a failed re-read gives the new
+id. Both say not to send it again. The server cannot delete an activity.
+
 `update-activity` changes an activity's name, description, gear, RPE
 (`icu_rpe`), or feel. It always does a fresh read first (bypassing the
 cache), writes only the fields that differ from the current value in a
@@ -2221,8 +2247,8 @@ write, so get-activity's gear names stay current. Ambiguous outcomes say so
 and point at `list-gear`.
 
 A 2025-era client (no request envelope) does not get the write tools: its
-`tools/list` leaves `update-activity`, `update-wellness` and `update-gear`
-out, and a call returns an `isError` result that asks for a client that
+`tools/list` leaves `log-activity`, `update-activity`, `update-wellness` and
+`update-gear` out, and a call returns an `isError` result that asks for a client that
 speaks 2026-07-28. Every tool not annotated read-only gets the same
 treatment (docs/architecture.md#runtime-and-transport).
 
@@ -2456,7 +2482,7 @@ links to relatively.
 | `run-analysis` | One activity or two compared: which tool first, which analysis fits the session, moving time, zone bounds, other sports, weather, similar sessions, efforts on a saved corridor | `SKILL.md` |
 | `fitness-and-racing` | Fitness, fatigue and form, training load, totals, a recap of a month or a year, best efforts, race predictions, tapers, zones and thresholds, recovery, whether to run hard today, the best time to run from the forecast; the weekly review, race readiness and injury check; whole-body versus run-only | `SKILL.md` |
 | `route-planning` | Where to run, and building, changing, saving, mapping or exporting a route | `SKILL.md` |
-| `activity-writes` | Before `update-activity`, `update-wellness` or `update-gear`: confirming a change, keeping existing text, retrying after an ambiguous write | `SKILL.md`, `references/wellness-scores.md` |
+| `activity-writes` | Before `log-activity`, `update-activity`, `update-wellness` or `update-gear`: adding a missed run, confirming a change, keeping existing text, retrying after an ambiguous write | `SKILL.md`, `references/wellness-scores.md` |
 
 The skills are the one home of the long-form guide (#528).
 docs/Intervals_MCP_Server.md, for clients without skills, is generated from
@@ -2495,11 +2521,12 @@ when a prompt is named in no skill.
 
 Every tool declares MCP annotations so a host can tell reads from writes. The
 read tools set `readOnlyHint: true` and `destructiveHint: false`, which is
-the combination clients use to offer a durable "always allow". Three tools
+the combination clients use to offer a durable "always allow". Four tools
 are writes and are expected to keep asking:
 
 | Tool | Why it asks |
 | ---- | ----------- |
+| `log-activity` | Adds an activity; a repeat can add a duplicate |
 | `update-activity` | Overwrites an existing activity's fields |
 | `update-wellness` | Overwrites a day's wellness scores and comments |
 | `update-gear` | Retires gear or changes its reminders |

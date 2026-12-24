@@ -1411,6 +1411,38 @@ export const ActivityWriteOutputSchema = z.object({
   url: z.string().describe("intervals.icu web URL for the activity"),
 });
 
+// ---------- log-activity ----------
+export const LogActivityOutputSchema = z.object({
+  logged: z
+    .boolean()
+    .describe("False when the athlete declined, so nothing was sent"),
+  activity: z
+    .object({
+      activity_id: z.string(),
+      name: z.string().nullable(),
+      type: z.string().nullable(),
+      start_date_local: z.string(),
+      distance_km: z.number().nullable().describe("2 dp"),
+      moving_time_s: z.number().nullable(),
+      description: z.string().nullable(),
+      rpe: z.number().nullable(),
+      feel: z.number().nullable(),
+      training_load: z
+        .number()
+        .nullable()
+        .describe("intervals.icu's own load; null when it computed none"),
+      gear_id: z
+        .string()
+        .nullable()
+        .describe("The gear intervals.icu assigned; the call sends none"),
+      gear_name: z.string().nullable(),
+      url: z.string().describe("intervals.icu web URL for the activity"),
+    })
+    .nullable()
+    .describe("The new activity as freshly re-read; null when not logged"),
+  warnings: z.array(z.string()),
+});
+
 // ---------- get-split-analysis ----------
 const SplitShapeSchema = z.enum(["even", "positive", "negative"]);
 const SplitSchema = z.object({

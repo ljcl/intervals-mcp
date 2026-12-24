@@ -51,6 +51,7 @@ vi.mock("../intervalsClient", async (importOriginal) => {
     getActivityStreams: vi.fn(),
     getActivityFile: vi.fn(),
     updateActivity: vi.fn(),
+    createManualActivity: vi.fn(),
     listGear: vi.fn(),
     updateGear: vi.fn(),
     createGearReminder: vi.fn(),
@@ -212,6 +213,7 @@ beforeEach(() => {
     ...multilapActivity,
     id,
   }));
+  vi.mocked(client.createManualActivity).mockResolvedValue({ id: ID });
   vi.mocked(client.listGear).mockResolvedValue(
     gearFixture as unknown as Awaited<ReturnType<typeof client.listGear>>,
   );
@@ -864,6 +866,22 @@ const CASES: Record<string, SizeCase[]> = {
         sleepQuality: 3,
         comments: "y".repeat(2000),
         commentsMode: "replace",
+      },
+    },
+  ],
+  "log-activity": [
+    {
+      label: "every field, a long note",
+      args: {
+        date: "2020-03-01",
+        startTime: "15:00",
+        type: "TrailRun",
+        distanceKm: 8,
+        movingTimeSec: 2700,
+        name: "Easy run",
+        description: "y".repeat(2000),
+        rpe: 3,
+        feel: 2,
       },
     },
   ],
