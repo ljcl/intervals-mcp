@@ -1298,3 +1298,68 @@ The default basemap of `view-route-map`'s picture (`mapTiles.ts`).
   `intervals-mcp/<version> (+https://github.com/ljcl/intervals-mcp)`.
 - The 12 tiles of one picture of a 2.2 km route at zoom 15 took 424 ms
   from a cloud container; the PNG was 360 KB.
+
+## Wellness usual range (2026-12-24, #591, live read-only)
+
+How it was checked: one wellness read of 1,476 consecutive days (about 4
+years), back-tested offline. HRV was SDNN on 1,469 days and rMSSD on none,
+so nothing here is verified for rMSSD. One athlete only.
+
+**Rule chosen**
+
+- Usual range: mean +/- 1 SD (sample SD) of the daily values in the 60 days
+  before the last 7. Status compares the 7-day average with it. The windows
+  do not overlap. The same rule serves HRV, resting HR and sleep.
+- It is a description of the athlete's own days, not a validated threshold.
+- Raw HRV, not ln: the two gave the same status on 98.5% of days.
+- Minimums: 4 of 7 and 30 of 60 days. All 1,410 days with a full window met
+  them.
+
+**Back-test** (share of Sunday-ended weeks flagged, below or above, n = 201)
+
+| Band | HRV | Resting HR | Sleep | Shuffled days | 1 SD shift caught |
+| --- | --- | --- | --- | --- | --- |
+| 0.5 SD of daily values | 31% | 37% | 26% | 21 to 22% | 79 to 87% |
+| 0.75 SD | 17% | 13% | 10% | 6 to 8% | 61 to 72% |
+| 1 SD | 8.5% | 4.5% | 6.5% | 2 to 4% | 44 to 56% |
+| 1.25 SD | 4.5% | 2.0% | 3.0% | 0.3 to 2% | 28 to 40% |
+| 1 SD of 7-day averages | 36% | 53% | 39% | 37 to 39% | 83 to 90% |
+| 1.5 SD of 7-day averages | 23% | 28% | 21% | 20% | 68 to 80% |
+| 2 SD of 7-day averages | 11% | 13% | 11% | 10 to 11% | 52 to 65% |
+
+- "Shuffled days" is the share of days flagged when the days are put in
+  random order. "Caught" adds a 7-day shift to the real data. At 1 SD a
+  shift of 1.5 SD is caught 79 to 87% of the time.
+- Flags at 1 SD last a median of 3 days (HRV), 1 day (resting HR) and 2 days
+  (sleep), with 5 to 9 episodes a year for each measure.
+- Missing days, simulated: at exactly 4 of 7 and 30 of 60, the status changes
+  on 8 to 10% of days and the flag rate goes from 5 to 8% up to 11 to 13%. It
+  never turned from below to above. With all 7 recent days and 30 of 60, 2.5
+  to 4% change. So the result shows its day counts.
+- No link with strain was shown. The history has too few marked days and
+  high-load weeks to show a link or to rule one out. Do not say that a flag
+  means strain or illness.
+
+**Data**
+
+- `hrvSDNN` is a float with 3 to 6 decimals. `restingHR` is an integer and
+  `sleepSecs` whole seconds. Compute from these, and round only to show. At
+  1 decimal, the shown figures disagree with the status on under 1% of days,
+  which the text words as "just above" or "just below".
+- Today's row exists before the device syncs: `ctl` and `atl` are set, HRV,
+  resting HR and sleep are null. 21 past rows have some of the three but not
+  all. A partly filled today was not seen.
+- In the last 60 days, `updated` on every past row was at least 9 hours after
+  the day ended. A recalculation may also move `updated`, so this does not
+  prove that HRV changed. Treat today's values as provisional.
+- `GET /athlete/0/wellness/{date}` carries values forward. For today it
+  returned the last known `restingHR` and `weight`, with `tempRestingHR` and
+  `tempWeight` true. The range read has the same flags but leaves both values
+  null. Use the range read for any average.
+- Size of 68 rows: 60,525 bytes with all 47 keys, 11,037 with `fields=` set to
+  the 23 keys `get-wellness` maps, 4,841 with `id`, `hrv`, `hrvSDNN`,
+  `restingHR` and `sleepSecs`. Each took about 0.3 s. `fields=` leaves null
+  keys out of a row.
+
+Not verified: rMSSD, other athletes, and how the exporter reduces a day's
+SDNN samples to one value.

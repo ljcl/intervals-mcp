@@ -1,4 +1,9 @@
-import { chartedSeries, formatValue, seriesStats } from "./normalize";
+import {
+  chartedSeries,
+  formatValue,
+  seriesStats,
+  usualRangeView,
+} from "./normalize";
 import { type WellnessTrendData } from "./types";
 
 /**
@@ -16,8 +21,10 @@ export function buildWellnessContextSummary(
   ];
   for (const spec of series) {
     const stats = seriesStats(data, spec.key)!;
+    const usual = usualRangeView(data, spec);
     parts.push(
-      `${spec.label}: latest ${formatValue(spec, stats.last[spec.key] as number)} on ${stats.last.date}, range ${stats.min} to ${stats.max}.`,
+      `${spec.label}: latest ${formatValue(spec, stats.last[spec.key] as number)} on ${stats.last.date}, range ${stats.min} to ${stats.max}.` +
+        (usual ? ` ${spec.label} to ${data.newest}: ${usual.text}.` : ""),
     );
   }
   return parts.join(" ");

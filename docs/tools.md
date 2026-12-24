@@ -101,7 +101,7 @@ descriptions.
 | `get-activity` | One activity in detail: metrics, load, HR zones, running dynamics, intervals, gear name, achievements, HR recovery; use after list-activities |
 | `get-activity-streams` | Time-series streams for one activity, downsampled to a bounded number of points, including running dynamics |
 | `list-gear` | The athlete's gear (shoes) with mileage, purchase date, notes, retirement status, reminders and auto-assign rules |
-| `get-wellness` | Daily wellness (HRV, resting HR, sleep, weight, VO2max, steps, CTL/ATL/TSB, how the athlete feels) for a date or range; ranges past 90 days (max 366) return weekly averages that leave out CTL/ATL/TSB, ramp, sleep score, SpO2, respiration and comments (use `get-fitness-trend` for load) |
+| `get-wellness` | Daily wellness (HRV, resting HR, sleep, weight, VO2max, steps, CTL/ATL/TSB, how the athlete feels) for a date or range, with the 7-day average against the athlete's usual range; ranges past 90 days (max 366) return weekly averages that leave out CTL/ATL/TSB, ramp, sleep score, SpO2, respiration and comments (use `get-fitness-trend` for load) |
 | `search-wellness-comments` | Days whose wellness comments contain a word or phrase (case-insensitive), each with the full comment and that day's 1 to 4 scores; the 366 days to today by default, up to 20 years, or `allHistory`; `match_count` and `truncated` say when the list was cut |
 | `get-activity-laps` | Laps of an activity, derived from its intervals, with sport-aware pace/speed, GAP, HR, power, cadence |
 | `get-running-summary` | get-activity's detail fields for a run plus cadence, HR zone, and running-dynamics assessments, a lap breakdown, the planned workout, the weather with humidity and dew point from the FIT file, and decoupling and efficiency factor computed from the streams when intervals.icu has none |
@@ -688,14 +688,28 @@ workouts, and the error points at `get-fitness-trend` `projectDays`. The HRV mea
 device (docs/api-notes.md). The text prints each HRV value that is present
 with its label ("HRV rMSSD", "HRV SDNN", never bare "HRV"). A range's
 averages keep the two measures apart. `hrv_note` comes from the data and
-never names a device. Daily HRV has 1 decimal; averages use the recorded
+never names a device. Daily HRV and sleep have 1 decimal; averages use the recorded
 values. When SDNN is the only measure, it says that the
 values are SDNN, not rMSSD, so rMSSD norms do not apply. Otherwise it names
 the measures present, or says that the days have no HRV.
 
+Daily rows come with `baseline` (#591, `wellnessBaseline.ts`): for each of
+`hrv_rmssd_ms`, `hrv_sdnn_ms`, `resting_hr` and `sleep_hours`, the average of
+the 7 days to `newest`, the average and usual range (1 sample SD either side)
+of the 60 days before those 7, the days with a value in each window, and a
+`status` of `below`, `within` or `above` for the 7-day average. It compares the
+unrounded values, and the text says "just above" or "just below" when the
+rounded average equals the edge. An average needs 4 of the 7 days or 30 of the 60; with
+fewer it is null, so is the status, and the text says which side is short. The
+rule and its back-test are in docs/api-notes.md ("Wellness usual range"); it is
+the athlete's own spread, not a validated threshold. One request covers the
+rows, the baseline and `last_synced_day`: it starts at least 66 days before
+`newest`, with `fields=` set to the keys the rows use. A past date or range with
+no record has no `baseline`, and neither do weekly rows.
+
 A range of 90 days or fewer returns daily rows; 90 days with steps and
 VO2max synced measure about 43,600 characters, so the budget keeps the newest
-78 (with the cut note). A longer one returns weekly means
+75 or so (with the baseline and the cut note). A longer one returns weekly means
 instead: `granularity: "weekly"`, `days: []`, and `weeks` newest first, each
 with `week_start` (Monday, via `startOfWeekMonday`; the first and last week
 may be partial), `days` (days with a record), and the 1 dp means of
@@ -2022,8 +2036,8 @@ for `newest`. `view-wellness` and its feed take get-wellness's `oldest` and
 | `get-activity-zones-data` | Per-zone time distributions (bucket bounds, seconds, percentages) for the activity-zones UI (app-only) |
 | `view-fitness-trend` | CTL/ATL/TSB over time with shaded fatigue/freshness/ramp bands and a dashed taper plan, calendar plan projection (`calendarPlan`) or rest projection past today; a Whole body/Runs only toggle switches scope, caching each side; `newest` charts a past block with no projection (MCP App) |
 | `get-fitness-trend-data` | Per-day CTL/ATL/TSB, the projection, the solved taper, and the dated warning bands for the fitness-trend UI; `runOnly` switches between whole-body (intervals.icu wellness) and run-only (computed) (app-only) |
-| `view-wellness` | HRV, resting HR and sleep, one panel each on a shared date axis, with a gap on a day with no record; weekly averages past 90 days, as get-wellness. Publishes get-wellness's `outputSchema`, and its `structuredContent` is get-wellness's for the same range (MCP App) |
-| `get-wellness-trend-data` | get-wellness's days (or weeks) for the range, laid on every calendar day or Monday-start week with nulls where nothing was recorded; HRV is one measure (rMSSD, or SDNN when more days carry it) (app-only) |
+| `view-wellness` | HRV, resting HR and sleep, one panel each on a shared date axis, with a gap on a day with no record and the athlete's usual range shaded; weekly averages past 90 days, as get-wellness. Publishes get-wellness's `outputSchema`, and its `structuredContent` is get-wellness's for the same range (MCP App) |
+| `get-wellness-trend-data` | get-wellness's days (or weeks) for the range, laid on every calendar day or Monday-start week with nulls where nothing was recorded; HRV is one measure (rMSSD, or SDNN when more days carry it); the usual range of each measure on daily rows (app-only) |
 
 Every `view-*` result carries the chart's data, so the model has the numbers
 in the same call whether or not the athlete sees the chart. Only its first

@@ -800,5 +800,9 @@ defaults to the last 30 days, so there is no `missingArgsMessage`.
   `EmptyState`.
 - HRV is one measure per chart: rMSSD, or SDNN when more days carry it. The
   panel label names it, since the two are not comparable.
+- **Usual range.** On a daily chart each panel shades get-wellness's usual
+  range (`baseline`, from `wellnessBaseline.ts`), and its caption, narration
+  and context summary use `usualRangeText` (`packages/data`), the wording of
+  the text tool. With too few days there is no band and the caption says why.
 - Each panel has its own `title`/`desc` (`a11y.ts`: days recorded, gaps,
-  range, first and latest).
+  range, first and latest, and the band).

@@ -162,6 +162,10 @@ breaking them has shipped bugs — do not work around them locally.
   drift verdict: `compareKmSplits` in `kmComparison.ts`, on the splits of
   `loadSplitAnalysis` (`get-split-analysis`). Stream decoupling/EF:
   `streamAerobicAnalysis` (`get-aerobic-analysis`, `get-running-summary`).
+  Usual range of HRV, resting HR and sleep (7-day average against the 60 days
+  before): `wellnessBaseline` in `wellnessBaseline.ts`, its wording
+  `usualRangeText` in `packages/data`; whether a day has synced:
+  `isWellnessSynced` in `tools/getWellness.ts`.
   Cadence pace zones and the cadence-against-pace slope: `cadence.ts` in
   `packages/data`. Each pace names its moving time (`moving_time_source`).
   Text tool and app reading different copies is the failure mode these prevent.

@@ -14,6 +14,7 @@ import {
   type WellnessResponse,
 } from "./tools/getWellness";
 import { addDays, startOfWeekMonday } from "./utils/localDate";
+import { toUsualRange } from "./wellnessBaseline";
 
 /**
  * The HRV measure the chart plots: the one more days carry (rMSSD on a tie).
@@ -62,6 +63,7 @@ export function buildWellnessTrendData(
       },
     );
 
+  const { baseline } = response;
   return {
     oldest: response.oldest,
     newest: response.newest,
@@ -69,6 +71,13 @@ export function buildWellnessTrendData(
     count: response.count,
     hrvMeasure: measure,
     hrvNote: response.hrv_note,
+    ...(baseline && {
+      baseline: {
+        hrv: measure ? toUsualRange(baseline[hrvField]) : null,
+        restingHr: toUsualRange(baseline.resting_hr),
+        sleepHours: toUsualRange(baseline.sleep_hours),
+      },
+    }),
     points,
   };
 }

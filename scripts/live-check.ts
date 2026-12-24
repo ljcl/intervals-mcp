@@ -472,9 +472,16 @@ async function checkGetWellness(): Promise<void> {
       hrv_sdnn_ms: number | null;
     }>;
     const day = days[0];
+    const baseline = result.structuredContent.baseline as
+      | { hrv_sdnn_ms: { days_7d: number; days_60d: number } }
+      | undefined;
+    if (!baseline) {
+      fail(name, "no baseline on a one-day read");
+      return;
+    }
     ok(
       name,
-      `resting_hr=${day?.resting_hr} hrv_sdnn_ms=${day?.hrv_sdnn_ms != null ? "present" : "null"}`,
+      `baseline_hrv_days=${baseline.hrv_sdnn_ms.days_7d}/7,${baseline.hrv_sdnn_ms.days_60d}/60 resting_hr=${day?.resting_hr} hrv_sdnn_ms=${day?.hrv_sdnn_ms != null ? "present" : "null"}`,
     );
   } catch (error) {
     fail(name, throwSummary(error));

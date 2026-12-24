@@ -26,6 +26,21 @@
   border-radius: var(--border-radius-full);
 }
 
+.usual {
+  font-size: var(--font-text-xs-size);
+  color: var(--color-text-tertiary);
+}
+
+/* Keys the caption to the shaded band. Darker than the band, so that it stays
+   visible at this size. */
+.bandSwatch {
+  display: inline-block;
+  width: var(--space-3);
+  height: var(--space-2);
+  margin-right: var(--space-1-5);
+  opacity: 0.3;
+}
+
 .chart {
   width: 100%;
   height: var(--panel-height, 96px);

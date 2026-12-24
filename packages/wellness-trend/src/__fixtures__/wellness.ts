@@ -33,6 +33,36 @@ export const dailyData: WellnessTrendData = {
   count: 27,
   hrvMeasure: "rmssd",
   hrvNote: "HRV is rMSSD (hrv_rmssd_ms). SDNN (hrv_sdnn_ms) is null.",
+  baseline: {
+    hrv: {
+      avg7d: 58.4,
+      days7d: 7,
+      avg60d: 48.6,
+      days60d: 57,
+      usualLow: 44.9,
+      usualHigh: 52.3,
+      status: "above",
+    },
+    restingHr: {
+      avg7d: 50.1,
+      days7d: 7,
+      avg60d: 50.8,
+      days60d: 57,
+      usualLow: 48.9,
+      usualHigh: 52.7,
+      status: "within",
+    },
+    // A device that only began to record sleep in October.
+    sleepHours: {
+      avg7d: 7.1,
+      days7d: 6,
+      avg60d: null,
+      days60d: 19,
+      usualLow: null,
+      usualHigh: null,
+      status: null,
+    },
+  },
   points: dailyPoints,
 };
 

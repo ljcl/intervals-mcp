@@ -29,6 +29,7 @@ import {
   splitDateRangeIntoWindows,
 } from "./intervalsClient";
 import { addDays } from "./utils/localDate";
+import { toUsualRange, type WellnessBaseline } from "./wellnessBaseline";
 
 vi.mock("./routeSuggestions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./routeSuggestions")>()),
@@ -2474,6 +2475,16 @@ describe("wellness trend handlers (#402)", () => {
       restingHr: null,
       sleepHours: null,
     });
+    // The card's usual range is get-wellness's own, under camelCase names.
+    const { baseline } = text.structuredContent as {
+      baseline: WellnessBaseline;
+    };
+    expect(baseline.hrv_rmssd_ms.days_7d).toBeGreaterThan(0);
+    expect(data.baseline).toEqual({
+      hrv: toUsualRange(baseline.hrv_rmssd_ms),
+      restingHr: toUsualRange(baseline.resting_hr),
+      sleepHours: toUsualRange(baseline.sleep_hours),
+    });
     const byDate = new Map(days.map((d) => [d.date, d]));
     for (const point of data.points) {
       const day = byDate.get(point.date);
@@ -2508,6 +2519,7 @@ describe("wellness trend handlers (#402)", () => {
     const data = await feed({ oldest, newest });
 
     expect(data.granularity).toBe("weekly");
+    expect(data).not.toHaveProperty("baseline");
     const byWeek = new Map(weeks.map((w) => [w.week_start, w]));
     // Monday 1 Jun to Monday 9 Nov; the week of 10 Aug has no record.
     expect(data.points).toHaveLength(24);

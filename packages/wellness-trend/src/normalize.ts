@@ -1,5 +1,9 @@
-import { formatShortDate } from "@intervals-mcp/data";
-import { type WellnessTrendData, type WellnessTrendPoint } from "./types";
+import { formatShortDate, usualRangeText } from "@intervals-mcp/data";
+import {
+  type UsualRange,
+  type WellnessTrendData,
+  type WellnessTrendPoint,
+} from "./types";
 
 export type SeriesKey = "hrv" | "restingHr" | "sleepHours";
 
@@ -65,6 +69,30 @@ export function seriesStats(
     max: Math.max(...values),
     first,
     last,
+  };
+}
+
+export interface UsualRangeView {
+  /** get-wellness's own wording of the 7-day average against the range. */
+  text: string;
+  /** What the panel shades; null when too few days give a range. */
+  band: { low: number; high: number } | null;
+}
+
+/** A panel's usual range, or null on a weekly chart, which has none. */
+export function usualRangeView(
+  data: WellnessTrendData,
+  spec: SeriesSpec,
+): UsualRangeView | null {
+  const range: UsualRange | null | undefined = data.baseline?.[spec.key];
+  if (!range) return null;
+  const { usualLow, usualHigh } = range;
+  return {
+    text: usualRangeText(range, spec.unit),
+    band:
+      usualLow != null && usualHigh != null
+        ? { low: usualLow, high: usualHigh }
+        : null,
   };
 }
 

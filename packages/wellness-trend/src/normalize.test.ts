@@ -9,7 +9,9 @@ import {
   buildSubtitle,
   chartedSeries,
   pointLabel,
+  seriesSpecs,
   seriesStats,
+  usualRangeView,
 } from "./normalize";
 
 describe("chartedSeries", () => {
@@ -44,6 +46,21 @@ describe("seriesStats", () => {
 
   it("is null for a series with no value", () => {
     expect(seriesStats(emptyData, "hrv")).toBeNull();
+  });
+});
+
+describe("usualRangeView", () => {
+  const [hrv, , sleep] = seriesSpecs(dailyData);
+
+  it("gives the band and the wording for a measure with enough days", () => {
+    const view = usualRangeView(dailyData, hrv!);
+    expect(view?.band).toEqual({ low: 44.9, high: 52.3 });
+    expect(view?.text).toContain("above your usual range 44.9 to 52.3 ms");
+  });
+
+  it("has no band under the minimum days, and nothing on a weekly chart", () => {
+    expect(usualRangeView(dailyData, sleep!)?.band).toBeNull();
+    expect(usualRangeView(weeklyData, hrv!)).toBeNull();
   });
 });
 

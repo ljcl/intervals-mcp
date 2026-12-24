@@ -5,13 +5,14 @@ import {
   rangeLabel,
   type SeriesSpec,
   seriesStats,
+  usualRangeView,
 } from "./normalize";
 import { type WellnessTrendData } from "./types";
 
 /**
  * SVG <title>/<desc> narration for one panel, per the chart accessibility
  * convention: what the panel plots, how many days carry a value (the rest
- * are gaps), its range, and its first and latest values.
+ * are gaps), its range, its first and latest values, and the shaded band.
  */
 export function buildSeriesA11y(
   data: WellnessTrendData,
@@ -27,6 +28,10 @@ export function buildSeriesA11y(
     stats.count < total
       ? ` ${total - stats.count} with no record show as gaps.`
       : "";
+  const usual = usualRangeView(data, spec);
+  const band = usual?.band
+    ? ` Shaded band: usual range ${formatValue(spec, usual.band.low)} to ${formatValue(spec, usual.band.high)}.`
+    : "";
   return {
     title,
     desc:
@@ -35,6 +40,8 @@ export function buildSeriesA11y(
       `. ${stats.count} of ${total} ${unit}s recorded.${gaps}` +
       ` Range ${formatValue(spec, stats.min)} to ${formatValue(spec, stats.max)}.` +
       ` First ${formatValue(spec, stats.first[spec.key] as number)} (${pointLabel(data, stats.first)}),` +
-      ` latest ${formatValue(spec, stats.last[spec.key] as number)} (${pointLabel(data, stats.last)}).`,
+      ` latest ${formatValue(spec, stats.last[spec.key] as number)} (${pointLabel(data, stats.last)}).` +
+      band +
+      (usual ? ` To the last day: ${usual.text}.` : ""),
   };
 }

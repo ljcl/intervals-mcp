@@ -6,13 +6,14 @@ import {
   Line,
   LineChart,
   Tooltip as RechartsTooltip,
+  ReferenceArea,
   ResponsiveContainer,
   XAxis,
   YAxis,
 } from "recharts";
 import { buildSeriesA11y } from "./a11y";
 import styles from "./chartView.module.css";
-import { chartedSeries, type SeriesSpec } from "./normalize";
+import { chartedSeries, type SeriesSpec, usualRangeView } from "./normalize";
 import { type WellnessTrendData } from "./types";
 import { WellnessTooltip } from "./WellnessTooltip";
 
@@ -26,6 +27,8 @@ interface WellnessChartProps {
  * tooltip; ticks on the bottom panel only). Three units (ms, bpm, hours)
  * never share a y axis, so each panel scales to its own values. A day with
  * no record is a null point and `connectNulls` is off, so it is a gap.
+ * On a daily chart each panel shades the athlete's usual range, and its
+ * caption gives get-wellness's own words for the 7-day average against it.
  */
 export function WellnessChart({ data, mode = "desktop" }: WellnessChartProps) {
   const series = useMemo(() => chartedSeries(data), [data]);
@@ -55,6 +58,7 @@ function SeriesPanel({ data, spec, showDates, mode }: SeriesPanelProps) {
   const isMobile = mode === "mobile";
   const tokens = getChartTokens(mode);
   const a11y = useMemo(() => buildSeriesA11y(data, spec), [data, spec]);
+  const usual = useMemo(() => usualRangeView(data, spec), [data, spec]);
   const tick = {
     fontSize: tokens.axisFont,
     fill: "var(--color-text-tertiary)",
@@ -69,6 +73,17 @@ function SeriesPanel({ data, spec, showDates, mode }: SeriesPanelProps) {
         />
         {spec.label}, {spec.unit}
       </span>
+      {usual && (
+        <span className={styles.usual}>
+          {usual.band && (
+            <span
+              className={styles.bandSwatch}
+              style={{ backgroundColor: spec.color }}
+            />
+          )}
+          {usual.text}
+        </span>
+      )}
       <div className={styles.chart}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
@@ -110,6 +125,15 @@ function SeriesPanel({ data, spec, showDates, mode }: SeriesPanelProps) {
               tickCount={3}
               width={isMobile ? 36 : 40}
             />
+            {usual?.band && (
+              <ReferenceArea
+                y1={usual.band.low}
+                y2={usual.band.high}
+                fill={spec.color}
+                fillOpacity={0.14}
+                ifOverflow="extendDomain"
+              />
+            )}
             <RechartsTooltip
               content={<WellnessTooltip data={data} spec={spec} />}
             />

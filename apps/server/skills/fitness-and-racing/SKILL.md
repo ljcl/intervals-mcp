@@ -16,7 +16,7 @@ description: Use for questions about today's planned session and the week agains
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
 | `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime` |
 | `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
-| `get-wellness` | HRV, resting HR, sleep, soreness and how I felt, for a day or a range | `date`, or `oldest`/`newest` |
+| `get-wellness` | HRV, resting HR, sleep, soreness and how I felt, for a day or a range. Is my HRV low, or normal for me? | `date`, or `oldest`/`newest` |
 
 For a chart of the same numbers, use `view-fitness-trend`,
 `view-training-load` or `view-wellness`.
@@ -42,14 +42,21 @@ For a chart of the same numbers, use `view-fitness-trend`,
 
 ## Last night, and how recovered I am
 
-`get-wellness` with no date reads today. The record for a date holds the
-night that ended on it.
+`get-wellness` with no date reads today.
 
 - When the text says that today has not synced yet, say so. It is not a night
   with no data. Give `last_synced_day` with its date, and do not call it last
   night.
 - A score the athlete logged today still shows, since it does not come from
   the device.
+- For "is that low?", use `baseline`: the 7-day average is below, within or
+  above the athlete's usual range (the 60 days before, plus or minus 1
+  standard deviation). Do not work out another average, and do not judge one
+  night against it.
+- A status is a description, not a warning. It often lasts only a few
+  days. Do not call it illness, strain or poor recovery, and do
+  not compare the values with published norms.
+- A null status has too few days. Say how many it has.
 
 ## The plan, against what was done
 
@@ -103,7 +110,7 @@ The `race-readiness` prompt runs this sequence.
 
 - `get-training-load` volume-spike warnings (a sharp rise on recent volume,
   not an injury measure).
-- The HRV and resting-HR trend from `get-wellness`.
+- The HRV and resting-HR trend from `get-wellness`, with its `baseline`.
 - `get-fitness-trend` flags.
 - Shoe mileage from `list-gear` (the athlete's own reminders first).
 

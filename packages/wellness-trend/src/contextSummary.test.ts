@@ -16,6 +16,9 @@ describe("buildWellnessContextSummary", () => {
     expect(summary).toMatch(/HRV \(rMSSD\): latest [\d.]+ ms on 2026-10-30/);
     expect(summary).toContain("Resting HR: latest");
     expect(summary).toContain("Sleep: latest");
+    expect(summary).toContain(
+      "Resting HR to 2026-10-30: 7-day average 50.1 bpm (7 of 7 days), within your usual range 48.9 to 52.7 bpm",
+    );
   });
 
   it("names weekly averages and leaves out an empty series", () => {

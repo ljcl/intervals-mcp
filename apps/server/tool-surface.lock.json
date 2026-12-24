@@ -29,7 +29,7 @@
     "get-split-analysis": "aa9893792c3b38f9",
     "get-training-load": "6a4965120d0be760",
     "get-training-load-data": "72ff2617bce52435",
-    "get-wellness": "29c5310bd551cfb9",
+    "get-wellness": "40301d21f874ea60",
     "get-wellness-trend-data": "0f9b065152c10bb5",
     "list-activities": "cc61c6c44f07fa01",
     "list-corridors": "e55c1e9a15e4acba",
@@ -49,6 +49,6 @@
     "view-route-map": "76e205b4617e4eb7",
     "view-route-suggestions": "e97868b31c86c5b9",
     "view-training-load": "60beef127ffa794a",
-    "view-wellness": "0ce71ec23062949c"
+    "view-wellness": "d5248403cc5c63f8"
   }
 }

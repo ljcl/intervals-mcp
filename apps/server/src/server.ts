@@ -910,7 +910,7 @@ function buildToolDefs(): ToolDef[] {
     name: "view-wellness",
     title: "Wellness trend chart",
     description:
-      "Open an interactive wellness trend chart: HRV, resting heart rate and sleep on a shared date axis, one panel each, with a gap on any day that has no record. " +
+      "Open an interactive wellness trend chart: HRV, resting heart rate and sleep on a shared date axis, one panel each, with a gap on any day that has no record and the athlete's usual range shaded. " +
       "Past 90 days it charts weekly averages (Monday start), as get-wellness does. Takes oldest and newest; the default is the last 30 days. " +
       "Its result carries get-wellness's text and structured data for the same range. " +
       "Prefer this over the text-only get-wellness when the user wants to see how HRV, resting heart rate or sleep is trending.",
