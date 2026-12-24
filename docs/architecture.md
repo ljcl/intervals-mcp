@@ -225,6 +225,7 @@ per-tool. Path patterns and current TTLs (`fetchClient.ts`):
 | `/athlete/{id}/activities/interval-search` | 1m | Same freshness as the listing |
 | `/athlete/{id}/activities/{ids}` (`i`-prefixed, comma-separated) | 10m | The same rows as `/activity/{id}`; dropped with the activities list on `update-activity` |
 | `/athlete/{id}/events` | 1m | Planned workouts; a workout just completed should show as done quickly |
+| `/athlete/{id}/weather-forecast` | 10m | The nearest rows change every few minutes, by about 0.3 °C; later rows do not. Start times are chosen against the clock, not the first cached row |
 | `/athlete/{id}/wellness*` | 5m | intervals.icu updates wellness through the day; invalidated on `update-wellness` writes |
 | `/athlete/{id}/pace-curves.json` | 10m | Recomputed from history a few times a day at most |
 

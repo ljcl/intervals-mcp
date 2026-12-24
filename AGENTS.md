@@ -158,6 +158,9 @@ breaking them has shipped bugs — do not work around them locally.
   `elevationSource: "both"`, each source
   (`resolveBothElevations`), its summed gain (`streamGainM`) and the
   sensitivity warnings, whose thresholds are `ELEVATION_SENSITIVITY` there.
+  Forecast windows, their ranking and the heat note (never a pace):
+  `runConditions.ts`, read by `loadRunConditions.ts`; the forecast's coordinates
+  and place string are dropped at the parse in `intervalsClient.ts`.
   Weather, dew point, wind (m/s to km/h, headwind notes, wind by half) and the
   weather note: `activityWeather.ts` (FIT humidity read by `fitWeather.ts`);
   the temperature of two halves of a block, on one source:

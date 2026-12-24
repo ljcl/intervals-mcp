@@ -57,6 +57,12 @@ export interface ActivityWeather extends ActivityWind {
   max_rain_mm_per_h: number | null;
 }
 
+/** The part of the weather that {@link weatherDifference} compares. */
+export type HeatConditions = Pick<
+  ActivityWeather,
+  "temperature_c" | "humidity_pct" | "dew_point_c"
+>;
+
 const NO_WIND: ActivityWind = {
   wind_speed_kmh: null,
   wind_gust_kmh: null,
@@ -270,8 +276,8 @@ const diff = (a: number | null | undefined, b: number | null | undefined) =>
   a == null || b == null ? null : round(b - a, 1);
 
 export function weatherDifference(
-  weather1: ActivityWeather | null,
-  weather2: ActivityWeather | null,
+  weather1: HeatConditions | null,
+  weather2: HeatConditions | null,
 ): WeatherDifference {
   return {
     temperature_c: diff(weather1?.temperature_c, weather2?.temperature_c),

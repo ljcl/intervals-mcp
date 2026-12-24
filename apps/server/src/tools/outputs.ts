@@ -3722,6 +3722,147 @@ export const PlannedWorkoutsOutputSchema = z.object({
   warnings: z.array(z.string()),
 });
 
+// ---------- get-run-conditions ----------
+const RunWindowSchema = z.object({
+  start_from: z
+    .string()
+    .describe("First start of this window, HH:mm local on date"),
+  start_to: z
+    .string()
+    .describe(
+      "Last start; every start from start_from to here has the same forecast steps",
+    ),
+  end_from: z.string().describe("End of a run from start_from, HH:mm"),
+  end_to: z.string().describe("End of a run from start_to, HH:mm"),
+  steps_from: z
+    .string()
+    .describe("First 3-hour step judged, YYYY-MM-DD HH:mm local"),
+  steps_to: z
+    .string()
+    .describe("Last 3-hour step judged: at or after the end of the run"),
+  dry: z
+    .boolean()
+    .nullable()
+    .describe("Under 0.5 mm of rain and of snow in every step"),
+  rain_max_mm_per_3h: z.number().nullable().describe("The wettest step"),
+  snow_max_mm_per_3h: z.number().nullable(),
+  temp_max_c: z.number().nullable(),
+  feels_like_max_c: z
+    .number()
+    .nullable()
+    .describe("Warmth and humidity; it leaves out the wind"),
+  feels_like_min_c: z.number().nullable(),
+  feels_like_start_from_c: z
+    .number()
+    .nullable()
+    .describe("At start_from, estimated between the two nearest steps"),
+  feels_like_start_to_c: z.number().nullable().describe("At start_to"),
+  feels_like_end_from_c: z
+    .number()
+    .nullable()
+    .describe("At end_from: how the end of a run from start_from feels"),
+  feels_like_end_to_c: z.number().nullable().describe("At end_to"),
+  dew_point_max_c: z.number().nullable(),
+  wind_max_kmh: z.number().nullable(),
+  gust_max_kmh: z.number().nullable(),
+  daylight: z
+    .string()
+    .nullable()
+    .describe(
+      "Whether the run is between sunrise and sunset: all, part or none",
+    ),
+});
+export const RunConditionsOutputSchema = z.object({
+  status: z
+    .string()
+    .describe(
+      "ok; daily_only (past the 3-hour steps, see day); beyond_forecast; no_duration (no planned run to do, or it has no time); no_time_left (today); no_location; location_disabled; no_forecast (none now, or none for these start times)",
+    ),
+  message: z
+    .string()
+    .nullable()
+    .describe("Why there are no windows; null when status is ok"),
+  date: z.string(),
+  location: z
+    .string()
+    .nullable()
+    .describe(
+      "Label of the forecast location, a fixed intervals.icu setting: wrong when the athlete is elsewhere",
+    ),
+  step_hours: z.literal(3).describe("The forecast has one step per 3 hours"),
+  earliest_start: z
+    .string()
+    .describe("First start considered; not before now when date is today"),
+  latest_start: z.string(),
+  duration_min: z.number().nullable(),
+  duration_source: z
+    .string()
+    .nullable()
+    .describe("argument or planned_run; null with no duration"),
+  planned_run: z
+    .object({ event_id: z.number(), date: z.string(), name: z.string() })
+    .nullable()
+    .describe("The run the duration is from; null when durationMin was given"),
+  ranking: z.string().describe("The rule that orders windows"),
+  windows: z
+    .array(RunWindowSchema)
+    .describe(
+      "Best first; each max or min is over every step around the whole run",
+    ),
+  heat_note: z
+    .string()
+    .nullable()
+    .describe(
+      "Set when the best window, or the day with no windows, is hot or humid",
+    ),
+  day: z
+    .object({
+      date: z.string(),
+      description: z.string().nullable(),
+      temp_min_c: z.number().nullable(),
+      temp_max_c: z.number().nullable(),
+      feels_like_morning_c: z.number().nullable(),
+      feels_like_day_c: z.number().nullable(),
+      feels_like_evening_c: z.number().nullable(),
+      rain_mm: z.number().nullable().describe("Total for the day"),
+      snow_mm: z.number().nullable(),
+      wind_max_kmh: z.number().nullable(),
+      gust_max_kmh: z.number().nullable(),
+      sunrise: z.string().nullable().describe("HH:mm local"),
+      sunset: z.string().nullable(),
+    })
+    .nullable()
+    .describe("The forecast's one row for the whole day"),
+  recent_run: z
+    .object({
+      activity_id: z.string(),
+      date: z.string(),
+      name: z.string(),
+      duration_min: z.number(),
+      weather: ActivityWeatherSchema,
+      difference: z
+        .object({
+          temperature_c: z.number().nullable(),
+          humidity_pct: z.number().nullable(),
+          dew_point_c: z.number().nullable(),
+        })
+        .describe("Mean of the best window's steps minus this run"),
+      note: z
+        .string()
+        .nullable()
+        .describe("Set when they differ by more than 5 °C"),
+    })
+    .nullable()
+    .describe("The newest outdoor run of similar length in the last 42 days"),
+  units: z.object({
+    temperature: z.literal("°C"),
+    wind: z.literal("km/h"),
+    precipitation: z.literal("mm"),
+    duration: z.literal("min"),
+  }),
+  warnings: z.array(z.string()),
+});
+
 // ---------- get-athlete-zones ----------
 const AthleteHrZoneSchema = z.object({
   zone: z.number().int().describe("1-based zone number"),

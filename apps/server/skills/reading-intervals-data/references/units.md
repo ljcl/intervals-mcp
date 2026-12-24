@@ -16,6 +16,9 @@
   `get-race-prediction` gives distance in metres (`units.distance: "m"`,
   `distance_m` fields).
 - **Heart rate** is in beats per minute.
+- **Weather** is in °C, wind in km/h, and rain and snow in mm. In
+  `get-run-conditions` rain is the total of one 3-hour step (`*_mm_per_3h`), not
+  a rate per hour.
 - **Load** is intervals.icu's own training-load unit
   (`icu_training_load`), summed or averaged per day or week, depending on
   the tool.

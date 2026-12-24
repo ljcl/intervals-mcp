@@ -412,6 +412,92 @@ const IntervalsEventSchema = z
 export type IntervalsEvent = z.infer<typeof IntervalsEventSchema>;
 const IntervalsEventsResponseSchema = z.array(IntervalsEventSchema);
 
+// --- Weather forecast schemas ---
+// No `.passthrough()` here, unlike the rest of this file: `lat`, `lon` and
+// `location` (a place string that can be more exact than `label`) are dropped
+// at the parse, so they cannot reach a result or a log. The spec types only
+// the location fields, so a bad value in a row reads as absent
+// (docs/api-notes.md, "Weather forecast").
+const forecastNumber = z.number().nullable().optional().catch(null);
+const forecastText = z.string().nullable().optional().catch(null);
+const forecastRowFields = {
+  /** Local wall-clock time, no offset: "2031-03-04 09:00", or the date for a
+   * daily row. */
+  id: forecastText,
+  /** Metres per second. */
+  wind_speed: forecastNumber,
+  wind_gust: forecastNumber,
+  /** Totals for the row, mm. */
+  rain: forecastNumber,
+  snow: forecastNumber,
+};
+
+const IntervalsForecastStepSchema = z.object({
+  ...forecastRowFields,
+  temp: forecastNumber,
+  feels_like: forecastNumber,
+  humidity: forecastNumber,
+  dew_point: forecastNumber,
+});
+
+export type IntervalsForecastStep = z.infer<typeof IntervalsForecastStepSchema>;
+
+const IntervalsForecastDaySchema = z.object({
+  ...forecastRowFields,
+  /** "HH:mm", local. */
+  sunrise: forecastText,
+  sunset: forecastText,
+  temp: z
+    .object({ min: forecastNumber, max: forecastNumber })
+    .nullable()
+    .optional()
+    .catch(null),
+  feels_like: z
+    .object({ morn: forecastNumber, day: forecastNumber, eve: forecastNumber })
+    .nullable()
+    .optional()
+    .catch(null),
+  weather: z
+    .array(z.object({ description: forecastText }))
+    .nullable()
+    .optional()
+    .catch(null),
+});
+
+export type IntervalsForecastDay = z.infer<typeof IntervalsForecastDaySchema>;
+
+const IntervalsForecastSchema = z.object({
+  label: forecastText,
+  /** Null when the provider answered. Only its presence is read: its text is
+   * unknown and could name the place. */
+  error: z.unknown().optional(),
+  daily: z.array(IntervalsForecastDaySchema).nullable().optional(),
+  /** The 3-hour rows, in spite of the name. */
+  hourly: z.array(IntervalsForecastStepSchema).nullable().optional(),
+});
+
+export type IntervalsForecast = z.infer<typeof IntervalsForecastSchema>;
+const IntervalsForecastResponseSchema = z.object({
+  forecasts: z.array(IntervalsForecastSchema).nullable().optional(),
+});
+
+const IntervalsWeatherConfigSchema = z.object({
+  forecasts: z
+    .array(
+      z.object({
+        label: forecastText,
+        enabled: z.boolean().nullable().optional().catch(null),
+      }),
+    )
+    .nullable()
+    .optional(),
+});
+
+/** One forecast location of the athlete's settings, by label only. */
+export type IntervalsForecastLocation = NonNullable<
+  z.infer<typeof IntervalsWeatherConfigSchema>["forecasts"]
+>[number];
+
 // --- Wellness schema ---
 // `id` is the record's date (YYYY-MM-DD). Apple Watch HRV arrives as
 // `hrvSDNN`; `hrv` (rMSSD) is null on those devices (docs/api-notes.md).
@@ -847,6 +933,56 @@ export async function listPlannedWorkouts(
   }
   return parseOrThrow(IntervalsEventsResponseSchema, data, context).sort(
     (a, b) => a.start_date_local.localeCompare(b.start_date_local),
+  );
+}
+
+/**
+ * The weather forecast of each location in the athlete's settings
+ * (`GET /athlete/{id}/weather-forecast`): 14 daily rows and 40 rows in 3-hour
+ * steps. Never holds coordinates; see the schema.
+ */
+export async function getWeatherForecasts(
+  apiKey: string,
+): Promise<IntervalsForecast[]> {
+  requireApiKey(apiKey);
+  const context = "getWeatherForecasts";
+  let data: unknown;
+  try {
+    const response = await intervalsApi.get<unknown>(
+      athletePath("/weather-forecast"),
+      { headers: authHeaders(apiKey) },
+    );
+    data = response.data;
+  } catch (error) {
+    handleApiError(error, context);
+  }
+  return (
+    parseOrThrow(IntervalsForecastResponseSchema, data, context).forecasts ?? []
+  );
+}
+
+/**
+ * The athlete's forecast locations and whether each is on
+ * (`GET /athlete/{id}/weather-config`). Read only when no forecast came back,
+ * to say why. Not cached, so a setting just changed shows at once.
+ */
+export async function getForecastLocations(
+  apiKey: string,
+): Promise<IntervalsForecastLocation[]> {
+  requireApiKey(apiKey);
+  const context = "getForecastLocations";
+  let data: unknown;
+  try {
+    const response = await intervalsApi.get<unknown>(
+      athletePath("/weather-config"),
+      { headers: authHeaders(apiKey) },
+    );
+    data = response.data;
+  } catch (error) {
+    handleApiError(error, context);
+  }
+  return (
+    parseOrThrow(IntervalsWeatherConfigSchema, data, context).forecasts ?? []
   );
 }
 

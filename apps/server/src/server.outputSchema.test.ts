@@ -38,8 +38,10 @@ import sportSettingsRun from "./__fixtures__/intervals/sport-settings-run.json";
 import streams from "./__fixtures__/intervals/streams.json";
 import streamsHilly from "./__fixtures__/intervals/streams-hilly.json";
 import streamsMultilap from "./__fixtures__/intervals/streams-multilap.json";
+import weatherForecast from "./__fixtures__/intervals/weather-forecast.json";
 import wellness from "./__fixtures__/intervals/wellness.json";
 import { routeSuggestionsFixture } from "./__fixtures__/routeSuggestions";
+import { addDays, daysBetween, todayLocal } from "./utils/localDate";
 
 // The 10 minute fixture streams cannot lose both a warm-up and a cool-down, so
 // the aerobic tools read this run with no cool-down.
@@ -133,6 +135,19 @@ vi.mock("./intervalsClient", async (importOriginal) => {
       { id: 2, start_date_local: activity.start_date_local, workout_doc: null },
     ]),
     listGear: vi.fn(async () => structuredClone(gear)),
+    // The invented forecast, moved so that its first day is tomorrow.
+    getWeatherForecasts: vi.fn(async () => {
+      const day = addDays(todayLocal("UTC"), 1);
+      const move = <T extends { id: string }>(row: T) => ({
+        ...row,
+        id: `${addDays(day, daysBetween("2031-03-03", row.id.slice(0, 10)))}${row.id.slice(10)}`,
+      });
+      return weatherForecast.forecasts.map(({ label, daily, hourly }) => ({
+        label,
+        daily: daily.map(move),
+        hourly: hourly.map(move),
+      }));
+    }),
     updateGear: vi.fn(async () => structuredClone(gear[0])),
     createGearReminder: vi.fn(async () => structuredClone(gear[0])),
     resetGearReminder: vi.fn(async () => structuredClone(gear[0])),
@@ -251,6 +266,11 @@ const CALLS: Array<[tool: string, args: Record<string, unknown>]> = [
   ["list-gear", {}],
   // The week of the recorded activity: one workout done, one not, one unplanned run.
   ["get-planned-workouts", { oldest: "2026-09-21", newest: "2026-09-27" }],
+  [
+    "get-run-conditions",
+    { date: addDays(todayLocal("UTC"), 2), durationMin: 60 },
+  ],
+  ["get-run-conditions", { date: addDays(todayLocal("UTC"), 11) }],
   ["get-wellness", {}],
   ["get-wellness", { oldest: wellness[0]!.id, newest: wellness.at(-1)!.id }],
   ["search-wellness-comments", { query: "CALF" }],

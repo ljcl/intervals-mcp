@@ -105,7 +105,8 @@ workout weather there). Feels-like, wind and rain come from intervals.icu's
 own weather service, which many older runs do not have. A temperature from the
 file can be a watch sensor's reading, which a wrist warms. When the dew points
 in `compare-activities` differ by more than 5 °C, it says so: part of the
-heart rate difference can be the weather.
+heart rate difference can be the weather. For the forecast of a run that is
+still to come, use `get-run-conditions`.
 
 The wind is modelled, so buildings and trees change it at street level: call
 it modelled wind. The headwind and tailwind shares count directions, not
