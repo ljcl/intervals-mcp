@@ -27,8 +27,10 @@ import {
   formatKmComparison,
   type KmComparison,
 } from "../kmComparison";
+import { type RouteTrack } from "../mapAnchors";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import { sameRoute as isSameRoute } from "../routeCandidates";
+import { listCorridors } from "../routeStore";
 import { SplitAnalysisError } from "../splitAnalysis";
 import {
   HISTORY_DAYS,
@@ -49,6 +51,7 @@ import {
   sportSpeed,
 } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
+import { coveredCorridors } from "./_corridors";
 import { toolErrorText } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
 import {
@@ -661,6 +664,7 @@ async function findSameRouteRuns(
   const searched = history
     ? `since ${history.from ?? date}`
     : `in the ${HISTORY_DAYS} days before ${date}`;
+  const none = `no earlier run on the same route among ${counted.length} GPS runs ${searched}`;
   return {
     ...base,
     runs: matches,
@@ -670,8 +674,17 @@ async function findSameRouteRuns(
     note:
       matches.length > 0
         ? null
-        : `no earlier run on the same route among ${counted.length} GPS runs ${searched}`,
+        : `${none}${await corridorHintText(self.track)}`,
   };
+}
+
+/** Where a run without a same-route match can still be compared: the saved corridors it covered. */
+async function corridorHintText(track: RouteTrack): Promise<string> {
+  // The corridors are an extra: a route store that cannot be read has none.
+  const saved = await listCorridors().catch(() => []);
+  const names = coveredCorridors(saved, track).map((c) => c.name);
+  if (names.length === 0) return "";
+  return `, but it covered the saved corridor${names.length === 1 ? "" : "s"} ${names.join(", ")}: get-corridor-efforts with this id compares it there`;
 }
 
 /** The same-route list as text, ahead of the comparison. */

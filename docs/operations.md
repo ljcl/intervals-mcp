@@ -19,7 +19,7 @@ rate limits, and endpoint security. For the code behind these see
 | `OSM_EXTRACT_URL` | No | URL of an `.osm.pbf` for the local OpenStreetMap index that ranks route suggestions (crossings, signals, off-road paths, main roads, parks). Needs `HOME_START`; the index keeps 25 km around it. A city extract is smallest, e.g. `https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.pbf` (55 MB, weekly); a Geofabrik region also works (Australia is 973 MB). Unset: crossings are not counted. A value that is not an http(s) URL stops startup |
 | `DATA_DIR` | No | Directory for stored routes (`stitch-route`, `amend-route`, and the routes `suggest-run-route` generates). With `TRACK_INDEX` on, run tracks too. Default `./data`; the image sets `/data`, which `docker-compose.yml` mounts as the named volume `route-data` |
 | `ROUTE_RETENTION_DAYS` | No | Days a stored route that is not read or changed is kept, 1-3650 (default 30). A suggested route nobody used is kept 3 days. A bad value stops startup |
-| `TRACK_INDEX` | No | `on` keeps a simplified track of every outdoor run in `<DATA_DIR>/tracks`, so same-route matching and corridor counts cover the whole history instead of the last 40 runs. Default `off`: the files are a full location history. Any other value stops startup. See [Track index](#track-index) |
+| `TRACK_INDEX` | No | `on` keeps a simplified track of every outdoor run in `<DATA_DIR>/tracks`, so same-route matching, corridor counts and corridor efforts cover the whole history instead of the last 40 runs. Default `off`: the files are a full location history. Any other value stops startup. See [Track index](#track-index) |
 | `STATIC_MAP_TILE_URL` | No | Raster tiles under the map picture `view-route-map` gives a client without MCP Apps: an http(s) URL with `{z}`, `{x}` and `{y}` of 256-pixel PNG tiles. Unset: OpenStreetMap's `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. `none` (or `off`): no basemap, and the server sends no tile requests. Any other value stops startup. See [Map tiles](#map-tiles) |
 | `STATIC_MAP_ATTRIBUTION` | No | The tiles' attribution, which the tool text gives with the picture. Default `© OpenStreetMap contributors`; set it when `STATIC_MAP_TILE_URL` names another provider |
 | `PUBLIC_URL` | No | Public URL, e.g. `https://your-machine.tail1234.ts.net` (a trailing `/mcp` is ignored). The base of `export-route` download links: unset, `export-route` gives no download link, only the resource link. Warns at startup when `/mcp` is exposed without `MCP_AUTH_TOKEN`, and its host is allowed as a browser `Origin` on `/mcp` besides localhost |
@@ -517,14 +517,16 @@ would the API key's data.
 Off by default. With `TRACK_INDEX=on` the server keeps a simplified track of
 every outdoor run in `<DATA_DIR>/tracks` (`/data/tracks` on the `route-data`
 volume). `compare-activities` with `sameRoute` then finds an earlier run on the
-same route however old it is, and `list-corridors` counts every run. Off, both
-look at no more than 40 runs of the last 180 days. Route suggestions always use
-those recent runs, read from intervals.icu, so the index does not change them.
+same route however old it is, `list-corridors` counts every run and
+`get-corridor-efforts` times every run. Off, all three look at no more than 40
+runs of the last 180 days. Route suggestions always use those recent runs, read
+from intervals.icu, so the index does not change them.
 
 **The files are the athlete's full location history**: where and when every
 outdoor run went, home included. They are readable by the server's user only
 and are never sent anywhere, but anyone who can read the volume or a backup of
-it can read them. A 9 km run takes about 21 KB, so 500 runs are about 10 MB.
+it can read them. Each file also holds the heart rate. A 9 km run takes about
+30 KB, so 500 runs are about 15 MB.
 
 To turn it off, unset `TRACK_INDEX` (or set `off`) and restart. The server then
 neither reads nor writes the files, but they stay on disk, and the startup log

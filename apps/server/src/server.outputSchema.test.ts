@@ -258,6 +258,8 @@ const CALLS: Array<[tool: string, args: Record<string, unknown>]> = [
     },
   ],
   ["list-corridors", {}],
+  ["get-corridor-efforts", { corridor: "Output schema corridor" }],
+  ["get-corridor-efforts", { id: activity.id }],
   ["export-route", { id: activity.id }],
   ["list-activities", {}],
   ["get-activity", { id: activity.id, includeIntervals: true }],

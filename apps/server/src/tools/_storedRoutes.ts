@@ -167,7 +167,11 @@ export function storedRouteLines(result: StoredRouteStructured): string[] {
 }
 
 /** A builder or store error as a tool result, or null for any other error. */
-export function routeErrorResult(error: unknown, context: string) {
+export function routeErrorResult(
+  error: unknown,
+  context: string,
+  notFound?: string,
+) {
   if (
     error instanceof RouteBuildError ||
     error instanceof RouteNotFoundError ||
@@ -184,7 +188,10 @@ export function routeErrorResult(error: unknown, context: string) {
   }
   return {
     content: [
-      { type: "text" as const, text: toolErrorText(error, { context }) },
+      {
+        type: "text" as const,
+        text: toolErrorText(error, { context, notFound }),
+      },
     ],
     isError: true as const,
   };

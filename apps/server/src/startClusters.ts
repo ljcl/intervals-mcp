@@ -3,11 +3,13 @@
  * tracks, grouped by start point. The heaviest cluster is the usual start;
  * a cluster's runs are the past-run candidates from that start.
  */
+import { buildActivityWeather } from "./activityWeather";
 import { trackIndexEnabled } from "./config";
 import { resolveElevation } from "./elevationSource";
 import { type IntervalsActivity, listActivities } from "./intervalsClient";
 import {
   IntervalsStreamsUnavailableError,
+  type IntervalsStreamType,
   loadIntervalsStreams,
 } from "./intervalsStreams";
 import { haversineMeters, type LatLng, type RouteTrack } from "./mapAnchors";
@@ -17,7 +19,9 @@ import {
   isCurrent,
   readTrack,
   readTrackIndex,
+  type TimedTrack,
   type TrackIndex,
+  timedTrack,
   trackFromStreams,
   trackStoreFailed,
 } from "./trackStore";
@@ -40,8 +44,23 @@ export interface RunStart {
   distance_m: number;
   /** Null when the activity has no recorded climb. */
   climb_m: number | null;
-  track: RouteTrack;
+  /** °C, from the list row; set with a {@link TimedTrack}. */
+  temperature_c?: number | null;
+  /** A {@link TimedTrack} from an "all" read. */
+  track: RouteTrack | TimedTrack;
 }
+
+/** The streams `timedTrack` reads. velocity_smooth: `moving` then marks a stand at 1 Hz too, as for splits. */
+export const TIMED_STREAM_TYPES: IntervalsStreamType[] = [
+  "latlng",
+  "distance",
+  "altitude",
+  "fixed_altitude",
+  "velocity_smooth",
+  "heartrate",
+  "ga_velocity",
+  "grade_smooth",
+];
 
 export interface StartCluster {
   /** The start of the cluster's newest run. */
@@ -122,11 +141,35 @@ export function nearestCluster(
   return best?.cluster ?? null;
 }
 
+/** A list row and its track as a run. */
+function runStart(activity: IntervalsActivity, track: RouteTrack): RunStart {
+  return {
+    id: activity.id,
+    date: activity.start_date_local.slice(0, 10),
+    name: activity.name ?? "Run",
+    distance_m: activity.distance ?? 0,
+    climb_m: activity.total_elevation_gain ?? null,
+    temperature_c: buildActivityWeather(activity, null)?.temperature_c ?? null,
+    track,
+  };
+}
+
+/** One run, timed, from its own streams: for a run that `loadRunStarts` does not reach. Null when it is no outdoor run or has no GPS. */
+export async function loadTimedRun(
+  apiKey: string,
+  activity: IntervalsActivity,
+): Promise<RunStart | null> {
+  if (!isOutdoorRun(activity)) return null;
+  const track = await recentTrack(apiKey, activity, null, true);
+  return track && runStart(activity, track);
+}
+
 /** A recent run's track: from the index when that is current, else its streams. Null without GPS. */
 async function recentTrack(
   apiKey: string,
   activity: IntervalsActivity,
   index: TrackIndex | null,
+  timed: boolean,
 ): Promise<RouteTrack | null> {
   const indexed = index?.runs.get(activity.id);
   if (
@@ -141,6 +184,11 @@ async function recentTrack(
     if (stored) return stored;
   }
   try {
+    if (timed)
+      return timedTrack(
+        activity,
+        await loadIntervalsStreams(apiKey, activity.id, TIMED_STREAM_TYPES),
+      );
     const streams = await loadIntervalsStreams(apiKey, activity.id, [
       "latlng",
       "distance",
@@ -192,22 +240,14 @@ export async function loadRunStarts(
     progress(
       `Reading where recent runs started (${i + 1} of ${candidates.length})`,
     );
-    const track = await recentTrack(apiKey, activity, index);
+    const track = await recentTrack(apiKey, activity, index, window === "all");
     if (!track) {
       skipped += 1;
       continue;
     }
-    const start = activity.start_date_local;
     recent.push({
-      start,
-      run: {
-        id: activity.id,
-        date: start.slice(0, 10),
-        name: activity.name ?? "Run",
-        distance_m: activity.distance ?? 0,
-        climb_m: activity.total_elevation_gain ?? null,
-        track,
-      },
+      start: activity.start_date_local,
+      run: runStart(activity, track),
     });
   }
   const runs = recent.map((r) => r.run);
@@ -305,6 +345,7 @@ async function olderRuns(
           name: run.name,
           distance_m: run.distance_m,
           climb_m: run.climb_m,
+          temperature_c: run.temperature_c,
           track,
         },
       });
@@ -326,10 +367,10 @@ export function historyScope(loaded: LoadedRuns) {
 /** Says how far back the history goes while the index is being filled; null when it is whole, or off. */
 export function historyNote(history: FullHistory | undefined): string | null {
   if (!history || history.waiting === 0) return null;
-  const back = history.from
-    ? `it goes back to ${history.from}`
-    : "it has no run yet";
-  return history.waiting === null
-    ? `The track history is still being built: for now ${back}.`
-    : `The track history is still being filled: for now ${back}, and ${history.waiting} older run${history.waiting === 1 ? " is" : "s are"} not in it yet.`;
+  const { from, waiting } = history;
+  if (waiting === null)
+    return `The track history is still being built: for now ${from ? `it goes back to ${from}` : "it has no run yet"}.`;
+  // With no date it may still hold runs, older than one that is missing.
+  const back = from ? `for now it goes back to ${from}, and ` : "";
+  return `The track history is still being filled: ${back}${waiting} older run${waiting === 1 ? " is" : "s are"} not in it yet.`;
 }

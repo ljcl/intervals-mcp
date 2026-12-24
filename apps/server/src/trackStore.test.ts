@@ -55,6 +55,8 @@ const track: TimedTrack = {
   altitude: [null, 10.4, 9.9],
   time: [0, 2, 9],
   moving: [0, 2, 5],
+  heartrate: [120, null, 131],
+  gap: { metres: [0, 5.7, 15.9], seconds: [0, 2, 5] },
 };
 
 const source = { analyzed: "a", corrected: false };
@@ -65,6 +67,8 @@ const run = (id: string, over: Partial<IndexedRun> = {}): IndexedRun => ({
   name: "Loop",
   distance_m: 6000,
   climb_m: null,
+  gap_model: null,
+  temperature_c: null,
   analyzed: "a",
   corrected: false,
   read: { analyzed: "a", corrected: false, track: true },
@@ -79,6 +83,9 @@ describe("track files", () => {
   it("gives back the track it stored, gaps included", async () => {
     await writeTrack("i1", track, source);
     expect(await readTrack("i1")).toEqual(track);
+    const bare = { ...track, heartrate: null, gap: null };
+    await writeTrack("i1", bare, source);
+    expect(await readTrack("i1")).toEqual(bare);
     await deleteTrack("i1");
     expect(await readTrack("i1")).toBeNull();
     await deleteTrack("i1");
@@ -116,28 +123,45 @@ describe("storedTrack", () => {
     distance: [0, 3, 6, 9, 12, 15, 18, 21],
   };
 
-  it("keeps recorded samples 5 m apart, with elapsed and moving seconds", () => {
-    expect(storedTrack(streams, undefined)).toEqual({
-      coordinates: [at(1), at(3), at(5), at(7)],
-      distance: [3, 9, 15, 21],
-      altitude: [null, null, null, null],
-      time: [1, 3, 64, 66],
-      moving: [1, 3, 4, 6],
+  it("keeps recorded samples 5 m apart and both ends of a stop, with elapsed and moving seconds", () => {
+    expect(storedTrack({}, streams)).toEqual({
+      coordinates: [at(1), at(3), at(4), at(5), at(7)],
+      distance: [3, 9, 12, 15, 21],
+      altitude: [null, null, null, null, null],
+      time: [1, 3, 63, 64, 66],
+      moving: [1, 3, 3, 4, 6],
+      heartrate: null,
+      gap: null,
     });
+  });
+
+  it("sums GAP on the model the activity names, and keeps heart rate gaps", () => {
+    const more = {
+      ...streams,
+      heartrate: [130, 131, null, 133, 134, 135, 136, 137],
+      ga_velocity: [null, 4, 4, 4, null, 4, 4, 4],
+    };
+    const strava = storedTrack({ gap_model: "STRAVA_RUN" }, more)!;
+    expect(strava.heartrate).toEqual([131, 133, 134, 135, 137]);
+    expect(strava.gap).toEqual({
+      metres: [4, 12, 12, 16, 24],
+      seconds: [1, 3, 3, 4, 6],
+    });
+    // On the flat, Minetti's GAP is the distance itself.
+    const minetti = storedTrack({}, { ...more, altitude: Array(8).fill(5) })!;
+    expect(minetti.gap?.metres).toEqual([3, 9, 12, 15, 21]);
   });
 
   it("turns a backward step of the recorded distance into a running maximum", () => {
     const stored = storedTrack(
+      {},
       { ...streams, distance: [0, 6, 12, 9, 18, 24, 30, 36] },
-      undefined,
     );
-    expect(stored?.distance).toEqual([6, 12, 18, 24, 30, 36]);
+    expect(stored?.distance).toEqual([6, 12, 12, 18, 24, 30, 36]);
   });
 
   it("is null without GPS", () => {
-    expect(
-      storedTrack({ ...streams, latlng: undefined }, undefined),
-    ).toBeNull();
+    expect(storedTrack({}, { ...streams, latlng: undefined })).toBeNull();
   });
 
   it("keeps the climb and the route of a hilly run", async () => {
@@ -156,8 +180,8 @@ describe("storedTrack", () => {
     await writeTrack(
       "i1",
       storedTrack(
-        { time, moving: time.map(() => true), latlng, distance },
-        altitude,
+        {},
+        { time, moving: time.map(() => true), latlng, distance, altitude },
       )!,
       source,
     );

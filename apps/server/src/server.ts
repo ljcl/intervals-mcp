@@ -143,6 +143,7 @@ import { getAerobicAnalysisTool } from "./tools/getAerobicAnalysis";
 import { getAthleteStatsTool } from "./tools/getAthleteStats";
 import { getAthleteZonesTool } from "./tools/getAthleteZones";
 import { getBestEffortsTool } from "./tools/getBestEfforts";
+import { getCorridorEffortsTool } from "./tools/getCorridorEfforts";
 import { getDailyBriefTool } from "./tools/getDailyBrief";
 import { getFitnessTrendTool } from "./tools/getFitnessTrend";
 import { getHillAnalysisTool } from "./tools/getHillAnalysis";
@@ -622,6 +623,7 @@ const TOOLS = [
   suggestRunRouteTool,
   stitchRouteTool,
   listCorridorsTool,
+  getCorridorEffortsTool,
   manageCorridorsTool,
   amendRouteTool,
   exportRouteTool,

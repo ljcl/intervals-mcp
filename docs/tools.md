@@ -126,6 +126,7 @@ descriptions.
 | `stitch-route` | Join parts of past runs, stored routes, saved corridors, routed sections and out-and-backs into one stored route; returns a `route_id`, version 1, and each section's km, source, climb and path share, never geometry (writes this server's route store) |
 | `amend-route` | Change one part of a stored route into a new version (move, add or remove a via point, replace or trim a section, or replace one with a saved corridor, add an out-and-back, fit a distance, reverse, undo, restore); refuses a stale `base_version`; returns the distance change and the km range that changed (writes this server's route store) |
 | `list-corridors` | Saved running corridors (named lines the athlete runs again and again) nearest first, or by name when no start is known, each with its `route_id`, length, path share and how many runs follow it (every run with `TRACK_INDEX` on, else the recent ones), plus stretches recent runs repeat that are not saved yet (numbered, most-run first, each marking the found stretches and corridors it overlaps by 20% or more), or with `through` (one or two places) the newest 10 runs through them (read-only); `near`, `through` |
+| `get-corridor-efforts` | Every run over a saved corridor timed like a private segment (`corridor`, a name or `route_id`), or one run on each corridor it covered (`id`): elapsed and moving time, pace, GAP, average HR, efficiency, temperature, rank and change from the effort before, with each direction's best, latest and trend; close efforts are called level, and `history` says how far back it looked (read-only) |
 | `manage-corridors` | Save a corridor from a past run's km range, two places a run passes, or a stored route's km range; re-cut it (`recut`, a new version, same id), rename it, mark it one-way, or delete it (destructive); `action`, `route_id`, `name`, `one_way`, `activity`, `route` |
 | `export-route` | A stored route's version or a past run's GPS track as a GPX or GeoJSON file, with a waypoint every km and any pins: a browser download URL that works for 1 hour (needs `PUBLIC_URL`), and a resource link the client reads |
 | `update-activity` | Update an activity's name, description, gear, RPE, or feel, echoing before/after values, with gear names (write tool) |
@@ -361,6 +362,33 @@ is asked to confirm, with the corridor's name, id and length, and a decline
 deletes nothing (`deleted: false` and a warning). The accept is bound to the
 corridor's version count, so a re-cut between the two rounds asks again
 (#530). The rules live in `corridors.ts`.
+
+`get-corridor-efforts` times the passes that `corridorPasses` finds: the track
+comes within 100 m of one end, then of the other, and keeps within 30 m of the
+line between (three looks off it in a row, 20 m apart, end the pass). Every lap
+and both ways of a there-and-back count, and a corridor that is the same line
+both ways counts as its stored direction. Route planning uses the same rule
+(`followsCorridor`). `corridorEfforts.ts` interpolates the entry and exit times
+between samples and leaves out a stop at either end. Elapsed time is what is
+ranked, each direction on its own; a stop inside shows as elapsed above moving
+time. Pace is moving time over the run's own recorded distance, as in
+`get-split-analysis`, and GAP is `gapBasis`. The temperature is the whole run's,
+from its list row. Missing heart rate or elevation gives null.
+
+Two efforts are level when they differ by no more than the time to run 15 m, and
+`rank` is 1 plus the efforts that were clearly faster, so level efforts share a
+rank and `level_with` counts them. A corridor under 400 m has times and no ranks,
+and a pass that starts or stops more than 10 m inside the corridor is listed with
+the reason in `unranked` and left out of the best, the latest and the trend
+(measured in docs/api-notes.md). `trend` compares the median of the newer half of
+the ranked efforts with the older half, from 4 efforts up. Each direction lists
+its newest 20 efforts; `total` counts them all.
+
+With `id`, only that run's efforts are listed, ranked in the whole history: every
+lap that fits the response budget, with `this_run` counting them all. When the
+corridors do not all fit either, a warning names those left out. A run
+the history does not reach (older than 180 days with the track index off) is read
+on its own and ranked against the runs that were read, with a warning.
 
 ### Stored routes
 
@@ -1177,8 +1205,9 @@ else moving pace, `efficiency_basis`) and temperature (`buildActivityWeather`
 without the FIT file). The newest is `compared_with`, and the normal
 comparison runs with it as activity 1 and this run as activity 2. A run that
 is not an outdoor run with a track, or has no match, says so in
-`same_route.note` and the text, not as an error; the result then has only
-`units` and `same_route`. That is why every comparison field is optional in
+`same_route.note` and the text, not as an error; with no match, the note also
+names the saved corridors the run covered, for `get-corridor-efforts` (#603). The
+result then has only `units` and `same_route`. That is why every comparison field is optional in
 the published schema (output-schema.lock.json, #401); a host with an older
 list cannot send `sameRoute`, so it never sees such a result. intervals.icu's
 own `route_id` cannot group runs yet (docs/api-notes.md).
@@ -2370,7 +2399,7 @@ links to relatively.
 | Skill | Load it when | Files |
 | ----- | ------------ | ----- |
 | `reading-intervals-data` | The basics behind any answer: activity ids, input names, units, which view tool opens a chart and how to change an open one, gaps in charts, pacing and cache delays | `SKILL.md`, `references/units.md`, `references/caching.md` |
-| `run-analysis` | One activity or two compared: which tool first, which analysis fits the session, moving time, zone bounds, other sports, weather, similar sessions | `SKILL.md` |
+| `run-analysis` | One activity or two compared: which tool first, which analysis fits the session, moving time, zone bounds, other sports, weather, similar sessions, efforts on a saved corridor | `SKILL.md` |
 | `fitness-and-racing` | Fitness, fatigue and form, training load, totals, a recap of a month or a year, best efforts, race predictions, tapers, zones and thresholds, recovery, whether to run hard today, the best time to run from the forecast; the weekly review, race readiness and injury check; whole-body versus run-only | `SKILL.md` |
 | `route-planning` | Where to run, and building, changing, saving, mapping or exporting a route | `SKILL.md` |
 | `activity-writes` | Before `update-activity`, `update-wellness` or `update-gear`: confirming a change, keeping existing text, retrying after an ambiguous write | `SKILL.md`, `references/wellness-scores.md` |
@@ -2450,6 +2479,7 @@ These examples assume you already have an activity id to pass to a tool.
 - "Compare my two long runs from last week"
 - "Show me the cadence trends for my last 10 runs"
 - "View the route map for my last ride"
+- "Was that my fastest time on the river path?"
 
 **Today**
 

@@ -29,6 +29,7 @@ import sportSettingsListFixture from "../__fixtures__/intervals/sport-settings.j
 import sportSettingsRunFixture from "../__fixtures__/intervals/sport-settings-run.json";
 import streamsMultilapFixture from "../__fixtures__/intervals/streams-multilap.json";
 import wellnessFixture from "../__fixtures__/intervals/wellness.json";
+import { pathStreams } from "../__fixtures__/pathRun";
 import { routeSuggestionsFixture } from "../__fixtures__/routeSuggestions";
 import * as client from "../intervalsClient";
 import { addDays, daysBetween } from "../utils/localDate";
@@ -759,6 +760,32 @@ const CASES: Record<string, SizeCase[]> = {
     },
   ],
   "list-corridors": [{ label: "no history", args: { near: "37.79,-122.39" } }],
+  "get-corridor-efforts": [
+    {
+      // The corridor that the manage-corridors case above saved.
+      label: "25 efforts, the newest 20 listed",
+      args: { corridor: "response size" },
+      setup: () => {
+        longRunStreams();
+        vi.mocked(client.listActivities).mockImplementation(
+          async (_key, range) =>
+            Array.from({ length: 25 }, (_, i) => ({
+              ...multilapActivity,
+              id: `i${1000 + i}`,
+              type: "Run",
+              trainer: false,
+              start_date_local: `${range.newest}T07:00:00`,
+            })),
+        );
+      },
+      check: (result) => {
+        const sc = result.structuredContent as {
+          corridors: Array<{ directions: Array<{ total: number }> }>;
+        };
+        expect(sc.corridors[0]?.directions[0]?.total).toBe(25);
+      },
+    },
+  ],
   "export-route": [
     {
       label: "4 h run as GPX",
@@ -1138,3 +1165,45 @@ it("get-interval-analysis with 20 sessions at one target stays in the budget", a
       .same_target.sessions,
   ).toHaveLength(20);
 });
+
+it("get-corridor-efforts for a run over 30 saved corridors stays in the budget", async () => {
+  const run = {
+    ...multilapActivity,
+    id: ID,
+    type: "Run",
+    trainer: false,
+  } as client.IntervalsActivity;
+  vi.mocked(client.getActivity).mockResolvedValue(run);
+  vi.mocked(client.listActivities).mockResolvedValue([run]);
+  vi.mocked(client.getActivityStreams).mockResolvedValue(
+    pathStreams([
+      [0, 3000],
+      [5000, 3000],
+      [0, 3000],
+    ]),
+  );
+  for (let i = 0; i < 30; i++) {
+    const saved = await dispatchToolCall("manage-corridors", {
+      action: "add",
+      name: `Overlapping stretch number ${i}`,
+      activity: { id: ID, from_km: 0.1 * i, to_km: 0.1 * i + 1.5 },
+    });
+    expect(saved.isError, saved.content[0]?.text).toBeFalsy();
+  }
+  const result = await dispatchToolCall("get-corridor-efforts", { id: ID });
+  expect(
+    responseSize(result.content[0]?.text ?? "", result.structuredContent),
+  ).toBeLessThanOrEqual(RESPONSE_BUDGET_CHARS);
+  const { count, corridors, warnings } = result.structuredContent as {
+    count: number;
+    corridors: unknown[];
+    warnings: string[];
+  };
+  expect(corridors).toHaveLength(count);
+  expect(count).toBeGreaterThan(5);
+  expect(warnings.at(-1)).toMatch(
+    new RegExp(
+      `^${30 - count} more corridors .*Overlapping stretch .* and others`,
+    ),
+  );
+}, 60_000);

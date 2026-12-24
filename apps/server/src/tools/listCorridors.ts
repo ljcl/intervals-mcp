@@ -40,7 +40,8 @@ through (one or two places) lists the newest 10 runs through them as well
 ("when did I last run past the lighthouse?").
 
 Then: manage-corridors add to save a found stretch (its activity_id and km
-range), rename, set one-way or delete. view-route-map with a corridor's
+range), rename, set one-way or delete. get-corridor-efforts times the runs
+over a saved one. view-route-map with a corridor's
 route_id draws it, or a found stretch with its activity_id, from_km and
 to_km.
 

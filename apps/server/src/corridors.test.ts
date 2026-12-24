@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   corridorHint,
   corridorKey,
+  corridorPasses,
   coveringRuns,
   directionCombos,
   followsCorridor,
@@ -227,6 +228,104 @@ describe("followsCorridor", () => {
       altitude: detour.map(() => null),
     };
     expect(followsCorridor(track, leg)).toBe(false);
+  });
+});
+
+describe("corridorPasses", () => {
+  const corridor = line(500, 1500);
+  const track = (...legs: RouteTrack[]) => {
+    const coordinates = legs.flatMap((l) => l.coordinates);
+    return {
+      coordinates,
+      distance: cumulativeDistances(coordinates),
+      altitude: coordinates.map(() => null),
+    };
+  };
+  const back = (from_m: number, to_m: number) =>
+    reverseTrack(line(from_m, to_m));
+  const found = (t: RouteTrack, l = corridor) =>
+    corridorPasses(t, l).map((p) => [
+      Math.round(p.from_m / 10) * 10,
+      Math.round(p.to_m / 10) * 10,
+      p.reversed,
+    ]);
+
+  it("gives every lap and both ways of a there-and-back, in order", () => {
+    // Turns 40 m past the end, still within reach of it.
+    expect(
+      found(track(line(0, 1540), back(300, 1535), line(305, 2000))),
+    ).toEqual([
+      [500, 1500, false],
+      [1580, 2580, true],
+      [2980, 3980, false],
+    ]);
+  });
+
+  it("gives one pass each way when the turn is at the end itself", () => {
+    expect(found(track(line(0, 1500), back(0, 1495)))).toEqual([
+      [500, 1500, false],
+      [1500, 2500, true],
+    ]);
+  });
+
+  it("skips a run that covers part of it, or leaves it for a side trip", () => {
+    expect(found(line(0, 1200))).toEqual([]);
+    expect(found(line(700, 2000))).toEqual([]);
+    const north = (from_m: number, to_m: number, step: number): RouteTrack => {
+      const coordinates: LatLng[] = [];
+      for (let m = from_m; m !== to_m; m += step)
+        coordinates.push([LAT + m * DLAT, LNG + 1000 * DLNG]);
+      return { coordinates, distance: [], altitude: [] };
+    };
+    // 45 m up a side street and back: within sameLine's 10% of length, past its 30 m.
+    const side = (reach: number) =>
+      track(
+        line(0, 1000),
+        north(5, reach, 5),
+        north(reach, 0, -5),
+        line(1005, 2000),
+      );
+    expect(found(side(50))).toHaveLength(1);
+    expect(
+      found(track(line(0, 1000), line(1000, 1090, 45), line(1095, 2000))),
+    ).toEqual([]);
+  });
+
+  it("measures how far inside a pass starts and stops", () => {
+    const [pass] = corridorPasses(line(560, 1470), corridor);
+    expect(pass?.late_m).toBeCloseTo(60, 0);
+    expect(pass?.short_m).toBeCloseTo(30, 0);
+  });
+
+  it("tells the laps of a loop from the same loop run backwards", () => {
+    const loop = (laps: number, sign: 1 | -1): RouteTrack => {
+      const coordinates: LatLng[] = [];
+      for (let i = 0; i <= 80 * laps; i++) {
+        const a = (sign * i * 2 * Math.PI) / 80;
+        coordinates.push([
+          LAT + 100 * Math.sin(a) * DLAT,
+          LNG + 100 * Math.cos(a) * DLNG,
+        ]);
+      }
+      return track({ coordinates, distance: [], altitude: [] });
+    };
+    const lap = loop(1, 1);
+    expect(corridorPasses(loop(3, 1), lap).map((p) => p.reversed)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(corridorPasses(loop(2, -1), lap).map((p) => p.reversed)).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  it("counts a line that is the same both ways once", () => {
+    const outAndBack = track(line(500, 1000), back(500, 995));
+    expect(found(track(line(0, 1000), back(0, 995)), outAndBack)).toEqual([
+      [500, 1500, false],
+    ]);
   });
 });
 
