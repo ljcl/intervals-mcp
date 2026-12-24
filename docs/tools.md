@@ -678,13 +678,18 @@ steps, each over the days that have it) cover every day, and the text names the
 `get-wellness` call for the rest. Takes either a single `date` or an `oldest`/`newest` range
 (max 366 calendar days inclusive); supplying `date` together with a range is
 a validation error. With nothing supplied it defaults to today in the
-server's time zone. A `date` or `newest` after today is refused before any
+server's time zone. A one-day read of today with no HRV, resting HR or sleep
+has not synced (`isWellnessSynced`; a logged score or comment does not count,
+#590): the text says so first, and `last_synced_day` holds the latest of the 7
+days before that has any of the three, or null, from the same request. A past
+date with no record is "No wellness data", as before. A `date` or `newest` after today is refused before any
 request: intervals.icu's rows past today hold its projection from planned
 workouts, and the error points at `get-fitness-trend` `projectDays`. The HRV measure depends on the athlete's
 device (docs/api-notes.md). The text prints each HRV value that is present
 with its label ("HRV rMSSD", "HRV SDNN", never bare "HRV"). A range's
 averages keep the two measures apart. `hrv_note` comes from the data and
-never names a device. When SDNN is the only measure, it says that the
+never names a device. Daily HRV has 1 decimal; averages use the recorded
+values. When SDNN is the only measure, it says that the
 values are SDNN, not rMSSD, so rMSSD norms do not apply. Otherwise it names
 the measures present, or says that the days have no HRV.
 

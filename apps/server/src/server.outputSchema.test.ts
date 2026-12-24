@@ -250,8 +250,9 @@ const CALLS: Array<[tool: string, args: Record<string, unknown>]> = [
   // The week of the recorded activity: one workout done, one not, one unplanned run.
   ["get-planned-workouts", { oldest: "2026-09-21", newest: "2026-09-27" }],
   ["get-wellness", {}],
+  ["get-wellness", { oldest: wellness[0]!.id, newest: wellness.at(-1)!.id }],
   ["search-wellness-comments", { query: "CALF" }],
-  ["view-wellness", {}],
+  ["view-wellness", { oldest: wellness[0]!.id, newest: wellness.at(-1)!.id }],
   ["get-athlete-zones", {}],
   // The re-read is the recorded day, so the write echoes a not-applied
   // warning: the larger shape.

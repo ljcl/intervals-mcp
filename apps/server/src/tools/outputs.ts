@@ -2054,8 +2054,8 @@ export const GearWriteOutputSchema = z.object({
 // ---------- get-wellness ----------
 const WellnessDayEntrySchema = z.object({
   date: z.string().describe("ISO date YYYY-MM-DD"),
-  hrv_sdnn_ms: z.number().nullable(),
-  hrv_rmssd_ms: z.number().nullable(),
+  hrv_sdnn_ms: z.number().nullable().describe("1 dp"),
+  hrv_rmssd_ms: z.number().nullable().describe("1 dp"),
   resting_hr: z.number().nullable(),
   sleep_hours: z.number().nullable().describe("1 dp"),
   sleep_score: z.number().nullable(),
@@ -2132,6 +2132,11 @@ export const WellnessOutputSchema = z.object({
   days: z
     .array(WellnessDayEntrySchema)
     .describe("Daily rows; empty when the range is past 90 days (see weeks)"),
+  last_synced_day: WellnessDayEntrySchema.nullable()
+    .optional()
+    .describe(
+      "Present only for a one-day read of today with no HRV, resting HR or sleep yet: the latest of the 7 days before that has any, or null when none has",
+    ),
   granularity: z
     .literal("weekly")
     .optional()
