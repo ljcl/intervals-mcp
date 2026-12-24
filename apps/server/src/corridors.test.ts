@@ -157,7 +157,7 @@ describe("coveringRuns", () => {
       line(0, 1000, 30),
       line(0, 1000),
     ]);
-    expect(coveringRuns(corridor, followers)).toBe(2);
+    expect(coveringRuns(corridor, followers).sort()).toEqual([0, 2]);
   });
 });
 

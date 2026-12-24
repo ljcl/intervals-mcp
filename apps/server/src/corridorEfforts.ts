@@ -20,8 +20,8 @@ export const MIN_RANKED_M = 400;
 export const LEVEL_M = 15;
 /** A pass that starts or stops further inside the corridor than this ran less of it. */
 export const MAX_INSIDE_M = 10;
-/** A trend compares halves of at least 2 efforts each. */
-export const MIN_TREND_EFFORTS = 4;
+/** A trend compares halves of at least 3 efforts each: a median of 2 is an average, which one odd effort moves. */
+export const MIN_TREND_EFFORTS = 6;
 
 export type EffortVerdict = "faster" | "slower" | "level";
 
@@ -70,9 +70,12 @@ export interface DirectionEfforts {
   latest: Effort | null;
   trend: {
     recent_efforts: number;
+    /** Elapsed; the verdict compares the moving medians. */
     recent_median_s: number;
+    recent_median_moving_s: number;
     earlier_efforts: number;
     earlier_median_s: number;
+    earlier_median_moving_s: number;
     verdict: EffortVerdict;
   } | null;
   /** Newest first. */
@@ -248,28 +251,41 @@ export function rankEfforts(
       null,
     ),
     latest: placed.at(-1) ?? null,
-    trend: trendOf(
-      placed.map((e) => e.elapsed_s),
-      length_m,
-    ),
+    trend: trendOf(placed, length_m),
     efforts: efforts.reverse(),
   };
 }
 
-/** The median time of the newer half against the older half; null under {@link MIN_TREND_EFFORTS}. */
-function trendOf(times: number[], length_m: number): DirectionEfforts["trend"] {
-  if (times.length < MIN_TREND_EFFORTS) return null;
-  const cut = Math.ceil(times.length / 2);
-  const earlier = times.slice(0, cut);
-  const recent = times.slice(cut);
-  const earlier_median_s = Math.round(median(earlier));
-  const recent_median_s = Math.round(median(recent));
+/**
+ * The median moving time of the newer half against the older half, so a red
+ * light is no trend. An effort with no moving time (a speed stream of zeros)
+ * is left out; null under {@link MIN_TREND_EFFORTS}.
+ */
+function trendOf(
+  ranked: Effort[],
+  length_m: number,
+): DirectionEfforts["trend"] {
+  const moved = ranked.filter((e) => e.moving_s > 0);
+  if (moved.length < MIN_TREND_EFFORTS) return null;
+  const cut = Math.ceil(moved.length / 2);
+  const earlier = moved.slice(0, cut);
+  const recent = moved.slice(cut);
+  const middle = (efforts: Effort[], key: "elapsed_s" | "moving_s") =>
+    Math.round(median(efforts.map((e) => e[key])));
+  const recent_median_moving_s = middle(recent, "moving_s");
+  const earlier_median_moving_s = middle(earlier, "moving_s");
   return {
     recent_efforts: recent.length,
-    recent_median_s,
+    recent_median_s: middle(recent, "elapsed_s"),
+    recent_median_moving_s,
     earlier_efforts: earlier.length,
-    earlier_median_s,
-    verdict: compareTimes(recent_median_s, earlier_median_s, length_m),
+    earlier_median_s: middle(earlier, "elapsed_s"),
+    earlier_median_moving_s,
+    verdict: compareTimes(
+      recent_median_moving_s,
+      earlier_median_moving_s,
+      length_m,
+    ),
   };
 }
 

@@ -1410,7 +1410,8 @@ because the files are a full location history (docs/operations.md).
   clusters, known lines and found stretches, whose thresholds count runs, and
   `"all"` for `sameRoute`, corridor counts and efforts, and `through`. `"all"` takes a
   recent run from disk when its row still matches the index, else from its
-  streams. `"recent"` always reads the streams: a thinned track has a slightly
+  streams, thinned and rounded as the index stores it (`indexedTrack`), so the
+  fill changes no answer about a run already read. `"recent"` always reads the streams: a thinned track has a slightly
   different climb, and a route built from it a different length. `"all"`
   returns the recent runs apart (`history.recent`) and how far back the
   history is whole (`historyScope`, `historyNote`). With no index and a

@@ -16,12 +16,12 @@ import { haversineMeters, type LatLng, type RouteTrack } from "./mapAnchors";
 import { NO_PROGRESS, type ReportProgress } from "./progress";
 import {
   type IndexedRun,
+  indexedTrack,
   isCurrent,
   readTrack,
   readTrackIndex,
   type TimedTrack,
   type TrackIndex,
-  timedTrack,
   trackFromStreams,
   trackStoreFailed,
 } from "./trackStore";
@@ -50,7 +50,7 @@ export interface RunStart {
   track: RouteTrack | TimedTrack;
 }
 
-/** The streams `timedTrack` reads. velocity_smooth: `moving` then marks a stand at 1 Hz too, as for splits. */
+/** The streams a {@link TimedTrack} is made from. velocity_smooth: `moving` then marks a stand at 1 Hz too, as for splits. */
 export const TIMED_STREAM_TYPES: IntervalsStreamType[] = [
   "latlng",
   "distance",
@@ -164,7 +164,7 @@ export async function loadTimedRun(
   return track && runStart(activity, track);
 }
 
-/** A recent run's track: from the index when that is current, else its streams. Null without GPS. */
+/** A recent run's track: from the index when that is current, else its streams; the same track either way when `timed`. Null without GPS. */
 async function recentTrack(
   apiKey: string,
   activity: IntervalsActivity,
@@ -185,7 +185,7 @@ async function recentTrack(
   }
   try {
     if (timed)
-      return timedTrack(
+      return indexedTrack(
         activity,
         await loadIntervalsStreams(apiKey, activity.id, TIMED_STREAM_TYPES),
       );
@@ -438,9 +438,11 @@ export function historyScope(loaded: LoadedRuns) {
 export function historyNote(history: FullHistory | undefined): string | null {
   if (!history || history.waiting === 0) return null;
   const { from, waiting } = history;
+  const later =
+    "Counts, ranks, bests and trends can change until it is done: ask again later.";
   if (waiting === null)
-    return `The track history is still being built: for now ${from ? `it goes back to ${from}` : "it has no run yet"}.`;
+    return `The track history is still being built: for now ${from ? `it goes back to ${from}` : "it has no run yet"}. ${later}`;
   // With no date it may still hold runs, older than one that is missing.
   const back = from ? `for now it goes back to ${from}, and ` : "";
-  return `The track history is still being filled: ${back}${waiting} older run${waiting === 1 ? " is" : "s are"} not in it yet.`;
+  return `The track history is still being filled: ${back}${waiting} older run${waiting === 1 ? " is" : "s are"} not in it yet. ${later}`;
 }

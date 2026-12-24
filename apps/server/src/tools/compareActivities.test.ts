@@ -857,7 +857,7 @@ describe("compare-activities sameRoute", () => {
       history: { scope: "all", from: "2025-01-10", waiting: 12 },
     });
     expect(result.content[0]?.text).toContain(
-      "still being filled: for now it goes back to 2025-01-10, and 12 older runs are not in it yet.",
+      "still being filled: for now it goes back to 2025-01-10, and 12 older runs are not in it yet. Counts, ranks, bests and trends can change until it is done: ask again later.",
     );
   });
 

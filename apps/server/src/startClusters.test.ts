@@ -406,7 +406,7 @@ describe("loadRunStarts with the track index", () => {
       waiting: 2,
     });
     expect(historyNote(loaded.history)).toBe(
-      "The track history is still being filled: for now it goes back to 2026-03-01, and 2 older runs are not in it yet.",
+      "The track history is still being filled: for now it goes back to 2026-03-01, and 2 older runs are not in it yet. Counts, ranks, bests and trends can change until it is done: ask again later.",
     );
   });
 
@@ -431,7 +431,7 @@ describe("loadRunStarts with the track index", () => {
     expect(loaded.runs.map((r) => r.id)).toEqual(["i3"]);
     expect(historyScope(loaded)).toMatchObject({ scope: "all", waiting: null });
     expect(historyNote(loaded.history)).toBe(
-      "The track history is still being built: for now it goes back to 2026-11-02.",
+      "The track history is still being built: for now it goes back to 2026-11-02. Counts, ranks, bests and trends can change until it is done: ask again later.",
     );
     await store([known("i1", "2025-02-01")], false);
     expect((await load()).history?.waiting).toBeNull();
@@ -482,6 +482,44 @@ describe("loadRunStarts with the track index", () => {
     });
   });
 
+  it("gives a recent run the same track before and after the fill stores it", async () => {
+    // A bend at 1 Hz with a stop in it, and more decimals than the index keeps.
+    const steps = Array.from({ length: 240 }, (_, t) => t);
+    const at = (t: number) => (t < 100 ? t : Math.max(100, t - 30));
+    const bend = {
+      time: steps,
+      moving: steps.map((t) => t <= 100 || t > 130),
+      length: steps.length,
+      latlng: steps.map((t) => [
+        SF[0] + 0.0031234567 * Math.sin(at(t) / 70),
+        SF[1] + 0.0031234567 * Math.cos(at(t) / 70),
+      ]),
+      distance: steps.map((t) => at(t) * 3.4567),
+      altitude: steps.map((t) => 5 + at(t) / 17),
+      heartrate: steps.map((t) => (t === 7 ? null : 140 + (t % 9))),
+    } as IntervalsStreams;
+    vi.mocked(loadIntervalsStreams).mockResolvedValue(bend);
+    const ids = ["i3", "i2"];
+    vi.mocked(listActivities).mockResolvedValue(
+      ids.map((id) => row(id, "2026-11-02")),
+    );
+    const tracks = async () => (await load()).runs.map((r) => r.track);
+
+    const before = await tracks();
+    expect(before[0]!.coordinates.length).toBeLessThan(steps.length);
+    for (const stored of [["i3"], ids]) {
+      await store(stored.map((id) => known(id, "2026-11-02")));
+      for (const id of stored)
+        await writeTrack(id, storedTrack({}, bend)!, {
+          analyzed: "a",
+          corrected: false,
+        });
+      vi.mocked(loadIntervalsStreams).mockClear();
+      expect(await tracks()).toEqual(before);
+      expect(loadIntervalsStreams).toHaveBeenCalledTimes(2 - stored.length);
+    }
+  });
+
   it("does not read the index once it is turned off", async () => {
     await store([known("i1", "2025-02-01"), known("i3", "2026-11-02")]);
     vi.stubEnv("TRACK_INDEX", "off");
@@ -498,7 +536,7 @@ describe("loadRunStarts with the track index", () => {
 
   it("names no date for a history that is whole back to nowhere yet", () => {
     expect(historyNote({ recent: [], from: null, waiting: 1 })).toBe(
-      "The track history is still being filled: 1 older run is not in it yet.",
+      "The track history is still being filled: 1 older run is not in it yet. Counts, ranks, bests and trends can change until it is done: ask again later.",
     );
   });
 });
