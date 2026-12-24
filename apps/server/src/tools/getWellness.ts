@@ -43,8 +43,10 @@ mention a word ("knee", "cold") over a long range or all history, use
 search-wellness-comments.
 
 Notes:
-- With no date, oldest or newest, it returns today only. A date after today
-  is refused. A range can span 366 days. Past 90 days it returns weekly
+- With no date, oldest or newest, it returns today only. When today has no
+  HRV, resting HR or sleep yet, the text says it has not synced and
+  last_synced_day holds the latest of the 7 days before that has: give its
+  date, and do not call it last night. A date after today is refused. A range can span 366 days. Past 90 days it returns weekly
   averages (Monday start, with the day count) in weeks instead of daily rows
   in days. Weeks carry HRV, resting HR, sleep, weight, VO2max, steps and
   the scores, but no
@@ -110,8 +112,11 @@ export interface WellnessDayEntry {
   comments: string | null;
 }
 
-/** Maps one raw intervals.icu wellness record to the compact entry. Exported for direct testing. */
-export function mapWellnessDay(w: IntervalsWellness): WellnessDayEntry {
+/**
+ * Maps one raw intervals.icu wellness record to the compact entry, with HRV
+ * as recorded. Averages read these; {@link mapWellnessDay} is the entry to show.
+ */
+function mapUnroundedDay(w: IntervalsWellness): WellnessDayEntry {
   // CTL/ATL/TSB come from `ctlAtlTsb`, the one home get-fitness-trend reads
   // its wellness series through too. A day with only one of CTL or ATL still
   // reports it, with no TSB.
@@ -143,6 +148,50 @@ export function mapWellnessDay(w: IntervalsWellness): WellnessDayEntry {
     respiration: w.respiration ?? null,
     comments: w.comments ?? null,
   };
+}
+
+/** HRV to 1 decimal; intervals.icu sends up to 6. */
+function roundHrv(d: WellnessDayEntry): WellnessDayEntry {
+  return {
+    ...d,
+    hrv_sdnn_ms: d.hrv_sdnn_ms != null ? round(d.hrv_sdnn_ms, 1) : null,
+    hrv_rmssd_ms: d.hrv_rmssd_ms != null ? round(d.hrv_rmssd_ms, 1) : null,
+  };
+}
+
+/** Maps one raw intervals.icu wellness record to the entry a tool returns. */
+export function mapWellnessDay(w: IntervalsWellness): WellnessDayEntry {
+  return roundHrv(mapUnroundedDay(w));
+}
+
+/** How far before today {@link lastSyncedDay} looks. */
+const SYNC_LOOKBACK_DAYS = 7;
+
+/**
+ * Whether the device's night has reached intervals.icu: any of HRV, resting
+ * HR or sleep. The row exists before that, with CTL/ATL (docs/api-notes.md),
+ * and a logged score or comment does not count.
+ */
+export function isWellnessSynced(day: WellnessDayEntry | undefined): boolean {
+  return (
+    day != null &&
+    (day.hrv_rmssd_ms != null ||
+      day.hrv_sdnn_ms != null ||
+      day.resting_hr != null ||
+      day.sleep_hours != null)
+  );
+}
+
+/** The latest synced day in the 7 days before `today`, from `days` newest first. */
+export function lastSyncedDay(
+  days: WellnessDayEntry[],
+  today: string,
+): WellnessDayEntry | null {
+  const from = addDays(today, -SYNC_LOOKBACK_DAYS);
+  return (
+    days.find((d) => d.date < today && d.date >= from && isWellnessSynced(d)) ??
+    null
+  );
 }
 
 /** The subjective 1 to 4 scores plus readiness, averaged per week. */
@@ -179,6 +228,11 @@ export interface WellnessResponse {
   };
   hrv_note: string;
   days: WellnessDayEntry[];
+  /**
+   * Set only on a one-day read of today that has not synced: the latest day
+   * of the 7 before it that has, or null when none has.
+   */
+  last_synced_day?: WellnessDayEntry | null;
   /** Set with `weeks` when the range is past 90 days; `days` is then empty. */
   granularity?: "weekly";
   weeks?: WellnessWeekEntry[];
@@ -245,6 +299,14 @@ function buildHrvNote(days: WellnessDayEntry[]): string {
   return "No HRV recorded.";
 }
 
+/** hrv_note for a today that has not synced: no HRV yet is not "none recorded". */
+function buildUnsyncedHrvNote(lastSynced: WellnessDayEntry | null): string {
+  const note = "Today has not synced yet, so it has no HRV.";
+  return lastSynced?.hrv_rmssd_ms != null || lastSynced?.hrv_sdnn_ms != null
+    ? `${note} In last_synced_day: ${buildHrvNote([lastSynced])}`
+    : note;
+}
+
 /** "soreness 3 (High)": the score with the web app's label for it. */
 export function formatScore(score: WellnessScore, value: number): string {
   const label = wellnessScoreLabel(score, value);
@@ -294,6 +356,26 @@ function formatWellnessDayBlock(d: WellnessDayEntry): string {
   if (d.comments) lines.push(`Comments: ${d.comments}`);
 
   return lines.join("\n");
+}
+
+/**
+ * A today that has not synced: says so first, then what today does have
+ * (load, a logged score), then the latest day that has synced, by its date.
+ */
+function formatUnsyncedToday(
+  today: string,
+  day: WellnessDayEntry | undefined,
+  lastSynced: WellnessDayEntry | null,
+): string {
+  const missing = `Today (${today}) has not synced yet: it has no HRV, resting HR or sleep.`;
+  const blocks = [
+    lastSynced
+      ? `${missing} The latest day with any of them is ${lastSynced.date}; its values are for that date, not today.`
+      : `${missing} None of the ${SYNC_LOOKBACK_DAYS} days before it has any of them.`,
+  ];
+  if (day) blocks.push(formatWellnessDayBlock(day));
+  if (lastSynced) blocks.push(formatWellnessDayBlock(lastSynced));
+  return blocks.join("\n\n");
 }
 
 function formatWellnessLine(d: WellnessDayEntry): string {
@@ -356,7 +438,7 @@ function formatWellnessAverages(days: WellnessDayEntry[]): string {
 }
 
 /**
- * Builds the tool's text response. `allDays` is every day read, newest
+ * Builds the tool's text response. `allDays` is every day in range, newest
  * first; `response.days` may hold only the newest of them (the response
  * budget), and the averages still cover them all. Exported for direct testing.
  */
@@ -376,6 +458,8 @@ export function formatWellnessText(
 
   if (oldest === newest) {
     const day = days[0];
+    if (response.last_synced_day !== undefined)
+      return formatUnsyncedToday(newest, day, response.last_synced_day);
     return day
       ? formatWellnessDayBlock(day)
       : `No wellness data for ${oldest}.`;
@@ -432,9 +516,10 @@ export function resolveWellnessRange({
 }
 
 /**
- * Reads and maps one range: `days` is every day read, newest first, and
- * `response` the whole get-wellness payload (weekly past 90 days), before
- * any response-budget cut. The one home get-wellness and the wellness-trend
+ * Reads and maps one range: `days` is every day in it, newest first, with HRV
+ * unrounded for averages, and `response` the whole get-wellness payload
+ * (weekly past 90 days), before any response-budget cut. A one-day read of
+ * today starts 7 days earlier in the same request, for `last_synced_day`. The one home get-wellness and the wellness-trend
  * app build their numbers from, so the chart and the text cannot disagree.
  */
 export async function loadWellness(
@@ -444,10 +529,17 @@ export async function loadWellness(
   progress: ReportProgress = NO_PROGRESS,
 ): Promise<{ response: WellnessResponse; days: WellnessDayEntry[] }> {
   progress(`Fetching wellness ${oldest} to ${newest}`);
-  const records = await getWellnessClient(apiKey, { oldest, newest });
-  const days = records
-    .map(mapWellnessDay)
+  const todayOnly = oldest === newest && newest === todayLocal(getTimeZone());
+  const records = await getWellnessClient(apiKey, {
+    oldest: todayOnly ? addDays(oldest, -SYNC_LOOKBACK_DAYS) : oldest,
+    newest,
+  });
+  const read = records
+    .map(mapUnroundedDay)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const days = read.filter((d) => d.date >= oldest && d.date <= newest);
+  const unsynced = todayOnly && !isWellnessSynced(days[0]);
+  const synced = unsynced ? lastSyncedDay(read, newest) : null;
 
   const weekly = daysBetween(oldest, newest) + 1 > DAILY_MAX_DAYS;
   const response: WellnessResponse = {
@@ -462,8 +554,9 @@ export async function loadWellness(
       spo2: "%",
       respiration: "breaths/min",
     },
-    hrv_note: buildHrvNote(days),
-    days: weekly ? [] : days,
+    hrv_note: unsynced ? buildUnsyncedHrvNote(synced) : buildHrvNote(days),
+    days: weekly ? [] : days.map(roundHrv),
+    ...(unsynced && { last_synced_day: synced && roundHrv(synced) }),
     ...(weekly && {
       granularity: "weekly" as const,
       weeks: aggregateWellnessWeeks(days),
@@ -513,7 +606,7 @@ export const getWellnessTool = {
       const { text, structured } = weekly
         ? { text: formatWellnessText(response), structured: response }
         : fitListToBudget(days.length, (n) => {
-            const shown = { ...response, days: days.slice(0, n) };
+            const shown = { ...response, days: response.days.slice(0, n) };
             return { text: formatWellnessText(shown, days), structured: shown };
           });
 

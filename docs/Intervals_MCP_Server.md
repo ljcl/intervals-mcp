@@ -353,6 +353,17 @@ For a chart of the same numbers, use `view-fitness-trend`,
   are too low from that date. Say so before you explain a drop, and do not
   estimate the missing load.
 
+### Last night, and how recovered I am
+
+`get-wellness` with no date reads today. The record for a date holds the
+night that ended on it.
+
+- When the text says that today has not synced yet, say so. It is not a night
+  with no data. Give `last_synced_day` with its date, and do not call it last
+  night.
+- A score the athlete logged today still shows, since it does not come from
+  the device.
+
 ### The plan, against what was done
 
 `get-planned-workouts` reads the workouts on the intervals.icu calendar and

@@ -4,6 +4,9 @@ import { getWellness, type IntervalsWellness } from "../intervalsClient";
 import {
   formatWellnessText,
   getWellnessTool,
+  isWellnessSynced,
+  lastSyncedDay,
+  loadWellness,
   mapWellnessDay,
 } from "./getWellness";
 
@@ -33,7 +36,7 @@ describe("mapWellnessDay", () => {
     const day = mapWellnessDay(byId("2026-09-10"));
 
     expect(day.date).toBe("2026-09-10");
-    expect(day.hrv_sdnn_ms).toBeCloseTo(40.37);
+    expect(day.hrv_sdnn_ms).toBe(40.4);
     expect(day.hrv_rmssd_ms).toBeNull();
     expect(day.resting_hr).toBe(54);
     // 26934 s / 3600 = 7.4817, rounds to 7.5 h
@@ -299,8 +302,9 @@ describe("getWellnessTool.execute", () => {
 
     const result = await getWellnessTool.execute({}, "key");
 
-    expect(mockedGetWellness).toHaveBeenCalledWith("key", {
-      oldest: "2026-09-24",
+    // The 7 days before today, for last_synced_day, in the same request.
+    expect(mockedGetWellness).toHaveBeenCalledExactlyOnceWith("key", {
+      oldest: "2026-09-17",
       newest: "2026-09-24",
     });
     expect(result.structuredContent?.oldest).toBe("2026-09-24");
@@ -435,8 +439,9 @@ describe("getWellnessTool.execute", () => {
 
     const result = await getWellnessTool.execute({ date: "2026-09-24" }, "key");
 
-    expect(mockedGetWellness).toHaveBeenCalledWith("key", {
-      oldest: "2026-09-24",
+    // The 7 days before today, for last_synced_day, in the same request.
+    expect(mockedGetWellness).toHaveBeenCalledExactlyOnceWith("key", {
+      oldest: "2026-09-17",
       newest: "2026-09-24",
     });
     expect(result.structuredContent?.count).toBe(1);
@@ -446,14 +451,14 @@ describe("getWellnessTool.execute", () => {
     // intervals.icu sends these unrounded.
     mockedGetWellness.mockResolvedValueOnce([
       {
-        id: "2026-09-24",
+        id: "2026-09-23",
         ctl: 41.0412345,
         atl: 30.9587654,
         rampRate: -2.6512345,
       } as IntervalsWellness,
     ]);
 
-    const result = await getWellnessTool.execute({ date: "2026-09-24" }, "key");
+    const result = await getWellnessTool.execute({ date: "2026-09-23" }, "key");
 
     // tsb comes from the unrounded values: 10.08 rounds to 10.1, where the
     // rounded 41.0 - 31.0 would give 10.0.
@@ -464,8 +469,151 @@ describe("getWellnessTool.execute", () => {
       ramp_rate: -2.7,
     });
     expect(result.content[0]?.text).toBe(
-      "Wellness 2026-09-24\nCTL 41.0, ATL 31.0, TSB 10.1, ramp -2.7",
+      "Wellness 2026-09-23\nCTL 41.0, ATL 31.0, TSB 10.1, ramp -2.7",
     );
+  });
+});
+
+describe("isWellnessSynced and lastSyncedDay", () => {
+  const day = (w: Partial<IntervalsWellness> & { id: string }) =>
+    mapWellnessDay(w as IntervalsWellness);
+
+  it.each([
+    [{ hrv: 50 }, true],
+    [{ hrvSDNN: 40 }, true],
+    [{ restingHR: 50 }, true],
+    [{ sleepSecs: 27000 }, true],
+    [{ ctl: 40, atl: 30, steps: 100, weight: 70 }, false],
+    [{ soreness: 3, comments: "tired" }, false],
+  ])("%o is synced: %s", (fields, synced) => {
+    expect(isWellnessSynced(day({ id: "2026-09-24", ...fields }))).toBe(synced);
+  });
+
+  it("no record is not synced", () => {
+    expect(isWellnessSynced(undefined)).toBe(false);
+  });
+
+  it("looks at the 7 days before today and no further", () => {
+    const at = (id: string) => [day({ id, restingHR: 50 })];
+    expect(lastSyncedDay(at("2026-09-24"), "2026-09-24")).toBeNull();
+    expect(lastSyncedDay(at("2026-09-17"), "2026-09-24")?.date).toBe(
+      "2026-09-17",
+    );
+    expect(lastSyncedDay(at("2026-09-16"), "2026-09-24")).toBeNull();
+  });
+});
+
+describe("getWellnessTool.execute when today has not synced (#590)", () => {
+  const TODAY = "2026-09-24";
+
+  beforeEach(() => {
+    mockedGetWellness.mockReset();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function run(
+    records: (Partial<IntervalsWellness> & { id: string })[],
+    args: { date?: string; oldest?: string; newest?: string } = {},
+  ) {
+    mockedGetWellness.mockResolvedValueOnce(records as IntervalsWellness[]);
+    const result = await getWellnessTool.execute(args, "key");
+    expect(mockedGetWellness).toHaveBeenCalledTimes(1);
+    return {
+      text: result.content[0]?.text ?? "",
+      data: result.structuredContent!,
+    };
+  }
+
+  it("says so and gives the latest synced day by its date", async () => {
+    const { text, data } = await run([
+      { id: "2026-09-21", restingHR: 52 },
+      { id: "2026-09-22", hrvSDNN: 41.23456, restingHR: 51, sleepSecs: 27000 },
+      { id: "2026-09-23", ctl: 41, atl: 36 },
+      { id: TODAY, ctl: 40, atl: 35 },
+    ]);
+
+    expect(text).toBe(
+      [
+        "Today (2026-09-24) has not synced yet: it has no HRV, resting HR or sleep. The latest day with any of them is 2026-09-22; its values are for that date, not today.",
+        "Wellness 2026-09-24\nCTL 40.0, ATL 35.0, TSB 5.0",
+        "Wellness 2026-09-22\nHRV SDNN 41.2 ms, resting HR 51, sleep 7.5 h",
+      ].join("\n\n"),
+    );
+    expect(text.toLowerCase()).not.toContain("last night");
+    expect(data.days.map((d) => d.date)).toEqual([TODAY]);
+    expect(data.count).toBe(1);
+    expect(data.last_synced_day).toMatchObject({
+      date: "2026-09-22",
+      hrv_sdnn_ms: 41.2,
+    });
+    expect(data.hrv_note).toContain("Today has not synced yet");
+    expect(data.hrv_note).toContain("Do not compare SDNN");
+  });
+
+  it("a day with only a logged score and comment is not synced, and still shows them", async () => {
+    const { text, data } = await run([
+      { id: "2026-09-23", restingHR: 50 },
+      { id: TODAY, soreness: 3, comments: "heavy legs" },
+    ]);
+    expect(text).toContain("has not synced yet");
+    expect(text).toContain("soreness 3 (High)");
+    expect(text).toContain("Comments: heavy legs");
+    expect(data.last_synced_day?.date).toBe("2026-09-23");
+    expect(data.hrv_note).toBe("Today has not synced yet, so it has no HRV.");
+  });
+
+  it("says when none of the 7 days before has synced either", async () => {
+    const { text, data } = await run([{ id: "2026-09-20", ctl: 40, atl: 35 }]);
+    expect(text).toBe(
+      "Today (2026-09-24) has not synced yet: it has no HRV, resting HR or sleep. None of the 7 days before it has any of them.",
+    );
+    expect(data.days).toEqual([]);
+    expect(data.last_synced_day).toBeNull();
+  });
+
+  it("a today with one of the three is synced: no last_synced_day", async () => {
+    const { text, data } = await run([
+      { id: "2026-09-23", hrvSDNN: 40 },
+      { id: TODAY, sleepSecs: 27000 },
+    ]);
+    expect(text).toBe("Wellness 2026-09-24\nsleep 7.5 h");
+    expect(data).not.toHaveProperty("last_synced_day");
+  });
+
+  it("a past date with no record keeps its no-data text", async () => {
+    const { text, data } = await run([], { date: "2026-09-20" });
+    expect(text).toBe("No wellness data for 2026-09-20.");
+    expect(data).not.toHaveProperty("last_synced_day");
+  });
+
+  it("a range to today keeps its rows alone", async () => {
+    const { data } = await run([{ id: TODAY, ctl: 40, atl: 35 }], {
+      oldest: "2026-09-20",
+      newest: TODAY,
+    });
+    expect(data).not.toHaveProperty("last_synced_day");
+  });
+});
+
+describe("loadWellness HRV rounding", () => {
+  it("rounds each day to 1 decimal and averages the recorded values", async () => {
+    mockedGetWellness.mockReset();
+    mockedGetWellness.mockResolvedValueOnce([
+      { id: "2026-09-22", hrvSDNN: 40.04 },
+      { id: "2026-09-23", hrvSDNN: 40.14 },
+    ] as IntervalsWellness[]);
+    const { response, days } = await loadWellness(
+      "key",
+      "2026-09-22",
+      "2026-09-23",
+    );
+    expect(response.days.map((d) => d.hrv_sdnn_ms)).toEqual([40.1, 40]);
+    expect(days.map((d) => d.hrv_sdnn_ms)).toEqual([40.14, 40.04]);
   });
 });
 

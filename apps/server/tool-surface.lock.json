@@ -29,7 +29,7 @@
     "get-split-analysis": "aa9893792c3b38f9",
     "get-training-load": "6a4965120d0be760",
     "get-training-load-data": "72ff2617bce52435",
-    "get-wellness": "74fb880364ba0978",
+    "get-wellness": "29c5310bd551cfb9",
     "get-wellness-trend-data": "0f9b065152c10bb5",
     "list-activities": "cc61c6c44f07fa01",
     "list-corridors": "e55c1e9a15e4acba",
@@ -40,7 +40,7 @@
     "suggest-run-route": "fca2acdd53c0f531",
     "update-activity": "6c27bb1796ec14cb",
     "update-gear": "ab44fd4ec7630892",
-    "update-wellness": "fb1f39136204d6a5",
+    "update-wellness": "ab7dbd81a88eae6c",
     "view-activity-chart": "41995aec27b31574",
     "view-activity-zones": "8ac2aae5ae2cc79d",
     "view-cadence-trends": "2a723ba07f2cfe97",
@@ -49,6 +49,6 @@
     "view-route-map": "76e205b4617e4eb7",
     "view-route-suggestions": "e97868b31c86c5b9",
     "view-training-load": "60beef127ffa794a",
-    "view-wellness": "60d8e8b83b820e57"
+    "view-wellness": "0ce71ec23062949c"
   }
 }
