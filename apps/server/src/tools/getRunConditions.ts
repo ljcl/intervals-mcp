@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { formatWeatherLine } from "../activityWeather";
+import { airLowText, airText } from "../airQuality";
 import { CallCancelledError } from "../callScope";
 import { getTimeZone } from "../config";
 import { formatSigned } from "../formatters";
@@ -7,6 +8,7 @@ import {
   DEFAULT_EARLIEST_START,
   DEFAULT_LATEST_START,
   loadRecentRunComparison,
+  loadRunAirQuality,
   loadRunConditions,
   type RecentRunComparison,
 } from "../loadRunConditions";
@@ -28,7 +30,7 @@ const name = "get-run-conditions";
 const description = `
 Finds the best time to run from the weather forecast. Use it for "when should
 I run tomorrow to beat the heat?", "will it rain on my long run?", "how hot
-will it be this evening?" or "what is the forecast for Sunday's run?".
+will it be this evening?", "is it too smoky to run?" or "do I need sunscreen?".
 
 It ranks the start times of one day for the next planned run that is not done,
 or for durationMin. Each time has the worst temperature, feels-like, dew
@@ -50,6 +52,9 @@ Notes:
   status and message say so. That is not an error.
 - On a hot or humid day it says to run by effort. It gives no pace for the
   heat, so do not work one out.
+- Smoke (PM2.5), ozone and UV come from a coarse model and never change the
+  order. air_quality.status off means that this server does not read them: say
+  so when asked. Never say that the air is safe.
 - It suggests a time and never changes the plan.
 `;
 
@@ -122,6 +127,7 @@ function windowLine(w: RunConditionsResponse["windows"][number]): string {
       value("wind up to", w.wind_max_kmh, "km/h"),
       value("gusts up to", w.gust_max_kmh, "km/h"),
       w.daylight && (DAYLIGHT_TEXT[w.daylight] ?? null),
+      ...airText(w),
     ],
   )}`;
 }
@@ -180,6 +186,7 @@ function renderText(r: RunConditionsResponse): string {
       `Best time. ${windowLine(best)}`,
     );
     if (r.heat_note) lines.push(r.heat_note);
+    lines.push(...r.air_quality.notes);
     if (rest.length > 0)
       lines.push(
         "",
@@ -187,6 +194,12 @@ function renderText(r: RunConditionsResponse): string {
         ...rest.map((w, i) => `${i + 2}. ${windowLine(w)}`),
       );
     lines.push("", `Order: ${r.ranking}`);
+    const { message, caveat, attribution } = r.air_quality;
+    lines.push(
+      ...[message, airLowText(r.windows), caveat, attribution].filter(
+        (line) => line !== null,
+      ),
+    );
   }
   if (r.day) lines.push(dayLine(r.day));
   if (!best && r.heat_note) lines.push(r.heat_note);
@@ -234,7 +247,7 @@ export const getRunConditionsTool = {
     }
 
     try {
-      const conditions = await loadRunConditions(
+      const { area, ...conditions } = await loadRunConditions(
         apiKey,
         { ...input, date, now },
         progress,
@@ -242,10 +255,10 @@ export const getRunConditionsTool = {
       const { windows, day, warnings, duration_min } = conditions;
       const best = windows[0];
 
-      let recentRun: RecentRunComparison | null = null;
-      if (best && duration_min !== null) {
+      const recentRunRead = async (): Promise<RecentRunComparison | null> => {
+        if (!best || duration_min === null) return null;
         try {
-          recentRun = await loadRecentRunComparison(
+          return await loadRecentRunComparison(
             apiKey,
             best,
             duration_min,
@@ -260,14 +273,19 @@ export const getRunConditionsTool = {
           warnings.push(
             `No recent run to compare with: the activities could not be read (${unavailableReason(error)}).`,
           );
+          return null;
         }
-      }
+      };
+      const [recentRun, air] = await Promise.all([
+        recentRunRead(),
+        loadRunAirQuality({ ...conditions, area }, progress),
+      ]);
 
       const structured: RunConditionsResponse = {
         ...conditions,
         step_hours: FORECAST_STEP_HOURS,
         ranking: RANKING_RULE,
-        windows: windows.map((w) => w.window),
+        windows: windows.map((w, i) => ({ ...w.window, ...air.values[i]! })),
         heat_note: best
           ? heatNote(
               "The best time",
@@ -276,12 +294,14 @@ export const getRunConditionsTool = {
             )
           : // The daily dew point reads too high, so only the feels-like counts.
             heatNote("The day", day?.feels_like_day_c ?? null, null),
+        air_quality: air.report,
         recent_run: recentRun,
         units: {
           temperature: "°C",
           wind: "km/h",
           precipitation: "mm",
           duration: "min",
+          air: "µg/m³",
         },
       };
       warnOnSchemaDrift(name, RunConditionsOutputSchema, structured);

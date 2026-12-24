@@ -90,6 +90,12 @@
           "format": "string"
         },
         {
+          "name": "AIR_QUALITY",
+          "description": "on adds smoke (PM2.5), ozone and UV to get-run-conditions from Open-Meteo, which gets the forecast location rounded to 0.1 degrees; default off",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
           "name": "STATIC_MAP_TILE_URL",
           "description": "Raster tiles ({z}/{x}/{y} PNG URL) under the map picture for clients without MCP Apps; default OpenStreetMap's, none for no basemap",
           "isRequired": false,

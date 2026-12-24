@@ -20,6 +20,7 @@ rate limits, and endpoint security. For the code behind these see
 | `DATA_DIR` | No | Directory for stored routes (`stitch-route`, `amend-route`, and the routes `suggest-run-route` generates). With `TRACK_INDEX` on, run tracks too. Default `./data`; the image sets `/data`, which `docker-compose.yml` mounts as the named volume `route-data` |
 | `ROUTE_RETENTION_DAYS` | No | Days a stored route that is not read or changed is kept, 1-3650 (default 30). A suggested route nobody used is kept 3 days. A bad value stops startup |
 | `TRACK_INDEX` | No | `on` keeps a simplified track of every outdoor run in `<DATA_DIR>/tracks`, so same-route matching, corridor counts, corridor efforts and the run heatmap cover the whole history instead of the last 40 runs. Default `off`: the files are a full location history. Any other value stops startup. See [Track index](#track-index) |
+| `AIR_QUALITY` | No | `on` adds smoke (PM2.5), ozone and UV to `get-run-conditions`, from Open-Meteo. Default `off`, which sends nothing. When `on`, each read sends the forecast location, rounded to 0.1 degrees. Any other value stops startup. See [Air quality](#air-quality) |
 | `STATIC_MAP_TILE_URL` | No | Raster tiles under the map picture `view-route-map` or `view-run-heatmap` gives a client without MCP Apps: an http(s) URL with `{z}`, `{x}` and `{y}` of 256-pixel PNG tiles. Unset: OpenStreetMap's `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. `none` (or `off`): no basemap, and the server sends no tile requests. Any other value stops startup. See [Map tiles](#map-tiles) |
 | `STATIC_MAP_ATTRIBUTION` | No | The tiles' attribution, which the tool text gives with the picture. Default `© OpenStreetMap contributors`; set it when `STATIC_MAP_TILE_URL` names another provider |
 | `PUBLIC_URL` | No | Public URL, e.g. `https://your-machine.tail1234.ts.net` (a trailing `/mcp` is ignored). The base of `export-route` download links: unset, `export-route` gives no download link, only the resource link. Warns at startup when `/mcp` is exposed without `MCP_AUTH_TOKEN`, and its host is allowed as a browser `Origin` on `/mcp` besides localhost |
@@ -30,7 +31,8 @@ The server checks its configuration before it listens. Each of these prints
 one line that names the variable: a missing `INTERVALS_API_KEY`, a `TZ` that
 `Intl` does not know, a `PORT` outside 1-65535, a malformed
 `INTERVALS_ATHLETE_ID`, a `ROUTE_RETENTION_DAYS` that is not a whole number
-from 1 to 3650, a `TRACK_INDEX` that is neither `on` nor `off`, and an `MCP_AUTH_TOKEN` with surrounding whitespace.
+from 1 to 3650, a `TRACK_INDEX` or
+`AIR_QUALITY` that is neither `on` nor `off`, and an `MCP_AUTH_TOKEN` with surrounding whitespace.
 The server reports all of them at once and exits with code 1. A token shorter
 than 32 characters only logs a `WARNING`.
 
@@ -371,6 +373,32 @@ OpenStreetMap's standard tiles (`tile.openstreetmap.org`).
   and the text says the tiles could not be loaded. The tool call does not
   fail.
 
+## Air quality
+
+With `AIR_QUALITY=on`, `get-run-conditions` reads hourly PM2.5, ozone and UV index
+from [Open-Meteo](https://open-meteo.com/en/docs/air-quality-api). Off by default:
+the server then sends it nothing.
+
+- **What leaves the server.** The coordinates of the intervals.icu forecast
+  location, rounded to 0.1 degrees (about 11 km), and the names of the fields.
+  No name, no athlete id, no exact point. Open-Meteo also sees this server's IP
+  address, and says that it keeps logs, coordinates included, for up to 90 days
+  ([terms](https://open-meteo.com/en/terms)). A deployment that limits outbound
+  hosts must allow `air-quality-api.open-meteo.com`.
+- **When.** Only when a call has start times to rank. An answer is kept in
+  memory for an hour. `get-daily-brief` never reads it.
+- **Terms.** The free API needs no key and is for non-commercial use, under
+  10,000 calls a day. The data is CC BY 4.0, so the tool text credits Open-Meteo
+  and the Copernicus Atmosphere Monitoring Service. Keep that credit when you
+  show the values.
+- **Limits.** The model is about 45 km and 3-hourly outside Europe (11 km and
+  hourly in Europe) and ends after about 4 days. It can miss local smoke. It has
+  not been compared with station data here, so use official local readings on a
+  smoky day.
+- **Failures.** An attempt has 2 s, with one retry, so a call waits at most 5 s.
+  After that the values are null, the text says why, and the call does not fail. The
+  failure is remembered for a minute, so repeat calls do not wait again.
+
 ## Securing the endpoint
 
 A tunnel makes `/mcp` reachable by anyone who discovers the URL — including
@@ -471,8 +499,10 @@ It is `null` today, since intervals.icu sends none.
 ## Route suggestions and third parties
 
 `suggest-run-route`, `view-route-suggestions`, `stitch-route` and
-`amend-route` are the only tools that talk to anything but intervals.icu.
-What leaves the server:
+`amend-route` are the only tools that send a route or a place to a third party.
+The others that talk to anything but intervals.icu are the map pictures
+([Map tiles](#map-tiles)) and, when it is on, `get-run-conditions`
+([Air quality](#air-quality)). What leaves the server for the route tools:
 
 - OpenRouteService (`api.heigit.org`; the old `api.openrouteservice.org`
   host was removed on 2026-11-24, #538) receives the start, end and via

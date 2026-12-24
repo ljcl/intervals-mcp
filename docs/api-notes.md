@@ -1188,7 +1188,8 @@ types only the location fields, so parse defensively. `runConditions.ts` and
   `GET /athlete/0/weather-config` returns the same location fields plus
   `enabled`. The forecast response has no `enabled`, although the spec types it.
 - Coordinates are only in `lat` and `lon` on the entry. `location` is a longer
-  place string that can be more precise than `label`. Keep `label`, drop the rest.
+  place string that can be more precise than `label`. Keep `label`, round
+  `lat` and `lon` to 0.1 degrees at the parse (for Open-Meteo only), drop the rest.
 - `daily` has 14 rows, today included. `hourly` has 40 rows in 3-hour steps
   (`mins` is always 180), so the last is 117 hours after the first.
 - There is no `dt`. A row's `id` is local wall-clock time with no offset:
@@ -1227,6 +1228,39 @@ types only the location fields, so parse defensively. `runConditions.ts` and
 - Not verified: several locations, a disabled one, none at all, a non-null
   `error`, a Fahrenheit account, a daylight saving change, and how often the later
   rows refresh. The location states need a `PUT` to test.
+
+## Open-Meteo air quality (2026-12-24, #597, docs and three live reads)
+
+`openMeteoClient.ts` is the reader, off unless `AIR_QUALITY` is on. Read live with
+two generic city points, one in Europe and one in North America, and one bad
+request.
+
+- `GET https://air-quality-api.open-meteo.com/v1/air-quality` with `latitude`,
+  `longitude`, `hourly=pm2_5,ozone,uv_index`, `timezone=auto` and
+  `forecast_days=7` (the most) gives 168 hours from 00:00 today. No key.
+- By default `hourly.time` is a local label that ignores a clock change in the
+  range. The reader sends `timeformat=unixtime` and labels each hour in the
+  answer's IANA `timezone`, as the docs advise. The intervals.icu rows may be in
+  the athlete's zone instead (not verified, see above), so the tool warns when the
+  two zones have another offset on the date.
+- PM2.5 and ozone are µg/m³ and the UV index has no unit. The docs say that each is
+  an instant value, not an average.
+- Hours past the end of the model are null, not left out: from 4.3 and 4.6 days
+  after the start of today in the two reads.
+- Outside Europe the model (CAMS global) is about 45 km and 3-hourly, new every
+  12 hours, so hourly values are smoothed. In Europe (CAMS ENSEMBLE) it is about
+  11 km and hourly, new every 24 hours.
+- An error is HTTP 400 with `{"error": true, "reason": "..."}`.
+- Terms: non-commercial use, under 10,000 calls a day, 5,000 an hour and 600 a
+  minute. CC BY 4.0, with credit to Open-Meteo and to CAMS.
+- The Atmosphere Data Store lists both CAMS datasets
+  ([global](https://ads.atmosphere.copernicus.eu/datasets/cams-global-atmospheric-composition-forecasts),
+  [European](https://ads.atmosphere.copernicus.eu/datasets/cams-europe-air-quality-forecasts))
+  under CC BY 4.0 (read 2026-12-24). The older Copernicus licence, which also asked
+  for a statement that the Commission and ECMWF are not responsible, is not the
+  one they name.
+- Not verified: how well it follows real smoke. Compare it with official station
+  data on a smoky day.
 
 ## OpenRouteService (route suggestions, verified 2026-11-03)
 

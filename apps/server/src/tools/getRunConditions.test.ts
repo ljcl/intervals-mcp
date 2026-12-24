@@ -12,6 +12,7 @@ import {
   listActivities,
   listPlannedWorkouts,
 } from "../intervalsClient";
+import { forgetAirQuality, openMeteoApi } from "../openMeteoClient";
 import { getRunConditionsTool } from "./getRunConditions";
 import { type RunConditionsOutputSchema } from "./outputs";
 
@@ -441,6 +442,180 @@ describe("get-run-conditions recent run", () => {
 
   it("stops when the call is cancelled", async () => {
     activities.mockRejectedValue(new CallCancelledError("cancelled"));
+    expect((await call(args)).isError).toBe(true);
+  });
+});
+
+describe("get-run-conditions air quality", () => {
+  const args = { date: "2031-03-05", durationMin: 60 };
+  /** The forecast with the point that the parse rounded. */
+  const placed = { ...forecast, lat: 12.3, lon: -45.7 };
+  /** Six days of hours: smoke until 12:00 each day, and sun in the middle. */
+  const airBody = (days = 6) => {
+    const time = Array.from(
+      { length: days * 24 },
+      (_, i) => Date.UTC(2031, 2, 3, i) / 1000,
+    );
+    const hours = time.map((_, i) => i % 24);
+    return {
+      timezone: "UTC",
+      hourly: {
+        time,
+        pm2_5: hours.map((h) => (h <= 12 ? 60 : 5)) as (number | null)[],
+        ozone: hours.map(() => 70),
+        uv_index: hours.map((h) => (h > 9 && h < 16 ? 8.6 : 0)),
+      },
+    };
+  };
+  const fetched = vi.fn<() => Promise<globalThis.Response>>();
+
+  beforeEach(() => {
+    forgetAirQuality();
+    fetched
+      .mockReset()
+      .mockImplementation(async () => globalThis.Response.json(airBody()));
+    vi.stubGlobal("fetch", fetched);
+    vi.stubEnv("AIR_QUALITY", "on");
+    forecasts.mockResolvedValue([placed]);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("sends nothing while it is off, and says off", async () => {
+    vi.stubEnv("AIR_QUALITY", "");
+    const { data, text } = await call(args);
+    expect(fetched).not.toHaveBeenCalled();
+    expect(data.air_quality).toEqual({
+      status: "off",
+      message: null,
+      notes: [],
+      caveat: null,
+      attribution: null,
+    });
+    expect(data.windows[0]).toMatchObject({
+      pm2_5_max_ug_m3: null,
+      ozone_max_ug_m3: null,
+      uv_index_max: null,
+    });
+    expect(text).not.toMatch(/Air quality|PM2\.5|UV/);
+  });
+
+  it("says smoke and sun beside the times, with the limits and the credit, and keeps the order", async () => {
+    vi.stubEnv("AIR_QUALITY", "off");
+    const off = await call(args);
+    vi.stubEnv("AIR_QUALITY", "on");
+    const { data, text } = await call(args);
+    const starts = (r: Response) => r.windows.map((w) => w.start_from);
+    expect(starts(data)).toEqual(starts(off.data));
+    expect(data.windows[0]).toMatchObject({
+      start_from: "05:00",
+      pm2_5_max_ug_m3: 60,
+      ozone_max_ug_m3: 70,
+      uv_index_max: 0,
+    });
+    expect(data.air_quality.status).toBe("ok");
+    expect(data.air_quality.message).toBeNull();
+    expect(data.air_quality.notes).toHaveLength(1);
+    expect(text).toMatch(
+      /Best time\. .*, PM2\.5 \(smoke or other fine dust\) up to 60 µg\/m³ \(very poor\)\n/,
+    );
+    expect(text).toContain(data.air_quality.notes[0]);
+    expect(text).toMatch(/Lower: start 21:00, up to 5 µg/);
+    expect(text).toContain("UV index up to 9 (very high)");
+    expect(text).toMatch(
+      /Under the first band .*: ozone up to 70 µg\/m³\.\nAir quality and UV are/,
+    );
+    expect(text).toContain("check the official local readings");
+    expect(text).toContain("https://open-meteo.com/, CC BY 4.0");
+    expect(text).toContain(
+      "Copernicus Atmosphere Monitoring Service information 2031",
+    );
+  });
+
+  it("never returns or logs the rounded point, also when the read fails", async () => {
+    const good = await call(args);
+    forgetAirQuality();
+    fetched.mockImplementation(async () =>
+      globalThis.Response.json({ reason: "latitude=12.3" }, { status: 400 }),
+    );
+    const failed = await call(args);
+    expect(failed.isError).toBeUndefined();
+    expect(failed.data.status).toBe("ok");
+    expect(failed.data.windows[0]?.pm2_5_max_ug_m3).toBeNull();
+    expect(failed.data.air_quality).toMatchObject({
+      status: "unavailable",
+      message:
+        "Air quality and UV could not be read: Open-Meteo answered HTTP 400.",
+    });
+    expect(failed.text).toContain(failed.data.air_quality.message);
+    for (const { data, text } of [good, failed])
+      expect(`${JSON.stringify(data)}${text}`).not.toMatch(
+        /latitude|"area"|"lat"|45\.7/,
+      );
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing without a point, or without ranked times", async () => {
+    forecasts.mockResolvedValue([{ ...placed, lat: null }]);
+    expect((await call(args)).text).toContain("gave no coordinates");
+    forecasts.mockResolvedValue([placed]);
+    const daily = await call({ date: "2031-03-14" });
+    expect(daily.data.air_quality.status).toBe("no_windows");
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it("says when the model ends before the times, or before some of them", async () => {
+    fetched.mockImplementation(async () =>
+      globalThis.Response.json(airBody(2)),
+    );
+    const none = await call(args);
+    expect(none.data.air_quality).toMatchObject({
+      status: "unavailable",
+      attribution: null,
+    });
+    expect(none.text).toContain("the model ends after about 4 days");
+    forgetAirQuality();
+    const partly = airBody();
+    partly.hourly.pm2_5 = partly.hourly.pm2_5.map((v, i) =>
+      i < 60 ? v : null,
+    );
+    fetched.mockImplementation(async () => globalThis.Response.json(partly));
+    const some = await call(args);
+    expect(some.data.air_quality.status).toBe("ok");
+    expect(some.text).toContain("Some times have no value for PM2.5");
+  });
+
+  it("warns when the forecast location is in another time zone", async () => {
+    fetched.mockImplementation(async () =>
+      globalThis.Response.json({ ...airBody(), timezone: "Asia/Kolkata" }),
+    );
+    const { data, text } = await call(args);
+    expect(data.air_quality.status).toBe("ok");
+    expect(data.air_quality.message).toContain("5.5 h off these start times");
+    expect(text).toContain(data.air_quality.message);
+    expect(`${JSON.stringify(data)}${text}`).not.toContain("Kolkata");
+  });
+
+  it("reads the air beside the activities, not after them", async () => {
+    let listed!: (rows: IntervalsActivity[]) => void;
+    activities.mockReturnValue(
+      new Promise((resolve) => {
+        listed = resolve;
+      }),
+    );
+    const pending = call(args);
+    await vi.waitFor(() => expect(activities).toHaveBeenCalled());
+    await vi.waitFor(() => expect(fetched).toHaveBeenCalled());
+    listed([]);
+    expect((await pending).data.air_quality.status).toBe("ok");
+  });
+
+  it("stops when the call is cancelled", async () => {
+    vi.spyOn(openMeteoApi, "get").mockRejectedValue(
+      new CallCancelledError("cancelled"),
+    );
     expect((await call(args)).isError).toBe(true);
   });
 });
