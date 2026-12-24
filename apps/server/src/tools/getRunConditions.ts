@@ -14,6 +14,7 @@ import { NO_PROGRESS, type ReportProgress } from "../progress";
 import {
   FORECAST_STEP_HOURS,
   type ForecastDaySummary,
+  feelsLikeText,
   heatNote,
   RANKING_RULE,
 } from "../runConditions";
@@ -99,10 +100,10 @@ export const DAYLIGHT_TEXT: Record<string, string> = {
 };
 
 function windowLine(w: RunConditionsResponse["windows"][number]): string {
+  const extremes = feelsLikeText(w);
   const feels =
-    w.feels_like_max_c === null
-      ? null
-      : `feels like up to ${w.feels_like_max_c} °C (${range(w.feels_like_start_from_c, w.feels_like_start_to_c)} at the start, ${range(w.feels_like_end_from_c, w.feels_like_end_to_c)} at the end)`;
+    extremes &&
+    `${extremes} (${range(w.feels_like_start_from_c, w.feels_like_start_to_c)} at the start, ${range(w.feels_like_end_from_c, w.feels_like_end_to_c)} at the end)`;
   const rain =
     w.rain_max_mm_per_3h === null
       ? "rain unknown"

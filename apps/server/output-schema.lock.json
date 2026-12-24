@@ -823,6 +823,7 @@
       "best_time.duration_min: number",
       "best_time.event_id: number",
       "best_time.feels_like_max_c: null number",
+      "best_time.feels_like_min_c: null number",
       "best_time.gust_max_kmh: null number",
       "best_time.heat_note: null string",
       "best_time.location: null string",
