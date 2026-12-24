@@ -122,6 +122,136 @@ export const AthleteStatsOutputSchema = z.object({
 });
 export type AthleteStatsOutput = z.infer<typeof AthleteStatsOutputSchema>;
 
+// ---------- get-running-recap ----------
+const RecapRunSchema = z.object({
+  id: z.string(),
+  date: z.string(),
+  name: z.string(),
+  distance_km: z.number(),
+  moving_time_s: z.number().int(),
+  elevation_gain_m: z.number(),
+});
+const StreakSchema = z.object({
+  length: z.number().int(),
+  first: z.string(),
+  last: z.string(),
+});
+export const RunningRecapOutputSchema = z.object({
+  period: z.object({
+    oldest: z.string(),
+    newest: z.string(),
+    read_through: z
+      .string()
+      .describe("Last day read: newest, or today while unfinished"),
+    finished: z
+      .boolean()
+      .describe("False when the period includes today or later days"),
+    days: z.number().int().describe("Days read, oldest to read_through"),
+    total_days: z.number().int().describe("Days in the whole period"),
+  }),
+  totals: RunTotalsSchema,
+  previous: z
+    .object({
+      oldest: z.string(),
+      newest: z.string(),
+      days: z.number().int(),
+      totals: RunTotalsSchema,
+    })
+    .describe(
+      "The period before. While the period is unfinished, only its first days: as many as have been read, or all of it when it is shorter",
+    ),
+  months: z
+    .array(
+      RunTotalsSchema.extend({
+        month: z.string().describe("YYYY-MM"),
+        oldest: z.string(),
+        newest: z.string(),
+        complete: z
+          .boolean()
+          .describe(
+            "False for a month cut by the edge of the period, or not over yet",
+          ),
+      }),
+    )
+    .describe(
+      "Every calendar month up to read_through, oldest first. Zeros when it has no runs",
+    ),
+  biggest_month: z
+    .object({
+      by_distance: z.string().nullable(),
+      by_time: z.string().nullable(),
+    })
+    .describe("YYYY-MM; null with no runs"),
+  active_days: z.number().int().describe("Days with at least one run"),
+  longest_day_streak: StreakSchema.nullable().describe(
+    "Most days in a row with a run, inside the period",
+  ),
+  longest_week_streak: StreakSchema.nullable().describe(
+    "Most weeks in a row with a run, inside the period; first and last are Mondays",
+  ),
+  biggest_week: z
+    .object({
+      week_starting: z.string().describe("Monday"),
+      runs: z.number().int(),
+      distance_km: z.number(),
+      moving_time_s: z.number().int(),
+      complete: z
+        .boolean()
+        .describe(
+          "False for a week across the edge of the period, or not over yet: only its days inside are counted",
+        ),
+    })
+    .nullable()
+    .describe("The Monday to Sunday week with the most distance"),
+  longest_run: RecapRunSchema.nullable(),
+  hilliest_run: RecapRunSchema.nullable().describe(
+    "The run with the most elevation gain; null when no run has any",
+  ),
+  race_count: z.number().int(),
+  races: z
+    .array(RecapRunSchema)
+    .describe(
+      "Runs marked as a race in intervals.icu, newest first. Shorter than race_count when cut to fit the response",
+    ),
+  bests: z
+    .object({
+      efforts: z.array(
+        z.object({
+          distance: z.string(),
+          time_seconds: z.number(),
+          time_formatted: z.string(),
+          pace_min_per_km: z.string().nullable(),
+          date: z.string(),
+          activity_id: z.string(),
+          activity_name: z.string(),
+          race: z.boolean(),
+          all_time_best: z
+            .boolean()
+            .describe("True when no other run has a faster time, up to today"),
+          previous_time_seconds: z
+            .number()
+            .nullable()
+            .describe("The best time in the period before; null when none"),
+        }),
+      ),
+      missing: z
+        .array(z.string())
+        .describe("Distances with no time in the period"),
+    })
+    .nullable()
+    .describe(
+      "Best elapsed times set in the period at the standard distances. Null when they could not be read; warnings says why",
+    ),
+  warnings: z.array(z.string()),
+  units: z.object({
+    distance: z.literal("km"),
+    pace: z.literal("min/km"),
+    time: z.literal("s"),
+    elevation: z.literal("m"),
+  }),
+});
+export type RunningRecapOutput = z.infer<typeof RunningRecapOutputSchema>;
+
 // ---------- get-training-load ----------
 const TrainingActivitySchema = z.object({
   id: z.string(),

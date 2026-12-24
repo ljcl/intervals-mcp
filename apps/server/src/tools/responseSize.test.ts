@@ -448,6 +448,50 @@ const everyActivityType = () =>
  * coverage check below, so a new tool cannot skip the budget.
  */
 const CASES: Record<string, SizeCase[]> = {
+  "get-running-recap": [
+    {
+      label: "leap year, a race with a long name every day",
+      args: { oldest: "2024-01-01", newest: "2024-12-31" },
+      setup: () => {
+        vi.mocked(client.listActivities).mockImplementation(
+          async (_key, range) =>
+            activitiesIn(range).map((a) => ({
+              ...a,
+              type: "Run",
+              race: true,
+              name: "Club handicap race, second lap of the series ".repeat(3),
+            })),
+        );
+        const { list, activities } =
+          paceCurvesFixture as unknown as client.IntervalsAthletePaceCurves;
+        const ids = [
+          "all",
+          "r.2024-01-01.2024-12-31",
+          "r.2023-01-01.2023-12-31",
+        ];
+        vi.mocked(client.getAthletePaceCurves).mockResolvedValue({
+          list: ids.map((id) => ({ ...list[0]!, id })),
+          activities,
+        });
+      },
+      check: (result) => {
+        const sc = result.structuredContent as {
+          months: unknown[];
+          race_count: number;
+          races: unknown[];
+          bests: { efforts: unknown[] };
+        };
+        expect(sc.months).toHaveLength(12);
+        expect(sc.bests.efforts.length).toBeGreaterThan(5);
+        expect(sc.race_count).toBe(366);
+        expect(sc.races.length).toBeGreaterThan(20);
+        // The named call lists what was cut.
+        expect(result.content[0]?.text).toContain(
+          `Showing the newest ${sc.races.length}. For the rest, call list-activities with type "runs", race true, oldest 2024-01-01, newest 2024-12-31 and limit 200`,
+        );
+      },
+    },
+  ],
   "get-athlete-stats": [
     { label: "default", args: {} },
     {

@@ -149,6 +149,7 @@ import { getIntervalAnalysisTool } from "./tools/getIntervalAnalysis";
 import { getPlannedWorkoutsTool } from "./tools/getPlannedWorkouts";
 import { getRacePredictionTool } from "./tools/getRacePrediction";
 import { getRunningDynamicsTool } from "./tools/getRunningDynamics";
+import { getRunningRecapTool } from "./tools/getRunningRecap";
 import { getRunningSummaryTool } from "./tools/getRunningSummary";
 import { getSplitAnalysisTool } from "./tools/getSplitAnalysis";
 import { getTrainingLoadTool } from "./tools/getTrainingLoad";
@@ -598,6 +599,7 @@ interface ToolDef {
  */
 const TOOLS = [
   getAthleteStatsTool,
+  getRunningRecapTool,
   updateActivityTool,
   getActivityZonesTool,
   getActivityLapsTool,

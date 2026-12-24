@@ -32,6 +32,7 @@ describe("listPrompts", () => {
       "annotate-last-run",
       "race-readiness",
       "run-debrief",
+      "recap",
       "injury-check",
     ]);
     for (const prompt of prompts) {
@@ -219,6 +220,33 @@ describe("run-debrief", () => {
     expect(t).toContain('Use id "latest" (my most recent run).');
     expect(t).not.toContain("list-activities");
   });
+});
+
+describe("recap", () => {
+  it.each([
+    [undefined, "period=year"],
+    ["year", "period=year"],
+    ["2026", "period=year"],
+    ["month", "period=month"],
+    ["2026-10", "period=month"],
+    ["2025", "oldest=2025-01-01 and newest=2025-12-31"],
+    ["2024-02", "oldest=2024-02-01 and newest=2024-02-29"],
+    ["2025-12", "oldest=2025-12-01 and newest=2025-12-31"],
+  ])("period %s calls get-running-recap with %s", (period, call) => {
+    expect(text("recap", period ? { period } : {})).toContain(
+      `get-running-recap with ${call}:`,
+    );
+  });
+
+  it.each(["2026-11", "2027", "2026-13", "summer"])(
+    "refuses %s with Invalid Params",
+    (period) => {
+      expectInvalidParams(
+        () => getPrompt("recap", { period }, undefined, TODAY),
+        "period must be month, year",
+      );
+    },
+  );
 });
 
 describe("injury-check", () => {

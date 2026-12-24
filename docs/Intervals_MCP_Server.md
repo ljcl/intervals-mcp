@@ -20,7 +20,7 @@ for the write tools. The full per-tool schemas are in [tools.md](tools.md).
 
 - **Reading intervals.icu data** (skill `reading-intervals-data`): Use for the basics behind any answer from this intervals.icu server. Covers finding an activity id, the input names, which unit a number is in, which view tool opens a chart and how to change a chart that is open, why a chart has gaps, and why a change made on intervals.icu does not show here yet.
 - **Analysing a run** (skill `run-analysis`): Use to analyse one activity or to compare two. Covers the run summary, laps, splits, hills, intervals, aerobic decoupling, running dynamics, time in zones, raw streams and weather, which tool to call first and which analysis fits which session, and how to read moving time, zone bounds, other sports and similar sessions.
-- **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about today's planned session and the week against the plan, fitness, fatigue and form, weekly training load and volume spikes, training totals, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, race readiness and injury check, and the rule for whole-body versus run-only numbers.
+- **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about today's planned session and the week against the plan, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
 - **Planning and changing routes** (skill `route-planning`): Use to plan where the athlete should run, or to build, change, save, map or export a route. Covers route suggestions from past runs and generated routes, stitched routes, amending a stored route by version, saved running corridors, route maps and GPX or GeoJSON files.
 - **Changing the athlete's intervals.icu data** (skill `activity-writes`): Use before you change the athlete's intervals.icu data with update-activity, update-wellness or update-gear. Covers renaming or annotating a run, setting its gear, RPE or feel, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
 
@@ -335,6 +335,7 @@ flagged (`is_strava_stub`). Do not expect streams or laps for it.
 | `get-fitness-trend` | Am I fresh or fatigued? What if I taper for a race? | `days`, `newest`, `runOnly`, `projectDays`/`plannedLoads`/`calendarPlan`, `targetDate`/`targetTsb` |
 | `get-training-load` | Weekly volume, volume-spike flags, long run, HR zone split, weekly load; am I faster at the same heart rate, or is it the weather? How did my long runs progress, and is my heart rate drift better? | `days`, `newest`, `runOnly`, `longRunDrift` |
 | `get-athlete-stats` | Run totals with the longest run, and totals for every sport (strength sessions, swim distance), for this week, month and year to date, last year to date, and any date range | `oldest`, `newest` (an optional range) |
+| `get-running-recap` | How was my year (or month) of running? Biggest month or week, streaks, longest and hilliest run, races, best times set in it | `period` (`month` or `year` so far), or `oldest`/`newest` (at most 366 days) |
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
 | `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime` |
 | `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
@@ -415,6 +416,23 @@ the run that completed each one.
 4. `view-cadence-trends` to explore cadence patterns.
 
 The `weekly-review` prompt runs this sequence.
+
+#### Recap of a month or a year
+
+1. `get-running-recap`, with `period` for the current month or year, or
+   `oldest` and `newest` for a past one. One call has every month, so do not
+   call `get-athlete-stats` once per month.
+2. `get-running-summary` on one or two runs that stand out.
+
+- `finished: false` means that the period is still going on. It is compared
+  with the same number of days of the period before, or all of it when that is
+  shorter: say so.
+- A month, week or streak at the edge of the period counts only its days
+  inside. `complete: false` marks such a month or week, so do not call it a
+  low one.
+- `all_time_best` marks a time that no other run beats, up to today.
+
+The `recap` prompt runs this sequence.
 
 #### Race readiness
 

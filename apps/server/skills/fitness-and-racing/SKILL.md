@@ -1,6 +1,6 @@
 ---
 name: fitness-and-racing
-description: Use for questions about today's planned session and the week against the plan, fitness, fatigue and form, weekly training load and volume spikes, training totals, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, race readiness and injury check, and the rule for whole-body versus run-only numbers.
+description: Use for questions about today's planned session and the week against the plan, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
 ---
 
 # Fitness, load and racing
@@ -13,6 +13,7 @@ description: Use for questions about today's planned session and the week agains
 | `get-fitness-trend` | Am I fresh or fatigued? What if I taper for a race? | `days`, `newest`, `runOnly`, `projectDays`/`plannedLoads`/`calendarPlan`, `targetDate`/`targetTsb` |
 | `get-training-load` | Weekly volume, volume-spike flags, long run, HR zone split, weekly load; am I faster at the same heart rate, or is it the weather? How did my long runs progress, and is my heart rate drift better? | `days`, `newest`, `runOnly`, `longRunDrift` |
 | `get-athlete-stats` | Run totals with the longest run, and totals for every sport (strength sessions, swim distance), for this week, month and year to date, last year to date, and any date range | `oldest`, `newest` (an optional range) |
+| `get-running-recap` | How was my year (or month) of running? Biggest month or week, streaks, longest and hilliest run, races, best times set in it | `period` (`month` or `year` so far), or `oldest`/`newest` (at most 366 days) |
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
 | `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime` |
 | `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
@@ -93,6 +94,23 @@ the run that completed each one.
 4. `view-cadence-trends` to explore cadence patterns.
 
 The `weekly-review` prompt runs this sequence.
+
+### Recap of a month or a year
+
+1. `get-running-recap`, with `period` for the current month or year, or
+   `oldest` and `newest` for a past one. One call has every month, so do not
+   call `get-athlete-stats` once per month.
+2. `get-running-summary` on one or two runs that stand out.
+
+- `finished: false` means that the period is still going on. It is compared
+  with the same number of days of the period before, or all of it when that is
+  shorter: say so.
+- A month, week or streak at the edge of the period counts only its days
+  inside. `complete: false` marks such a month or week, so do not call it a
+  low one.
+- `all_time_best` marks a time that no other run beats, up to today.
+
+The `recap` prompt runs this sequence.
 
 ### Race readiness
 

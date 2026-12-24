@@ -107,7 +107,7 @@ const SPORT_DISTANCES = {
   run: Object.keys(DISTANCE_METERS),
   swim: Object.keys(SWIM_DISTANCE_METERS),
 } as Record<Sport, DistanceLabel[]>;
-const DEFAULT_DISTANCES = SPORT_DISTANCES.run;
+export const DEFAULT_DISTANCES = SPORT_DISTANCES.run;
 
 /** intervals.icu's own lower bound for its "all" pace curve (verified
  * 2026-09-25: the "all" list item's `start_date_local`). */
@@ -467,8 +467,9 @@ function ranksAt(
   return ranks;
 }
 
-/** Each distance's ranks on one curve, or the distance in `missing`. */
-function curveEfforts(
+/** Each distance's ranks on one curve, or the distance in `missing`. Also
+ * read by `get-running-recap`. */
+export function curveEfforts(
   curves: IntervalsAthletePaceCurves,
   list: IntervalsAthletePaceCurves["list"][number] | undefined,
   distances: DistanceLabel[],

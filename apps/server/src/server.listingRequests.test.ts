@@ -63,6 +63,8 @@ afterEach(() => {
 describe("activity-list requests per aggregate call (#321)", () => {
   it.each<[string, Record<string, unknown>]>([
     ["get-athlete-stats", {}],
+    ["get-running-recap", {}],
+    ["get-running-recap", { oldest: "2024-01-01", newest: "2024-12-31" }],
     ["list-activities", { days: 366 }],
     ["get-training-load", { days: 365 }],
     ["get-training-load", { days: 365, runOnly: true }],
