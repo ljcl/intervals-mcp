@@ -66,7 +66,7 @@ const expectHoverNamesRuns = async (
   runs: RunSummary[],
 ) => {
   const marks = seriesMarks(root, series);
-  expect(marks).toHaveLength(runs.length);
+  await expect(marks).toHaveLength(runs.length);
   for (const [i, run] of runs.entries()) {
     await hoverMark(userEvent, marks[i]!);
     await waitFor(() =>
@@ -74,11 +74,13 @@ const expectHoverNamesRuns = async (
         formatShortDate(run.date, "short"),
       ),
     );
-    expect(tooltipOf(root)).toHaveTextContent(run.name);
+    await expect(tooltipOf(root)).toHaveTextContent(run.name);
     if (run.averagePace == null) {
-      expect(tooltipOf(root)).not.toHaveTextContent("Pace");
+      await expect(tooltipOf(root)).not.toHaveTextContent("Pace");
     } else {
-      expect(tooltipOf(root)).toHaveTextContent(formatPace(run.averagePace));
+      await expect(tooltipOf(root)).toHaveTextContent(
+        formatPace(run.averagePace),
+      );
     }
   }
 };
@@ -152,7 +154,7 @@ export const WithSelectedRuns = meta.story({
     );
     // One per selected run, on the cadence series only — the pace series
     // carries no selection stroke.
-    expect(outlined).toHaveLength(2);
+    await expect(outlined).toHaveLength(2);
   },
 });
 
@@ -184,7 +186,7 @@ export const WithGap = meta.story({
     const xs = [...runMarks(canvasElement)].slice(0, 4).map(markX);
     const across = xs[3]! - xs[2]!;
     const within = xs[1]! - xs[0]!;
-    expect(across / within).toBeGreaterThan(6);
+    await expect(across / within).toBeGreaterThan(6);
   },
 });
 
@@ -214,9 +216,9 @@ export const ThreeDaySpan = meta.story({
     );
 
     const labels = tickLabels(canvasElement);
-    expect(new Set(labels).size).toBe(labels.length);
-    expect(labels[0]).toBe("1 Jan");
-    expect(labels.at(-1)).toBe("4 Jan");
+    await expect(new Set(labels).size).toBe(labels.length);
+    await expect(labels[0]).toBe("1 Jan");
+    await expect(labels.at(-1)).toBe("4 Jan");
   },
 });
 
@@ -258,10 +260,10 @@ export const AverageBreaksAtGap = meta.story({
 
     const xs = seriesMarks(canvasElement, 0).map(markX);
     const [before, after] = trendStretches(canvasElement);
-    expect(before!.from).toBeCloseTo(xs[0]!, 0);
-    expect(before!.to).toBeCloseTo(xs[2]!, 0);
-    expect(after!.from).toBeCloseTo(xs[3]!, 0);
-    expect(after!.to).toBeCloseTo(xs.at(-1)!, 0);
+    await expect(before!.from).toBeCloseTo(xs[0]!, 0);
+    await expect(before!.to).toBeCloseTo(xs[2]!, 0);
+    await expect(after!.from).toBeCloseTo(xs[3]!, 0);
+    await expect(after!.to).toBeCloseTo(xs.at(-1)!, 0);
 
     await expectHoverNamesRuns(canvasElement, userEvent, 0, inPlotOrder);
     await expectHoverNamesRuns(canvasElement, userEvent, 1, inPlotOrder);
@@ -296,8 +298,10 @@ export const WithNullPace = meta.story({
     await waitFor(() =>
       expect(seriesMarks(canvasElement, 1).length).toBe(withPace.length),
     );
-    expect(seriesMarks(canvasElement, 0)).toHaveLength(runsWithNullPace.length);
-    expect(withPace.length).toBeLessThan(runsWithNullPace.length);
+    await expect(seriesMarks(canvasElement, 0)).toHaveLength(
+      runsWithNullPace.length,
+    );
+    await expect(withPace.length).toBeLessThan(runsWithNullPace.length);
 
     // Pace dots follow the runs that have a pace, oldest first: Easy 8k,
     // Tempo Intervals (Recovery Jog has none), Long Run, Threshold Run
@@ -335,7 +339,7 @@ export const SameDayRuns = meta.story({
     );
 
     const sameDay = inPlotOrder.filter((r) => r.date === "2026-01-11");
-    expect(sameDay.map((r) => r.name)).toEqual(["Long Run", "Shakeout"]);
+    await expect(sameDay.map((r) => r.name)).toEqual(["Long Run", "Shakeout"]);
     for (const series of [0, 1] as const) {
       for (const hovered of sameDay) {
         await hoverMark(
@@ -346,11 +350,11 @@ export const SameDayRuns = meta.story({
           expect(tooltipOf(canvasElement)).toHaveTextContent("Shakeout"),
         );
         for (const run of sameDay) {
-          expect(tooltipOf(canvasElement)).toHaveTextContent(run.name);
-          expect(tooltipOf(canvasElement)).toHaveTextContent(
+          await expect(tooltipOf(canvasElement)).toHaveTextContent(run.name);
+          await expect(tooltipOf(canvasElement)).toHaveTextContent(
             `${run.averageCadence} spm`,
           );
-          expect(tooltipOf(canvasElement)).toHaveTextContent(
+          await expect(tooltipOf(canvasElement)).toHaveTextContent(
             formatPace(run.averagePace!),
           );
         }

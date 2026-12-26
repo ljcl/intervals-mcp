@@ -16,15 +16,15 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "@storybook/addon-a11y": "10.6.9",
-    "@storybook/addon-docs": "10.6.9",
-    "@storybook/react-vite": "10.6.9",
+    "@storybook/addon-a11y": "11.0.7",
+    "@storybook/addon-docs": "11.0.7",
+    "@storybook/react-vite": "11.0.7",
     "@intervals-mcp/tsconfig": "workspace:*",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   }
 }

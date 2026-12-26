@@ -29,7 +29,7 @@ export const WithEmptyZone = meta.story({
   args: { activities: mockRuns },
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(barOpacities(canvasElement)).toHaveLength(3));
-    expect(barOpacities(canvasElement)).toEqual(["0.8", "0.6", "0.4"]);
+    await expect(barOpacities(canvasElement)).toEqual(["0.8", "0.6", "0.4"]);
   },
 });
 
@@ -42,7 +42,12 @@ export const AthleteZones = meta.story({
   args: { activities: mockRuns, zones: athletePaceZones },
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(barOpacities(canvasElement)).toHaveLength(4));
-    expect(barOpacities(canvasElement)).toEqual(["0.5", "0.6", "0.9", "1"]);
+    await expect(barOpacities(canvasElement)).toEqual([
+      "0.5",
+      "0.6",
+      "0.9",
+      "1",
+    ]);
   },
 });
 

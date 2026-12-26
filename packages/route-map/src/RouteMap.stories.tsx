@@ -61,11 +61,11 @@ export const SwitchColorMetric = meta.story({
 
     await expect(hrPill).toHaveAttribute("aria-checked", "true");
     await expect(pacePill).toHaveAttribute("aria-checked", "false");
-    await waitFor(() => {
+    await waitFor(async () => {
       const scaleLabels = [...canvasElement.querySelectorAll("span")]
         .map((el) => el.textContent ?? "")
         .filter((text) => text.includes("bpm"));
-      expect(scaleLabels).toHaveLength(2);
+      await expect(scaleLabels).toHaveLength(2);
     });
   },
 });
@@ -88,9 +88,9 @@ export const GridZoomControls = meta.story({
     const reset = canvas.getByRole("button", { name: "Reset zoom" });
 
     // At the base frame only zoom-in is actionable.
-    expect(viewWidth()).toBe(640);
-    expect(zoomOut).toBeDisabled();
-    expect(reset).toBeDisabled();
+    await expect(viewWidth()).toBe(640);
+    await expect(zoomOut).toBeDisabled();
+    await expect(reset).toBeDisabled();
 
     // The zoom-in button shrinks the viewBox and enables the other controls.
     await userEvent.click(zoomIn);
@@ -136,7 +136,7 @@ export const KeyboardPanAnnounced = meta.story({
     await userEvent.keyboard("{ArrowRight}");
     await waitFor(() => expect(viewX()).toBeGreaterThan(xAfterZoom));
     await waitFor(() => expect(announced()).not.toBe(afterZoom));
-    expect(announced()).toMatch(/km of the route/);
+    await expect(announced()).toMatch(/km of the route/);
   },
 });
 
@@ -303,7 +303,7 @@ export const ModelDrivenViewport = meta.story({
     const said = () =>
       canvasElement.querySelector("[data-testid='tool-said']")?.textContent;
     const full = svg()?.getAttribute("viewBox");
-    expect(full).toBeTruthy();
+    await expect(full).toBeTruthy();
 
     await userEvent.click(
       canvasElement.querySelector<HTMLButtonElement>(
@@ -314,8 +314,8 @@ export const ModelDrivenViewport = meta.story({
     // must genuinely shrink. (Half the loop would legitimately fill it.)
     await waitFor(() => expect(said()).toMatch(/Framed 1\.0.1\.2 km/));
     const zoomed = svg()!.getAttribute("viewBox")!;
-    expect(zoomed).not.toBe(full);
-    expect(Number(zoomed.split(" ")[2])).toBeLessThan(
+    await expect(zoomed).not.toBe(full);
+    await expect(Number(zoomed.split(" ")[2])).toBeLessThan(
       Number(full!.split(" ")[2]),
     );
 

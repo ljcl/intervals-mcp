@@ -92,7 +92,7 @@ export const LegendFocusIsolatesSeries = meta.story({
         canvas.getByRole("button", { name: "Toggle Heart Rate" }),
       ).toBeInTheDocument(),
     );
-    expect(area()).toBeNull();
+    await expect(area()).toBeNull();
 
     const hrToggle = canvas.getByRole("button", { name: "Toggle Heart Rate" });
     hrToggle.focus();
@@ -174,11 +174,11 @@ async function expectHeartRateGap(canvasElement: HTMLElement) {
   // ResponsiveContainer needs a resize tick before the chart mounts.
   await waitFor(() => expect(heartRatePath()).not.toBeNull());
   const moveCommands = heartRatePath()?.getAttribute("d")?.match(/M/g) ?? [];
-  expect(moveCommands).toHaveLength(2);
+  await expect(moveCommands).toHaveLength(2);
 
   const descText = canvasElement.querySelector("desc")?.textContent ?? "";
-  expect(descText).toContain("Heart rate ranges from");
-  expect(descText).not.toContain("Heart rate ranges from 0 ");
+  await expect(descText).toContain("Heart rate ranges from");
+  await expect(descText).not.toContain("Heart rate ranges from 0 ");
 }
 
 export const HeartRateDropout = meta.story({
@@ -315,8 +315,8 @@ export const DenseIntervalLabels = meta.story({
     ].filter((el) => /Rep|Recovery/.test(el.textContent ?? ""));
     // Not every one of the 16 bands can label itself at 360px wide, so the
     // dense run is thinned rather than stacked into an unreadable smear.
-    expect(drawn.length).toBeGreaterThan(0);
-    expect(drawn.length).toBeLessThan(denseLaps.length);
+    await expect(drawn.length).toBeGreaterThan(0);
+    await expect(drawn.length).toBeLessThan(denseLaps.length);
   },
 });
 
@@ -341,11 +341,13 @@ export const NoStreams = meta.story({
       ),
     ).toBeVisible();
     // No axis frame, and none of the controls that imply plottable series.
-    expect(canvasElement.querySelector(".recharts-surface")).toBeNull();
-    expect(canvas.queryByRole("radio", { name: "Form" })).toBeNull();
+    await expect(canvasElement.querySelector(".recharts-surface")).toBeNull();
+    await expect(canvas.queryByRole("radio", { name: "Form" })).toBeNull();
     // The ErrorState's retry control is what a dead retry looked like.
-    expect(canvas.queryByRole("button", { name: "Try again" })).toBeNull();
-    expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(
+      canvas.queryByRole("button", { name: "Try again" }),
+    ).toBeNull();
+    await expect(canvas.queryByRole("alert")).toBeNull();
   },
 });
 
@@ -361,9 +363,9 @@ export const TimeStreamOnly = meta.story({
     laps: toLapData(timeOnlyRecording),
   },
   play: async ({ canvas, canvasElement }) => {
-    expect(toChartData(timeOnlyRecording).length).toBeGreaterThan(0);
+    await expect(toChartData(timeOnlyRecording).length).toBeGreaterThan(0);
     await expect(canvas.getByText("Treadmill Shakeout")).toBeVisible();
-    expect(canvasElement.querySelector(".recharts-surface")).toBeNull();
+    await expect(canvasElement.querySelector(".recharts-surface")).toBeNull();
   },
 });
 
@@ -391,7 +393,9 @@ export const MobileNoStreams = meta.story({
         "This activity has no recorded streams, so there is nothing to chart.",
       ),
     ).toBeVisible();
-    expect(canvas.queryByRole("button", { name: "Try again" })).toBeNull();
+    await expect(
+      canvas.queryByRole("button", { name: "Try again" }),
+    ).toBeNull();
   },
 });
 
@@ -406,7 +410,7 @@ export const BrushZoom = meta.story({
     await waitFor(() =>
       expect(canvasElement.querySelector(".recharts-brush")).not.toBeNull(),
     );
-    expect(
+    await expect(
       canvasElement.querySelectorAll(".recharts-brush-traveller"),
     ).toHaveLength(2);
 
@@ -445,9 +449,9 @@ export const RunningDynamicsForm = meta.story({
     await waitFor(() =>
       expect(descText()).toContain("Ground contact time averages"),
     );
-    expect(descText()).toContain("Vertical oscillation averages");
-    expect(descText()).toContain("Vertical ratio averages");
-    expect(descText()).toContain("Step length averages");
+    await expect(descText()).toContain("Vertical oscillation averages");
+    await expect(descText()).toContain("Vertical ratio averages");
+    await expect(descText()).toContain("Step length averages");
 
     await expect(
       canvas.getByRole("button", { name: "Toggle Ground Contact Time" }),
@@ -464,7 +468,7 @@ export const RunningDynamicsForm = meta.story({
 
     // Every dynamics axis is `hide`, so none of them render: only the
     // left/right visible axes exist, no matter how many series are drawn.
-    expect(
+    await expect(
       canvasElement.querySelectorAll(".recharts-yAxis").length,
     ).toBeLessThanOrEqual(2);
   },
@@ -503,7 +507,7 @@ export const RunningDynamicsFormMobile = meta.story({
     // Mobile drops the Smooth control and Grade, but not dynamics; only the
     // left/right axes are ever visible regardless of screen size: the four
     // dynamics axes stay hidden, so the narrow card never overlaps axes.
-    expect(
+    await expect(
       canvasElement.querySelectorAll(".recharts-yAxis").length,
     ).toBeLessThanOrEqual(2);
 
@@ -514,8 +518,8 @@ export const RunningDynamicsFormMobile = meta.story({
     const legendGroup = canvas
       .getByRole("button", { name: "Toggle Ground Contact Time" })
       .closest('[role="group"]');
-    expect(legendGroup).not.toBeNull();
-    expect(legendGroup!.scrollWidth).toBeLessThanOrEqual(
+    await expect(legendGroup).not.toBeNull();
+    await expect(legendGroup!.scrollWidth).toBeLessThanOrEqual(
       legendGroup!.clientWidth + 1,
     );
   },
@@ -653,11 +657,11 @@ export const SwimTimeWindowZoom = meta.story({
 
     out.click("call-time-window");
     await waitFor(() => expect(out.said()).toMatch(/^Zoomed the chart to /));
-    expect(out.isError()).toBe(false);
-    expect(out.said()).toContain(
+    await expect(out.isError()).toBe(false);
+    await expect(out.said()).toContain(
       `${formatTime(first.time)}–${formatTime(last.time)}`,
     );
-    expect(out.said()).not.toContain("km");
+    await expect(out.said()).not.toContain("km");
     // The chart really zoomed to those samples, in the brush's own units.
     await waitFor(
       () =>
@@ -686,7 +690,7 @@ export const SwimDistanceWindowZoom = meta.story({
     );
     out.click("call-km-window");
     await waitFor(() => expect(out.said()).toMatch(/km of Pool Swim\.$/));
-    expect(out.isError()).toBe(false);
+    await expect(out.isError()).toBe(false);
   },
 });
 
@@ -707,11 +711,11 @@ export const MixedZoomAxesRefused = meta.story({
     );
     out.click("call-mixed");
     await waitFor(() => expect(out.isError()).toBe(true));
-    expect(out.said()).toBe(
+    await expect(out.said()).toBe(
       "Pass either fromKm/toKm or fromSeconds/toSeconds, not both.",
     );
     // Refused means untouched: no zoom reached the model context.
-    expect(out.context()).not.toContain("Zoomed to");
+    await expect(out.context()).not.toContain("Zoomed to");
   },
 });
 
@@ -740,10 +744,10 @@ export const EmptyChartZoomRefused = meta.story({
 
     out.click("call-window");
     await waitFor(() => expect(out.said()).toBe(noStreams));
-    expect(out.isError()).toBe(true);
+    await expect(out.isError()).toBe(true);
 
     out.click("call-reset");
     await waitFor(() => expect(out.isError()).toBe(true));
-    expect(out.said()).toBe(noStreams);
+    await expect(out.said()).toBe(noStreams);
   },
 });
