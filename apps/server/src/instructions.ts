@@ -13,9 +13,9 @@
  */
 export function serverInstructions(timeZone: string): string {
   return [
-    "Intervals Extra reads one athlete's intervals.icu data. Its writes are update-activity, update-wellness and update-gear.",
+    "Intervals Extra reads one athlete's intervals.icu data. Writes: log-activity, update-activity, update-wellness, update-gear.",
     "",
-    'Get activity ids from list-activities (e.g. "i189807578"), or pass id "latest" for the newest run. Pass ids as quoted strings, never numbers, which lose digits.',
+    'Get activity ids from list-activities (e.g. "i189807578"), or id "latest" for the newest run. Pass ids as quoted strings, never numbers, which lose digits.',
     "",
     "Today: get-daily-brief for whether to go hard, get-run-conditions for when to run (forecast), get-planned-workouts for the plan.",
     "",
@@ -25,7 +25,7 @@ export function serverInstructions(timeZone: string): string {
     "",
     "Where to run: suggest-run-route (as a map: view-route-suggestions). Build or change: stitch-route, amend-route. All runs mapped: view-run-heatmap.",
     "",
-    "A view-* tool opens a chart and returns its numbers: no second call.",
+    "view-* tools open a chart and return its numbers: no second call.",
     "",
     "get-fitness-trend and get-training-load default to whole-body load from every sport; runOnly: true is run load only. Never mix them, and say which each number is.",
     "",

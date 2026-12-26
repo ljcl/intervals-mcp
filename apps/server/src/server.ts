@@ -170,6 +170,7 @@ import {
 import { listActivitiesTool } from "./tools/listActivities";
 import { listCorridorsTool } from "./tools/listCorridors";
 import { listGearTool } from "./tools/listGear";
+import { logActivityTool } from "./tools/logActivity";
 import { manageCorridorsTool } from "./tools/manageCorridors";
 import {
   RunHeatmapOutputSchema,
@@ -682,6 +683,7 @@ const TOOLS = [
   getAthleteZonesTool,
   updateWellnessTool,
   updateGearTool,
+  logActivityTool,
 ] as const;
 
 /** Converts every tool implementation to the low-level TOOL_DEFS array. */

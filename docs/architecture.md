@@ -34,7 +34,7 @@ Related docs: [mcp-apps.md](mcp-apps.md) for the UI packages,
   `Mcp-Method`/`Mcp-Name` past a proxy or WAF rule keyed on them. The SDK
   passes each request's `era` to the server factory. On `legacy`,
   `createServer` lists no tool that is not annotated read-only (`WRITE_TOOLS`:
-  `update-activity`, `update-wellness`, `update-gear`, and `stitch-route` and
+  `log-activity`, `update-activity`, `update-wellness`, `update-gear`, and `stitch-route` and
   `amend-route`, which write this server's route store), and `dispatchToolCall` gets `readOnly: true`
   and refuses such a tool before it reads the arguments. The refusal is an
   `isError` result, logged as an `error` call. A new write tool is guarded
@@ -219,18 +219,18 @@ per-tool. Path patterns and current TTLs (`fetchClient.ts`):
 | `/activity/{id}` | 10m | Invalidated on `update-activity` writes |
 | `/activity/{id}/file` | 10m | The original upload's bytes, read for its weather (`activityWeather.ts`); it never changes, and the TTL bounds the memory a 150 KB to 1 MB file holds |
 | `/activity/{id}/weather-summary` | 10m | Wind over part of an activity, one read per half (`loadWindByHalf`) |
-| `/athlete/{id}/gear` | 10m | Rarely changes; invalidated on `update-activity` and `update-gear` writes |
+| `/athlete/{id}/gear` | 10m | Rarely changes; invalidated on `log-activity`, `update-activity` and `update-gear` writes |
 | `/athlete/{id}/sport-settings/{sport}` | 1h | Rarely changes |
 | `/athlete/{id}/sport-settings` | 10m | Every group at once (`get-athlete-zones`); shorter than one sport's settings, so a changed LTHR shows soon |
-| `/athlete/{id}/hr-curves.json` | 10m | Recomputed from history, like the pace curves |
-| `/athlete/{id}/activities` | 1m | A newly recorded activity should show up quickly |
+| `/athlete/{id}/hr-curves.json` | 10m | Recomputed from history, like the pace curves; invalidated on `log-activity` |
+| `/athlete/{id}/activities` | 1m | A newly recorded activity should show up quickly; invalidated, with the searches below, on `log-activity` and `update-activity` |
 | `/athlete/{id}/activities/search-full` | 1m | Same freshness as the listing |
 | `/athlete/{id}/activities/interval-search` | 1m | Same freshness as the listing |
 | `/athlete/{id}/activities/{ids}` (`i`-prefixed, comma-separated) | 10m | The same rows as `/activity/{id}`; dropped with the activities list on `update-activity` |
-| `/athlete/{id}/events` | 1m | Planned workouts; a workout just completed should show as done quickly |
+| `/athlete/{id}/events` | 1m | Planned workouts; a workout just completed should show as done quickly; invalidated on `log-activity` |
 | `/athlete/{id}/weather-forecast` | 10m | The nearest rows change every few minutes, by about 0.3 °C; later rows do not. Start times are chosen against the clock, not the first cached row |
-| `/athlete/{id}/wellness*` | 5m | intervals.icu updates wellness through the day; invalidated on `update-wellness` writes |
-| `/athlete/{id}/pace-curves.json` | 10m | Recomputed from history a few times a day at most |
+| `/athlete/{id}/wellness*` | 5m | intervals.icu updates wellness through the day; invalidated on `update-wellness` and `log-activity` writes |
+| `/athlete/{id}/pace-curves.json` | 10m | Recomputed from history a few times a day at most; invalidated on `log-activity` and `update-activity` |
 
 Everything else is left uncached.
 
@@ -1096,7 +1096,8 @@ upstream work:
 
 Above `FetchClient`:
 
-- The write tools (`update-activity`, `update-wellness`, `update-gear`)
+- The write tools (`log-activity`, `update-activity`, `update-wellness`,
+  `update-gear`)
   treat `CallCancelledError` from the write as a definite non-write
   (`isDefiniteWriteRejection` in `tools/_errors.ts`). The write never left,
   so the text is a plain failure, not "may already have been applied".
@@ -1599,7 +1600,7 @@ happen (#530): `update-gear` with `retired: true` (bound to the gear id and
 the retirement date) and `manage-corridors` `delete` (bound to the corridor
 id and its version count, after a read that reports a missing corridor
 first). Every decline returns `DECLINED_WARNING` from `_confirm.ts`, the
-one text all four tools use.
+one text every such tool uses.
 
 **`update-wellness` and `update-gear` follow the same pattern.**
 `update-wellness` (`tools/updateWellness.ts`) reads the day fresh, refuses
@@ -1615,8 +1616,46 @@ name and distance (so a blind retry adds nothing), and confirms against a
 fresh re-read. Both invalidate their branch in the client's `finally`
 (`/athlete/{id}/wellness`, `/athlete/{id}/gear`).
 
+**`log-activity` creates, so a repeat can be a duplicate (#604).**
+`tools/logActivity.ts` refuses, before any request, a pace no runner holds
+(minutes sent as seconds) and a run that ends after now in the configured time
+zone. Then it lists the activities from two days before the start (the longest
+run it takes is 48 hours) to the day the run ends, with `skipCache`, and
+refuses when one shares time with the run (`findOverlaps`,
+`utils/manualActivity.ts`). An activity's end is its elapsed time, so one that
+ran past midnight or was paused still counts. One with no stored time that
+started up to 6 hours earlier is in doubt, because its end is unknown: the
+confirmation names it, and a client without elicitation gets a refusal, because
+this server cannot delete an activity.
+
+Times are compared as instants. The start is read in `getTimeZone()`
+(`localInstants`, `utils/localDate.ts`) and an activity by its `start_date`
+(UTC); its local time counts too when that is missing, or when the activity was
+recorded in another zone. A start that a clock change skips is refused. One
+that it repeats has two readings: the run is refused as after now only when
+both are, and an activity that overlaps one reading but not the other is in
+doubt. The check does not use `external_id`: what this endpoint does with a
+matching one is not known (docs/api-notes.md). The list, the confirmation and
+the settled POST run under one promise-chain lock, so of two calls in flight
+together the second lists after the first POST settled and is refused as an
+overlap. The lock covers one process only, and it cannot see a POST that timed
+out here and lands later. That is why the ambiguous text asks for a second look
+after a minute: the activity list is cached for a minute, so a first look can
+store a miss.
+
+Every call confirms through `confirmWrite`, bound to the whole entry, because
+the athlete cannot see the side effects: a default shoe that gains distance,
+and a load that moves fitness. A client without elicitation gets the same
+facts from the tool description. One POST goes out
+(`createManualActivity`), then the new activity is read fresh and compared
+with the entry, and the reply names the gear and load that were stored. The
+POST answers with the whole activity, but only its `id` is parsed, so a changed
+field cannot hide that the run exists. The client's `finally` invalidates the
+activity lists and searches, gear, wellness, both curves and the calendar
+events. Only runs are accepted, because no other sport was probed.
+
 **A write that may have landed is never silently treated as failed.**
-`update-activity` (`tools/updateActivity.ts`), `update-wellness` and
+`log-activity`, `update-activity` (`tools/updateActivity.ts`), `update-wellness` and
 `update-gear` share `isDefiniteWriteRejection` (`tools/_errors.ts`) to tell
 a definite rejection of the write from an ambiguous one: a 4xx `HttpError` (the request itself was
 rejected, e.g. a bad gear id) or a `RateLimitError` (throttled before it
@@ -1626,7 +1665,7 @@ fault, or the client fails to parse an otherwise-200 response) leaves the
 write's outcome unknown, same as a failure after the PUT resolved (the
 confirming re-read, or diffing its response). All of these report an
 `isError` that says so explicitly and points at the read tool to check
-(`get-activity`, `get-wellness`, `list-gear`) before sending the same
+(`list-activities`, `get-activity`, `get-wellness`, `list-gear`) before sending the same
 update again, rather than either claiming success,
 reporting a flat failure, or inviting a blind retry that could double the
 effect of a write that already landed.

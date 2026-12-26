@@ -21,6 +21,7 @@ import wellness from "./__fixtures__/intervals/wellness.json";
 import { intervalsApi, RateLimitError } from "./fetchClient";
 import {
   createGearReminder,
+  createManualActivity,
   getActivitiesByIds,
   getActivity,
   getActivityIntervals,
@@ -612,6 +613,78 @@ describe("intervalsClient", () => {
       await searchActivitiesByIntervals("k", band);
       await getActivitiesByIds("k", ["i1", "i2"], { intervals: true });
       expect(calls).toHaveLength(2);
+    });
+  });
+
+  describe("createManualActivity", () => {
+    const entry = {
+      start_date_local: "2031-03-02T07:00:00",
+      type: "Run",
+      name: "Run",
+      distance: 8000,
+      moving_time: 2700,
+    };
+
+    it("sends one POST with only the provided keys and returns the id", async () => {
+      const calls = mockJson({ id: "i900", name: "Run" });
+      const result = await createManualActivity("k", entry);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]?.method).toBe("POST");
+      expect(new URL(calls[0]?.url ?? "").pathname).toBe(
+        "/api/v1/athlete/0/activities/manual",
+      );
+      expect(JSON.parse(calls[0]?.body ?? "{}")).toEqual(entry);
+      expect(result).toEqual({ id: "i900" });
+    });
+
+    it.each([200, 503])(
+      "drops every read a new activity changes, and is never retried (HTTP %i)",
+      async (status) => {
+        const range = { oldest: "2031-03-01", newest: "2031-03-02" };
+        const curves = { type: "Run", curves: ["all"] };
+        const reads: [unknown, () => Promise<unknown>][] = [
+          [[], () => listActivities("k", range)],
+          [[], () => searchActivities("k", "tempo", 10)],
+          [gearFixture, () => listGear("k")],
+          [[], () => getWellness("k", range)],
+          [{ id: "2031-03-02" }, () => getWellnessDay("k", "2031-03-02")],
+          [
+            { list: [], activities: {} },
+            () => getAthletePaceCurves("k", curves),
+          ],
+          [{ list: [], activities: {} }, () => getAthleteHrCurves("k", curves)],
+          [[], () => listPlannedWorkouts("k", range)],
+        ];
+        for (const [body, read] of reads) {
+          mockJson(body);
+          await read();
+          const cached = mockJson(body);
+          await read();
+          expect(cached).toHaveLength(0);
+        }
+
+        const posts = mockJson({ id: "i900" }, status);
+        await createManualActivity("k", entry).catch(() => undefined);
+        expect(posts).toHaveLength(1);
+
+        for (const [body, read] of reads) {
+          const calls = mockJson(body);
+          await read();
+          expect(calls).toHaveLength(1);
+        }
+      },
+    );
+  });
+
+  describe("a manual entry's null intervals", () => {
+    it("reads as no intervals, not as a bad response", async () => {
+      mockJson({ ...activity, icu_intervals: null });
+      const read = await getActivity("k", "i900", { skipCache: true });
+      expect(read.icu_intervals ?? []).toEqual([]);
+
+      mockJson({ id: "i900", icu_intervals: null, icu_groups: null });
+      const intervals = await getActivityIntervals("k", "i900");
+      expect(intervals.icu_intervals).toEqual([]);
     });
   });
 

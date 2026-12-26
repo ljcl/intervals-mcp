@@ -119,6 +119,7 @@ const EXPECTED_CLASS: Record<string, "read" | "destroy" | "store"> = {
 
   // Writes.
   "manage-corridors": "destroy",
+  "log-activity": "destroy",
   "update-activity": "destroy",
   "update-wellness": "destroy",
   "update-gear": "destroy",

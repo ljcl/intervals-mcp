@@ -18,6 +18,8 @@ Reads are cached for a short time, so the same data is not fetched again:
 
 After a write, the server clears the entries the write changed:
 
+- `log-activity` clears the activity lists, gear, wellness, curves and planned
+  workouts.
 - `update-activity` clears that activity and the related list and gear
   entries.
 - `update-wellness` clears the wellness entries.

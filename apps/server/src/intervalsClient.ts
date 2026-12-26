@@ -290,7 +290,8 @@ const IntervalsActivitySchema = z
      * `.catch(null)` as `icu_achievements`. */
     icu_hrr: IntervalsHrrSchema.nullable().optional().catch(null),
     /** Present from `getActivity`, and from `getActivitiesByIds` with `intervals: true`. */
-    icu_intervals: z.array(IntervalsIntervalSchema).optional(),
+    /** Null on a manual entry from `/intervals` (docs/api-notes.md). */
+    icu_intervals: z.array(IntervalsIntervalSchema).nullable().optional(),
   })
   .passthrough();
 
@@ -301,8 +302,12 @@ const IntervalsIntervalsSchema = z
   .object({
     id: z.string(),
     analyzed: z.string().nullable().optional(),
-    icu_intervals: z.array(IntervalsIntervalSchema),
-    icu_groups: z.array(z.unknown()).optional(),
+    /** Null on a manual entry, which reads as no intervals. */
+    icu_intervals: z
+      .array(IntervalsIntervalSchema)
+      .nullable()
+      .transform((intervals) => intervals ?? []),
+    icu_groups: z.array(z.unknown()).nullable().optional(),
   })
   .passthrough();
 
@@ -1201,6 +1206,64 @@ export async function updateActivity(
     intervalsApi.invalidateWritten(athletePath("/pace-curves.json"));
   }
   return parseOrThrow(IntervalsActivitySchema, data, context);
+}
+
+/** A completed activity as {@link createManualActivity} sends it. Distance in
+ * metres, time in seconds, `start_date_local` with no zone. */
+export interface IntervalsManualActivity {
+  start_date_local: string;
+  type: string;
+  name: string;
+  distance: number;
+  moving_time: number;
+  description?: string;
+  icu_rpe?: number;
+  feel?: number;
+}
+
+const IntervalsCreatedActivitySchema = z.object({ id: z.string() });
+
+/**
+ * Creates a completed activity via `POST /athlete/{id}/activities/manual` and
+ * returns its id. Unretried, like every write: a repeat would add a second
+ * activity.
+ *
+ * A new activity changes the activity lists and searches, the gear list
+ * (intervals.icu can assign the default shoe), fitness in the wellness
+ * records from its day on, and it may change the curves and the plan's paired
+ * workouts. All are invalidated in a `finally`, whatever the outcome, for the
+ * same reason as {@link updateActivity}.
+ */
+export async function createManualActivity(
+  apiKey: string,
+  entry: IntervalsManualActivity,
+): Promise<{ id: string }> {
+  requireApiKey(apiKey);
+  const context = `createManualActivity for ${entry.start_date_local}`;
+
+  let data: unknown;
+  try {
+    const response = await intervalsApi.post<unknown>(
+      athletePath("/activities/manual"),
+      entry,
+      { headers: authHeaders(apiKey) },
+    );
+    data = response.data;
+  } catch (error) {
+    handleApiError(error, context);
+  } finally {
+    for (const branch of [
+      "/activities",
+      "/gear",
+      "/wellness",
+      "/pace-curves.json",
+      "/hr-curves.json",
+      "/events",
+    ]) {
+      intervalsApi.invalidateWritten(athletePath(branch));
+    }
+  }
+  return parseOrThrow(IntervalsCreatedActivitySchema, data, context);
 }
 
 /** Fetches an activity's interval (WORK/RECOVERY) breakdown. */
