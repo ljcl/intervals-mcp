@@ -1,12 +1,15 @@
-export { default } from "@intervals-mcp/design-system/preview";
+import preview from "@intervals-mcp/design-system/preview";
 
 /**
- * Autodocs: generate a "Docs" page for every component from its stories,
- * JSDoc, and react-docgen prop table. Declared here — a literal
- * in the project's own `.storybook/preview` — because project tags on a
- * re-exported `definePreview` are not picked up by the docs indexer. Storybook
- * merges this named `tags` export with the re-exported preview's config. A
+ * The shared design-system preview plus `tags: ["autodocs"]`, which generates
+ * a "Docs" page for every component from its stories and JSDoc.
+ *
+ * The docs indexer reads `tags` from this file's source and never follows the
+ * import, so the tag must be a literal inside this default export. Beside a
+ * re-export (`export { default } from …`) Storybook 11 ignores it and drops
+ * every Docs page without a warning. Spread the preview rather than wrap it in
+ * a second `definePreview`, which would apply the React annotations twice. A
  * component or story opts out with `tags: ["!autodocs"]` (see Compare
  * Activities' interaction-only story).
  */
-export const tags = ["autodocs"];
+export default { ...preview, tags: ["autodocs"] };
