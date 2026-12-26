@@ -122,7 +122,9 @@ export const OverlayRunWithoutStreams = meta.story({
         canvasElement.querySelectorAll("path.recharts-line-curve").length,
       ).toBe(1),
     );
-    expect(canvas.queryByRole("button", { name: "Try again" })).toBeNull();
+    await expect(
+      canvas.queryByRole("button", { name: "Try again" }),
+    ).toBeNull();
   },
 });
 

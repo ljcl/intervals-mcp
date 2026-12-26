@@ -518,16 +518,16 @@ export const ModelDrivenScope = meta.story({
         "Switching to runs only; it is still loading. Hidden: load.",
       ),
     );
-    expect(isError()).toBe(false);
+    await expect(isError()).toBe(false);
     await expect(pill("Runs only")).toHaveAttribute("aria-checked", "true");
     await waitFor(() => expect(canvas.getByText(runOnlyNote)).toBeVisible());
     await expect(load()).toHaveAttribute("aria-pressed", "false");
     await waitFor(() => expect(curves("var(--chart-power)")).toBe(0));
     // The model is told what the card now shows once the debounce fires.
     await waitFor(
-      () => {
-        expect(summary()).toContain("runs only.");
-        expect(summary()).toContain("Hidden series: load.");
+      async () => {
+        await expect(summary()).toContain("runs only.");
+        await expect(summary()).toContain("Hidden series: load.");
       },
       { timeout: 3000 },
     );
@@ -537,7 +537,7 @@ export const ModelDrivenScope = meta.story({
     await waitFor(() =>
       expect(said()).toBe("Cannot both show and hide trend."),
     );
-    expect(isError()).toBe(true);
+    await expect(isError()).toBe(true);
     await expect(
       canvas.getByRole("button", { name: "Toggle Trend" }),
     ).toHaveAttribute("aria-pressed", "true");
@@ -594,7 +594,7 @@ export const ModelDrivenScopeLoading = meta.story({
         "Switching to runs only; it is still loading. Hidden: load.",
       ),
     );
-    expect(isError()).toBe(false);
+    await expect(isError()).toBe(false);
     await waitFor(() =>
       expect(canvas.getByRole("status")).toHaveTextContent(
         "Listed 200 activities",
@@ -648,7 +648,7 @@ export const ModelDrivenScopeFails = meta.story({
         "Runs only failed to load: MCP error -32001: Request timed out. The card shows the error with a retry. Hidden: trend.",
       ),
     );
-    expect(isError()).toBe(true);
+    await expect(isError()).toBe(true);
 
     await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(canvas.getByText(runOnlyNote)).toBeVisible());
@@ -687,7 +687,7 @@ export const ModelDrivenScopeNoRuns = meta.story({
         "Whole body has no runs in this period, so there is no chart to show or hide series on. Nothing was changed.",
       ),
     );
-    expect(isError()).toBe(true);
+    await expect(isError()).toBe(true);
 
     await userEvent.click(button("call-runs-only"));
     await waitFor(() =>

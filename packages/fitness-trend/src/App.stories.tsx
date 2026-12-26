@@ -407,7 +407,7 @@ export const ModelDrivenScope = meta.story({
         "Switching to runs only; it is still loading. Hidden: fatigue.",
       ),
     );
-    expect(isError()).toBe(false);
+    await expect(isError()).toBe(false);
     await expect(pill("Runs only")).toHaveAttribute("aria-checked", "true");
     await waitFor(() =>
       expect(canvas.getByText(/Computed locally/)).toBeVisible(),
@@ -416,9 +416,11 @@ export const ModelDrivenScope = meta.story({
     await waitFor(() => expect(curveCount()).toBe(3));
     // The model is told what the card now shows once the debounce fires.
     await waitFor(
-      () => {
-        expect(summary()).toContain("Scope: runs only, computed locally.");
-        expect(summary()).toContain("Hidden series: fatigue.");
+      async () => {
+        await expect(summary()).toContain(
+          "Scope: runs only, computed locally.",
+        );
+        await expect(summary()).toContain("Hidden series: fatigue.");
       },
       { timeout: 3000 },
     );
@@ -426,7 +428,7 @@ export const ModelDrivenScope = meta.story({
     // A series both shown and hidden is refused by name and changes nothing.
     await userEvent.click(button("call-form-both-ways"));
     await waitFor(() => expect(said()).toBe("Cannot both show and hide form."));
-    expect(isError()).toBe(true);
+    await expect(isError()).toBe(true);
     await expect(
       canvas.getByRole("button", { name: "Toggle Form" }),
     ).toHaveAttribute("aria-pressed", "true");
@@ -492,7 +494,7 @@ export const ModelDrivenScopeLoading = meta.story({
         "Switching to runs only; it is still loading. Hidden: fatigue.",
       ),
     );
-    expect(isError()).toBe(false);
+    await expect(isError()).toBe(false);
     await waitFor(() =>
       expect(canvas.getByRole("status")).toHaveTextContent(
         "Listed 200 activities",
@@ -553,7 +555,7 @@ export const ModelDrivenScopeFails = meta.story({
         "Runs only failed to load: MCP error -32001: Request timed out. The card shows the error with a retry. Hidden: form.",
       ),
     );
-    expect(isError()).toBe(true);
+    await expect(isError()).toBe(true);
 
     await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
     await waitFor(() =>
@@ -605,7 +607,7 @@ export const ModelDrivenScopeEmpty = meta.story({
         "Whole body has no training load recorded in this window, so there is nothing to draw. Nothing was changed.",
       ),
     );
-    expect(isError()).toBe(true);
+    await expect(isError()).toBe(true);
     await expect(
       canvas.getByRole("radio", { name: "Whole body" }),
     ).toHaveAttribute("aria-checked", "true");

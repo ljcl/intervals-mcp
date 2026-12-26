@@ -38,9 +38,9 @@ async function expectTitlesClearOfTicks(root: HTMLElement) {
     ...root.querySelectorAll("text.recharts-cartesian-axis-tick-value"),
   ];
   // ResponsiveContainer needs a resize tick before the chart mounts.
-  await waitFor(() => {
-    expect(titles().map((title) => title.textContent)).toContain("Load");
-    expect(ticks().length).toBeGreaterThan(0);
+  await waitFor(async () => {
+    await expect(titles().map((title) => title.textContent)).toContain("Load");
+    await expect(ticks().length).toBeGreaterThan(0);
   });
   const tickBoxes = ticks().map((tick) => ({
     text: tick.textContent,
@@ -50,7 +50,7 @@ async function expectTitlesClearOfTicks(root: HTMLElement) {
     const hit = tickBoxes.find(({ box }) =>
       intersects(title.getBoundingClientRect(), box),
     );
-    expect(
+    await expect(
       hit,
       `the "${title.textContent}" title overlaps the "${hit?.text}" tick`,
     ).toBeUndefined();
@@ -98,7 +98,9 @@ export const HeavyLoad = meta.story({
       ),
     ].map((tick) => tick.textContent ?? "");
     // The point of the story: a tick wide enough to threaten the title.
-    expect(ticks.some((text) => text.replace(",", "").length >= 4)).toBe(true);
+    await expect(ticks.some((text) => text.replace(",", "").length >= 4)).toBe(
+      true,
+    );
   },
 });
 

@@ -160,7 +160,7 @@ export const LoadingFirstRun = meta.story({
   },
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByRole("status")).toBeInTheDocument();
-    expect(canvasElement.querySelector(".recharts-surface")).toBeNull();
+    await expect(canvasElement.querySelector(".recharts-surface")).toBeNull();
   },
 });
 
@@ -218,7 +218,7 @@ export const AllRunsFailed = meta.story({
     retryStream: fn(),
   },
   play: async ({ args, canvas, canvasElement, userEvent }) => {
-    expect(canvasElement.querySelector(".recharts-surface")).toBeNull();
+    await expect(canvasElement.querySelector(".recharts-surface")).toBeNull();
     await expect(
       canvas.getByText(
         "Could not load stream data for 2 of the selected runs.",
@@ -252,11 +252,13 @@ export const RunWithoutStreams = meta.story({
       canvas.getByText("No recorded streams for Intervals 5x1k."),
     ).toBeVisible();
     // Only the run with streams is in the legend.
-    expect(
+    await expect(
       canvas.queryByRole("button", { name: /Toggle Intervals 5x1k/ }),
     ).toBeNull();
-    expect(canvas.queryByRole("button", { name: "Try again" })).toBeNull();
-    expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(
+      canvas.queryByRole("button", { name: "Try again" }),
+    ).toBeNull();
+    await expect(canvas.queryByRole("alert")).toBeNull();
   },
 });
 
@@ -274,9 +276,11 @@ export const NoSelectedRunHasStreams = meta.story({
         "None of the selected runs has recorded streams to overlay.",
       ),
     ).toBeVisible();
-    expect(canvasElement.querySelector(".recharts-surface")).toBeNull();
-    expect(canvas.queryByRole("button", { name: "Try again" })).toBeNull();
-    expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(canvasElement.querySelector(".recharts-surface")).toBeNull();
+    await expect(
+      canvas.queryByRole("button", { name: "Try again" }),
+    ).toBeNull();
+    await expect(canvas.queryByRole("alert")).toBeNull();
   },
 });
 
@@ -298,13 +302,13 @@ export const WithGaps = meta.story({
     // "M" (moveto) command inside that path's `d`, splitting it into two
     // disjoint subpaths instead of bridging across the null samples or
     // flattening them to zero.
-    await waitFor(() => {
+    await waitFor(async () => {
       const paths = canvasElement.querySelectorAll("path.recharts-line-curve");
-      expect(paths.length).toBe(2);
+      await expect(paths.length).toBe(2);
       const moveCommandCounts = Array.from(paths).map(
         (path) => (path.getAttribute("d")?.match(/M/g) ?? []).length,
       );
-      expect(Math.max(...moveCommandCounts)).toBeGreaterThan(1);
+      await expect(Math.max(...moveCommandCounts)).toBeGreaterThan(1);
     });
   },
 });
@@ -343,10 +347,10 @@ export const DuplicateNames = meta.story({
         clientY: box.top + box.height / 3,
       },
     });
-    await waitFor(() => {
+    await waitFor(async () => {
       const tooltip = canvasElement.querySelector(".recharts-tooltip-wrapper");
-      expect(tooltip).toHaveTextContent("Long Run · 11 Jan 26");
-      expect(tooltip).toHaveTextContent("Long Run · 25 Jan 26");
+      await expect(tooltip).toHaveTextContent("Long Run · 11 Jan 26");
+      await expect(tooltip).toHaveTextContent("Long Run · 25 Jan 26");
     });
   },
 });

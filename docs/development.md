@@ -390,14 +390,16 @@ needed. Config caveats:
 
 ### Autodocs
 
-`@storybook/addon-docs` generates a Docs page per component from stories,
-JSDoc, and react-docgen props. Placement is load-bearing: project tags on the
-shared design-system preview do **not** reach the docs indexer when that preview
-is re-exported, so `apps/storybook/.storybook/preview.tsx` re-exports it as
-default **and** declares `export const tags = ["autodocs"]` (named preview
-exports merge with the default). Write docs by writing good stories: JSDoc
-above a `component` or story becomes Docs prose; opt noisy interaction-only
-stories out with `tags: ["!autodocs"]`.
+`@storybook/addon-docs` generates a Docs page per component from stories and
+JSDoc. The props in the Controls panel and the MCP manifest come from the
+TypeScript types, which needs TypeScript 7.1 or later (7.0 has no API Storybook
+can use). Placement is load-bearing: the docs indexer reads `tags` from the
+source of `apps/storybook/.storybook/preview.tsx` and does **not** follow its
+import of the shared design-system preview, so that file default-exports
+`{ ...preview, tags: ["autodocs"] }`. Storybook 11 ignores a named `tags` export
+beside a re-export: the build stays green and the Docs pages are gone. Write
+docs by writing good stories: JSDoc above a `component` or story becomes Docs
+prose; opt noisy interaction-only stories out with `tags: ["!autodocs"]`.
 
 ### Per-story axe checks
 

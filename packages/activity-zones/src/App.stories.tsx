@@ -292,7 +292,7 @@ export const ModelDrivenZoneType = meta.story({
 
     await userEvent.click(button("call-pace"));
     await waitFor(() => expect(said()).toBe("Showing Pace zones (GAP)."));
-    expect(isError()).toBe(false);
+    await expect(isError()).toBe(false);
     await expect(pill("Pace")).toHaveAttribute("aria-checked", "true");
     await waitFor(() => expect(bars()).toBe(7));
     await waitFor(
@@ -329,7 +329,7 @@ export const ModelDrivenZoneTypeRefused = meta.story({
         `This activity has no heart rate zones. ${paceWithHrZoneWarningData.hrZoneWarning} Available: pace. Nothing was changed.`,
       ),
     );
-    expect(isError()).toBe(true);
+    await expect(isError()).toBe(true);
     await expect(bars()).toBe(7);
   },
 });

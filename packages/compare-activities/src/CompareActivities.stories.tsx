@@ -184,8 +184,10 @@ export const OneSideNoStreams = meta.story({
         "These activities have no overlapping streams to overlay.",
       ),
     ).toBeVisible();
-    expect(canvas.queryByRole("alert")).toBeNull();
-    expect(canvas.queryByRole("button", { name: "Try again" })).toBeNull();
+    await expect(canvas.queryByRole("alert")).toBeNull();
+    await expect(
+      canvas.queryByRole("button", { name: "Try again" }),
+    ).toBeNull();
   },
 });
 
@@ -302,7 +304,7 @@ export const ModelDrivenMetric = meta.story({
 
     await userEvent.click(button("call-heart-rate-by-time"));
     await waitFor(() => expect(said()).toBe("Comparing heart rate by time."));
-    expect(isError()).toBe(false);
+    await expect(isError()).toBe(false);
     await expect(pressed("Heart Rate")).toHaveAttribute("aria-checked", "true");
     await expect(pressed("Pace")).toHaveAttribute("aria-checked", "false");
     await expect(pressed("Time")).toHaveAttribute("aria-checked", "true");
@@ -325,8 +327,8 @@ export const ModelDrivenMetric = meta.story({
         "These activities did not both record power. Available metrics: pace, heartrate (shown as heart rate), cadence, altitude.",
       ),
     );
-    expect(isError()).toBe(true);
-    expect(canvas.queryByRole("radio", { name: "Power" })).toBeNull();
+    await expect(isError()).toBe(true);
+    await expect(canvas.queryByRole("radio", { name: "Power" })).toBeNull();
     await expect(pressed("Cadence")).toHaveAttribute("aria-checked", "true");
   },
 });
@@ -363,7 +365,7 @@ export const ModelDrivenMetricMixedSport = meta.story({
         "These activities did not both record power. Available metrics: pace (shown as speed), heartrate (shown as heart rate), cadence, altitude.",
       ),
     );
-    expect(isError()).toBe(true);
+    await expect(isError()).toBe(true);
   },
 });
 
@@ -386,7 +388,7 @@ export const ModelDrivenMetricNoStreams = meta.story({
         "These activities have no overlapping streams, so there is no metric or axis to choose.",
       ),
     );
-    expect(isError()).toBe(true);
+    await expect(isError()).toBe(true);
     await expect(
       canvas.getByText(
         "These activities have no overlapping streams to overlay.",

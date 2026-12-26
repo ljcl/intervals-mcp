@@ -63,7 +63,7 @@ export const WithSelectedRuns = meta.story({
     const outlined = [...runMarks(canvasElement)].filter(
       (mark) => mark.getAttribute("stroke-width") === "2",
     );
-    expect(outlined).toHaveLength(2);
+    await expect(outlined).toHaveLength(2);
   },
 });
 
