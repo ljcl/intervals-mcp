@@ -392,10 +392,12 @@ describe("startTrackIndexFill", () => {
 
   it("starts a pass at once and then every hour", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
-    // Files are read in real time and the pauses in fake time.
+    // Files are read in real time and the pauses in fake time. The limit is
+    // real time too: a busy machine can spend any number of turns on one read.
     const listings = async (count: number) => {
       const { calls } = vi.mocked(listActivities).mock;
-      for (let i = 0; i < 1000 && calls.length < count; i++) {
+      const deadline = performance.now() + 2000;
+      while (calls.length < count && performance.now() < deadline) {
         await new Promise((resolve) => setImmediate(resolve));
         vi.advanceTimersByTime(FILL_PAUSE_MS / 100);
       }
