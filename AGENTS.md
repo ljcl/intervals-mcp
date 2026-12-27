@@ -184,6 +184,10 @@ breaking them has shipped bugs — do not work around them locally.
   `loadSplitAnalysis` (`get-split-analysis`). Stream decoupling/EF:
   `streamAerobicAnalysis` (`get-aerobic-analysis`, `get-running-summary`,
   the long runs of `get-training-load` through `tools/_longRunDrift.ts`).
+  Gear use over a window, a reminder's estimated date and the auto-assign check:
+  `gearUsage.ts`. Niggle episodes (the 14-day gap, the training before a start):
+  `niggleEpisodes.ts`. Food and fluid totals and their averages (today left
+  out, never 0): `mapIntake`/`averageIntake` in `tools/getWellness.ts`.
   Usual range of HRV, resting HR and sleep (7-day average against the 60 days
   before): `wellnessBaseline` in `wellnessBaseline.ts`, its wording
   `usualRangeText` in `packages/data`; whether a day has synced:

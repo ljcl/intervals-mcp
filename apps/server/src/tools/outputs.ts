@@ -2415,10 +2415,81 @@ const GearEntrySchema = z.object({
     .array(GearAutoAssignRuleSchema)
     .describe("Rules that make intervals.icu put this gear on a new activity"),
 });
+/** Kept out of GearEntrySchema, which update-gear also returns. */
+const GearUsageSchema = z.object({
+  oldest: z.string().describe("ISO date YYYY-MM-DD, first day of the window"),
+  newest: z.string().describe("Today"),
+  days: z.number().int(),
+  runs: z.number().int().describe("Runs in the window, with gear or not"),
+  runs_without_gear: z.number().int(),
+  runs_without_gear_ids: z
+    .array(z.string())
+    .describe("The newest 10 at most, newest first"),
+  strava_unchecked: z
+    .number()
+    .int()
+    .describe("Activities synced from Strava, left out: no gear or distance"),
+  gear: z
+    .array(
+      z.object({
+        gear_id: z.string(),
+        name: z.string().nullable().describe("Null when not in the gear list"),
+        retired: z.boolean(),
+        last_worn: z
+          .string()
+          .nullable()
+          .describe(
+            "Last day in the window; null means not worn in this window, not never worn",
+          ),
+        distance_km: z
+          .number()
+          .describe("Over every activity with this item, walks included"),
+        activities: z.number().int(),
+        runs: z.number().int(),
+        share_pct: z
+          .number()
+          .nullable()
+          .describe("Share of the window's km on gear of the same type"),
+        longest_run_km: z.number().nullable(),
+        rep_sessions: z
+          .number()
+          .int()
+          .describe(
+            "Runs with repeated intervals; auto-laps and steady hard runs are not counted",
+          ),
+        km_per_week: z
+          .number()
+          .nullable()
+          .describe(
+            "Rate in the window, from the purchase date when that is later; null under 3 activities or 14 days",
+          ),
+        reminders: z
+          .array(
+            z.object({
+              id: z.number().nullable(),
+              name: z.string().nullable(),
+              km_left: z.number().describe("Below 0 when past"),
+              estimated_date: z
+                .string()
+                .nullable()
+                .describe(
+                  "When km_per_week reaches it; null when past, over a year away or with no rate",
+                ),
+            }),
+          )
+          .describe("Distance reminders only"),
+      }),
+    )
+    .describe(
+      "Most km first: every active item, and a retired one only when worn",
+    ),
+  notes: z.array(z.string()),
+});
 export const GearListOutputSchema = z.object({
   count: z.number().int(),
   units: z.object({ distance: z.literal("km") }),
   gear: z.array(GearEntrySchema),
+  usage: GearUsageSchema.optional().describe("Present only with usageDays"),
 });
 
 // ---------- update-gear ----------
@@ -2438,6 +2509,22 @@ export const GearWriteOutputSchema = z.object({
 });
 
 // ---------- get-wellness ----------
+const intakeField = (what: string) =>
+  z.number().optional().describe(`${what}; absent when none synced`);
+const intakeAverage = () =>
+  z
+    .object({
+      avg: z.number(),
+      days: z.number().int().describe("Logged days averaged, today left out"),
+    })
+    .optional();
+/** Food and fluid averages, shared by the weekly rows and a daily range. */
+const WellnessIntakeAveragesSchema = z.object({
+  energy_eaten_kcal: intakeAverage(),
+  carbohydrates_g: intakeAverage(),
+  protein_g: intakeAverage(),
+  fluid_l: intakeAverage(),
+});
 const WellnessDayEntrySchema = z.object({
   date: z.string().describe("ISO date YYYY-MM-DD"),
   hrv_sdnn_ms: z.number().nullable().describe("1 dp"),
@@ -2475,6 +2562,16 @@ const WellnessDayEntrySchema = z.object({
   spo2: z.number().nullable(),
   respiration: z.number().nullable(),
   comments: z.string().nullable(),
+  energy_eaten_kcal: intakeField(
+    "Energy eaten as logged, so it can be incomplete",
+  ),
+  carbohydrates_g: intakeField("Carbohydrate eaten, grams"),
+  carbohydrates_g_per_kg: z
+    .number()
+    .optional()
+    .describe("1 dp; present only when the same day has a weight"),
+  protein_g: intakeField("Protein eaten, grams"),
+  fluid_l: intakeField("Fluid drunk, litres, 2 dp"),
 });
 const WellnessWeekEntrySchema = z.object({
   week_start: z
@@ -2501,6 +2598,9 @@ const WellnessWeekEntrySchema = z.object({
   motivation: z.number().nullable().describe("Mean 1 to 4 score, 1 dp"),
   injury: z.number().nullable().describe("Mean 1 to 4 score, 1 dp"),
   sleep_quality: z.number().nullable().describe("Mean 1 to 4 score, 1 dp"),
+  intake: WellnessIntakeAveragesSchema.optional().describe(
+    "Food and fluid per logged day; absent when no day has any",
+  ),
 });
 const WellnessBaselineMeasureSchema = z.object({
   avg_7d: z
@@ -2541,6 +2641,13 @@ export const WellnessOutputSchema = z.object({
     respiration: z.literal("breaths/min"),
   }),
   hrv_note: z.string(),
+  intake_note: z
+    .string()
+    .optional()
+    .describe("What the food and fluid totals can show; absent with none"),
+  intake_averages: WellnessIntakeAveragesSchema.optional().describe(
+    "Food and fluid per logged day of a daily range; absent with none",
+  ),
   days: z
     .array(WellnessDayEntrySchema)
     .describe("Daily rows; empty when the range is past 90 days (see weeks)"),
@@ -2577,6 +2684,86 @@ export const WellnessOutputSchema = z.object({
 // ---------- search-wellness-comments ----------
 const scoreField = (scale: string) =>
   z.number().nullable().describe(`${scale}; null when not logged`);
+/** One span of training, or the average of two 14-day spans. */
+const TRAINING_SPAN = {
+  oldest: z.string().describe("ISO date YYYY-MM-DD, inclusive"),
+  newest: z.string().describe("ISO date YYYY-MM-DD, inclusive"),
+  run_km: z.number(),
+  run_days: z.number(),
+  longest_run_km: z.number(),
+  climb_m: z.number().describe("Over runs"),
+  rep_sessions: z
+    .number()
+    .describe("Runs with repeated intervals; auto-laps are not counted"),
+  strength_sessions: z.number().describe("WeightTraining activities"),
+};
+const NiggleEpisodesSchema = z.object({
+  gap_days: z
+    .number()
+    .int()
+    .describe("Days in a row with no mention that end an episode"),
+  episode_count: z.number().int(),
+  episodes_left_out: z
+    .number()
+    .int()
+    .describe("Older than the newest 5, which episodes holds"),
+  activities_oldest: z.string().describe("First day activities were read for"),
+  strava_unchecked: z
+    .number()
+    .int()
+    .describe("Activities synced from Strava, not in the figures"),
+  since_last_mention: z
+    .object({ days: z.number().int(), run_km: z.number() })
+    .nullable()
+    .describe(
+      "From the newest episode's last mention to newest; no mention does not show that it has healed",
+    ),
+  episodes: z
+    .array(
+      z.object({
+        first_mention: z.string(),
+        last_mention: z.string(),
+        days_mentioned: z.number().int(),
+        worst_injury: scoreField("1 none, 2 niggle, 3 poor, 4 injured"),
+        may_start_earlier: z
+          .boolean()
+          .describe(
+            "True when the search starts too close to first_mention to be sure of the start",
+          ),
+        before: z
+          .object({
+            ...TRAINING_SPAN,
+            gear_first_used: z
+              .array(z.string())
+              .describe(
+                "Gear ids with no earlier use from activities_oldest on; not proof that a pair was new",
+              ),
+          })
+          .describe("Totals for the 14 days before first_mention"),
+        earlier_average: z
+          .object(TRAINING_SPAN)
+          .describe(
+            "Average 14 days of the 4 weeks before those, to set beside before",
+          ),
+        mentions: z
+          .array(
+            z.object({
+              date: z.string(),
+              source: z.enum(["wellness_comment", "run_description"]),
+              text: z
+                .string()
+                .describe("It can say that the niggle is gone, so read it"),
+              activity_id: z.string().nullable(),
+              injury: z.number().nullable(),
+              soreness: z.number().nullable(),
+            }),
+          )
+          .describe("Newest first; the first mention is always kept"),
+        mentions_left_out: z.number().int(),
+      }),
+    )
+    .describe("Newest first"),
+});
 export const WellnessCommentSearchOutputSchema = z.object({
   query: z.string().describe("The phrase searched for, trimmed"),
   oldest: z
@@ -2615,7 +2802,10 @@ export const WellnessCommentSearchOutputSchema = z.object({
         sleep_quality: scoreField("1 great, 2 good, 3 average, 4 poor"),
       }),
     )
-    .describe("Newest first"),
+    .describe("Newest first; empty with episodes: true"),
+  episodes: NiggleEpisodesSchema.optional().describe(
+    "Present only with episodes: true",
+  ),
 });
 
 // ---------- update-wellness ----------

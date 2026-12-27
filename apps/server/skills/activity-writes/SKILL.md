@@ -121,6 +121,10 @@ logged run can take a minute to show in `list-activities`, so check twice.
 
 - `list-gear` shows each item's distance, purchase date, reminders (with
   their ids) and auto-assign rules. Get `gearId` and reminder ids there.
+- `list-gear` with `usageDays` finds runs with no gear, and an auto-assign rule
+  that put every run on one pair. Ask which pair was worn. Then correct each
+  run with one `update-activity` call and its own yes. A write to an old activity
+  can make intervals.icu analyse it again: say so first.
 - One change per call: exactly one of `retired`, `addReminderKm` (with an
   optional `reminderName`) or `resetReminderId`. For two changes, make two
   calls, each confirmed.

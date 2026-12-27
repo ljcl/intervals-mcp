@@ -38,16 +38,16 @@ const name = "get-wellness";
 const description = `
 Returns daily wellness from intervals.icu for a day or a date range: HRV
 (rMSSD, SDNN or both), resting HR, sleep, weight, VO2max, steps,
-CTL/ATL/TSB, and the
-subjective scores the athlete or a device logged (readiness, soreness,
-fatigue, stress, mood, motivation, injury, sleep quality, SpO2,
-respiration, comments). It also says whether HRV, resting HR and sleep are
-low, high or normal for this athlete. Use it to explain how a run felt or
-to check recovery. To log how the athlete feels, use update-wellness.
+CTL/ATL/TSB, food and fluid totals (energy, carbs, protein) from a food app,
+and logged scores (readiness, soreness, fatigue, stress, mood, motivation,
+injury, sleep quality, SpO2, respiration, comments). It also says whether
+HRV, resting HR and sleep are low, high or normal for this athlete. Use it to
+explain how a run felt, to check recovery, or for "did I eat and drink enough
+before my long run?" (read the day before too). To log how the athlete feels,
+use update-wellness.
 
-For form trends, a projection or a taper, use get-fitness-trend. To find
-the days whose comments mention a word ("knee", "cold") over a long range or
-all history, use search-wellness-comments.
+For form trends or a taper, use get-fitness-trend. To find the days whose
+comments mention a word, use search-wellness-comments.
 
 Notes:
 - With no date, oldest or newest, it returns today only. When today has no
@@ -55,16 +55,15 @@ Notes:
   last_synced_day holds the latest of the 7 days before that has: give its
   date, and do not call it last night. A date after today is refused.
 - A range can span 366 days. Past 90 days it returns weekly averages (Monday
-  start, with the day count) in weeks instead of daily rows in days. Weeks
-  carry HRV, resting HR, sleep, weight, VO2max, steps and the scores, but no
-  baseline, CTL/ATL/TSB, ramp, sleep score, SpO2, respiration or comments; use
-  get-fitness-trend for load.
+  start) in weeks instead of daily rows, with no baseline, CTL/ATL/TSB, ramp,
+  sleep score, SpO2, respiration or comments.
 - With daily rows, baseline compares the 7-day average to the last day with
   the athlete's usual range (average of the 60 days before, plus or minus 1
   standard deviation). Do not read it as illness or strain.
-- A daily range with long comments keeps the newest days that fit the
-  response size limit; count stays the full count and the text names the
-  call for the rest.
+- Food and fluid are only what was logged: a low total can be an incomplete
+  log. Do not judge it or set a weight target.
+- A daily range too long for the response size limit keeps the newest days;
+  the text names the call for the rest.
 - rMSSD and SDNN are different measures; hrv_note says which the days have.
 `;
 
@@ -120,12 +119,44 @@ const WELLNESS_FIELDS = [
   "spO2",
   "respiration",
   "comments",
+  "kcalConsumed",
+  "carbohydrates",
+  "protein",
+  "hydrationVolume",
 ] as const satisfies (keyof IntervalsWellness)[];
 
 /** A range line's comments are cut here, so 90 commented days fit the text. */
 const COMMENT_MAX_CHARS = 80;
 
-export interface WellnessDayEntry {
+/** The food and fluid totals, with the raw key and decimals of each. */
+const INTAKE_FIELDS = {
+  energy_eaten_kcal: { wire: "kcalConsumed", decimals: 0 },
+  carbohydrates_g: { wire: "carbohydrates", decimals: 0 },
+  protein_g: { wire: "protein", decimals: 0 },
+  fluid_l: { wire: "hydrationVolume", decimals: 2 },
+} as const satisfies Record<
+  string,
+  { wire: keyof IntervalsWellness; decimals: number }
+>;
+type IntakeField = keyof typeof INTAKE_FIELDS;
+const INTAKE_NAMES = Object.keys(INTAKE_FIELDS) as IntakeField[];
+
+/**
+ * A day's food and fluid. A key is absent when nothing synced, never null or
+ * 0: most accounts have none, and null keys on every row would cut a 90-day
+ * range further.
+ */
+type WellnessIntake = Partial<Record<IntakeField, number>> & {
+  /** Only when the same day has a weight. */
+  carbohydrates_g_per_kg?: number;
+};
+
+/** Mean of each total over the days that have it, with that day count. */
+export type WellnessIntakeAverages = Partial<
+  Record<IntakeField, { avg: number; days: number }>
+>;
+
+export interface WellnessDayEntry extends WellnessIntake {
   date: string;
   hrv_sdnn_ms: number | null;
   hrv_rmssd_ms: number | null;
@@ -150,6 +181,55 @@ export interface WellnessDayEntry {
   spo2: number | null;
   respiration: number | null;
   comments: string | null;
+}
+
+function mapIntake(w: IntervalsWellness): WellnessIntake {
+  const intake: WellnessIntake = {};
+  for (const field of INTAKE_NAMES) {
+    const { wire, decimals } = INTAKE_FIELDS[field];
+    const value = round(w[wire] ?? 0, decimals);
+    if (value > 0) intake[field] = value;
+  }
+  if (intake.carbohydrates_g && w.carbohydrates && w.weight)
+    intake.carbohydrates_g_per_kg = round(w.carbohydrates / w.weight, 1);
+  return intake;
+}
+
+/**
+ * Averages of the food and fluid totals over the logged days before `today`,
+ * whose totals can still grow. Undefined when no day has any.
+ */
+function averageIntake(
+  days: WellnessDayEntry[],
+  today: string,
+): WellnessIntakeAverages | undefined {
+  const averages: WellnessIntakeAverages = {};
+  for (const field of INTAKE_NAMES) {
+    const values = days.flatMap((d) =>
+      d.date < today && d[field] !== undefined ? [d[field]] : [],
+    );
+    if (values.length === 0) continue;
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    averages[field] = {
+      avg: round(mean, INTAKE_FIELDS[field].decimals),
+      days: values.length,
+    };
+  }
+  return Object.keys(averages).length > 0 ? averages : undefined;
+}
+
+/** What the totals can claim; undefined when no row shown has any. */
+function buildIntakeNote(
+  days: WellnessDayEntry[],
+  today: string,
+): string | undefined {
+  const logged = days.filter((d) => INTAKE_NAMES.some((f) => f in d));
+  if (logged.length === 0) return undefined;
+  const note =
+    "Food and fluid totals hold only what was logged and synced, so a low total can be an incomplete log, and a day with none is not a day without food.";
+  return logged.some((d) => d.date === today)
+    ? `${note} Today's totals can still grow, so averages leave today out.`
+    : note;
 }
 
 /**
@@ -187,6 +267,7 @@ function mapUnroundedDay(w: IntervalsWellness): WellnessDayEntry {
     spo2: w.spO2 ?? null,
     respiration: w.respiration ?? null,
     comments: w.comments ?? null,
+    ...mapIntake(w),
   };
 }
 
@@ -253,6 +334,8 @@ export type WellnessWeekEntry = {
   weight_kg: number | null;
   vo2max: number | null;
   steps: number | null;
+  /** Absent in a week with no logged day before today. */
+  intake?: WellnessIntakeAverages;
 } & Record<(typeof WEEKLY_SCORE_FIELDS)[number], number | null>;
 
 export interface WellnessResponse {
@@ -268,6 +351,10 @@ export interface WellnessResponse {
     respiration: "breaths/min";
   };
   hrv_note: string;
+  /** Set only when a day has food or fluid totals. */
+  intake_note?: string;
+  /** Averages over the range's logged days, with daily rows of 2 days or more. */
+  intake_averages?: WellnessIntakeAverages;
   days: WellnessDayEntry[];
   /**
    * Set only on a one-day read of today that has not synced: the latest day
@@ -300,6 +387,7 @@ function numbers(values: (number | null)[]): number[] {
  */
 export function aggregateWellnessWeeks(
   days: WellnessDayEntry[],
+  today: string,
 ): WellnessWeekEntry[] {
   const byWeek = new Map<string, WellnessDayEntry[]>();
   for (const d of days) {
@@ -313,20 +401,24 @@ export function aggregateWellnessWeeks(
     average(numbers(group.map((d) => d[field] as number | null)));
   return [...byWeek.entries()]
     .sort(([a], [b]) => (a < b ? 1 : -1))
-    .map(([week_start, group]) => ({
-      week_start,
-      days: group.length,
-      hrv_sdnn_ms: mean(group, "hrv_sdnn_ms"),
-      hrv_rmssd_ms: mean(group, "hrv_rmssd_ms"),
-      resting_hr: mean(group, "resting_hr"),
-      sleep_hours: mean(group, "sleep_hours"),
-      weight_kg: mean(group, "weight_kg"),
-      vo2max: mean(group, "vo2max"),
-      steps: mean(group, "steps"),
-      ...(Object.fromEntries(
-        WEEKLY_SCORE_FIELDS.map((f) => [f, mean(group, f)]),
-      ) as Record<(typeof WEEKLY_SCORE_FIELDS)[number], number | null>),
-    }));
+    .map(([week_start, group]) => {
+      const intake = averageIntake(group, today);
+      return {
+        week_start,
+        days: group.length,
+        hrv_sdnn_ms: mean(group, "hrv_sdnn_ms"),
+        hrv_rmssd_ms: mean(group, "hrv_rmssd_ms"),
+        resting_hr: mean(group, "resting_hr"),
+        sleep_hours: mean(group, "sleep_hours"),
+        weight_kg: mean(group, "weight_kg"),
+        vo2max: mean(group, "vo2max"),
+        steps: mean(group, "steps"),
+        ...(Object.fromEntries(
+          WEEKLY_SCORE_FIELDS.map((f) => [f, mean(group, f)]),
+        ) as Record<(typeof WEEKLY_SCORE_FIELDS)[number], number | null>),
+        ...(intake && { intake }),
+      };
+    });
 }
 
 /**
@@ -371,6 +463,37 @@ function formatScores(d: WellnessDayEntry): string[] {
   return parts;
 }
 
+/** "energy 2450 kcal", "carbs 320 g (4.4 g/kg)", in the order of INTAKE_FIELDS. */
+function formatIntake(d: WellnessDayEntry): string[] {
+  const parts: string[] = [];
+  if (d.energy_eaten_kcal !== undefined)
+    parts.push(`energy ${d.energy_eaten_kcal} kcal`);
+  if (d.carbohydrates_g !== undefined) {
+    const perKg = d.carbohydrates_g_per_kg;
+    parts.push(
+      `carbs ${d.carbohydrates_g} g${perKg !== undefined ? ` (${perKg} g/kg)` : ""}`,
+    );
+  }
+  if (d.protein_g !== undefined) parts.push(`protein ${d.protein_g} g`);
+  if (d.fluid_l !== undefined) parts.push(`fluid ${d.fluid_l} L`);
+  return parts;
+}
+
+/** Each average with its own count of logged days: "carbs 310 g (5 d)". */
+function formatIntakeAverages(averages: WellnessIntakeAverages): string {
+  const labels: Record<IntakeField, [string, string]> = {
+    energy_eaten_kcal: ["energy", "kcal"],
+    carbohydrates_g: ["carbs", "g"],
+    protein_g: ["protein", "g"],
+    fluid_l: ["fluid", "L"],
+  };
+  return INTAKE_NAMES.flatMap((field) => {
+    const a = averages[field];
+    const [label, unit] = labels[field];
+    return a ? [`${label} ${a.avg} ${unit} (${a.days} d)`] : [];
+  }).join(", ");
+}
+
 function formatWellnessDayBlock(d: WellnessDayEntry): string {
   const lines = [`Wellness ${d.date}`];
 
@@ -398,6 +521,9 @@ function formatWellnessDayBlock(d: WellnessDayEntry): string {
   if (d.respiration != null) subjective.push(`respiration ${d.respiration}`);
   if (d.sleep_score != null) subjective.push(`sleep score ${d.sleep_score}`);
   if (subjective.length > 0) lines.push(subjective.join(", "));
+
+  const intake = formatIntake(d);
+  if (intake.length > 0) lines.push(`Logged intake: ${intake.join(", ")}`);
 
   if (d.comments) lines.push(`Comments: ${d.comments}`);
 
@@ -439,6 +565,8 @@ function formatWellnessLine(d: WellnessDayEntry): string {
     parts.push(`CTL/ATL ${d.ctl.toFixed(1)}/${d.atl.toFixed(1)}`);
   if (d.tsb != null) parts.push(`TSB ${d.tsb.toFixed(1)}`);
   parts.push(...formatScores(d));
+  const intake = formatIntake(d);
+  if (intake.length > 0) parts.push(`logged intake: ${intake.join(", ")}`);
   if (d.comments) {
     const oneLine = d.comments.replace(/\s+/g, " ").trim();
     parts.push(
@@ -461,6 +589,7 @@ function formatWellnessWeekLine(w: WellnessWeekEntry): string {
     const v = w[f];
     if (v != null) parts.push(`${f.replace("_", " ")} ${v}`);
   }
+  if (w.intake) parts.push(`logged intake: ${formatIntakeAverages(w.intake)}`);
   return `${w.week_start} (${w.days} d): ${parts.length > 0 ? parts.join(", ") : "no data"}`;
 }
 
@@ -512,10 +641,13 @@ export function formatWellnessText(
   response: WellnessResponse,
   allDays: WellnessDayEntry[] = response.days,
 ): string {
-  const rows = formatWellnessRows(response, allDays);
-  return response.baseline
-    ? `${rows}\n\n${formatBaseline(response.baseline)}`
-    : rows;
+  return [
+    [
+      formatWellnessRows(response, allDays),
+      ...(response.intake_note ? [response.intake_note] : []),
+    ].join("\n"),
+    ...(response.baseline ? [formatBaseline(response.baseline)] : []),
+  ].join("\n\n");
 }
 
 function formatWellnessRows(
@@ -551,6 +683,10 @@ function formatWellnessRows(
       `Showing the newest ${days.length} of ${count} days, to stay under the response size limit. For the rest, call get-wellness with oldest ${oldest} and newest ${addDays(oldestShown, -1)}.`,
     );
   lines.push(formatWellnessAverages(allDays));
+  if (response.intake_averages)
+    lines.push(
+      `Logged intake averages: ${formatIntakeAverages(response.intake_averages)}`,
+    );
   return lines.join("\n");
 }
 
@@ -606,7 +742,8 @@ export async function loadWellness(
   progress: ReportProgress = NO_PROGRESS,
 ): Promise<{ response: WellnessResponse; days: WellnessDayEntry[] }> {
   progress(`Fetching wellness ${oldest} to ${newest}`);
-  const todayOnly = oldest === newest && newest === todayLocal(getTimeZone());
+  const today = todayLocal(getTimeZone());
+  const todayOnly = oldest === newest && newest === today;
   const weekly = daysBetween(oldest, newest) + 1 > DAILY_MAX_DAYS;
   const baselineStart = baselineOldest(newest);
   const records = await getWellnessClient(
@@ -623,6 +760,9 @@ export async function loadWellness(
   const days = read.filter((d) => d.date >= oldest && d.date <= newest);
   const unsynced = todayOnly && !isWellnessSynced(days[0]);
   const synced = unsynced ? lastSyncedDay(read, newest) : null;
+  const intakeNote = buildIntakeNote(synced ? [...days, synced] : days, today);
+  const intakeAverages =
+    !weekly && oldest !== newest ? averageIntake(days, today) : undefined;
 
   const response: WellnessResponse = {
     oldest,
@@ -637,6 +777,8 @@ export async function loadWellness(
       respiration: "breaths/min",
     },
     hrv_note: unsynced ? buildUnsyncedHrvNote(synced) : buildHrvNote(days),
+    ...(intakeNote && { intake_note: intakeNote }),
+    ...(intakeAverages && { intake_averages: intakeAverages }),
     days: weekly ? [] : days.map(roundForDisplay),
     ...(unsynced && { last_synced_day: synced && roundForDisplay(synced) }),
     ...(!weekly &&
@@ -645,7 +787,7 @@ export async function loadWellness(
       }),
     ...(weekly && {
       granularity: "weekly" as const,
-      weeks: aggregateWellnessWeeks(days),
+      weeks: aggregateWellnessWeeks(days, today),
     }),
   };
   return { response, days };

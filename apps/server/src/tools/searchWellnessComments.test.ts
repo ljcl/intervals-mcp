@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handledRateLimit } from "../__fixtures__/errors";
-import { getWellness, type IntervalsWellness } from "../intervalsClient";
+import {
+  getWellness,
+  type IntervalsActivity,
+  type IntervalsWellness,
+  listActivities,
+} from "../intervalsClient";
 import { addDays } from "../utils/localDate";
 import {
   formatWellnessCommentSearchText,
@@ -15,7 +20,7 @@ vi.mock("../intervalsClient", async () => {
     await vi.importActual<typeof import("../intervalsClient")>(
       "../intervalsClient",
     );
-  return { ...actual, getWellness: vi.fn() };
+  return { ...actual, getWellness: vi.fn(), listActivities: vi.fn() };
 });
 vi.mock("../config", async () => {
   const actual = await vi.importActual<typeof import("../config")>("../config");
@@ -332,5 +337,83 @@ describe("searchWellnessCommentsTool.execute", () => {
     );
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(/^❌/);
+  });
+});
+
+describe("searchWellnessCommentsTool.execute with episodes", () => {
+  const mockedListActivities = vi.mocked(listActivities);
+  const run = (id: string, date: string, extra: object = {}) =>
+    ({
+      id,
+      type: "Run",
+      name: "Easy",
+      start_date_local: `${date}T07:00:00`,
+      distance: 10_000,
+      ...extra,
+    }) as IntervalsActivity;
+  const search = (args: object = {}) =>
+    searchWellnessCommentsTool.execute(
+      { query: "Knee", episodes: true, ...args },
+      "key",
+    );
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date(`${TODAY}T12:00:00Z`) });
+    mockedGetWellness.mockReset();
+    mockedListActivities.mockReset().mockResolvedValue([]);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("reads no activities without it", async () => {
+    serve([day("2026-09-01", { comments: "knee" })]);
+    const result = await search({ episodes: false });
+    expect(mockedListActivities).not.toHaveBeenCalled();
+    expect(result.structuredContent).not.toHaveProperty("episodes");
+  });
+
+  it("joins comments and run descriptions, but not activity names", async () => {
+    serve([day("2026-09-10", { comments: "knee sore", injury: 2 })]);
+    mockedListActivities.mockResolvedValue([
+      run("i1", "2026-09-12", { description: "Knee fine again" }),
+      run("i2", "2026-09-15", { name: "Knee drive drills" }),
+      run("i3", "2026-09-16", { type: "Ride", description: "knee" }),
+      // Before the range: only training for the window before a start.
+      run("i4", "2025-09-20", { description: "knee" }),
+    ]);
+    const result = await search();
+    expect(mockedListActivities).toHaveBeenCalledTimes(1);
+    expect(mockedListActivities.mock.calls[0]?.[1]).toEqual({
+      oldest: addDays("2025-09-24", -42),
+      newest: TODAY,
+    });
+    const data = result.structuredContent;
+    expect(data).toMatchObject({ match_count: 1, count: 0, matches: [] });
+    expect(data?.episodes?.episodes[0]?.mentions).toEqual([
+      expect.objectContaining({ activity_id: "i1", text: "Knee fine again" }),
+      expect.objectContaining({ date: "2026-09-10", injury: 2 }),
+    ]);
+    expect(result.content[0]?.text).toContain(
+      "(1 days with comments, 1 days read)",
+    );
+  });
+
+  it("keeps the words around the match in a long comment", async () => {
+    const pad = "Easy day with nothing to note. ".repeat(40);
+    serve([day("2026-09-10", { comments: `${pad}Knee has gone. ${pad}` })]);
+    const text = (await search()).structuredContent?.episodes?.episodes[0]
+      ?.mentions[0]?.text;
+    expect(text).toContain("Knee has gone.");
+    expect(text?.length).toBeLessThan(620);
+  });
+
+  it("says so when nothing mentions it", async () => {
+    serve([day("2026-09-10", { comments: "fine" })]);
+    const result = await search();
+    expect(result.structuredContent?.episodes?.episode_count).toBe(0);
+    expect(result.content[0]?.text).toContain(
+      'No mention of "Knee" in wellness comments and run descriptions',
+    );
   });
 });

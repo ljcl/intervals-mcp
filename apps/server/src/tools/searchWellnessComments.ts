@@ -2,8 +2,20 @@ import { z } from "zod";
 import { getTimeZone } from "../config";
 import {
   getWellness as getWellnessClient,
+  type IntervalsActivity,
   type IntervalsWellness,
+  listActivities as listActivitiesClient,
 } from "../intervalsClient";
+import {
+  buildNiggleEpisodes,
+  EPISODE_GAP_DAYS,
+  EPISODE_LOOKBACK_DAYS,
+  formatNiggleEpisodes,
+  limitMentions,
+  mostMentions,
+  type NiggleEpisodes,
+  type NiggleMention,
+} from "../niggleEpisodes";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import {
   emptyWindowsNote,
@@ -18,6 +30,7 @@ import {
   todayLocal,
   validateRange,
 } from "../utils/localDate";
+import { isPaceActivity } from "../utils/running";
 import {
   WELLNESS_SCORE_NAMES,
   WELLNESS_SCORES,
@@ -27,6 +40,7 @@ import { READ_ONLY } from "./_annotations";
 import { toolErrorText } from "./_errors";
 import { fitListToBudget } from "./_responseBudget";
 import { formatScore } from "./getWellness";
+import { textExcerpt } from "./listActivities";
 import {
   WellnessCommentSearchOutputSchema,
   warnOnSchemaDrift,
@@ -41,6 +55,11 @@ a cold?" or "how often have I logged calf pain this year?". Each match has
 the date, the full comment and that day's subjective scores (injury,
 soreness, fatigue, stress, mood, motivation, sleep quality).
 
+For "my knee is back, what was I doing before it started last time?", set
+episodes: true. It groups the days, and the runs whose description has the
+text, into episodes, with the training in the 14 days before each one beside
+the 4 weeks before that. These are associations, never a cause or diagnosis.
+
 Use get-wellness for a day's HRV, resting HR, sleep or load, or to read
 every comment in a short range; use update-wellness to log a comment.
 
@@ -53,6 +72,8 @@ Notes:
 - Matches are newest first. match_count is every match; truncated is true
   when limit or the response size limit cut the list, and the text names
   the call for the older matches.
+- With episodes, matches is empty: each episode holds its own mentions, and
+  one can say that the niggle is gone.
 `;
 
 const MAX_QUERY_CHARS = 100;
@@ -89,11 +110,20 @@ const inputSchema = z.object({
     .max(MAX_LIMIT)
     .default(DEFAULT_LIMIT)
     .describe(
-      `Max matches to return, 1 to ${MAX_LIMIT} (default ${DEFAULT_LIMIT}).`,
+      `Max matches to return, 1 to ${MAX_LIMIT} (default ${DEFAULT_LIMIT}). Not used with episodes.`,
+    ),
+  episodes: z
+    .boolean()
+    .default(false)
+    .describe(
+      `Group the mentions of a niggle into episodes (${EPISODE_GAP_DAYS} days with no mention end one) and show the training before each of the newest 5. Also reads run descriptions.`,
     ),
 });
 
 type SearchWellnessCommentsInput = z.input<typeof inputSchema>;
+
+/** A longer comment, or any run description, is cut around its first match. */
+const MENTION_MAX_CHARS = 600;
 
 /** The scores a match reports, by get-wellness's snake_case name. */
 type ScoreOutput = (typeof WELLNESS_SCORES)[WellnessScore]["output"];
@@ -118,6 +148,8 @@ export interface WellnessCommentSearchResponse {
   /** Why the search stopped where it did, or null for a plain range. */
   search_note: string | null;
   matches: WellnessCommentMatch[];
+  /** Set only with `episodes`; `matches` is then empty. */
+  episodes?: NiggleEpisodes;
 }
 
 /**
@@ -222,6 +254,71 @@ export async function readWellnessComments(
   });
 }
 
+/** The text of a mention: whole when short, else cut around the match. */
+function mentionText(text: string, needle: string): string {
+  return text.length <= MENTION_MAX_CHARS
+    ? text
+    : (textExcerpt(text, needle, MENTION_MAX_CHARS / 2) ??
+        `${text.slice(0, MENTION_MAX_CHARS)}...`);
+}
+
+/**
+ * The days a comment or a run description has `query`. Activity names do not
+ * count: a session name can hold the word. Exported for direct testing.
+ */
+export function findMentions(
+  matches: WellnessCommentMatch[],
+  activities: IntervalsActivity[],
+  query: string,
+  oldest: string,
+): NiggleMention[] {
+  const needle = normalise(query);
+  return [
+    ...matches.map((m) => ({
+      date: m.date,
+      source: "wellness_comment" as const,
+      text: mentionText(m.comments, needle),
+      activity_id: null,
+      injury: m.injury,
+      soreness: m.soreness,
+    })),
+    ...activities.flatMap((a) => {
+      const date = a.start_date_local.slice(0, 10);
+      return date >= oldest &&
+        isPaceActivity(a.type ?? "") &&
+        a.description &&
+        normalise(a.description).includes(needle)
+        ? [
+            {
+              date,
+              source: "run_description" as const,
+              text: mentionText(a.description, needle),
+              activity_id: a.id,
+              injury: null,
+              soreness: null,
+            },
+          ]
+        : [];
+    }),
+  ];
+}
+
+/** The episodes text: what was searched, then the episodes. */
+function formatEpisodesText(
+  response: WellnessCommentSearchResponse,
+  episodes: NiggleEpisodes,
+): string {
+  const { query, oldest, newest } = response;
+  const read = `${response.days_with_comments} days with comments, ${response.days_read} days read`;
+  const scope = `${JSON.stringify(query)} in wellness comments and run descriptions, ${oldest} to ${newest} (${read})`;
+  return [
+    episodes.episode_count === 0
+      ? `No mention of ${scope}.`
+      : `Mentions of ${scope}.\n${formatNiggleEpisodes(episodes)}`,
+    ...(response.search_note ? [response.search_note] : []),
+  ].join("\n");
+}
+
 /** Today, the default newest, and the refusals; the error is the isError text. */
 function resolveSearchRange({
   oldest: rawOldest,
@@ -268,6 +365,7 @@ export const searchWellnessCommentsTool = {
       newest: rawNewest,
       allHistory = false,
       limit = DEFAULT_LIMIT,
+      episodes: wantEpisodes = false,
     }: SearchWellnessCommentsInput,
     apiKey: string,
     progress: ReportProgress = NO_PROGRESS,
@@ -324,6 +422,41 @@ export const searchWellnessCommentsTool = {
         search_note: searchNote,
         matches: [],
       };
+
+      if (wantEpisodes) {
+        const activities = await listActivitiesClient(
+          apiKey,
+          {
+            oldest: addDays(oldest, -EPISODE_LOOKBACK_DAYS),
+            newest: range.newest,
+          },
+          progress,
+        );
+        const episodes = buildNiggleEpisodes(
+          findMentions(matches, activities, query, oldest),
+          activities,
+          { oldest, newest: range.newest },
+        );
+        warnOnSchemaDrift(name, WellnessCommentSearchOutputSchema, {
+          ...base,
+          episodes,
+        });
+        const { text, structured } = fitListToBudget(
+          mostMentions(episodes),
+          (n) => {
+            const shown = limitMentions(episodes, n);
+            return {
+              text: formatEpisodesText(base, shown),
+              structured: { ...base, episodes: shown },
+            };
+          },
+        );
+        return {
+          content: [{ type: "text" as const, text }],
+          structuredContent: structured,
+        };
+      }
+
       warnOnSchemaDrift(name, WellnessCommentSearchOutputSchema, {
         ...base,
         count: matches.length,

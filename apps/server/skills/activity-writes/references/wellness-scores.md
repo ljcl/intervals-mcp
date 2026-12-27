@@ -28,5 +28,5 @@ comment text before you send them.
 
 ## After logging
 
-`get-wellness` over a range shows when a niggle started. `get-training-load`
-for the same weeks shows the load around it.
+`search-wellness-comments` with `episodes: true` shows when a niggle started
+and the training before it. It finds only the days that were logged.
