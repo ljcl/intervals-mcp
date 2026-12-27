@@ -92,7 +92,7 @@ Run before declaring a task complete, opening a PR, or cutting a release. Each
 step is a hard requirement.
 
 ```bash
-bun run check             # Lint + knip + test:coverage + typecheck + build + boundaries (cached)
+bun run check             # Lint + knip + test:coverage + typecheck + build + boundaries (cached) + story docs
 bun run check:affected    # Same, only packages changed since main (root lint, knip and typecheck:root always run)
 bun run test:stories      # Every story renders in headless Chromium (needs Playwright browsers)
 docker compose build      # Server container builds from current sources
@@ -109,6 +109,7 @@ bun run boundaries        # Package boundary enforcement
 bun run knip              # Dead code / unused export analysis
 bun run audit             # Dependency audit gate (bun audit, high and above, less AUDIT_IGNORES)
 bun run test:coverage     # Tests with coverage (per-package coverage/ output)
+bun run check:story-docs  # Every Storybook component has a Docs page
 bun run coverage:summary  # Aggregate coverage into one markdown table
 ```
 
@@ -400,6 +401,11 @@ import of the shared design-system preview, so that file default-exports
 beside a re-export: the build stays green and the Docs pages are gone. Write
 docs by writing good stories: JSDoc above a `component` or story becomes Docs
 prose; opt noisy interaction-only stories out with `tags: ["!autodocs"]`.
+
+`bun run check:story-docs` (`scripts/check-story-docs.ts`) fails when a
+component has no Docs page, and names it. It runs in `bun run check` and in CI,
+and reads `storybook index`, so it needs no build. Opt out single stories only,
+never a whole component: the index cannot tell that apart from a lost tag.
 
 ### Per-story axe checks
 

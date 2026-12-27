@@ -468,6 +468,7 @@ bun run build             # Build all packages (via Turborepo)
 bun run build:affected    # Build only changed packages
 bun run test              # Run all tests (via Turborepo)
 bun run test:stories      # Run every Storybook story as a Vitest browser-mode smoke test
+bun run check:story-docs  # Fail when a Storybook component has no Docs page
 bun run test:stories:coverage # Same, plus render-path coverage into coverage-stories/
 bun run test:coverage     # Tests with coverage (per-package coverage/ output)
 bun run coverage:summary  # Aggregate coverage into one markdown table (CI job summary)
