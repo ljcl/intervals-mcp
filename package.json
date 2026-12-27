@@ -3,7 +3,7 @@
   "version": "3.7.0",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "workspaces": [
     "apps/*",
     "packages/*"
@@ -36,7 +36,7 @@
     "@biomejs/biome": "2.6.11",
     "@intervals-mcp/tsconfig": "workspace:*",
     "@storybook/addon-vitest": "11.0.7",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
     "dotenv": "18.0.10",
