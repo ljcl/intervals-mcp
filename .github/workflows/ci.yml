@@ -56,6 +56,11 @@ jobs:
       - name: Script tests
         run: bun run test:scripts
 
+      # Storybook can drop every Docs page while its build and the story tests
+      # stay green. This reads the story index (about 2 s), not a full build.
+      - name: Story docs check
+        run: bun run check:story-docs
+
       # `test` is deliberately absent: the Coverage step below runs the same
       # specs through `test:coverage`, and that is the pass which gates (the
       # thresholds live in the vitest configs). Running both executed every
