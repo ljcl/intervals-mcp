@@ -1328,24 +1328,35 @@ describe("weather forecast reads", () => {
       "error",
       "hourly",
       "label",
+      "lat",
+      "lon",
     ]);
+    // Rounded to 0.1 degrees before anything else sees them.
+    expect(forecasts[0]).toMatchObject({ lat: 12.3, lon: -45.7 });
     expect(forecasts[0]?.label).toBe("Exampleton");
     expect(forecasts[0]?.daily).toHaveLength(14);
     expect(forecasts[0]?.hourly).toHaveLength(40);
     expect(JSON.stringify(forecasts)).not.toMatch(
-      /12\.3456|45\.6789|Testland|"lat"|"lon"|"location"/,
+      /12\.34|45\.67|Testland|"location"/,
     );
   });
 
   it("reads a bad value in a row as absent", async () => {
     mockJson({
       forecasts: [
-        { label: 5, hourly: [{ id: "2031-03-03 09:00", temp: "warm" }] },
+        {
+          label: 5,
+          lat: 123,
+          lon: "7",
+          hourly: [{ id: "2031-03-03 09:00", temp: "warm" }],
+        },
       ],
     });
     const [forecast] = await getWeatherForecasts("k");
     expect(forecast).toMatchObject({
       label: null,
+      lat: null,
+      lon: null,
       hourly: [{ id: "2031-03-03 09:00", temp: null }],
     });
   });

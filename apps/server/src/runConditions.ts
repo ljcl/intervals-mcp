@@ -93,7 +93,7 @@ export interface JudgedWindow {
 }
 
 /** Minutes of a wall-clock "YYYY-MM-DD HH:mm"; null when it is not one. */
-function wallMinutes(label: string | null | undefined): number | null {
+export function wallMinutes(label: string | null | undefined): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(label ?? "");
   if (!m) return null;
   const [year, month, day, hour, minute] = m.slice(1).map(Number);

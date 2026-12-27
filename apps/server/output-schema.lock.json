@@ -1440,6 +1440,12 @@
       "warnings: array"
     ],
     "get-run-conditions": [
+      "air_quality.attribution: null string",
+      "air_quality.caveat: null string",
+      "air_quality.message: null string",
+      "air_quality.notes: array",
+      "air_quality.status: string",
+      "air_quality: object",
       "date: string",
       "day.date: string",
       "day.description: null string",
@@ -1492,6 +1498,7 @@
       "recent_run: null object",
       "status: string",
       "step_hours: =3 number",
+      "units.air: =\"µg/m³\" string",
       "units.duration: =\"min\" string",
       "units.precipitation: =\"mm\" string",
       "units.temperature: =\"°C\" string",
@@ -1511,6 +1518,8 @@
       "windows[].feels_like_start_from_c: null number",
       "windows[].feels_like_start_to_c: null number",
       "windows[].gust_max_kmh: null number",
+      "windows[].ozone_max_ug_m3: null number",
+      "windows[].pm2_5_max_ug_m3: null number",
       "windows[].rain_max_mm_per_3h: null number",
       "windows[].snow_max_mm_per_3h: null number",
       "windows[].start_from: string",
@@ -1518,6 +1527,7 @@
       "windows[].steps_from: string",
       "windows[].steps_to: string",
       "windows[].temp_max_c: null number",
+      "windows[].uv_index_max: null number",
       "windows[].wind_max_kmh: null number"
     ],
     "get-running-dynamics": [

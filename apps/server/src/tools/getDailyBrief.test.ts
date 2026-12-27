@@ -17,6 +17,7 @@ import {
   listActivities,
   listPlannedWorkouts,
 } from "../intervalsClient";
+import { openMeteoApi } from "../openMeteoClient";
 import { addDays, daysBetween } from "../utils/localDate";
 import { getDailyBriefTool } from "./getDailyBrief";
 import { getFitnessTrendTool } from "./getFitnessTrend";
@@ -306,6 +307,23 @@ describe("get-daily-brief on a normal morning", () => {
     expect(locations).not.toHaveBeenCalled();
     expect(getActivityFile).not.toHaveBeenCalled();
     expect(getAthleteFormAsPercent).not.toHaveBeenCalled();
+  });
+
+  it("reads no air quality, also when it is on", async () => {
+    vi.stubEnv("AIR_QUALITY", "on");
+    const read = vi.spyOn(openMeteoApi, "get");
+    forecasts.mockResolvedValue([
+      {
+        ...(weatherForecast.forecasts[0] as IntervalsForecast),
+        lat: 12.3,
+        lon: -45.7,
+      },
+    ]);
+    const { data, text } = await brief();
+    vi.unstubAllEnvs();
+    expect(data.best_time).not.toBeNull();
+    expect(read).not.toHaveBeenCalled();
+    expect(`${JSON.stringify(data)}${text}`).not.toContain("45.7");
   });
 });
 

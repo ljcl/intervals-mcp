@@ -35,6 +35,9 @@ services:
       # "on" keeps the track of every outdoor run on the volume below, a full
       # location history; blank means off.
       - TRACK_INDEX=${TRACK_INDEX:-}
+      # "on" reads smoke, ozone and UV from Open-Meteo, which gets the forecast
+      # location rounded to 0.1 degrees; blank means off.
+      - AIR_QUALITY=${AIR_QUALITY:-}
       # Keep in step with ports; the image's healthcheck reads PORT.
       - PORT=3000
     volumes:

@@ -165,8 +165,11 @@ breaking them has shipped bugs — do not work around them locally.
   (`resolveBothElevations`), its summed gain (`streamGainM`) and the
   sensitivity warnings, whose thresholds are `ELEVATION_SENSITIVITY` there.
   Forecast windows, their ranking and the heat note (never a pace):
-  `runConditions.ts`, read by `loadRunConditions.ts`; the forecast's coordinates
-  and place string are dropped at the parse in `intervalsClient.ts`.
+  `runConditions.ts`, read by `loadRunConditions.ts`; at the parse in
+  `intervalsClient.ts` the forecast's coordinates are rounded to 0.1 degrees and its
+  place string dropped, and neither is ever returned or logged. Smoke, ozone and
+  UV bands and their notes: `airQuality.ts`; they never change the ranking, and no
+  text says that the air is safe.
   The daily brief's choice of facts and its headline (never a score or a
   verdict, and no number of its own): `dailyBrief.ts`; it reads the default ranges
   of the tools that own the numbers, so they share cached reads.
@@ -253,7 +256,8 @@ breaking them has shipped bugs — do not work around them locally.
   geocoding go through `orsClient.ts`; OpenStreetMap data through the local
   index (`osmIndex.ts`), never a live OSM API; the raster basemap tiles
   under `view-route-map`'s picture through `tileApi` in `mapTiles.ts`
-  (STATIC_MAP_TILE_URL, from `getStaticMapTiles()`).** The retired Strava client has been deleted; do not
+  (STATIC_MAP_TILE_URL, from `getStaticMapTiles()`); air quality and UV through
+  `openMeteoClient.ts` (Open-Meteo), only while `AIR_QUALITY` is on.** The retired Strava client has been deleted; do not
   add another client for data intervals.icu already holds.
 - **Ids go through `intervalsActivityIdInput`** (accepts an optional `i`
   prefix, e.g. `i189807578`), in `tools/_ids.ts`. Advertised schema is

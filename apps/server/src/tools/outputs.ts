@@ -4023,6 +4023,14 @@ const RunWindowSchema = z.object({
     .describe(
       "Whether the run is between sunrise and sunset: all, part or none",
     ),
+  pm2_5_max_ug_m3: z
+    .number()
+    .nullable()
+    .describe(
+      "Highest hourly PM2.5 (smoke and other fine dust) from start_from to end_to; null when not read, see air_quality",
+    ),
+  ozone_max_ug_m3: z.number().nullable(),
+  uv_index_max: z.number().nullable().describe("Highest UV index, no unit"),
 });
 export const RunConditionsOutputSchema = z.object({
   status: z
@@ -4066,6 +4074,34 @@ export const RunConditionsOutputSchema = z.object({
     .nullable()
     .describe(
       "Set when the best window, or the day with no windows, is hot or humid",
+    ),
+  air_quality: z
+    .object({
+      status: z
+        .string()
+        .describe(
+          "ok; off (not turned on for this server); no_windows; unavailable (see message)",
+        ),
+      message: z
+        .string()
+        .nullable()
+        .describe(
+          "Why every value, or some, is null, or can be beside the wrong time",
+        ),
+      notes: z
+        .array(z.string())
+        .describe("What to do about smoke, ozone or UV in the best window"),
+      caveat: z
+        .string()
+        .nullable()
+        .describe("The limits of the model: say them with any value"),
+      attribution: z
+        .string()
+        .nullable()
+        .describe("The credit to give with any value"),
+    })
+    .describe(
+      "Smoke, ozone and UV of the windows, which do not change their order",
     ),
   day: z
     .object({
@@ -4111,6 +4147,7 @@ export const RunConditionsOutputSchema = z.object({
     wind: z.literal("km/h"),
     precipitation: z.literal("mm"),
     duration: z.literal("min"),
+    air: z.literal("µg/m³"),
   }),
   warnings: z.array(z.string()),
 });

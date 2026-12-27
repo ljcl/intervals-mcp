@@ -15,7 +15,8 @@
  * HOME_START and OSM_EXTRACT_URL are validated by checkConfig().
  * getStaticMapTiles() is the home for the picture's basemap tiles
  * (STATIC_MAP_TILE_URL, STATIC_MAP_ATTRIBUTION). trackIndexEnabled() is the
- * home for the track history switch (TRACK_INDEX).
+ * home for the track history switch (TRACK_INDEX), and airQualityEnabled() for
+ * the Open-Meteo one (AIR_QUALITY).
  *
  * getTimeZone() is the one home for the zone every local date uses. It also
  * holds the athlete's zone that athleteTimeZone.ts reads from intervals.icu
@@ -186,6 +187,15 @@ function parseSwitch(raw: string | undefined): boolean | null {
  */
 export function trackIndexEnabled(): boolean {
   return parseSwitch(process.env.TRACK_INDEX) ?? false;
+}
+
+/**
+ * Whether get-run-conditions reads air quality and UV from Open-Meteo
+ * (`openMeteoClient.ts`): AIR_QUALITY. Off unless it is turned on, because
+ * each read sends the forecast location, rounded to 0.1 degrees.
+ */
+export function airQualityEnabled(): boolean {
+  return parseSwitch(process.env.AIR_QUALITY) ?? false;
 }
 
 export function getIntervalsAthleteId(): string {
@@ -375,11 +385,13 @@ export function checkConfig(): ConfigCheck {
     );
   }
 
-  const trackIndex = process.env.TRACK_INDEX;
-  if (parseSwitch(trackIndex) === null) {
-    errors.push(
-      `TRACK_INDEX is ${quoteValue(trackIndex ?? "")}. It must be on or off; leave it unset for off.`,
-    );
+  for (const name of ["TRACK_INDEX", "AIR_QUALITY"]) {
+    const value = process.env[name];
+    if (parseSwitch(value) === null) {
+      errors.push(
+        `${name} is ${quoteValue(value ?? "")}. It must be on or off; leave it unset for off.`,
+      );
+    }
   }
 
   const athleteId = process.env.INTERVALS_ATHLETE_ID?.trim();
