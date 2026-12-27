@@ -56,9 +56,10 @@ Related docs: [mcp-apps.md](mcp-apps.md) for the UI packages,
   every 15 s (`SSE_KEEP_ALIVE_MS`, `mcpEndpoint.ts`). So a streamed call that
   waited more than 10 s on intervals.icu was cut with a connection reset
   (#51). The idle timeout must stay above the keep-alive interval;
-  `httpServer.test.ts` checks that. A plain JSON reply that is slow to start
-  is not cut (verified on Bun 1.4.2). The protocol tests call
-  `handleRequest` directly, so they cannot see this.
+  `httpServer.test.ts` checks that. The limit also applies to a plain JSON
+  reply, which sends nothing until it is ready: with a limit of 10 s, one that
+  took 16 s was cut on Bun 1.4.5 and 1.5.0; with 120 s it was not. The protocol
+  tests call `handleRequest` directly, so they cannot see this.
 - The endpoint parses every body itself and passes the SDK `parsedBody`,
   which skips the SDK's own limit, so it reads with the SDK's
   `readRequestBody` capped at `MAX_REQUEST_BODY_BYTES` (4 MiB,

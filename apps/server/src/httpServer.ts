@@ -12,9 +12,9 @@ import { MAX_REQUEST_BODY_BYTES, type McpEndpoint } from "./mcpEndpoint";
  * message and then waited more than 10 s on intervals.icu (a run-only
  * lookback was 17 requests in a row; one retried request can take longer) was
  * cut with a connection reset (#51). The value must stay above that
- * keep-alive interval; Bun's maximum is 255. A plain JSON reply that is slow
- * to start is not cut either way (verified on Bun 1.4.2), so this only
- * matters once a response streams.
+ * keep-alive interval; Bun's maximum is 255. It also limits a plain JSON
+ * reply, which sends nothing until it is ready: with a limit of 10, one that
+ * took 16 s was cut on Bun 1.4.5 and 1.5.0; with 120 it was not.
  */
 export const IDLE_TIMEOUT_SECONDS = 120;
 
