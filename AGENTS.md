@@ -117,7 +117,8 @@ breaking them has shipped bugs — do not work around them locally.
   sessions share a target pace: `intervalSimilarity.ts`; one target pace across a
   block: `targetProgress.ts`.
   Rep session or 1 km/1 mile auto-laps, from a list row: `isRepSession` in
-  `repSession.ts` (shared by `get-training-load` and `list-activities`).
+  `repSession.ts` (shared by `get-training-load`, `list-activities`, `list-gear` and
+  `search-wellness-comments`).
   Running efficiency factor (m/min per beat): `speedEfficiencyFactor` in
   `aerobicAnalysis.ts` (shared by `get-aerobic-analysis` and
   `compare-activities`). Training-load weeks, warnings and trend:

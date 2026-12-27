@@ -2449,7 +2449,9 @@ const GearUsageSchema = z.object({
         share_pct: z
           .number()
           .nullable()
-          .describe("Share of the window's km on gear of the same type"),
+          .describe(
+            "Share of the window's km on gear of the same type; runs with no gear are not in it",
+          ),
         longest_run_km: z.number().nullable(),
         rep_sessions: z
           .number()
@@ -2468,7 +2470,9 @@ const GearUsageSchema = z.object({
             z.object({
               id: z.number().nullable(),
               name: z.string().nullable(),
-              km_left: z.number().describe("Below 0 when past"),
+              km_left: z
+                .number()
+                .describe("1 dp; 0 when reached, below 0 when past"),
               estimated_date: z
                 .string()
                 .nullable()

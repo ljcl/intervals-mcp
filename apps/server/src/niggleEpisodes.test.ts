@@ -69,7 +69,7 @@ describe("episodes", () => {
       worst_injury: 3,
       may_start_earlier: false,
     });
-    const text = formatNiggleEpisodes(r);
+    const text = formatNiggleEpisodes(r, RANGE.newest);
     expect(text).toContain("2026-05-08 (wellness, injury 1): calf fine now");
     expect(text).toContain("2026-05-03 (run i9): calf tight");
     expect(text).toContain("One episode shows no pattern.");
@@ -86,8 +86,10 @@ describe("episodes", () => {
     expect(r.episodes.map((e) => e.first_mention)).toEqual(
       [6, 5, 4, 3, 2].map((i) => addDays("2026-02-01", i * 20)),
     );
-    expect(formatNiggleEpisodes(r)).toContain("2 older episodes are left out");
-    expect(formatNiggleEpisodes(r)).not.toContain("no pattern");
+    expect(formatNiggleEpisodes(r, RANGE.newest)).toContain(
+      "2 older episodes are left out",
+    );
+    expect(formatNiggleEpisodes(r, RANGE.newest)).not.toContain("no pattern");
   });
 
   it("flags a start too near the first day searched", () => {
@@ -162,7 +164,7 @@ describe("training before a start", () => {
       ],
     );
     expect(r.episodes[0]?.before.gear_first_used).toEqual(["new"]);
-    expect(formatNiggleEpisodes(r)).toContain(
+    expect(formatNiggleEpisodes(r, RANGE.newest)).toContain(
       "(activities read from 2025-11-20): new",
     );
   });
@@ -179,10 +181,12 @@ describe("training before a start", () => {
     );
     expect(r.since_last_mention).toEqual({ days: 10, run_km: 10 });
     expect(r.strava_unchecked).toBe(1);
-    expect(formatNiggleEpisodes(r)).toContain(
+    expect(formatNiggleEpisodes(r, RANGE.newest)).toContain(
       "does not show that it has healed",
     );
-    expect(formatNiggleEpisodes(r)).toContain("can be too low");
+    expect(formatNiggleEpisodes(r, "2026-09-24")).toContain(
+      "From the last mention to 2026-09-24: 10 days",
+    );
   });
 });
 
@@ -199,7 +203,7 @@ describe("limitMentions", () => {
       "2026-05-01",
     ]);
     expect(e?.mentions_left_out).toBe(3);
-    expect(formatNiggleEpisodes(limitMentions(r, 1))).toContain(
+    expect(formatNiggleEpisodes(limitMentions(r, 1), RANGE.newest)).toContain(
       "4 more mentions",
     );
   });

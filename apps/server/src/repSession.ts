@@ -2,8 +2,9 @@
  * Whether an activity is a rep session, from its list row alone: distance,
  * moving time and intervals.icu's `interval_summary`. intervals.icu groups a
  * watch's 1 km or 1 mile auto-laps like reps, so a steady run arrives as
- * "42x 5m26s 167bpm" (#581). `get-training-load` (efficiency) and
- * `list-activities` (the `reps:` text) both ask here.
+ * "42x 5m26s 167bpm" (#581). `get-training-load` (efficiency), `list-activities`
+ * (the `reps:` text), `list-gear` (usage) and `search-wellness-comments`
+ * (episodes) all ask here.
  *
  * The row gives no length for a group, so the rule tests whether whole laps
  * account for the run: auto-laps cover all of it, while a session also has

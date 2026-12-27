@@ -25,7 +25,8 @@ accuracy score. When the run is not linked to a planned workout, say so and do
 not guess what it was meant to be.
 
 For other sports, use `get-activity`. The `run-debrief` prompt runs this
-sequence, and adds that day's wellness from `get-wellness`.
+sequence, and adds that day's wellness from `get-wellness` (the day before too,
+for a long run or a late fade).
 
 ### Food and fluid before a long run
 

@@ -1095,6 +1095,25 @@ describe("food and fluid totals", () => {
     expect(text).toContain("averages leave today out");
   });
 
+  it("averages the recorded values, not the rounded ones", async () => {
+    mockedGetWellness.mockResolvedValue([
+      day("2026-09-21", { carbohydrates: 100.5 }),
+      day("2026-09-22", { carbohydrates: 101.5 }),
+    ]);
+    const { data } = await read({ oldest: "2026-09-21" });
+    expect(data?.intake_averages?.carbohydrates_g).toEqual({
+      avg: 101,
+      days: 2,
+    });
+    expect(data?.days.map((d) => d.carbohydrates_g)).toEqual([102, 101]);
+  });
+
+  it("leaves out carbs per kg that round to 0", () => {
+    expect(
+      mapWellnessDay(day("2026-09-20", { carbohydrates: 3, weight: 70 })),
+    ).not.toHaveProperty("carbohydrates_g_per_kg");
+  });
+
   it("puts the averages on weekly rows and leaves an unlogged week without", async () => {
     mockedGetWellness.mockResolvedValue([
       day("2026-09-08"),

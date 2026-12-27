@@ -401,16 +401,30 @@ const commentEveryDay = () =>
     })),
   );
 
-/** Every wellness day has food and fluid totals and a weight. */
+/** Every wellness day has every field, food and fluid included, all varied. */
 const intakeEveryDay = () =>
   vi.mocked(client.getWellness).mockImplementation(async (_key, range) =>
-    wellnessIn(range).map((w) => ({
+    wellnessIn(range).map((w, i) => ({
       ...w,
-      weight: 70.5,
-      kcalConsumed: 2875,
-      carbohydrates: 341.26,
-      protein: 128.44,
-      hydrationVolume: 2.345,
+      hrv: 61.3 + (i % 11),
+      hrvSDNN: 48.7 + (i % 13),
+      restingHR: 50 + (i % 5),
+      sleepSecs: 26_000 + (i % 17) * 200,
+      weight: 70.5 + (i % 3) / 10,
+      vo2max: 52.4 + (i % 7) / 10,
+      steps: 12_345 + (i % 19) * 321,
+      readiness: 60 + (i % 9),
+      soreness: 1 + (i % 4),
+      fatigue: 1 + (i % 3),
+      stress: 1 + (i % 4),
+      mood: 1 + (i % 3),
+      motivation: 1 + (i % 4),
+      injury: 1 + (i % 3),
+      sleepQuality: 1 + (i % 4),
+      kcalConsumed: 2875 + (i % 23) * 10,
+      carbohydrates: 341.26 + (i % 29),
+      protein: 128.44 + (i % 7),
+      hydrationVolume: 2.345 + (i % 5) / 10,
     })),
   );
 
@@ -962,6 +976,16 @@ const CASES: Record<string, SizeCase[]> = {
       label: "366-day range, food and fluid every day",
       args: { oldest: "2025-09-28", newest: "2026-09-28" },
       setup: intakeEveryDay,
+      check: (result) => {
+        const { weeks = [] } = result.structuredContent as {
+          weeks?: { week_start: string }[];
+        };
+        expect(weeks.length).toBeGreaterThan(45);
+        expect(weeks.length).toBeLessThan(54);
+        expect(result.content[0]?.text).toContain(
+          `For the rest, call get-wellness with oldest 2025-09-28 and newest ${addDays(weeks.at(-1)?.week_start ?? "", -1)}.`,
+        );
+      },
     },
     {
       label: "366-day range, weekly rows",

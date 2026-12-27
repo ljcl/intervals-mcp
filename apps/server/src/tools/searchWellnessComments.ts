@@ -269,10 +269,12 @@ function mentionText(text: string, needle: string): string {
 export function findMentions(
   matches: WellnessCommentMatch[],
   activities: IntervalsActivity[],
+  records: IntervalsWellness[],
   query: string,
   oldest: string,
 ): NiggleMention[] {
   const needle = normalise(query);
+  const byDate = new Map(records.map((w) => [w.id, w]));
   return [
     ...matches.map((m) => ({
       date: m.date,
@@ -294,8 +296,8 @@ export function findMentions(
               source: "run_description" as const,
               text: mentionText(a.description, needle),
               activity_id: a.id,
-              injury: null,
-              soreness: null,
+              injury: byDate.get(date)?.injury ?? null,
+              soreness: byDate.get(date)?.soreness ?? null,
             },
           ]
         : [];
@@ -314,7 +316,12 @@ function formatEpisodesText(
   return [
     episodes.episode_count === 0
       ? `No mention of ${scope}.`
-      : `Mentions of ${scope}.\n${formatNiggleEpisodes(episodes)}`,
+      : `Mentions of ${scope}.\n${formatNiggleEpisodes(episodes, newest)}`,
+    ...(episodes.strava_unchecked > 0
+      ? [
+          `Activities synced from Strava that could not be read: ${episodes.strava_unchecked}. A mention in their descriptions is not found, and the training figures can be too low.`,
+        ]
+      : []),
     ...(response.search_note ? [response.search_note] : []),
   ].join("\n");
 }
@@ -433,7 +440,7 @@ export const searchWellnessCommentsTool = {
           progress,
         );
         const episodes = buildNiggleEpisodes(
-          findMentions(matches, activities, query, oldest),
+          findMentions(matches, activities, records, query, oldest),
           activities,
           { oldest, newest: range.newest },
         );

@@ -62,8 +62,8 @@ Notes:
   standard deviation). Do not read it as illness or strain.
 - Food and fluid are only what was logged: a low total can be an incomplete
   log. Do not judge it or set a weight target.
-- A daily range too long for the response size limit keeps the newest days;
-  the text names the call for the rest.
+- A range too long for the response size limit keeps the newest rows; the text
+  names the call for the rest.
 - rMSSD and SDNN are different measures; hrv_note says which the days have.
 `;
 
@@ -183,15 +183,19 @@ export interface WellnessDayEntry extends WellnessIntake {
   comments: string | null;
 }
 
+/** The totals as recorded, for averages; {@link roundIntake} is to show. */
 function mapIntake(w: IntervalsWellness): WellnessIntake {
   const intake: WellnessIntake = {};
   for (const field of INTAKE_NAMES) {
     const { wire, decimals } = INTAKE_FIELDS[field];
-    const value = round(w[wire] ?? 0, decimals);
-    if (value > 0) intake[field] = value;
+    const value = w[wire] ?? 0;
+    if (round(value, decimals) > 0) intake[field] = value;
   }
-  if (intake.carbohydrates_g && w.carbohydrates && w.weight)
-    intake.carbohydrates_g_per_kg = round(w.carbohydrates / w.weight, 1);
+  const perKg =
+    intake.carbohydrates_g && w.weight
+      ? round(intake.carbohydrates_g / w.weight, 1)
+      : 0;
+  if (perKg > 0) intake.carbohydrates_g_per_kg = perKg;
   return intake;
 }
 
@@ -271,13 +275,24 @@ function mapUnroundedDay(w: IntervalsWellness): WellnessDayEntry {
   };
 }
 
-/** HRV and sleep hours to 1 decimal, to show. */
+function roundIntake(d: WellnessIntake): WellnessIntake {
+  const rounded: WellnessIntake = {};
+  for (const field of INTAKE_NAMES) {
+    const value = d[field];
+    if (value !== undefined)
+      rounded[field] = round(value, INTAKE_FIELDS[field].decimals);
+  }
+  return rounded;
+}
+
+/** HRV and sleep hours to 1 decimal, and food and fluid, to show. */
 function roundForDisplay(d: WellnessDayEntry): WellnessDayEntry {
   return {
     ...d,
     hrv_sdnn_ms: d.hrv_sdnn_ms != null ? round(d.hrv_sdnn_ms, 1) : null,
     hrv_rmssd_ms: d.hrv_rmssd_ms != null ? round(d.hrv_rmssd_ms, 1) : null,
     sleep_hours: d.sleep_hours != null ? round(d.sleep_hours, 1) : null,
+    ...roundIntake(d),
   };
 }
 
@@ -635,15 +650,17 @@ function formatBaseline(b: WellnessBaseline): string {
 /**
  * Builds the tool's text response. `allDays` is every day in range, newest
  * first; `response.days` may hold only the newest of them (the response
- * budget), and the averages still cover them all. Exported for direct testing.
+ * budget), and the averages still cover them all. `weekCount` is every week
+ * in range, for the same cut. Exported for direct testing.
  */
 export function formatWellnessText(
   response: WellnessResponse,
   allDays: WellnessDayEntry[] = response.days,
+  weekCount = response.weeks?.length ?? 0,
 ): string {
   return [
     [
-      formatWellnessRows(response, allDays),
+      formatWellnessRows(response, allDays, weekCount),
       ...(response.intake_note ? [response.intake_note] : []),
     ].join("\n"),
     ...(response.baseline ? [formatBaseline(response.baseline)] : []),
@@ -653,6 +670,7 @@ export function formatWellnessText(
 function formatWellnessRows(
   response: WellnessResponse,
   allDays: WellnessDayEntry[],
+  weekCount: number,
 ): string {
   const { oldest, newest, days, count, weeks } = response;
 
@@ -661,6 +679,11 @@ function formatWellnessRows(
     return [
       `Wellness ${oldest} to ${newest}: ${count} days, weekly averages (Monday start, newest first)`,
       ...weeks.map(formatWellnessWeekLine),
+      ...(weeks.length < weekCount
+        ? [
+            `Showing the newest ${weeks.length} of ${weekCount} weeks, to stay under the response size limit. For the rest, call get-wellness with oldest ${oldest} and newest ${addDays(weeks.at(-1)?.week_start ?? newest, -1)}.`,
+          ]
+        : []),
     ].join("\n");
   }
 
@@ -829,10 +852,16 @@ export const getWellnessTool = {
 
       warnOnSchemaDrift(name, WellnessOutputSchema, response);
 
-      // Weekly rows always fit (a 366-day range is about 20,400 characters).
-      // Days are newest first, so a cut keeps the newest.
+      // Days and weeks are newest first, so a cut keeps the newest.
+      const weeks = response.weeks ?? [];
       const { text, structured } = weekly
-        ? { text: formatWellnessText(response), structured: response }
+        ? fitListToBudget(weeks.length, (n) => {
+            const shown = { ...response, weeks: weeks.slice(0, n) };
+            return {
+              text: formatWellnessText(shown, [], weeks.length),
+              structured: shown,
+            };
+          })
         : fitListToBudget(days.length, (n) => {
             const shown = { ...response, days: response.days.slice(0, n) };
             return { text: formatWellnessText(shown, days), structured: shown };

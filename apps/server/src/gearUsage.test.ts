@@ -118,6 +118,33 @@ describe("buildGearUsage", () => {
   });
 });
 
+describe("shares and rates in the text", () => {
+  it("gives an item missing from the list no share, and names the share's base", () => {
+    const u = usage(
+      [pair("a")],
+      [
+        activity("2026-08-03", "a"),
+        activity("2026-08-04", "new"),
+        activity("2026-08-05", null),
+      ],
+    );
+    expect(u.gear.find((g) => g.gear_id === "new")?.share_pct).toBeNull();
+    expect(formatGearUsage(u)).toContain("100% of the km on gear of this type");
+  });
+
+  it("gives km a week for a pair with no reminder", () => {
+    const rows = ["2026-08-03", "2026-08-10", "2026-08-17", "2026-08-24"];
+    expect(
+      formatGearUsage(
+        usage(
+          [pair("a")],
+          rows.map((d) => activity(d, "a")),
+        ),
+      ),
+    ).toContain("5 km a week");
+  });
+});
+
 describe("reminders", () => {
   const reminder = (used: number, distance = 500_000) => ({
     reminders: [{ id: 3, name: "Replace", distance, distance_used: used }],
@@ -166,6 +193,15 @@ describe("reminders", () => {
     ).toContain('reminder "Replace": past by 12 km');
   });
 
+  it("reads as reached, with no date, when under 50 m are left", () => {
+    const u = usage([pair("a", reminder(499_960))], weekly);
+    expect(u.gear[0]?.reminders[0]).toMatchObject({
+      km_left: 0,
+      estimated_date: null,
+    });
+    expect(formatGearUsage(u)).toContain('reminder "Replace": reached');
+  });
+
   it("leaves out a reminder with no distance or no usage count", () => {
     const gear = pair("a", {
       reminders: [
@@ -186,6 +222,20 @@ describe("the auto-assign check", () => {
 
   it("fires when one auto-assigned pair has every run and another has none", () => {
     expect(checked([pair("a", auto), pair("b")], three("a"))).toBe(true);
+  });
+
+  it("ignores a rule that cannot match a run", () => {
+    const rule = (value: string[], not = false) => ({
+      activity_filters: [{ field_id: "type", value, not }],
+    });
+    const fires = (extra: Partial<IntervalsGear>) =>
+      checked([pair("a", extra), pair("b")], three("a"));
+    expect(fires(rule(["Walk"]))).toBe(false);
+    expect(fires(rule(["Run", "TrailRun", "VirtualRun"], true))).toBe(false);
+    expect(fires(rule(["Walk"], true))).toBe(true);
+    expect(
+      fires({ activity_filters: [{ field_id: "name", value: "Easy" }] }),
+    ).toBe(true);
   });
 
   it("stays quiet otherwise", () => {

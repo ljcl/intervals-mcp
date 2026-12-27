@@ -9,7 +9,7 @@ import { type IntervalsActivity, type IntervalsGear } from "./intervalsClient";
 import { isRepSession } from "./repSession";
 import { isGearRetired } from "./utils/activityWrite";
 import { addDays, daysBetween } from "./utils/localDate";
-import { isPaceActivity } from "./utils/running";
+import { isPaceActivity, PACE_ACTIVITY_TYPES } from "./utils/running";
 
 /** Newest run ids listed for the runs with no gear. */
 const MAX_NO_GEAR_IDS = 10;
@@ -24,7 +24,7 @@ const MIN_RUNS_FOR_CHECK = 3;
 export interface GearReminderUsage {
   id: number | null;
   name: string | null;
-  /** Below 0 once the reminder is past. */
+  /** 0 when it is reached, below 0 when past. */
   km_left: number;
   estimated_date: string | null;
 }
@@ -95,14 +95,14 @@ function reminderUsage(
 ): GearReminderUsage[] {
   return (item?.reminders ?? []).flatMap((r) => {
     if (!r.distance || r.distance <= 0 || r.distance_used == null) return [];
-    const left = (r.distance - r.distance_used) / 1000;
+    const left = round((r.distance - r.distance_used) / 1000, 1);
     const days =
       left > 0 && kmPerWeek != null ? Math.ceil((left / kmPerWeek) * 7) : null;
     return [
       {
         id: r.id ?? null,
         name: r.name ?? null,
-        km_left: round(left, 1),
+        km_left: left,
         estimated_date:
           days != null && days <= MAX_REMINDER_DAYS
             ? addDays(newest, days)
@@ -110,6 +110,22 @@ function reminderUsage(
       },
     ];
   });
+}
+
+/** Whether an item's rules can put it on a run. A rule on another field than
+ * the type can. */
+function canAutoAssignRuns(item: IntervalsGear): boolean {
+  const rules = item.activity_filters ?? [];
+  return (
+    rules.length > 0 &&
+    rules.every((rule) => {
+      if (rule.field_id !== "type" || !Array.isArray(rule.value)) return true;
+      const types = rule.value.map(String);
+      return [...PACE_ACTIVITY_TYPES].some(
+        (type) => types.includes(type) !== (rule.not === true),
+      );
+    })
+  );
 }
 
 /**
@@ -125,7 +141,7 @@ function autoAssignNote(
   if (worn.length < MIN_RUNS_FOR_CHECK || worn.some((id) => id !== only))
     return null;
   const item = gear.find((g) => g.id === only);
-  if (!item || isGearRetired(item.retired) || !item.activity_filters?.length)
+  if (!item || isGearRetired(item.retired) || !canAutoAssignRuns(item))
     return null;
   const idle = gear.filter(
     (g) =>
@@ -183,7 +199,7 @@ export function buildGearUsage(
       distance_km: round(km, 1),
       activities: rows.length,
       runs: itemRuns.length,
-      share_pct: typeKm > 0 ? Math.round((km / typeKm) * 100) : null,
+      share_pct: item && typeKm > 0 ? Math.round((km / typeKm) * 100) : null,
       longest_run_km: longest > 0 ? round(longest, 1) : null,
       rep_sessions: itemRuns.filter(isRepSession).length,
       km_per_week: kmPerWeek != null ? round(kmPerWeek, 1) : null,
@@ -219,11 +235,12 @@ export function buildGearUsage(
   };
 }
 
-function formatReminder(r: GearReminderUsage, kmPerWeek: number | null) {
+function formatReminder(r: GearReminderUsage): string {
   const label = `  reminder${r.name ? ` "${r.name}"` : ""}`;
-  if (r.km_left <= 0) return `${label}: past by ${Math.abs(r.km_left)} km`;
+  if (r.km_left === 0) return `${label}: reached`;
+  if (r.km_left < 0) return `${label}: past by ${Math.abs(r.km_left)} km`;
   const date = r.estimated_date
-    ? `, reached about ${r.estimated_date} at ${kmPerWeek} km a week`
+    ? `, reached about ${r.estimated_date} at that rate`
     : "";
   return `${label}: ${r.km_left} km left${date}`;
 }
@@ -236,7 +253,9 @@ function formatEntry(e: GearUsageEntry): string {
       `last worn ${e.last_worn}`,
       `${e.distance_km} km in ${e.activities} ${e.activities === 1 ? "activity" : "activities"} (${e.runs} ${e.runs === 1 ? "run" : "runs"})`,
     );
-    if (e.share_pct != null) parts.push(`${e.share_pct}% of the km`);
+    if (e.km_per_week != null) parts.push(`${e.km_per_week} km a week`);
+    if (e.share_pct != null)
+      parts.push(`${e.share_pct}% of the km on gear of this type`);
     if (e.longest_run_km != null)
       parts.push(`longest run ${e.longest_run_km} km`);
     parts.push(
@@ -245,7 +264,7 @@ function formatEntry(e: GearUsageEntry): string {
   } else parts.push("not worn in this window");
   return [
     `${label}: ${parts.join(", ")}`,
-    ...e.reminders.map((r) => formatReminder(r, e.km_per_week)),
+    ...e.reminders.map((r) => formatReminder(r)),
   ].join("\n");
 }
 

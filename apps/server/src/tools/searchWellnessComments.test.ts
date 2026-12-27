@@ -399,6 +399,25 @@ describe("searchWellnessCommentsTool.execute with episodes", () => {
     );
   });
 
+  it("takes the day's scores for a run description", async () => {
+    serve([day("2026-09-12", { injury: 3 })]);
+    mockedListActivities.mockResolvedValue([
+      run("i1", "2026-09-12", { description: "knee sore" }),
+    ]);
+    const [e] = (await search()).structuredContent?.episodes?.episodes ?? [];
+    expect(e?.worst_injury).toBe(3);
+  });
+
+  it("says that Strava descriptions were not read, also with no mention", async () => {
+    serve([]);
+    mockedListActivities.mockResolvedValue([
+      run("i1", "2026-09-12", { source: "STRAVA" }),
+    ]);
+    expect((await search()).content[0]?.text).toContain(
+      "Activities synced from Strava that could not be read: 1.",
+    );
+  });
+
   it("keeps the words around the match in a long comment", async () => {
     const pad = "Easy day with nothing to note. ".repeat(40);
     serve([day("2026-09-10", { comments: `${pad}Knee has gone. ${pad}` })]);

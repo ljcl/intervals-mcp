@@ -286,24 +286,25 @@ export const listGearTool = {
   ) => {
     try {
       progress("Fetching gear");
-      const gear = await listGearClient(apiKey);
-      const filtered = includeRetired
-        ? gear
-        : gear.filter((g) => !isRetired(g));
-      const retiredHiddenCount = gear.length - filtered.length;
-      const mapped = filtered.map(mapGear);
-
+      let gear = await listGearClient(apiKey);
       let usage: GearUsage | undefined;
       if (usageDays !== undefined) {
         const newest = todayLocal(getTimeZone());
         const range = { oldest: addDays(newest, 1 - usageDays), newest };
         progress(`Fetching activities ${range.oldest} to ${range.newest}`);
-        usage = buildGearUsage(
-          gear,
-          await listActivitiesClient(apiKey, range, progress),
-          range,
-        );
+        const activities = await listActivitiesClient(apiKey, range, progress);
+        // Gear added since the list was cached: read the list once more.
+        const known = new Set(gear.map((g) => g.id));
+        if (activities.some((a) => a.gear?.id && !known.has(a.gear.id)))
+          gear = await listGearClient(apiKey, { skipCache: true });
+        usage = buildGearUsage(gear, activities, range);
       }
+
+      const filtered = includeRetired
+        ? gear
+        : gear.filter((g) => !isRetired(g));
+      const retiredHiddenCount = gear.length - filtered.length;
+      const mapped = filtered.map(mapGear);
 
       const response: GearListResponse = {
         count: mapped.length,

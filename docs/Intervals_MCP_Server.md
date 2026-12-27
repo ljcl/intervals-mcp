@@ -226,7 +226,8 @@ accuracy score. When the run is not linked to a planned workout, say so and do
 not guess what it was meant to be.
 
 For other sports, use `get-activity`. The `run-debrief` prompt runs this
-sequence, and adds that day's wellness from `get-wellness`.
+sequence, and adds that day's wellness from `get-wellness` (the day before too,
+for a long run or a late fade).
 
 #### Food and fluid before a long run
 
@@ -612,8 +613,8 @@ before, and an average 14 days of the 4 weeks before that.
   claim no pattern. With more, say what the starts have in common, never what
   caused them.
 - No mention means that nobody wrote about it, not that it healed.
-- `gear_first_used` holds gear ids: `list-gear` has the names. "First" goes back
-  only to `activities_oldest`.
+- `gear_first_used` holds gear ids: `list-gear` with `includeRetired: true` has
+  the names. "First" goes back only to `activities_oldest`.
 - `before` stops the day before the first mention. When a run on that day may
   matter, look at it with `list-activities`.
 - Suggest one change at a time. The athlete makes a change to the plan in the

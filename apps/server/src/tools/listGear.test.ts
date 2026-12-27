@@ -399,6 +399,32 @@ describe("listGearTool.execute with usageDays", () => {
     expect(text).not.toMatch(/never worn|worn out/);
   });
 
+  it("reads the gear list again for an id the cached list does not have", async () => {
+    mockedListActivities.mockResolvedValue([
+      {
+        id: "i1",
+        type: "Run",
+        start_date_local: "2026-09-20T07:00:00",
+        distance: 10_000,
+        gear: { id: "new" },
+      },
+    ] as IntervalsActivity[]);
+    mockedListGear
+      .mockResolvedValueOnce(fixture)
+      .mockResolvedValueOnce([
+        ...fixture,
+        { id: "new", name: "New pair", type: "Shoes" } as IntervalsGear,
+      ]);
+    const result = await listGearTool.execute(
+      { includeRetired: false, usageDays: 56 },
+      "key",
+    );
+    expect(mockedListGear).toHaveBeenLastCalledWith("key", { skipCache: true });
+    expect(mockedListGear).toHaveBeenCalledTimes(2);
+    expect(result.content[0]?.text).toContain("New pair [new]: last worn");
+    expect(result.structuredContent?.count).toBe(fixture.length + 1);
+  });
+
   it("caps the window at one listing's 366 days", () => {
     const { inputSchema } = listGearTool;
     expect(inputSchema.safeParse({ usageDays: 366 }).success).toBe(true);

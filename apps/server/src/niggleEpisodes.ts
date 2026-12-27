@@ -301,23 +301,21 @@ function formatEpisode(e: NiggleEpisode, activitiesOldest: string): string {
 }
 
 /** The episodes as text, newest first, with what they can and cannot show. */
-export function formatNiggleEpisodes(r: NiggleEpisodes): string {
-  if (r.episodes.length === 0) return "No episodes.";
+export function formatNiggleEpisodes(
+  r: NiggleEpisodes,
+  newest: string,
+): string {
   const lines = [
     `${r.episode_count} ${r.episode_count === 1 ? "episode" : "episodes"}, newest first. ${r.gap_days} days in a row with no mention end one.`,
   ];
   if (r.since_last_mention)
     lines.push(
-      `Since the last mention: ${r.since_last_mention.days} days and ${r.since_last_mention.run_km} km of running. No mention does not show that it has healed.`,
+      `From the last mention to ${newest}: ${r.since_last_mention.days} days and ${r.since_last_mention.run_km} km of running. No mention does not show that it has healed.`,
     );
   lines.push(...r.episodes.map((e) => formatEpisode(e, r.activities_oldest)));
   if (r.episodes_left_out > 0)
     lines.push(
       `${r.episodes_left_out} older ${r.episodes_left_out === 1 ? "episode is" : "episodes are"} left out. For older ones, search with an earlier newest.`,
-    );
-  if (r.strava_unchecked > 0)
-    lines.push(
-      `${r.strava_unchecked} activities synced from Strava are not counted, so the training figures can be too low.`,
     );
   lines.push(
     "Read each mention: it can say that the niggle is gone. These figures show what came before, not a cause.",

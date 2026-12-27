@@ -224,8 +224,8 @@ before, and an average 14 days of the 4 weeks before that.
   claim no pattern. With more, say what the starts have in common, never what
   caused them.
 - No mention means that nobody wrote about it, not that it healed.
-- `gear_first_used` holds gear ids: `list-gear` has the names. "First" goes back
-  only to `activities_oldest`.
+- `gear_first_used` holds gear ids: `list-gear` with `includeRetired: true` has
+  the names. "First" goes back only to `activities_oldest`.
 - `before` stops the day before the first mention. When a run on that day may
   matter, look at it with `list-activities`.
 - Suggest one change at a time. The athlete makes a change to the plan in the
