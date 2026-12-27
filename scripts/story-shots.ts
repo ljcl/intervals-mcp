@@ -211,6 +211,21 @@ async function main(): Promise<void> {
         // needs its first frame, so a settle beat beats any single selector.
         await page.waitForTimeout(options.waitMs);
 
+        // Fit the viewport to a taller page instead of `fullPage: true`, which
+        // shrinks the viewport to 1x1 for a moment. MapLibre then resizes to
+        // its 400x300 fallback, and the shot can catch the map at that size.
+        // This runs before the hover, because a resize moves what is under it.
+        const pageHeight = await page.evaluate(
+          () => document.documentElement.scrollHeight,
+        );
+        if (pageHeight > options.height) {
+          await page.setViewportSize({
+            width: options.width,
+            height: pageHeight,
+          });
+          await page.waitForTimeout(options.waitMs);
+        }
+
         if (options.hover) {
           const box = await page.locator(options.hover).first().boundingBox();
           if (box) {
@@ -225,7 +240,7 @@ async function main(): Promise<void> {
         }
 
         const file = path.join(options.outDir, `${storyId}.png`);
-        await page.screenshot({ path: file, fullPage: true });
+        await page.screenshot({ path: file });
         await page.close();
         console.log(path.relative(repoRoot, file));
       }
