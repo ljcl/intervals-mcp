@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.7.0](https://github.com/ljcl/intervals-mcp/compare/v3.6.1...v3.7.0) (2026-12-27)
+
+
+### Features
+
+* **server:** add log-activity to log a run the watch missed ([#665](https://github.com/ljcl/intervals-mcp/issues/665)) ([6249864](https://github.com/ljcl/intervals-mcp/commit/6249864e98c5c40d92168bcf5959f05684bab06f)), closes [#604](https://github.com/ljcl/intervals-mcp/issues/604)
+* **server:** warn about smoke and strong sun beside run times ([#671](https://github.com/ljcl/intervals-mcp/issues/671)) ([ab6f749](https://github.com/ljcl/intervals-mcp/commit/ab6f749ce9707184ef73f005ef671f68e2c5bd1b))
+
+
+### Bug Fixes
+
+* **deps:** move Storybook to 11 and update the MCP SDK, MapLibre and Base UI ([#669](https://github.com/ljcl/intervals-mcp/issues/669)) ([1be747b](https://github.com/ljcl/intervals-mcp/commit/1be747be70fc0cfa7d9b56ca71e2d12770bfb1d5))
+
 ## [3.6.1](https://github.com/ljcl/intervals-mcp/compare/v3.6.0...v3.6.1) (2026-12-24)
 
 
