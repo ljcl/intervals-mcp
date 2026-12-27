@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.7.1](https://github.com/ljcl/intervals-mcp/compare/v3.7.0...v3.7.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **deps:** move to Bun 1.5.0 ([#672](https://github.com/ljcl/intervals-mcp/issues/672)) ([5f2da48](https://github.com/ljcl/intervals-mcp/commit/5f2da48c6def82f27398eea8be804fe77d1ab596))
+* **deps:** update MapLibre, Vite, Storybook 11.1 and the Node build image ([#675](https://github.com/ljcl/intervals-mcp/issues/675)) ([59f3cca](https://github.com/ljcl/intervals-mcp/commit/59f3cca841cbdd47cbe4bf2fb144d241bf5e8c75))
+* **server:** give no decoupling band to a run with one hard effort ([#677](https://github.com/ljcl/intervals-mcp/issues/677)) ([6e40163](https://github.com/ljcl/intervals-mcp/commit/6e40163d9ffd1ea1f784a691994843de1bda5a83))
+
 ## [3.7.0](https://github.com/ljcl/intervals-mcp/compare/v3.6.1...v3.7.0) (2026-12-27)
 
 
