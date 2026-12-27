@@ -9,12 +9,14 @@ import {
   IntervalAnalysisError,
   type IntervalLap,
   type IntervalStreams,
+  lapsShowHardEffort,
   lapsShowRepSession,
   REST_LONG_STOP_MIN_SECONDS,
   REST_RECOVERY_MAX_SECONDS,
   REST_URBAN_MAX_SECONDS,
   repsFromLaps,
   selectCleanWorkLaps,
+  unsteadyRunKind,
   type WorkRep,
 } from "./intervalAnalysis";
 import { type IntervalsInterval } from "./intervalsClient";
@@ -1323,5 +1325,148 @@ describe("lapsShowRepSession (#582)", () => {
         flat.map((s) => (s === 240 ? "WORK" : "RECOVERY")),
       ),
     ).toBe(true);
+  });
+});
+
+describe("lapsShowHardEffort and unsteadyRunKind (#662)", () => {
+  type Row = [
+    label: "WORK" | "RECOVERY" | null,
+    distance: number,
+    seconds: number,
+    gap?: number,
+  ];
+  const run = (rows: Row[], type = "Run") => ({
+    type,
+    icu_intervals: rows.map(([label, distance, moving_time, gap]) => ({
+      type: label,
+      distance,
+      moving_time,
+      average_speed: distance / moving_time,
+      gap: gap ?? null,
+    })),
+  });
+  /** A 5 km time trial after a warm-up and four 20 s strides. */
+  const timeTrial = (strides: number[]): Row[] => [
+    ["WORK", 1584, 566],
+    ...strides.flatMap((metres): Row[] => [
+      ["WORK", metres, 20],
+      ["RECOVERY", 105, 60],
+    ]),
+    ["RECOVERY", 425, 163],
+    ["WORK", 4992, 1331],
+    ["WORK", 1656, 613],
+  ];
+
+  it.each([
+    ["even", [90, 90, 90, 90]],
+    ["at the effort's pace", [75, 75, 75, 75]],
+    ["uneven", [67, 87, 94, 90]],
+    ["very fast", [120, 125, 130, 120]],
+  ])("notes a time trial whose strides are %s", (_, strides) => {
+    expect(unsteadyRunKind(run(timeTrial(strides)))).toBe("hard_effort");
+    expect(unsteadyRunKind(run(timeTrial(strides), "Ride"))).toBeNull();
+  });
+
+  it("tests a time trial that the rep test alone takes for a session", () => {
+    expect(lapsShowRepSession(run(timeTrial([75, 75, 75, 75])))).toBe(true);
+  });
+
+  it("keeps the rep note on long reps, also when one is the fastest by far", () => {
+    const rows: Row[] = [
+      ["WORK", 2500, 900],
+      ["WORK", 2000, 520],
+      ["RECOVERY", 300, 150],
+      ["WORK", 2000, 480],
+      ["RECOVERY", 1500, 560],
+    ];
+    expect(lapsShowHardEffort(run(rows))).toBe(true);
+    expect(unsteadyRunKind(run(rows))).toBe("rep_session");
+  });
+
+  it("keeps the rep note on a rep session", () => {
+    const rep: Row[] = [
+      ["WORK", 1000, 240],
+      ["RECOVERY", 400, 160],
+    ];
+    const rows: Row[] = [
+      ["WORK", 2000, 720],
+      ...[1, 2, 3, 4].flatMap(() => rep),
+      ["WORK", 1500, 540],
+    ];
+    expect(unsteadyRunKind(run(rows))).toBe("rep_session");
+  });
+
+  it("does not note an easy run with strides or hill sprints", () => {
+    const strides = [100, 100, 100, 100, 100, 100].flatMap((m): Row[] => [
+      ["WORK", m, 20],
+      ["RECOVERY", 100, 60],
+    ]);
+    // Straight home, with an easy cool-down, and with a much slower one.
+    for (const after of [[], [["WORK", 1000, 340]], [["WORK", 1500, 600]]]) {
+      const rows = [["WORK", 7000, 2310], ...strides, ...after] as Row[];
+      expect(unsteadyRunKind(run(rows))).toBeNull();
+    }
+  });
+
+  it("does not note an easy run with a walk at the end or in the middle", () => {
+    expect(
+      unsteadyRunKind(
+        run([
+          ["WORK", 6000, 2000],
+          ["RECOVERY", 110, 70],
+        ]),
+      ),
+    ).toBeNull();
+    expect(
+      unsteadyRunKind(
+        run([
+          ["WORK", 3000, 1000],
+          ["RECOVERY", 300, 240],
+          ["WORK", 3000, 990],
+        ]),
+      ),
+    ).toBeNull();
+  });
+
+  it("does not note a short fast lap", () => {
+    expect(
+      unsteadyRunKind(
+        run([
+          ["WORK", 9000, 3000],
+          ["RECOVERY", 100, 60],
+          ["WORK", 800, 200],
+          ["WORK", 1000, 340],
+        ]),
+      ),
+    ).toBeNull();
+  });
+
+  it("needs both labels, and an effort faster on grade-adjusted speed too", () => {
+    const rows = (gap: (number | undefined)[]): Row[] => [
+      ["WORK", 2500, 900, gap[0]],
+      ["RECOVERY", 100, 60, gap[1]],
+      ["WORK", 5000, 1400, gap[2]],
+      ["WORK", 2000, 720, gap[3]],
+    ];
+    const none = [undefined, undefined, undefined, undefined];
+    expect(lapsShowHardEffort(run(rows(none)))).toBe(true);
+    expect(lapsShowHardEffort(run(rows([2.8, 1.7, 3.6, 2.8])))).toBe(true);
+    // Uphill out, downhill back: one effort on the grade-adjusted speed.
+    expect(lapsShowHardEffort(run(rows([3.2, 1.7, 3.2, 3.2])))).toBe(false);
+    const unlabelled = rows(none).map(([, ...rest]): Row => [null, ...rest]);
+    expect(lapsShowHardEffort(run(unlabelled))).toBe(false);
+  });
+
+  it("does not take a downhill km on equal laps for an effort", () => {
+    const km = (s: number, label: "WORK" | "RECOVERY" = "WORK"): Row => [
+      label,
+      1000,
+      s,
+    ];
+    expect(
+      lapsShowHardEffort(
+        run([km(340), km(345, "RECOVERY"), km(280), km(340), km(342)]),
+      ),
+    ).toBe(false);
   });
 });

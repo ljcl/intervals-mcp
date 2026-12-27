@@ -603,6 +603,22 @@ describe("getRunningSummaryTool.execute", () => {
       expect(text).toContain("This is a rep session");
     });
 
+    it("does the same for a time trial, with its own note (#662)", async () => {
+      const work = (distance: number, moving_time: number) => ({
+        ...interval(distance, moving_time),
+        type: "WORK",
+      });
+      const { text, data } = await summaryOf([
+        work(1600, 570),
+        { ...interval(420, 160), type: "RECOVERY" },
+        work(5000, 1330),
+        work(1650, 610),
+      ]);
+      expect(data?.aerobic_note).toContain("This run holds one hard effort");
+      expect(data?.aerobic_note).not.toContain("rep session");
+      expect(text).toMatch(/decoupling [+-]?\d+(\.\d)?%, EF/);
+    });
+
     it("says it beside intervals.icu's own number too", async () => {
       const { text } = await summaryOf(session, {
         decoupling: 6.4,

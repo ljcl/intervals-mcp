@@ -878,8 +878,16 @@ session (`lapsShowRepSession`: clean reps in the run's laps that take at least
 strides or downhill kilometres do not count) the decoupling
 number stays, but it gets no band word and `aerobic_note` says why: the pace
 changes by design, so a longer cool-down alone moves the number
-(`REP_SESSION_DECOUPLING_NOTE`, which get-aerobic-analysis gives as a warning,
-#582). The
+(`UNSTEADY_DECOUPLING`, which get-aerobic-analysis gives as a warning,
+#582). A run with one sustained hard effort, such as a time trial after a
+warm-up and strides, gets the same treatment with its own note
+(`lapsShowHardEffort`, #662; `unsteadyRunKind` chooses the note, and strides
+beside one long rep do not make a rep session): the laps carry both
+WORK and RECOVERY labels, and one lap after the warm-up takes at least 10% of
+the lap time and is at least 1.15 times as fast as the easy running, on
+grade-adjusted speed too. The easy running is the other laps longer than 3
+minutes and faster than a walk. The jogs between strides are not in it, because
+against them the main lap of an easy run looks hard. The
 load line prints only intervals.icu's values; computed ones get their own
 `Aerobic (computed from the streams, grade-adjusted; intervals.icu has
 none):` line. Only a genuine no-streams result degrades; a rate limit on the

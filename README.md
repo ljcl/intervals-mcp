@@ -191,15 +191,17 @@ Any client that speaks [Streamable HTTP](https://modelcontextprotocol.io/docs/co
 
 ## Tools
 
-The full tool catalog, prompts, permission behaviour, and example requests
-live in [docs/tools.md](docs/tools.md). All text tools and every MCP
+The full catalog of tools, prompts and skills, permission behaviour, and
+example requests live in [docs/tools.md](docs/tools.md). The server also ships
+[skills over MCP](docs/tools.md#skills), which Claude and Claude Code load when
+a task needs them. All text tools and every MCP
 App's data handler talk to intervals.icu directly.
 
 ## Documentation
 
 | Doc | Contents |
 | --- | -------- |
-| [docs/tools.md](docs/tools.md) | Full tool catalog, prompts, permission behaviour, example requests |
+| [docs/tools.md](docs/tools.md) | Full catalog of tools, prompts and skills, permission behaviour, example requests |
 | [docs/operations.md](docs/operations.md) | Environment variables, the API key, health endpoint, rate limits, endpoint security |
 | [docs/architecture.md](docs/architecture.md) | Server architecture: transport, HTTP layer, cache, error taxonomy, analysis math |
 | [docs/api-notes.md](docs/api-notes.md) | Calling the intervals.icu API: auth, endpoints, verified behaviour from Phases 1 and 2 |

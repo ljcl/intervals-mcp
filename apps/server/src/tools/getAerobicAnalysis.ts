@@ -6,7 +6,7 @@ import {
   type AerobicStreams,
   computeAerobicAnalysis,
   interpretDecoupling,
-  REP_SESSION_DECOUPLING_NOTE,
+  UNSTEADY_DECOUPLING,
 } from "../aerobicAnalysis";
 import {
   decouplingSensitivity,
@@ -26,7 +26,7 @@ import {
   gradeAdjustedSpeeds,
   resolveGapModel,
 } from "../hillAnalysis";
-import { lapsShowRepSession } from "../intervalAnalysis";
+import { unsteadyRunKind } from "../intervalAnalysis";
 import {
   getActivity,
   getSportSettings,
@@ -61,7 +61,7 @@ over km splits, get-split-analysis.
 Notes:
 - Decoupling under +5% is excellent, +5 to +10% moderate, over +10% beyond
   current capacity for the duration; negative means the second half was
-  more efficient. A rep session gets no band.
+  more efficient. A rep session or a time trial gets no band.
 - The gap basis corrects speed for grade, from corrected elevation when
   the activity has it, so an out-uphill, back-downhill course is not drift.
   With no elevation data it uses raw pace and warns. The elevation source
@@ -71,7 +71,7 @@ Notes:
   decoupling and efficiency factor are reported when the activity has
   both, and basis is null: it does not say which basis it used. Otherwise
   both are computed from streams, with intervals.icu's in intervals_icu.
-- Stopped time is excluded before the halves are split.
+- Stopped time is excluded before the split.
 - On the power basis, an Apple Watch power stream is Apple's estimate, not a
   power meter reading; the response warns.
 - Works for any endurance activity with heart rate. The default basis is gap
@@ -547,11 +547,11 @@ export const getAerobicAnalysisTool = {
       const efficiencyFactor = analysis
         ? analysis.efficiencyFactor
         : (efficiencyFromApi as number);
-      // A band beside the warning would still read as a verdict (#582).
-      const repSession = lapsShowRepSession(activity);
-      if (repSession) warnings.push(REP_SESSION_DECOUPLING_NOTE);
-      const interpretation = repSession
-        ? "not judged: a rep session"
+      // A band beside the warning would still read as a verdict (#582, #662).
+      const unsteady = unsteadyRunKind(activity);
+      if (unsteady) warnings.push(UNSTEADY_DECOUPLING[unsteady].note);
+      const interpretation = unsteady
+        ? UNSTEADY_DECOUPLING[unsteady].verdict
         : interpretDecoupling(decouplingPct);
 
       const structured = {
@@ -700,7 +700,7 @@ export const getAerobicAnalysisTool = {
           "Breakdown not computed (both values came from intervals.icu); pass a basis or includeBreakdown: true to compute them from streams.",
         );
       }
-      if (!repSession)
+      if (!unsteady)
         lines.push(
           "Bands: <+5% excellent, +5-10% moderate, >+10% over capacity; negative = warmed into it.",
         );

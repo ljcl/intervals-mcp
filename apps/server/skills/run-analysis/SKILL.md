@@ -79,10 +79,10 @@ description, and do not work out a pace.
 
 ### Decoupling and cadence on a run
 
-- Decoupling is for steady runs. When the laps show a rep session,
-  `get-running-summary` and `get-aerobic-analysis` give the number with no
-  band and say why. `get-activity` and `compare-activities` give the bare
-  number. Do not judge fitness by it on any rep session, also one that only
+- Decoupling is for steady runs. When the laps show a rep session, or one
+  hard effort such as a time trial, `get-running-summary` and
+  `get-aerobic-analysis` give the number with no band and say why.
+  `get-activity` and `compare-activities` give the bare number. Do not judge fitness by it on any rep session, also one that only
   `get-interval-analysis` finds.
 - Do not tell the athlete to raise cadence from one average: it rises with
   pace.

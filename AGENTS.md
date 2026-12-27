@@ -113,7 +113,7 @@ breaking them has shipped bugs — do not work around them locally.
   per stroke: `swimStrokeMetrics` in `utils/running.ts`.
   Interval reps from laps: `selectCleanWorkLaps`/`repsFromLaps` in
   `intervalAnalysis.ts`, `activityReps` there for a whole activity, and
-  `lapsShowRepSession` there for the run whose decoupling gets no band; similar-session rules, and which planned
+  `unsteadyRunKind` there for the run whose decoupling gets no band (a rep session or one hard effort); similar-session rules, and which planned
   sessions share a target pace: `intervalSimilarity.ts`; one target pace across a
   block: `targetProgress.ts`.
   Rep session or 1 km/1 mile auto-laps, from a list row: `isRepSession` in

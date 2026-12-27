@@ -401,6 +401,16 @@ curves for a 90-day window (37 runs) and a 2-month range.
   2026-07-30 and 2025-10-28, and `end_date_local` 2026-10-28 (midnight after
   today) for both. Their `days` (91, 366) counts one more day than that.
   `get-best-efforts` labels its window from today - 89 / today - 364 (#275).
+- `pace_curve_start` in the Run sport settings does not cut the curves the
+  API returns (2026-12-27, live read-only, #546). With it at 1000 m, the `1y`,
+  `all` and `90d` athlete curves and four single-run curves all started at
+  45.72 m, with points at exactly 400 m and 800 m. So `get-best-efforts` finds
+  400 m, and does not list it in `missing`: its times were the curves' own
+  (`1y` 93 s, `all` 91 s). The web app's list is set by
+  `best_effort_distances`, which here also holds 800 m and 1500 m;
+  `get-best-efforts` offers those two for swims only. The curves had 192 s at
+  800 m for both windows. The web app's own list was not opened, so that its
+  times agree is not verified.
 - `subMaxEfforts=N` on `GET /athlete/0/pace-curves.json` adds
   `submax_values` and `submax_activity_id` to each curve: N rows, row r
   holding the (r+2)th best time and its activity at each grid index. A row
