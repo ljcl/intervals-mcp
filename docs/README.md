@@ -9,7 +9,7 @@ connection.
 | --- | ------------ |
 | [architecture.md](architecture.md) | Changing server internals: transport, HTTP layer, cache, error taxonomy, analysis math, tool metadata, protocol testing |
 | [mcp-apps.md](mcp-apps.md) | Adding or changing an MCP App package, or anything in `packages/ui` / `packages/data` |
-| [tools.md](tools.md) | Adding, renaming, or describing tools and prompts; the single source for the tool catalog |
+| [tools.md](tools.md) | Adding, renaming, or describing tools, prompts and skills; the single catalog for all three |
 | [api-notes.md](api-notes.md) | Calling the intervals.icu API; record verified behaviour here |
 | [operations.md](operations.md) | Running or configuring a deployed instance: env vars, auth, health, rate limits, security |
 | [development.md](development.md) | Monorepo mechanics: Turborepo, boundaries, coverage ratchets, Storybook gates, Docker image build |
