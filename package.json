@@ -34,14 +34,14 @@
     "shots": "bun scripts/story-shots.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@intervals-mcp/tsconfig": "workspace:*",
-    "@storybook/addon-vitest": "11.0.7",
+    "@storybook/addon-vitest": "11.1.0",
     "@types/bun": "1.5.0",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
     "dotenv": "18.0.10",
-    "knip": "6.57.0",
+    "knip": "6.58.0",
     "playwright": "1.66.1",
     "turbo": "2.11.17",
     "typescript": "7.1.2",
