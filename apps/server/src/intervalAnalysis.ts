@@ -1,3 +1,4 @@
+import { type UnsteadyRunKind } from "./aerobicAnalysis";
 import { round } from "./formatters";
 import { hasRealSample, interpolateNulls } from "./hillAnalysis";
 import {
@@ -699,8 +700,8 @@ export const activityReps = (
 ): WorkRep[] | null =>
   repsFromLaps((activity.icu_intervals ?? []).map(toIntervalLap));
 
-/** Least share of the lap time the reps take in a rep session. */
-const REP_SESSION_MIN_SHARE = 0.1;
+/** Least share of the lap time the reps, or one hard effort, take. */
+const HARD_MIN_SHARE = 0.1;
 
 /** The shortest usual auto-lap: 1 km, less the tolerance. */
 const MIN_AUTO_LAP_M = 1000 * (1 - AUTO_LAP_TOLERANCE);
@@ -735,10 +736,7 @@ export function lapsShowRepSession(
   const laps = intervals.map(toIntervalLap);
   const clean = selectCleanWorkLaps(laps);
   if (!clean) return false;
-  if (
-    totalSeconds(clean.blocks.flat()) <
-    REP_SESSION_MIN_SHARE * totalSeconds(laps)
-  )
+  if (totalSeconds(clean.blocks.flat()) < HARD_MIN_SHARE * totalSeconds(laps))
     return false;
   if (clean.labels === "agree" || !isEqualLapSet(laps)) return true;
   const graded = laps.map((lap, i) => ({
@@ -750,6 +748,78 @@ export function lapsShowRepSession(
       (lap, i) => lap.avgSpeedMs !== null || isSliverLap(laps[i]!),
     ) && selectCleanWorkLaps(graded) !== null
   );
+}
+
+/** One hard lap is at least this many times as fast as the easy running. */
+const HARD_EFFORT_FACTOR = 1.15;
+
+/**
+ * True when one lap of a run is a sustained hard effort beside easy running,
+ * such as a time trial after a warm-up and strides (#662). The hard reps of a
+ * session can pass too: {@link unsteadyRunKind} tells the two apart.
+ *
+ * The lap is compared with the easy running only: laps longer than a recovery
+ * and faster than a walk. Against every other lap, the jogs between strides
+ * would make the main lap of an easy run look hard. A warm-up must come before
+ * it: an easy run with a slower cool-down starts with its fastest lap. The lap
+ * must be faster on grade-adjusted speed too, where the laps have it; on laps
+ * of one length, where they do not, a fast lap can be a downhill km. An effort
+ * that the laps cut in pieces, or one with no warm-up lap longer than a
+ * recovery, is not seen here.
+ */
+export function lapsShowHardEffort(
+  activity: Pick<IntervalsActivity, "icu_intervals" | "type">,
+): boolean {
+  if (!isPaceActivity(activity.type ?? "")) return false;
+  const intervals = activity.icu_intervals ?? [];
+  const laps = intervals.map(toIntervalLap);
+  const has = (label: string) => laps.some((lap) => lap.type === label);
+  if (!has("WORK") || !has("RECOVERY")) return false;
+
+  const long = laps.filter(
+    (lap) => lap.movingTimeS > REST_RECOVERY_MAX_SECONDS,
+  );
+  const running = long.filter((lap) => lapSpeed(lap) >= JOG_MIN_SPEED_MS);
+  if (running.length < 2) return false;
+  const effort = running.reduce((a, b) => (lapSpeed(b) > lapSpeed(a) ? b : a));
+  if (effort === long[0]) return false;
+  if (effort.movingTimeS < HARD_MIN_SHARE * totalSeconds(laps)) return false;
+  const easy = running.filter((lap) => lap !== effort);
+  if (lapSpeed(effort) < HARD_EFFORT_FACTOR * blockSpeed(easy)) return false;
+
+  const gapOf = (lap: IntervalLap) => intervals[lap.lapIndex - 1]?.gap ?? null;
+  const effortGap = gapOf(effort);
+  if (effortGap === null || easy.some((lap) => gapOf(lap) === null))
+    return !isEqualLapSet(laps);
+  const easyGapMetres = easy.reduce(
+    (sum, lap) => sum + gapOf(lap)! * lap.movingTimeS,
+    0,
+  );
+  return effortGap >= HARD_EFFORT_FACTOR * (easyGapMetres / totalSeconds(easy));
+}
+
+/** True when the reps besides the longest are too short to matter: strides. */
+function hasOneLongRep(
+  activity: Pick<IntervalsActivity, "icu_intervals">,
+): boolean {
+  const times = (activityReps(activity) ?? []).map((rep) => rep.movingTimeS);
+  const others = times.reduce((a, b) => a + b, 0) - Math.max(0, ...times);
+  const laps = (activity.icu_intervals ?? []).map(toIntervalLap);
+  return others < HARD_MIN_SHARE * totalSeconds(laps);
+}
+
+/**
+ * Why a run's decoupling gets no band, from its laps; null for a steady run.
+ * Strides at about the pace of a time trial make a clean set of reps with it,
+ * so a rep session needs more than one long rep before it hides the effort.
+ */
+export function unsteadyRunKind(
+  activity: Pick<IntervalsActivity, "icu_intervals" | "type">,
+): UnsteadyRunKind | null {
+  const hardEffort = lapsShowHardEffort(activity);
+  if (lapsShowRepSession(activity) && !(hardEffort && hasOneLongRep(activity)))
+    return "rep_session";
+  return hardEffort ? "hard_effort" : null;
 }
 
 /** Pace/HR/cadence drift across reps: last rep vs first. */

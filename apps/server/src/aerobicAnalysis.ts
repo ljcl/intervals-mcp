@@ -135,13 +135,27 @@ export function interpretDecoupling(pct: number): string {
   return "high: over +10%, the effort exceeded current aerobic capacity for this duration";
 }
 
+/** A run whose pace changes by design (`unsteadyRunKind`, from its laps). */
+export type UnsteadyRunKind = "rep_session" | "hard_effort";
+
 /**
- * Why a rep session gets no decoupling band (#582): a longer cool-down or
+ * Why such a run gets no decoupling band (#582, #662): a longer cool-down or
  * one more rep in a half moves the number, whatever the athlete's fitness.
  * Shared by `get-running-summary` and `get-aerobic-analysis`.
  */
-export const REP_SESSION_DECOUPLING_NOTE =
-  "This is a rep session, so decoupling is not a sign of aerobic fitness here: the pace changes by design, and the halves hold different mixes of reps and recoveries.";
+export const UNSTEADY_DECOUPLING: Record<
+  UnsteadyRunKind,
+  { note: string; verdict: string }
+> = {
+  rep_session: {
+    note: "This is a rep session, so decoupling is not a sign of aerobic fitness here: the pace changes by design, and the halves hold different mixes of reps and recoveries.",
+    verdict: "not judged: a rep session",
+  },
+  hard_effort: {
+    note: "This run holds one hard effort beside easy running, so decoupling is not a sign of aerobic fitness here: the halves hold different mixes of the effort and the easy running.",
+    verdict: "not judged: one hard effort in an easier run",
+  },
+};
 
 interface WeightedSample {
   /** Capped duration: weights the averages only. */

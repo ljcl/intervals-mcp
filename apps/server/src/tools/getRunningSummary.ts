@@ -8,7 +8,8 @@ import { hrZoneRangeText, resolveHrZones } from "../activityZones";
 import {
   AerobicAnalysisError,
   interpretDecoupling,
-  REP_SESSION_DECOUPLING_NOTE,
+  UNSTEADY_DECOUPLING,
+  type UnsteadyRunKind,
 } from "../aerobicAnalysis";
 import {
   type ElevationSource,
@@ -22,7 +23,7 @@ import {
   STRAVA_STUB_NOTE,
 } from "../formatters";
 import { type GapModel } from "../hillAnalysis";
-import { lapsShowRepSession } from "../intervalAnalysis";
+import { unsteadyRunKind } from "../intervalAnalysis";
 import {
   formatLapLine,
   LAP_MOVING_TIME_NOTE,
@@ -226,7 +227,7 @@ async function computeMissingAerobic(
 function aerobicFields(
   detail: Pick<ActivityDetail, "decoupling_pct" | "efficiency_factor">,
   computed: ComputedAerobic | null,
-  repSession: boolean,
+  unsteady: UnsteadyRunKind | null,
 ): Pick<
   RunningSummary,
   | "decoupling_pct"
@@ -253,8 +254,8 @@ function aerobicFields(
   const warnings = result
     ? [...result.warnings, ...result.analysis.warnings]
     : [];
-  if (repSession && decoupling != null)
-    warnings.push(REP_SESSION_DECOUPLING_NOTE);
+  if (unsteady && decoupling != null)
+    warnings.push(UNSTEADY_DECOUPLING[unsteady].note);
   return {
     decoupling_pct: decoupling,
     decoupling_source:
@@ -372,7 +373,7 @@ export function mapRunningSummary(
 
   return {
     ...detail,
-    ...aerobicFields(detail, computedAerobic, lapsShowRepSession(activity)),
+    ...aerobicFields(detail, computedAerobic, unsteadyRunKind(activity)),
     cadence_assessment: assessCadence(detail.average_cadence_spm),
     hr_zone_summary: hrZoneSummary,
     hr_zone_note: hrZoneNote,
@@ -419,10 +420,12 @@ const GAP_MODEL_TEXT: Record<GapModel, string> = {
  */
 function formatComputedAerobicLine(d: RunningSummary): string | null {
   const parts: string[] = [];
-  // No band on a rep session: the note says why (#582).
+  // No band on a run that is not steady: the note says why (#582, #662).
   const band =
     d.decoupling_pct == null ||
-    d.aerobic_note?.includes(REP_SESSION_DECOUPLING_NOTE)
+    Object.values(UNSTEADY_DECOUPLING).some(({ note }) =>
+      d.aerobic_note?.includes(note),
+    )
       ? null
       : interpretDecoupling(d.decoupling_pct).split(":")[0];
   if (d.decoupling_source === "computed" && d.decoupling_pct != null)

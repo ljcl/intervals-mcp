@@ -110,6 +110,34 @@ describe("get-aerobic-analysis", () => {
     expect(other.content[0]!.text).toContain("+6.4%: moderate");
   });
 
+  it("gives a time trial no band, and says why (#662)", async () => {
+    const lap = (type: string, distance: number, moving_time: number) => ({
+      type,
+      distance,
+      moving_time,
+      average_speed: distance / moving_time,
+    });
+    mockedGetActivity.mockResolvedValue({
+      ...baseActivity,
+      decoupling: 6.4,
+      icu_efficiency_factor: 1.4,
+      icu_intervals: [
+        lap("WORK", 1600, 570),
+        lap("RECOVERY", 420, 160),
+        lap("WORK", 5000, 1330),
+        lap("WORK", 1650, 610),
+      ],
+    } as never);
+    const result = await getAerobicAnalysisTool.execute(
+      { id: "i1", includeBreakdown: false },
+      "key",
+    );
+    const text = result.content[0]!.text;
+    expect(text).toContain("Decoupling: +6.4%: not judged: one hard effort");
+    expect(text).toContain("Warning: This run holds one hard effort");
+    expect(text).not.toContain("Bands:");
+  });
+
   it("computes from streams on the base fixture (null API decoupling/EF) on the pace basis", async () => {
     mockedGetActivity.mockResolvedValue(baseActivity);
     mockedGetActivityStreams.mockResolvedValue(baseStreams);
