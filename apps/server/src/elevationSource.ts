@@ -5,8 +5,9 @@
  * corrected one from map data (`fixed_altitude`). Its own
  * `total_elevation_gain` and `grade_smooth` follow the corrected stream
  * (docs/api-notes.md), so hill, split and aerobic analysis read it too,
- * unless the caller asks for the recorded one, or the two streams' gains are
- * too far apart: then the recorded one is nearer the ground (#682).
+ * unless the caller asks for the recorded one, or the two streams are too far
+ * apart, in gain (#682) or over one stretch (#692): then the recorded one is
+ * nearer the ground.
  */
 import { formatSigned } from "./formatters";
 import { hasRealSample } from "./hillAnalysis";
@@ -57,12 +58,22 @@ export const ELEVATION_SENSITIVITY = {
   autoGainRatio: 1.5,
   /** ...and they are at least this many metres apart (docs/api-notes.md). */
   autoGainMinM: 20,
+  /** `auto` reads it too when, over this distance, the two streams' changes
+   * differ... */
+  autoStepWindowM: 300,
+  /** ...by at least this many metres: a false climb, or a bridge (#692). */
+  autoStepMinM: 30,
 } as const;
 
 /** The least share of the corrected samples the recorded altitude must cover,
  * with values that still change, before its gain can overrule the corrected
  * one. */
 const RECORDED_COVERAGE_MIN = 0.9;
+
+/** A recorded altitude that moves this many metres from one sample to the next
+ * is a sensor fault (a spike, or the end of a stuck stretch): the most on 60
+ * real runs was 3.4 m (docs/api-notes.md). */
+const RECORDED_JUMP_M = 10;
 
 export interface ResolvedElevation {
   /** The stream to analyse; undefined when the activity has no altitude. */
@@ -75,7 +86,7 @@ export interface ResolvedElevation {
   /** Both gains when `auto` read the recorded stream because they are too far
    * apart; else null. The activity's own total and GAP then follow the
    * corrected one. */
-  apart: ElevationGains | null;
+  apart: ElevationsApart | null;
 }
 
 /** Both streams' gains in metres (`streamGainM`). */
@@ -83,6 +94,23 @@ export interface ElevationGains {
   corrected: number;
   recorded: number;
 }
+
+/** The two gains, and the one stretch that parts the streams when the gains
+ * themselves are close enough. */
+export interface ElevationsApart extends ElevationGains {
+  step?: ElevationStep;
+}
+
+/** What each stream changes by, in metres, over one stretch of the run. */
+interface ElevationStep extends ElevationGains {
+  fromM: number;
+  toM: number;
+}
+
+type ElevationStreams = Pick<
+  IntervalsStreams,
+  "altitude" | "fixed_altitude" | "distance"
+>;
 
 /**
  * True when the recorded altitude can overrule the corrected one: it covers
@@ -109,13 +137,52 @@ function recordedIsUsable(
 }
 
 /**
- * Both streams' gains when they are too far apart for the corrected one to
- * be trusted (`ELEVATION_SENSITIVITY.autoGainRatio` and `autoGainMinM`);
- * null when they roughly agree or the recorded altitude is not usable.
+ * The stretch of at most `autoStepWindowM` over which the two streams'
+ * changes differ most; null under `autoStepMinM`. Each sample is compared with
+ * the one a window before it, so slow drift of the recorded altitude does not
+ * count. Either stream can be the level one: on a bridge the map data reads
+ * the water. Null too when the recorded altitude jumps (`RECORDED_JUMP_M`),
+ * because the difference can then be its own fault.
  */
-function gainsFarApart(
-  streams: Pick<IntervalsStreams, "altitude" | "fixed_altitude">,
-): ElevationGains | null {
+function largestStep(streams: ElevationStreams): ElevationStep | null {
+  const { distance, altitude, fixed_altitude: fixed } = streams;
+  if (!distance || !altitude || !fixed) return null;
+  const { autoStepWindowM, autoStepMinM } = ELEVATION_SENSITIVITY;
+  const samples = distance.flatMap((at, i) => {
+    const corrected = fixed[i];
+    const recorded = altitude[i];
+    return at == null || corrected == null || recorded == null
+      ? []
+      : [{ at, corrected, recorded }];
+  });
+  const jumps = samples.some(
+    ({ recorded }, i) =>
+      i > 0 && Math.abs(recorded - samples[i - 1]!.recorded) >= RECORDED_JUMP_M,
+  );
+  if (jumps) return null;
+  let worst: ElevationStep | null = null;
+  let most = 0;
+  let start = 0;
+  for (const end of samples) {
+    while (end.at - samples[start]!.at > autoStepWindowM) start++;
+    const from = samples[start]!;
+    const corrected = end.corrected - from.corrected;
+    const recorded = end.recorded - from.recorded;
+    const apart = Math.abs(corrected - recorded);
+    if (apart < autoStepMinM || apart <= most) continue;
+    most = apart;
+    worst = { fromM: from.at, toM: end.at, corrected, recorded };
+  }
+  return worst;
+}
+
+/**
+ * Both streams' gains when the corrected one cannot be trusted: the gains are
+ * too far apart (`ELEVATION_SENSITIVITY.autoGainRatio` and `autoGainMinM`),
+ * or one stretch is ({@link largestStep}). Null when they roughly agree or the
+ * recorded altitude is not usable.
+ */
+function streamsFarApart(streams: ElevationStreams): ElevationsApart | null {
   if (!recordedIsUsable(streams)) return null;
   const corrected = streamGainM(streams.fixed_altitude);
   const recorded = streamGainM(streams.altitude);
@@ -123,34 +190,48 @@ function gainsFarApart(
   const { autoGainRatio, autoGainMinM } = ELEVATION_SENSITIVITY;
   const larger = Math.max(corrected, recorded);
   const smaller = Math.min(corrected, recorded);
-  return larger > smaller * autoGainRatio && larger - smaller >= autoGainMinM
-    ? { corrected, recorded }
-    : null;
+  if (larger > smaller * autoGainRatio && larger - smaller >= autoGainMinM)
+    return { corrected, recorded };
+  const step = largestStep(streams);
+  return step ? { corrected, recorded, step } : null;
+}
+
+/** Where a step is: "from km 0.0 to 0.3". */
+export function stretchPhrase({ fromM, toM }: ElevationStep): string {
+  const km = (metres: number) => (metres / 1000).toFixed(1);
+  return `from km ${km(fromM)} to ${km(toM)}`;
+}
+
+/** What parts the two streams, as the start of a sentence. */
+function apartPhrase({ corrected, recorded, step }: ElevationsApart): string {
+  if (!step)
+    return `climbs ${corrected} m and the recorded altitude ${recorded} m`;
+  return `changes by ${formatSigned(step.corrected, 0)} m ${stretchPhrase(step)} and the recorded altitude by ${formatSigned(step.recorded, 0)} m`;
 }
 
 /**
  * Picks the elevation stream. Corrected elevation needs all three: the
  * caller wants it, the activity has correction on, and `fixed_altitude` has
  * a recorded sample. On `auto` it also needs the two streams' gains to
- * roughly agree, because map data invents climbs beside water and on bridges
- * (docs/api-notes.md). Otherwise the recorded `altitude` is used, with a note
+ * roughly agree, over the run and over each short stretch, because map data
+ * invents climbs beside water and on bridges (docs/api-notes.md). Otherwise the recorded `altitude` is used, with a note
  * unless the caller asked for it by name.
  */
 export function resolveElevation(
   activity: Pick<IntervalsActivity, "use_elevation_correction">,
-  streams: Pick<IntervalsStreams, "altitude" | "fixed_altitude">,
+  streams: ElevationStreams,
   choice: ElevationChoice = "auto",
 ): ResolvedElevation {
   const useCorrected = choice !== "barometric";
   const correctionOn = activity.use_elevation_correction === true;
   const hasCorrected = hasRealSample(streams.fixed_altitude);
   if (useCorrected && correctionOn && hasCorrected) {
-    const apart = choice === "auto" ? gainsFarApart(streams) : null;
+    const apart = choice === "auto" ? streamsFarApart(streams) : null;
     if (apart) {
       return {
         altitude: streams.altitude,
         source: "barometric",
-        note: `The corrected elevation climbs ${apart.corrected} m and the recorded altitude ${apart.recorded} m, too far apart to trust the correction, so this uses the recorded altitude stream.`,
+        note: `The corrected elevation ${apartPhrase(apart)}, too far apart to trust the correction, so this uses the recorded altitude stream.`,
         apart,
       };
     }
@@ -183,16 +264,16 @@ export function resolveElevation(
  */
 export function correctedGapWarning(
   activity: Pick<IntervalsActivity, "use_elevation_correction">,
-  streams: Pick<IntervalsStreams, "altitude" | "fixed_altitude">,
+  streams: ElevationStreams,
 ): string | null {
   if (
     activity.use_elevation_correction !== true ||
     !hasRealSample(streams.fixed_altitude)
   )
     return null;
-  const apart = gainsFarApart(streams);
+  const apart = streamsFarApart(streams);
   return apart
-    ? `GAP here is intervals.icu's own, from the corrected elevation. That climbs ${apart.corrected} m and the recorded altitude ${apart.recorded} m, too far apart to trust this GAP. get-split-analysis gives GAP from the recorded altitude.`
+    ? `GAP here is intervals.icu's own, from the corrected elevation. That ${apartPhrase(apart)}, too far apart to trust this GAP. get-split-analysis gives GAP from the recorded altitude.`
     : null;
 }
 
@@ -289,7 +370,7 @@ export interface BothElevations {
  */
 export function resolveBothElevations(
   activity: Pick<IntervalsActivity, "use_elevation_correction">,
-  streams: Pick<IntervalsStreams, "altitude" | "fixed_altitude">,
+  streams: ElevationStreams,
 ): BothElevations {
   const wanted = resolveElevation(activity, streams, "corrected");
   const recorded = resolveElevation(activity, streams, "barometric");

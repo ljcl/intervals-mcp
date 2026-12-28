@@ -169,7 +169,7 @@ breaking them has shipped bugs — do not work around them locally.
   Which altitude stream an analysis reads (corrected `fixed_altitude` or the
   recorded `altitude`), `elevation_source` and its note: `resolveElevation`
   in `elevationSource.ts`, which reads the recorded one when the two gains are
-  too far apart (`autoGainRatio`, `autoGainMinM`) and no caller named a source (the route tools' past-run tracks use it too; the
+  too far apart (`autoGainRatio`, `autoGainMinM`) or part over one stretch (`autoStepMinM`), and no caller named a source (the route tools' past-run tracks use it too; the
   source of an activity's own total: `activityGainSource` there); for
   `elevationSource: "both"`, each source
   (`resolveBothElevations`), its summed gain (`streamGainM`) and the

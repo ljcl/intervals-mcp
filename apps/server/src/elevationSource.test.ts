@@ -155,6 +155,92 @@ describe("resolveElevation on auto (#682)", () => {
     expect(resolveElevation(on, streams).source).toBe("corrected");
   });
 
+  describe("one false climb that the gains hide (#692)", () => {
+    const { autoStepMinM, autoStepWindowM } = ELEVATION_SENSITIVITY;
+    const base = hills(20);
+    const distance = base.map((_, m) => m);
+    /** `base` too low by `metres` at the start, right again from `overM` on. */
+    const lowStart = (metres: number, overM: number) =>
+      base.map((v, m) => v - metres * Math.max(0, 1 - m / overM));
+    const source = (streams: Parameters<typeof resolveElevation>[1]) =>
+      resolveElevation(on, { distance, altitude: base, ...streams }).source;
+
+    it("reads the recorded altitude and names the stretch", () => {
+      const result = resolveElevation(on, {
+        distance,
+        altitude: base,
+        fixed_altitude: lowStart(40, 200),
+      });
+      expect(result.source).toBe("barometric");
+      expect(result.apart).toMatchObject({ corrected: 160, recorded: 120 });
+      expect(result.note).toBe(
+        "The corrected elevation changes by +48 m from km 0.0 to 0.2 and the recorded altitude by +8 m, too far apart to trust the correction, so this uses the recorded altitude stream.",
+      );
+    });
+
+    it("starts at the limit", () => {
+      expect(source({ fixed_altitude: lowStart(autoStepMinM, 200) })).toBe(
+        "barometric",
+      );
+      expect(source({ fixed_altitude: lowStart(autoStepMinM - 1, 200) })).toBe(
+        "corrected",
+      );
+    });
+
+    it("sees a false drop too", () => {
+      expect(source({ fixed_altitude: lowStart(-60, 200) })).toBe("barometric");
+    });
+
+    it("ignores slow drift of the recorded altitude", () => {
+      const drift = base.map((v, m) => v + (50 * m) / base.length);
+      expect(source({ altitude: drift, fixed_altitude: base })).toBe(
+        "corrected",
+      );
+      expect(autoStepWindowM).toBeLessThan(base.length / 10);
+    });
+
+    it("reads the recorded altitude on a bridge, where the corrected one is level", () => {
+      expect(
+        source({ altitude: lowStart(-40, 200), fixed_altitude: base }),
+      ).toBe("barometric");
+    });
+
+    it.each([
+      ["one wrong sample", base, base.map((v, m) => (m === 3300 ? v + 35 : v))],
+      [
+        "a short stuck stretch",
+        hills(80),
+        hills(80).map((v, m, all) => (m > 2000 && m < 2400 ? all[2000]! : v)),
+      ],
+    ])(
+      "keeps the corrected stream over %s of the sensor",
+      (_, fixed_altitude, altitude) => {
+        expect(source({ altitude, fixed_altitude })).toBe("corrected");
+      },
+    );
+
+    it("skips missing samples, and needs a distance", () => {
+      const fixed_altitude = lowStart(40, 200);
+      const gaps = base.map((v, m) => (m % 50 === 1 ? null : v));
+      expect(source({ altitude: gaps, fixed_altitude })).toBe("barometric");
+      expect(source({ distance: undefined, fixed_altitude })).toBe("corrected");
+    });
+
+    it("keeps the corrected stream when a caller names it", () => {
+      const streams = {
+        distance,
+        altitude: base,
+        fixed_altitude: lowStart(40, 200),
+      };
+      expect(resolveElevation(on, streams, "corrected").source).toBe(
+        "corrected",
+      );
+      expect(correctedGapWarning(on, streams)).toContain(
+        "That changes by +48 m from km 0.0 to 0.2",
+      );
+    });
+  });
+
   it("warns about intervals.icu's own GAP on the same runs only", () => {
     const apart = { altitude: hills(5), fixed_altitude: hills(20) };
     expect(correctedGapWarning(on, apart)).toContain(

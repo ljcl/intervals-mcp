@@ -4,8 +4,8 @@ import { loadWindByHalf, windByHalfLines } from "../activityWeather";
 import {
   ELEVATION_SOURCE_CHOICES,
   type ElevationChoice,
-  type ElevationGains,
   type ElevationSource,
+  type ElevationsApart,
   elevationChoice,
   elevationGainLine,
   elevationLines,
@@ -70,7 +70,7 @@ Notes:
   verdict is on the clock.
 - The altitude is intervals.icu's corrected elevation when the activity has
   elevation correction on, else the recorded (barometric) one. It is also
-  the recorded one when the two gains are far apart; elevation_source says
+  the recorded one when the two are far apart; elevation_source says
   which and elevation_note why. elevationSource "both" adds
   elevation_comparison and warns when the sources disagree.
 - Elevation gain is intervals.icu's own total, else summed from the
@@ -205,7 +205,7 @@ export interface LoadedSplitAnalysis extends SplitAnalysis {
   elevationSource: ElevationSource | null;
   elevationNote: string | null;
   /** `ResolvedElevation.apart`. */
-  elevationApart: ElevationGains | null;
+  elevationApart: ElevationsApart | null;
   /** Why the activity's own GAP model was not used; null when it was, and
    * when there is no grade-adjusted pace at all. */
   gapNote: string | null;

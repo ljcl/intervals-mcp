@@ -149,6 +149,10 @@ const UNITS = {
  */
 const MAX_LISTED_CONTRIBUTIONS = 5;
 
+/** Said when there is nothing to predict from. */
+const NO_SOURCES =
+  "No recorded pace-curve points of 1500 m or longer were found.";
+
 /** Left-out runs named in the warning, newest first. */
 const MAX_NAMED_EASY_RUNS = 5;
 
@@ -483,7 +487,9 @@ export const getRacePredictionTool = {
           }
         : null;
 
-      if (sources.length === 0) {
+      // A goal and a distance give splits with no effort to predict from.
+      const goalOnly = sources.length === 0 && goalSeconds && raceDistance;
+      if (sources.length === 0 && !goalOnly) {
         const response = {
           predictions: [],
           target: null,
@@ -492,7 +498,7 @@ export const getRacePredictionTool = {
           units: UNITS,
           warnings: [
             ...warnings,
-            "No recorded pace-curve points of 1500 m or longer were found.",
+            NO_SOURCES,
             ...(loadedCourse
               ? ["The course is not used: there is no table to pace on it."]
               : []),
@@ -502,8 +508,7 @@ export const getRacePredictionTool = {
         warnOnSchemaDrift(name, RacePredictionOutputSchema, response);
 
         let text = "Race prediction\n\n";
-        text +=
-          "Not enough to predict from. No recorded pace-curve points of 1500 m or longer were found.\n";
+        text += `Not enough to predict from. ${NO_SOURCES}\n`;
         for (const warning of response.warnings) text += `\n${warning}\n`;
 
         return {
@@ -562,7 +567,9 @@ export const getRacePredictionTool = {
             goalSeconds !== null && predicted
               ? goalSeconds - predicted.predictedSeconds
               : null;
-          let assessment: string | null = null;
+          let assessment: string | null = goalOnly
+            ? `${NO_SOURCES} So there is nothing to judge this goal by.`
+            : null;
           if (delta !== null && predicted) {
             // A prediction is for a flat race. On a course the goal holds the
             // hills too, so its flat time is the one to compare.
@@ -652,8 +659,9 @@ export const getRacePredictionTool = {
 
       // ---- text ----
       let output = "Race prediction\n";
-      output += `${sources.length} run${sources.length === 1 ? "" : "s"} used as inputs, one pace-curve point from each${leftOut.length > 0 ? `; ${leftOut.length} left out as easy` : ""}\n`;
-      output += "\nEquivalent performances\n";
+      if (!goalOnly)
+        output += `${sources.length} run${sources.length === 1 ? "" : "s"} used as inputs, one pace-curve point from each${leftOut.length > 0 ? `; ${leftOut.length} left out as easy` : ""}\n`;
+      if (!goalOnly) output += "\nEquivalent performances\n";
       for (const p of predictions) {
         const pace = racePace(p.predictedSeconds, p.distanceMeters);
         output += `  ${p.label.padEnd(14, " ")} ${formatRaceTime(p.predictedSeconds)}`;
@@ -673,7 +681,7 @@ export const getRacePredictionTool = {
         }
       }
 
-      output += "\nConfidence\n";
+      if (!goalOnly) output += "\nConfidence\n";
       for (const p of predictions) {
         output += `  ${p.label}: ${p.confidence}\n`;
         for (const note of p.confidenceNotes) {
@@ -684,7 +692,7 @@ export const getRacePredictionTool = {
       if (csModel) {
         output += `\nCritical speed model (intervals.icu, ${csModelSource} curve)\n`;
         output += `  ${criticalSpeedModelField?.critical_speed_min_per_km} /km critical pace, dPrime ${Math.round(csModel.dPrimeMeters)} m, r2 ${csModel.r2.toFixed(3)}\n`;
-        output += `  Valid for roughly ${CS_MODEL_MIN_SECONDS / 60}-${CS_MODEL_MAX_SECONDS / 60} minute efforts; predictions outside that range are shown above but flagged.\n`;
+        output += `  Valid for roughly ${CS_MODEL_MIN_SECONDS / 60}-${CS_MODEL_MAX_SECONDS / 60} minute efforts${goalOnly ? "" : "; predictions outside that range are shown above but flagged"}.\n`;
       }
 
       if (target) {
@@ -731,7 +739,7 @@ export const getRacePredictionTool = {
       const listedSources = sources.filter((source) =>
         listedRuns.has(source.activityId),
       );
-      output += "\nInputs (one pace-curve point per run)\n";
+      if (!goalOnly) output += "\nInputs (one pace-curve point per run)\n";
       for (const source of listedSources) {
         output += `  ${source.name}${raceTag(source)}: ${formatDuration(source.elapsedSeconds)} on ${source.date} - ${source.activityName}\n`;
       }

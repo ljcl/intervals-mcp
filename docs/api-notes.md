@@ -179,6 +179,14 @@ at `apps/server/src/__fixtures__/intervals/`.
     recorded altitude; 1.25 times would move 49, and 2 times 24. All three runs of the issue
     pass it. It has no exception for hilly runs, because the recorded altitude was nearer there
     too.
+  - One false climb can hide in the totals (#692). A coastal run has 342 m corrected and 230 m
+    recorded (1.49 times), but the corrected stream starts about 45 m too low and climbs 41 m in
+    its first 250 m, where the recorded one is level and the athlete confirms no climb. The
+    largest difference between the two streams' change over 300 m was 44 and 45 m on two of the
+    15 runs that the totals leave on the corrected stream, and at most 24 m on the other 13. So
+    the limit is 30 m. The second run crosses a bridge: the corrected stream reads the water
+    (0 m), the recorded one 35 m, and another run's recorded one 39 m there. The recorded
+    altitude moved at most 3.4 m from one sample to the next on the 60 runs, so 10 m is a fault.
 - `fixed_altitude` is the "Use elevation correction" stream, and the activity field
   `use_elevation_correction` (boolean, in `docs/intervals-openapi.json`) says whether
   correction is on (2026-11-19, read-only, 40 activities from 2026-10-01): all 24 with

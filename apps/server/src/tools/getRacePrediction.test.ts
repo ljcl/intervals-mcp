@@ -185,6 +185,35 @@ describe("getRacePredictionTool.execute", () => {
     expect(result.content[0]?.text).toContain("Not enough to predict from");
   });
 
+  it("paces a goal with no efforts, and says nothing judges it (#690)", async () => {
+    mockedAthleteCurves.mockResolvedValueOnce({
+      list: [],
+      activities: {},
+    } as unknown as IntervalsAthletePaceCurves);
+
+    const result = await run({ raceDistance: "5km", goalTime: "27:00" });
+
+    const { target, predictions } = payload(result);
+    expect(predictions).toEqual([]);
+    expect(target).toMatchObject({
+      basis: "goal",
+      total_formatted: "27:00",
+      pace_min_per_km: "5:24",
+      goal_vs_predicted_seconds: null,
+      course: null,
+    });
+    expect(target?.splits[0]?.splits.at(-1)?.cumulative_formatted).toBe(
+      "27:00",
+    );
+    expect(target?.goal_assessment).toContain("nothing to judge this goal by");
+    const text = result.content[0]?.text;
+    expect(text).toContain("Even splits - kilometres");
+    expect(text).toContain("nothing to judge this goal by");
+    expect(text).not.toMatch(
+      /Equivalent performances|Confidence|Inputs|runs used|shown above/,
+    );
+  });
+
   it("builds km even and negative-split tables for the requested race, no mile splits", async () => {
     mockedAthleteCurves.mockResolvedValueOnce(curvesWithPoint(10000, 2400));
 
@@ -875,6 +904,40 @@ describe("get-race-prediction with a course (#617)", () => {
     const result = await run({ raceDistance: "10km", course: "i77" });
     expect(payload(result).target).toBeNull();
     expect(payload(result).warnings.at(-1)).toContain("course is not used");
+  });
+
+  it("paces a goal on the course with nothing to predict from (#690)", async () => {
+    hilly();
+    mockedAthleteCurves.mockResolvedValue({
+      list: [],
+      activities: {},
+    } as never);
+    const result = await run({
+      raceDistance: "10km",
+      goalTime: "45:00",
+      course: "i77",
+    });
+    expect(courseOf(result).splits.at(-1)?.cumulative_formatted).toBe("45:00");
+    expect(courseOf(result).flat_equivalent_seconds).toBeLessThan(2700);
+    expect(payload(result).target?.goal_assessment).toContain(
+      "nothing to judge this goal by",
+    );
+  });
+
+  it("reads the recorded altitude of a course with a false climb (#692)", async () => {
+    // Low by 50 m at the start: the total gains stay under the ratio.
+    const hill = distance.map(
+      (d) =>
+        60 + (120 * (d % 2000 < 1000 ? d % 2000 : 2000 - (d % 2000))) / 5000,
+    );
+    serveActivity({
+      distance,
+      altitude: hill,
+      fixed_altitude: hill.map((v, i) => v - 50 * Math.max(0, 1 - i / 20)),
+    });
+    const result = await run({ raceDistance: "10km", course: "i77" });
+    expect(courseOf(result).elevation_source).toBe("barometric");
+    expect(payload(result).warnings.join(" ")).toContain("from km 0.0 to 0.2");
   });
 
   it("needs raceDistance, and takes an activity or a route id only", () => {

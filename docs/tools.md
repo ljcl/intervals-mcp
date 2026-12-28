@@ -626,8 +626,8 @@ TrailRun, VirtualRun, Walk, Hike, with device support), the WORK/RECOVERY
 interval breakdown (`includeIntervals`, default true; the text lists 20 and
 points at `get-activity-laps` `fromLap` 21 for the rest; a list over the
 response budget keeps the first intervals that fit, and `interval_count`
-stays the full count), gear id and name,
-and description, all with units. `moving_time_source` is `intervals.icu`:
+stays the full count), gear id and name, the race mark (`race`), all its
+`tags` and the description, all with units. `moving_time_source` is `intervals.icu`:
 the paces use the activity's own `moving_time`, which can differ from the
 stream tools' moving time and from a lap's (docs/api-notes.md, "Moving
 time"); each interval carries `moving_time_source: "lap"`, and the text
@@ -1446,7 +1446,11 @@ stream with real samples, they read that stream, as intervals.icu's own
 gain, grade and GAP do; otherwise they read the recorded `altitude`. They
 also read the recorded one when the two streams' gains are too far apart: one
 is more than 1.5 times the other and they differ by at least 20 m
-(`autoGainRatio`, `autoGainMinM` in `ELEVATION_SENSITIVITY`, #682). Map data
+(`autoGainRatio`, `autoGainMinM` in `ELEVATION_SENSITIVITY`, #682). One false
+climb can hide in the totals, so they also do it when the changes of the
+two streams over 300 m differ by at least 30 m
+(`autoStepMinM`, `autoStepWindowM`, #692), unless the recorded one jumps 10 m
+between two samples, which is a sensor fault. Map data
 invents climbs beside water and on bridges, and GAP follows them. The recorded
 altitude must cover at least 90% of the run, less its longest stretch on one
 value (a stuck sensor). The GAP
@@ -1461,7 +1465,8 @@ corridor's efforts have two.
 `elevation_source` in the response is `corrected` or `barometric` (null
 when grade did not come from altitude), and `elevation_note` says why a
 call that did not ask for the recorded altitude got it (correction off, no
-corrected stream, or gains too far apart, with both gains). The
+corrected stream, or the two streams too far apart, with both gains or the
+stretch that parts them). The
 `elevationSource` input picks the source: left out, the rule above;
 `corrected` (always the corrected stream when there is one), `barometric` (the
 recorded altitude), or `both`. When it reads the recorded altitude of an
@@ -1853,7 +1858,10 @@ for instance, is still returned and flagged rather than hidden. `raceDistance`
 `50km`, "5K" style still accepted) adds a km split table (even and negative-split) for that race, and
 `goalTime` paces it to a goal instead of the prediction; a two-part time is
 M:SS unless that is faster than 2:30 /km, then H:MM ("1:45" for a half marathon),
-and the result warns when it made that reading.
+and the result warns when it made that reading. With no recorded effort to
+predict from, a `raceDistance` and `goalTime` still give the split tables (and
+the `course` ones), and `goal_assessment` says that nothing judges the goal
+(#690).
 
 `course` (#617; needs `raceDistance`) is a stored route's id (its latest version)
 or a past activity's id, and adds `target.course`: km splits at an even effort
@@ -2478,7 +2486,7 @@ without it).
 | `get-compare-activities-data` | Aggregate comparison (summaries, activity2−activity1 differences, efficiency) for the compare-activities UI (app-only) |
 | `view-activity-zones` | Time-in-zone bar chart for one activity's HR zones and, for a run, pace zones (GAP when the activity uses it), with an easy/moderate/hard split (power zones dropped for now; see docs/api-notes.md) (MCP App) |
 | `get-activity-zones-data` | Per-zone time distributions (bucket bounds, seconds, percentages) for the activity-zones UI (app-only) |
-| `view-fitness-trend` | CTL/ATL/TSB over time with shaded fatigue/freshness/ramp bands and a dashed taper plan, calendar plan projection (`calendarPlan`) or rest projection past today; a Whole body/Runs only toggle switches scope, caching each side; `newest` charts a past block with no projection (MCP App) |
+| `view-fitness-trend` | CTL/ATL/TSB over time with shaded fatigue/freshness/ramp bands and a dashed taper plan, calendar plan projection (`calendarPlan`), `plannedLoads` or rest projection past today; a Whole body/Runs only toggle switches scope, caching each side; `newest` charts a past block with no projection (MCP App) |
 | `get-fitness-trend-data` | Per-day CTL/ATL/TSB, the projection, the solved taper, and the dated warning bands for the fitness-trend UI; `runOnly` switches between whole-body (intervals.icu wellness) and run-only (computed) (app-only) |
 | `view-wellness` | HRV, resting HR and sleep, one panel each on a shared date axis, with a gap on a day with no record and the athlete's usual range shaded; weekly averages past 90 days, as get-wellness. Publishes get-wellness's `outputSchema`, and its `structuredContent` is get-wellness's for the same range (MCP App) |
 | `get-wellness-trend-data` | get-wellness's days (or weeks) for the range, laid on every calendar day or Monday-start week with nulls where nothing was recorded; HRV is one measure (rMSSD, or SDNN when more days carry it); the usual range of each measure on daily rows (app-only) |
@@ -2505,8 +2513,9 @@ Then the data:
 - A view with a text twin runs the twin in the same call, with the view's own
   arguments, and gives `The same data from <twin> follows.`, a blank line and
   the twin's text. The view's defaults reach the twin, so
-  `view-fitness-trend`'s text projects 14 days and `view-training-load`'s
-  covers 84 days, as the charts do. The twin's `structuredContent` is not
+  `view-fitness-trend`'s text projects 14 days (with `plannedLoads` and no
+  `projectDays`, to the latest of their dates, at most 60 days) and
+  `view-training-load`'s covers 84 days, as the charts do. The twin's `structuredContent` is not
   passed on, since those views have no `outputSchema`; `view-wellness` is the
   exception (`structured` on its `ViewText`): it publishes get-wellness's
   `outputSchema` and passes its `structuredContent` on. Its twin reads the
@@ -2562,7 +2571,7 @@ than calling the map empty, and lists waypoints without the map legend.
 
 | Tool | Chart kind | Text twin | Footer when the twin fails |
 | ---- | ---------- | --------- | -------------------------- |
-| `view-activity-chart` | `activity chart` | `get-split-analysis` (Run, TrailRun, VirtualRun with streams) | `get-activity-streams` (`get-activity` when the activity has no streams) |
+| `view-activity-chart` | `activity chart` | `get-split-analysis`, or `get-interval-analysis` with `view: "reps"` (Run, TrailRun, VirtualRun with streams) | `get-activity-streams` (`get-activity` when the activity has no streams) |
 | `view-cadence-trends` | `cadence trends chart` | none: its lines are the data | none |
 | `view-training-load` | `training load chart` | `get-training-load` | `get-training-load with the same arguments` |
 | `view-fitness-trend` | `fitness trend chart` | `get-fitness-trend` | `get-fitness-trend with the same arguments` |
