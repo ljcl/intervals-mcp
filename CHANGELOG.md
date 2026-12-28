@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.8.1](https://github.com/ljcl/intervals-mcp/compare/v3.8.0...v3.8.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* catch a false climb that the total gains hide, and pace a goal with no efforts ([#693](https://github.com/ljcl/intervals-mcp/issues/693)) ([6b6f813](https://github.com/ljcl/intervals-mcp/commit/6b6f813b06a191257bd8b4d038617f485dd74afc))
+
 ## [3.8.0](https://github.com/ljcl/intervals-mcp/compare/v3.7.1...v3.8.0) (2026-12-28)
 
 
