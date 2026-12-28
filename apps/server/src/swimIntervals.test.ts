@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handledRateLimit, poolSwim } from "./__fixtures__";
+import { CallCancelledError } from "./callScope";
 import { intervalMovingTime, type TimedInterval } from "./intervalLaps";
 import {
   getActivity,
@@ -89,9 +90,9 @@ describe("withSwimIntervalTimes (#683)", () => {
       },
     ],
     [
-      "the intervals have no indexes",
+      "one interval does not say where it is",
       (s: ReturnType<typeof poolSwim>) => {
-        for (const iv of s.activity.icu_intervals!) iv.start_index = null;
+        s.activity.icu_intervals![0]!.start_index = null;
       },
     ],
   ])("keeps intervals.icu's times when %s", async (_, change) => {
@@ -102,6 +103,25 @@ describe("withSwimIntervalTimes (#683)", () => {
     expect(times(await withSwimIntervalTimes("key", swim.activity))).toEqual(
       [395, 12, 280].map((seconds) => ({ seconds, basis: "lap" })),
     );
+  });
+
+  it("gives a WORK interval that is all rest no moving time", async () => {
+    const { activity, streams } = poolSwim();
+    activity.icu_intervals![1]!.type = "WORK";
+    mockedStreams.mockResolvedValue(streams);
+
+    expect(times(await withSwimIntervalTimes("key", activity))[1]).toEqual({
+      seconds: 0,
+      basis: "streams",
+    });
+  });
+
+  it("stops on a cancelled call", async () => {
+    mockedStreams.mockRejectedValue(new CallCancelledError("The read"));
+
+    await expect(
+      withSwimIntervalTimes("key", poolSwim().activity),
+    ).rejects.toBeInstanceOf(CallCancelledError);
   });
 
   it("reads no streams for a run, a ride or a swim with no intervals", async () => {

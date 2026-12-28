@@ -70,7 +70,8 @@ breaking them has shipped bugs — do not work around them locally.
   monotonic clock, TTLs on the wall clock.
 - **Intervals stream reads go through `loadIntervalsStreams` in
   `intervalsStreams.ts`**; only a genuine 404 or empty result throws
-  `IntervalsStreamsUnavailableError`, the one error a caller may degrade on.
+  `IntervalsStreamsUnavailableError`, the one error a caller may degrade on
+  (but `swimIntervals.ts` keeps intervals.icu's time on any failure).
   It maps a `heartrate` sample of 0 or below (a sensor dropout, which
   intervals.icu sends as 0) to `null`, once, for every caller; `watts` and
   `cadence` zeros stay 0. It derives `moving` too: a time gap is a stop only

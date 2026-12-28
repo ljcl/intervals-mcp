@@ -73,9 +73,8 @@ Notes:
 - Running dynamics (ground contact time, vertical oscillation, step length)
   show for runs, walks and hikes only. A swim's stroke data is not a step,
   so it is left out.
-- A swim interval's time and pace leave out rests and turns, as the
-  activity's do; when its streams cannot be read, they include them and the
-  text says so.
+- A swim interval's time and pace leave out rests and turns; when they
+  cannot, the text says so.
 - Swims also get SWOLF (seconds plus strokes per 25 m) and distance per
   stroke; other sports never do.
 - achievements lists only what intervals.icu marked on this activity. Only

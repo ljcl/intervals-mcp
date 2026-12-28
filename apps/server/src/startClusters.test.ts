@@ -180,6 +180,45 @@ describe("loadRunStarts", () => {
     ]);
   });
 
+  it("gives a run the climb of the altitude its track holds, whichever that is (#682)", async () => {
+    vi.mocked(listActivities).mockResolvedValue([
+      {
+        ...activities[0]!,
+        use_elevation_correction: true,
+        total_elevation_gain: 90,
+      },
+    ] as IntervalsActivity[]);
+    const climbTo = (top: number) =>
+      Array.from({ length: 101 }, (_, i) => (i * top) / 100);
+    const read = (recorded: number, corrected: number) => {
+      vi.mocked(loadIntervalsStreams).mockResolvedValue({
+        time: climbTo(300),
+        moving: climbTo(0).map(() => true),
+        length: 101,
+        distance: climbTo(1000),
+        latlng: climbTo(0.01).map((d) => [-33.9 + d, 151.2]),
+        altitude: climbTo(recorded),
+        fixed_altitude: climbTo(corrected),
+      } as IntervalsStreams);
+      return Promise.all([
+        loadRunStarts("k", "2026-11-03").then(({ runs }) => runs[0]!),
+        // The track index's own version of the same run.
+        loadRunStarts("k", "2026-11-03", undefined, "all").then(
+          ({ runs }) => runs[0]!,
+        ),
+      ]);
+    };
+
+    for (const run of await read(30, 85)) {
+      expect(run.track.altitude.at(-1)).toBe(30);
+      expect(run.climb_m).toBe(30);
+    }
+    for (const run of await read(80, 85)) {
+      expect(run.track.altitude.at(-1)).toBe(85);
+      expect(run.climb_m).toBe(90);
+    }
+  });
+
   it("keeps the recorded altitude when correction is off, or the corrected stream is missing (#509)", async () => {
     vi.mocked(listActivities).mockResolvedValue([
       { ...activities[0]!, use_elevation_correction: false },

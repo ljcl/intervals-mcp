@@ -22,6 +22,7 @@ import {
   readTrackIndex,
   type TimedTrack,
   type TrackIndex,
+  trackClimbOf,
   trackFromStreams,
   trackStoreFailed,
 } from "./trackStore";
@@ -148,7 +149,7 @@ function runStart(activity: IntervalsActivity, track: RouteTrack): RunStart {
     date: activity.start_date_local.slice(0, 10),
     name: activity.name ?? "Run",
     distance_m: activity.distance ?? 0,
-    climb_m: activity.total_elevation_gain ?? null,
+    climb_m: track.climb_m ?? activity.total_elevation_gain ?? null,
     temperature_c: buildActivityWeather(activity, null)?.temperature_c ?? null,
     track,
   };
@@ -195,13 +196,13 @@ async function recentTrack(
       "altitude",
       "fixed_altitude",
     ]);
-    return (
-      trackFromStreams(
-        streams.latlng,
-        streams.distance,
-        resolveElevation(activity, streams).altitude,
-      )?.track ?? null
+    const elevation = resolveElevation(activity, streams);
+    const made = trackFromStreams(
+      streams.latlng,
+      streams.distance,
+      elevation.altitude,
     );
+    return made && { ...made.track, ...trackClimbOf(elevation) };
   } catch (error) {
     // Only a run with no streams is skipped; a rate limit, outage or cancel fails the call.
     if (!(error instanceof IntervalsStreamsUnavailableError)) throw error;
@@ -214,10 +215,10 @@ async function recentTrack(
  * takes a run in the track index from disk; any other recent run costs one
  * stream read (cached by FetchClient). A run that cannot be read is left out and
  * counted, never fatal: the history is a hint, not the answer. A track's
- * altitude is the stream `resolveElevation` chooses, corrected when the
- * activity has correction on, so the climb the route tools sum from a past
- * run reads the elevation that its `total_elevation_gain` and
- * get-split-analysis read (#509).
+ * altitude is the stream `resolveElevation` chooses, and the run's `climb_m`
+ * is from the same stream: its `total_elevation_gain`, or the recorded gain
+ * when that is the stream chosen on a corrected run (#509, #682). So a past
+ * run and a route stitched along it have one climb.
  */
 export async function loadRunStarts(
   apiKey: string,
@@ -344,7 +345,7 @@ async function olderRuns(
           date: run.start.slice(0, 10),
           name: run.name,
           distance_m: run.distance_m,
-          climb_m: run.climb_m,
+          climb_m: track.climb_m ?? run.climb_m,
           temperature_c: run.temperature_c,
           track,
         },

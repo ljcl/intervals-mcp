@@ -632,7 +632,8 @@ the paces use the activity's own `moving_time`, which can differ from the
 stream tools' moving time and from a lap's (docs/api-notes.md, "Moving
 time"); each interval carries `moving_time_source: "lap"`, and the text
 prints the moving time as "1:01:40 moving (intervals.icu)" and heads the
-intervals with a note that lap moving times are intervals.icu's own.
+intervals with a note that lap moving times are intervals.icu's own (a swim's
+are not: see `moving_time_basis` below).
 `weather` (`buildActivityWeather`, `activityWeather.ts`) has the
 temperature: intervals.icu's weather service when it has one, else the
 file's own average (`temperature_source: "file"`, a watch sensor or the
@@ -875,7 +876,8 @@ pattern.
 
 `get-activity-laps` takes the `id` from `list-activities` and returns laps
 (each with `moving_time_source: "lap"`: intervals.icu's own moving time for
-the lap, which the second header line says can differ from the activity's)
+the lap, which the second header line says can differ from the activity's;
+`moving_time_basis: "streams"` marks the exception, a swim)
 derived from the activity's intervals (`icu_intervals`, fetched via
 `getActivity`, which always sends `?intervals=true`): intervals.icu has no separate lap
 list, and `icu_intervals` usually mirrors the device's own laps (typically
@@ -1446,11 +1448,16 @@ also read the recorded one when the two streams' gains are too far apart: one
 is more than 1.5 times the other and they differ by at least 20 m
 (`autoGainRatio`, `autoGainMinM` in `ELEVATION_SENSITIVITY`, #682). Map data
 invents climbs beside water and on bridges, and GAP follows them. The recorded
-altitude must cover at least 90% of the run and must not be frozen. The GAP
+altitude must cover at least 90% of the run, less its longest stretch on one
+value (a stuck sensor). The GAP
 model is then Minetti, because intervals.icu's GAP follows the corrected
 elevation. `get-interval-analysis` prints only intervals.icu's GAP, so on such
-a run it adds a warning; `get-activity` and `get-activity-laps` read no
-altitude and cannot say it.
+a run it adds a warning, and compare-activities, whose gain, GAP and
+efficiency outside the per-km table are intervals.icu's, says so in
+`basis_note`. `get-activity`, `get-activity-laps` and the laps of
+`get-running-summary` read no altitude and cannot say it. Each
+`get-corridor-efforts` effort names its `gap_model`, with a warning when one
+corridor's efforts have two.
 `elevation_source` in the response is `corrected` or `barometric` (null
 when grade did not come from altitude), and `elevation_note` says why a
 call that did not ask for the recorded altitude got it (correction off, no
@@ -1476,8 +1483,10 @@ has `elevation_gain_m: null` and no elevation difference, not 0 m (#513).
 The route tools read the same stream. `loadRunStarts` (`startClusters.ts`)
 builds each past run's track from the altitude `resolveElevation` chooses,
 so the climb that `suggest-run-route` and `stitch-route` sum along a past
-run, and the hill for repeats, come from the elevation that the run's own
-total and `get-split-analysis` use (#509). A stitched route can join pieces
+run, and the hill for repeats, come from the elevation that
+`get-split-analysis` uses (#509). The run's own climb, which sets the terrain
+bands, comes from the same stream: the activity's total, or the recorded gain
+when the two are too far apart (`RouteTrack.climb_m`, #682). A stitched route can join pieces
 from runs with different sources, and ORS fills with a third; `historyLegs.ts`
 sums climb per piece, so no sum crosses a join between two sources. A stored
 route keeps the altitude it was built with.

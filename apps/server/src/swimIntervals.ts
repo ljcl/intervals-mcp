@@ -6,6 +6,7 @@
  * streams' `moving` (`deriveMoving`) gives the second kind for one interval.
  */
 import { isSwimming } from "@intervals-mcp/data";
+import { CallCancelledError } from "./callScope";
 import { type TimedInterval } from "./intervalLaps";
 import { type IntervalsActivity } from "./intervalsClient";
 import {
@@ -24,9 +25,10 @@ const MAX_TOTAL_DIFFERENCE = 0.02;
 
 /**
  * The intervals with `stream_moving_time` set on each one that is not a
- * RECOVERY: a rest keeps its full time. Unchanged when the streams do not
- * count the same moving time as intervals.icu for the whole swim, or have
- * no speed (the turns are found by it).
+ * RECOVERY: a rest keeps its full time. Unchanged, so that one list never
+ * holds two rules, when the streams do not count the same moving time as
+ * intervals.icu for the whole swim, have no speed (the turns are found by
+ * it), or an interval does not say where it is.
  */
 function timeSwimIntervals(
   activity: Pick<IntervalsActivity, "moving_time" | "icu_intervals">,
@@ -42,7 +44,15 @@ function timeSwimIntervals(
 ): TimedInterval[] {
   const intervals = activity.icu_intervals ?? [];
   const own = activity.moving_time ?? 0;
-  if (!streams.velocity_smooth || own <= 0) return intervals;
+  const timed = (interval: TimedInterval) => interval.type !== "RECOVERY";
+  if (
+    !streams.velocity_smooth ||
+    own <= 0 ||
+    intervals.some(
+      (iv) => timed(iv) && (iv.start_index == null || iv.end_index == null),
+    )
+  )
+    return intervals;
 
   /** Seconds moving in the samples after raw index `from`, up to `to`. */
   const movingSeconds = (from: number, to: number) => {
@@ -57,20 +67,24 @@ function timeSwimIntervals(
 
   const total = movingSeconds(0, Number.POSITIVE_INFINITY);
   if (Math.abs(total - own) > own * MAX_TOTAL_DIFFERENCE) return intervals;
-  return intervals.map((interval) => {
-    const { start_index: from, end_index: to, type } = interval;
-    if (type === "RECOVERY" || from == null || to == null) return interval;
-    const seconds = movingSeconds(from, to);
-    return seconds > 0
-      ? { ...interval, stream_moving_time: seconds }
-      : interval;
-  });
+  return intervals.map((interval) =>
+    timed(interval)
+      ? {
+          ...interval,
+          stream_moving_time: movingSeconds(
+            interval.start_index!,
+            interval.end_index!,
+          ),
+        }
+      : interval,
+  );
 }
 
 /**
  * The activity, with its intervals timed from the streams when it is a swim.
- * One stream read, for a swim with intervals only. It never fails the call:
- * without the streams the intervals keep intervals.icu's own time.
+ * One stream read, for a swim with intervals only. A failed read never fails
+ * the call (#683): the intervals keep intervals.icu's own time, and the text
+ * says what that includes.
  */
 export async function withSwimIntervalTimes(
   apiKey: string,
@@ -83,7 +97,8 @@ export async function withSwimIntervalTimes(
       "velocity_smooth",
     ]);
     return { ...activity, icu_intervals: timeSwimIntervals(activity, streams) };
-  } catch {
+  } catch (error) {
+    if (error instanceof CallCancelledError) throw error;
     return activity;
   }
 }

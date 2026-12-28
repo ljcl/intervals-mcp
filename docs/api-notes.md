@@ -173,6 +173,8 @@ at `apps/server/src/__fixtures__/intervals/`.
     back.
   - GAP from the corrected stream was faster than the pace by 5 to 36 s/km on average on every
     run; from the recorded one, the average was within 5 s/km on all but one.
+  - The recorded altitude never stayed on one value for more than 5.3% of a run, level runs
+    included, so a longer stretch is a stuck sensor.
   - The limit (more than 1.5 times and at least 20 m apart) moves 45 of the 60 runs to the
     recorded altitude; 1.25 times would move 49, and 2 times 24. All three runs of the issue
     pass it. It has no exception for hilly runs, because the recorded altitude was nearer there

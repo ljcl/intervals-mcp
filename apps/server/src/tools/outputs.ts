@@ -549,7 +549,7 @@ export const TrainingLoadOutputSchema = z.object({
 // They differ by tens of seconds (docs/api-notes.md, "Moving time"), so
 // every pace and moving time names which it is.
 const MOVING_TIME_SOURCE_TEXT =
-  "Where the moving time behind this pace comes from. intervals.icu: the activity's own moving_time, as intervals.icu shows it; streams: counted from the streams, leaving out stops (an auto-pause gap, or slower than 0.5 m/s), as the split, hill and aerobic tools do; lap: intervals.icu's moving time for that lap. They can differ by tens of seconds on one run";
+  "Where the moving time behind this pace comes from. intervals.icu: the activity's own moving_time, as intervals.icu shows it; streams: counted from the streams, leaving out stops (an auto-pause gap, or slower than 0.5 m/s), as the split, hill and aerobic tools do; lap: intervals.icu's moving time for that lap, unless moving_time_basis beside it says streams (a swim). They can differ by tens of seconds on one run";
 const movingTimeSourceField = <T extends "intervals.icu" | "streams" | "lap">(
   source: T,
 ) => z.literal(source).describe(MOVING_TIME_SOURCE_TEXT);
@@ -826,7 +826,7 @@ export const CompareActivitiesComparisonSchema = z.object({
         .string()
         .nullable()
         .describe(
-          "Set when the two runs' splits read different elevation sources, or on the gap basis use different GAP models: the per-km efficiency is then not like for like",
+          "Set when the two runs' splits read different elevation sources, or on the gap basis use different GAP models: the per-km efficiency is then not like for like. Also set when a run's splits read the recorded altitude while its own gain, GAP and efficiency follow a corrected elevation too far from it",
         ),
     })
     .nullable()
@@ -3328,6 +3328,9 @@ const CorridorEffortSchema = z.object({
     .string()
     .nullable()
     .describe("Grade-adjusted pace; null without elevation data"),
+  gap_model: GapModelSchema.nullable().describe(
+    "The model behind this effort's GAP, and so its efficiency on the gap basis: strava is intervals.icu's own; minetti is computed here, for a run read on its recorded altitude. Two models are not like for like",
+  ),
   average_hr: z.number().nullable(),
   efficiency: z
     .number()

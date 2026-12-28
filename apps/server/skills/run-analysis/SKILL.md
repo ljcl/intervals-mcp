@@ -72,7 +72,8 @@ stops left out (`get-split-analysis` and the other stream tools; it matches
 the watch's own timer), and intervals.icu's moving time per lap can differ by
 tens of seconds on one run. So the paces differ by a few seconds per km.
 Each pace's `moving_time_source` says which one it is (`intervals.icu`,
-`streams` or `lap`). Quote the one that fits the question, and say which.
+`streams` or `lap`; on an interval or lap, `moving_time_basis` is the one to
+read, because a swim's are counted from the streams). Quote the one that fits the question, and say which.
 
 ### Two sources of zone bounds
 
@@ -120,9 +121,10 @@ description, and do not work out a pace.
 The hill, split and aerobic tools read intervals.icu's corrected elevation
 when it roughly agrees with the watch's recorded altitude, and the recorded one
 when it does not: map data invents climbs beside water and on bridges.
-`elevation_source` and `elevation_note` say which and why. `get-activity`,
-`get-activity-laps` and `get-interval-analysis` print intervals.icu's own GAP,
-which always follows the corrected elevation. When the two disagree on a run,
+`elevation_source` and `elevation_note` say which and why. The GAP and climb of
+`get-activity`, `get-activity-laps`, `get-running-summary`,
+`get-interval-analysis` and `compare-activities` (outside its per-km table) are
+intervals.icu's own, which always follow the corrected elevation. When the two disagree on a run,
 prefer the GAP and climb of `get-split-analysis`.
 
 ### How far back a route's history goes

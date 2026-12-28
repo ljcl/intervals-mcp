@@ -56,7 +56,8 @@ const track: TimedTrack = {
   time: [0, 2, 9],
   moving: [0, 2, 5],
   heartrate: [120, null, 131],
-  gap: { metres: [0, 5.7, 15.9], seconds: [0, 2, 5] },
+  gap: { metres: [0, 5.7, 15.9], seconds: [0, 2, 5], model: "strava" },
+  climb_m: 7,
 };
 
 const source = { analyzed: "a", corrected: false };
@@ -146,6 +147,7 @@ describe("storedTrack", () => {
     expect(strava.gap).toEqual({
       metres: [4, 12, 12, 16, 24],
       seconds: [1, 3, 3, 4, 6],
+      model: "strava",
     });
     // On the flat, Minetti's GAP is the distance itself.
     const minetti = storedTrack({}, { ...more, altitude: Array(8).fill(5) })!;

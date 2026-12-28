@@ -1159,6 +1159,37 @@ describe("compare-activities elevation and GAP sources (#509, #513)", () => {
     expect(result.content[0]?.text).toContain(`Per-km note: ${km?.basis_note}`);
   });
 
+  it("says that the table and intervals.icu's own numbers read two elevations (#682)", async () => {
+    const corrected = { use_elevation_correction: true };
+    mockedGetActivity.mockResolvedValueOnce(fakeActivity(corrected));
+    mockedGetActivity.mockResolvedValueOnce({ ...faster, ...corrected });
+    mockedGetActivityStreams.mockImplementation(async (_key, id) => {
+      const streams = syntheticStreams(kmLegs(6, () => 150)).map((s) =>
+        s.type === "altitude"
+          ? {
+              ...s,
+              data: s.data.map(
+                (_, i) => 10 + 8 * Math.abs(((i / 100) % 2) - 1),
+              ),
+            }
+          : s,
+      );
+      return withCorrectedAltitude(streams, id === "i100" ? 4 : 1);
+    });
+
+    const result = await compareActivitiesTool.execute(
+      { activityId1: "i100", activityId2: "i200" },
+      "test-token",
+    );
+
+    const note = CompareActivitiesOutputSchema.parse(result.structuredContent)
+      .km_comparison?.basis_note;
+    expect(note).toMatch(
+      /Activity 1's per-km table uses the recorded altitude \(\d+ m of climb\).*from the corrected elevation \(\d+ m\), so trust the table over them/,
+    );
+    expect(note).not.toContain("Activity 2's per-km table");
+  });
+
   it("has no per-km note when both sides read the same source and model", async () => {
     mockedGetActivity.mockResolvedValueOnce(fakeActivity({}));
     mockedGetActivity.mockResolvedValueOnce(faster);

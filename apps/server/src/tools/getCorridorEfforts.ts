@@ -6,6 +6,7 @@ import {
   type Effort,
   MIN_RANKED_M,
   MIN_TREND_EFFORTS,
+  mixesGapModels,
 } from "../corridorEfforts";
 import { coveringRuns, followsMost } from "../corridors";
 import { formatDuration, formatSigned } from "../formatters";
@@ -169,7 +170,8 @@ function effortLine(e: Effort, ranked: number): string {
       ? `${formatDuration(e.elapsed_s)} (${formatDuration(e.moving_s)} moving)`
       : formatDuration(e.elapsed_s),
     e.pace_min_per_km && `${e.pace_min_per_km} /km`,
-    e.gap_min_per_km && `GAP ${e.gap_min_per_km} /km`,
+    e.gap_min_per_km &&
+      `GAP ${e.gap_min_per_km} /km${e.gap_model === "minetti" ? " (Minetti)" : ""}`,
     e.average_hr !== null && `HR ${e.average_hr}`,
     e.efficiency !== null &&
       `efficiency ${e.efficiency}${e.efficiency_basis === "pace" ? " (pace)" : ""}`,
@@ -298,6 +300,10 @@ export const getCorridorEffortsTool = {
             }))
             .filter((d) => d.efforts.length > 0);
         }
+        if (mixesGapModels(directions.flatMap((d) => d.efforts)))
+          warnings.push(
+            `On ${route.name}, GAP comes from two models (gap_model): intervals.icu's own, and Minetti for a run read on its recorded altitude. Compare time, pace and heart rate across them, not GAP or efficiency.`,
+          );
         covered.push({
           route_id: route.route_id,
           name: route.name,

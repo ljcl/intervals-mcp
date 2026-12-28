@@ -4,6 +4,7 @@ import { loadWindByHalf, windByHalfLines } from "../activityWeather";
 import {
   ELEVATION_SOURCE_CHOICES,
   type ElevationChoice,
+  type ElevationGains,
   type ElevationSource,
   elevationChoice,
   elevationGainLine,
@@ -203,6 +204,8 @@ function splitLine(s: SplitOut, columns: SplitColumns): string {
 export interface LoadedSplitAnalysis extends SplitAnalysis {
   elevationSource: ElevationSource | null;
   elevationNote: string | null;
+  /** `ResolvedElevation.apart`. */
+  elevationApart: ElevationGains | null;
   /** Why the activity's own GAP model was not used; null when it was, and
    * when there is no grade-adjusted pace at all. */
   gapNote: string | null;
@@ -375,6 +378,7 @@ export function analyseSplits(
     ...analysis,
     elevationSource: elevation.source,
     elevationNote: elevation.note,
+    elevationApart: elevation.apart,
     gapNote: analysis.gapModel ? gapModel.note : null,
     rawHalves: {
       mid: rawStreamIndex(streams, analysis.halfwayIndex),

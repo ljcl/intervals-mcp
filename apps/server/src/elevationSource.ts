@@ -59,8 +59,9 @@ export const ELEVATION_SENSITIVITY = {
   autoGainMinM: 20,
 } as const;
 
-/** The least share of the corrected samples the recorded altitude must cover
- * before a gain summed from it can overrule the corrected one. */
+/** The least share of the corrected samples the recorded altitude must cover,
+ * with values that still change, before its gain can overrule the corrected
+ * one. */
 const RECORDED_COVERAGE_MIN = 0.9;
 
 export interface ResolvedElevation {
@@ -71,12 +72,23 @@ export interface ResolvedElevation {
   /** Why the recorded stream was read when the caller did not ask for it by
    * name; else null. */
   note: string | null;
+  /** Both gains when `auto` read the recorded stream because they are too far
+   * apart; else null. The activity's own total and GAP then follow the
+   * corrected one. */
+  apart: ElevationGains | null;
+}
+
+/** Both streams' gains in metres (`streamGainM`). */
+export interface ElevationGains {
+  corrected: number;
+  recorded: number;
 }
 
 /**
  * True when the recorded altitude can overrule the corrected one: it covers
- * the run and it moves. A dead or missing sensor gives no gain, which says
- * nothing about the ground.
+ * the run and is never stuck on one value for a tenth of it. A dead sensor
+ * gives no gain, which says nothing about the ground. (The longest stretch on
+ * one value was 5% on 60 real runs, level ones too: docs/api-notes.md.)
  */
 function recordedIsUsable(
   streams: Pick<IntervalsStreams, "altitude" | "fixed_altitude">,
@@ -84,10 +96,15 @@ function recordedIsUsable(
   const real = (values: (number | null)[] | undefined) =>
     (values ?? []).filter((v) => v != null);
   const recorded = real(streams.altitude);
+  let stuck = 0;
+  let longest = 0;
+  for (const [i, value] of recorded.entries()) {
+    stuck = i > 0 && value === recorded[i - 1] ? stuck + 1 : 0;
+    longest = Math.max(longest, stuck);
+  }
   return (
-    recorded.length >=
-      real(streams.fixed_altitude).length * RECORDED_COVERAGE_MIN &&
-    recorded.some((v) => v !== recorded[0])
+    recorded.length - longest >=
+    real(streams.fixed_altitude).length * RECORDED_COVERAGE_MIN
   );
 }
 
@@ -98,7 +115,7 @@ function recordedIsUsable(
  */
 function gainsFarApart(
   streams: Pick<IntervalsStreams, "altitude" | "fixed_altitude">,
-): { corrected: number; recorded: number } | null {
+): ElevationGains | null {
   if (!recordedIsUsable(streams)) return null;
   const corrected = streamGainM(streams.fixed_altitude);
   const recorded = streamGainM(streams.altitude);
@@ -134,12 +151,14 @@ export function resolveElevation(
         altitude: streams.altitude,
         source: "barometric",
         note: `The corrected elevation climbs ${apart.corrected} m and the recorded altitude ${apart.recorded} m, too far apart to trust the correction, so this uses the recorded altitude stream.`,
+        apart,
       };
     }
     return {
       altitude: streams.fixed_altitude,
       source: "corrected",
       note: null,
+      apart: null,
     };
   }
   const hasRecorded = hasRealSample(streams.altitude);
@@ -153,6 +172,7 @@ export function resolveElevation(
     altitude: streams.altitude,
     source: hasRecorded ? "barometric" : null,
     note,
+    apart: null,
   };
 }
 

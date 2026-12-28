@@ -316,6 +316,11 @@ function kmComparisonOf(
       b.elevationSource,
       "per-km elevation",
     ),
+    ...[a, b].map(({ elevationApart: apart }, i) =>
+      apart
+        ? `Activity ${i + 1}'s per-km table uses the recorded altitude (${apart.recorded} m of climb). Its elevation gain, GAP and efficiency outside the table are intervals.icu's, from the corrected elevation (${apart.corrected} m), so trust the table over them.`
+        : null,
+    ),
     comparison.basis === "gap" &&
     a.gapModel != null &&
     b.gapModel != null &&

@@ -319,7 +319,10 @@ Only a genuine 404 or an empty result throws
 `IntervalsStreamsUnavailableError`, the one error a caller may degrade on
 ("this resource has no recorded samples"). It carries the activity id so the
 message names what was missing. Catching anything broader misreports other
-failures (auth, rate limits) as absences.
+failures (auth, rate limits) as absences. `withSwimIntervalTimes`
+(`swimIntervals.ts`) is the one exception: it reads the streams only to improve
+a number the activity already has, so any failure but a cancelled call keeps
+intervals.icu's figure, and the text says what that includes (#683).
 
 **A heart-rate dropout becomes `null` here, once, for every caller.**
 intervals.icu sends 0, not `null`, for a heart-rate sample where the sensor
@@ -585,8 +588,8 @@ best 20-minute heart rate, both of the last 90 days.
 (`hillAnalysis.ts`) finds the 60-200 m stretch at 5-12% for hill repeats,
 reusing the GAP grades. `startClusters.ts` groups recent run starts (300 m,
 recency weighted) into the athlete's usual start; a past run's track carries
-the altitude `resolveElevation` chooses, corrected when the activity has
-correction on, so its climb agrees with the activity's own total (#509). `routeCandidates.ts` holds
+the altitude `resolveElevation` chooses, and the run's climb is from the same
+stream (#509, #682). `routeCandidates.ts` holds
 the candidate rules: past-run matching, the terrain bands (the
 athlete's own thirds of climb per km, 8 and 20 m/km under 10 runs) and the
 3 m climb hysteresis for generated routes. `routeOsmStats` (`osmIndex.ts`)
@@ -1424,7 +1427,9 @@ because the files are a full location history (docs/operations.md).
   running maximum, because `indexAtDistance` assumes there is none.
 - A stored track keeps the altitude and GAP of the elevation it was built
   with. When that choice changes, `FORMAT` goes up, so the fill reads every
-  run again and one corridor never mixes the two rules (3: #682).
+  run again and one corridor never mixes the two rules (3: #682). One rule can
+  still give two runs different sources, so the track names its GAP model and
+  carries its climb when the run's own total follows the other stream.
 - `index.json` lists every known run with its list row's `analyzed` and
   elevation correction, and the values its track was read with. So the file is
   also the list of work left, and a restart carries on from it. An index that

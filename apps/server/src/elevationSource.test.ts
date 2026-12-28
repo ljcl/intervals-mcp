@@ -30,6 +30,7 @@ describe("resolveElevation", () => {
       altitude: fixed,
       source: "corrected",
       note: null,
+      apart: null,
     });
   });
 
@@ -39,7 +40,12 @@ describe("resolveElevation", () => {
       { altitude, fixed_altitude: fixed },
       "barometric",
     );
-    expect(result).toEqual({ altitude, source: "barometric", note: null });
+    expect(result).toEqual({
+      altitude,
+      source: "barometric",
+      note: null,
+      apart: null,
+    });
   });
 
   it("falls back with a note when correction is off, even with a corrected stream", () => {
@@ -76,6 +82,7 @@ describe("resolveElevation", () => {
       altitude: undefined,
       source: null,
       note: null,
+      apart: null,
     });
   });
 });
@@ -96,6 +103,7 @@ describe("resolveElevation on auto (#682)", () => {
     const result = resolveElevation(on, streams);
     expect(result.altitude).toBe(streams.altitude);
     expect(result.source).toBe("barometric");
+    expect(result.apart).toEqual({ corrected: 120, recorded: 30 });
     expect(result.note).toBe(
       "The corrected elevation climbs 120 m and the recorded altitude 30 m, too far apart to trust the correction, so this uses the recorded altitude stream.",
     );
@@ -112,6 +120,7 @@ describe("resolveElevation on auto (#682)", () => {
       altitude: streams.fixed_altitude,
       source: "corrected",
       note: null,
+      apart: null,
     });
   });
 
@@ -135,6 +144,10 @@ describe("resolveElevation on auto (#682)", () => {
 
   it.each([
     ["frozen", hills(0)],
+    [
+      "stuck on one value from a tenth on",
+      hills(5).map((v, i, all) => (i < 600 ? v : all[600]!)),
+    ],
     ["missing for over a tenth", hills(5).map((v, i) => (i < 700 ? null : v))],
     ["absent", undefined],
   ])("keeps the corrected stream when the recorded one is %s", (_, stream) => {
