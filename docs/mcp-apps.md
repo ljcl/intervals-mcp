@@ -119,6 +119,26 @@ tighter YAxis width, drop axis-label titles and dense overlays on mobile, hide
 secondary controls that cost footer width, `Legend size="touch"` for tappable
 vertical padding.
 
+On a phone, every control answers a tap over 44 px of height, and nothing ends
+outside the card (#621):
+
+- `AppShell` puts `data-app-mode` on the card, and the shared controls key
+  their touch styles on it. A pill is 32 px high with a 44 px tap area from a
+  pseudo-element, a legend entry is 44 px high. A new icon button needs the
+  same treatment.
+- A `PillGroup` wraps to more rows. Do not put one in a strip that scrolls
+  sideways.
+- A y axis whose labels are the only text in it takes `width="auto"` on
+  mobile, which measures the longest tick label, with no negative left margin.
+  Wellness keeps fixed widths, because its stacked panels must line up. A last
+  tick on a distance or date axis needs about 24 px of right margin.
+- `packages/design-system/src/mobile-checks.ts` checks all this after every
+  story in the `claudeIosCard` viewport: cut axis labels, controls off the
+  card, and tap height. It asks the browser what is under each point, so an
+  area that a neighbour covers does not count. Data marks inside a chart, such
+  as the run dots in cadence-trends, are not measured: a list or a button beside
+  the chart must give the same choice.
+
 Storybook mobile previews use `globals: { viewport: { value: "claudeIosCard" } }`,
 `parameters: { layout: "fullscreen" }`, and a `MobileCardShell` decorator —
 what renders inside the host iframe, not Storybook's padded canvas.
@@ -274,6 +294,21 @@ altitude overlays; cadence and grade where recorded).
   swim's axis is distance; mixing km and seconds in one call is refused. The
   reply describes the window on the axis it was asked in, the context summary
   on the brush's own axis.
+- A run also has a Splits view (#622) and an interval session a Reps view
+  (#624), chosen with the View pills, the `view` input or `show-chart-view`. A
+  view the activity does not have opens on the streams. Both draw rows of one
+  grid (`PaceRows.module.css`) with a bar for the pace; `paceScale`
+  (`paceRows.ts`) sets the lengths, and every number is the server's.
+- Splits: one row per km with a mark for the grade-adjusted pace. A press on a
+  row zooms the streams to that km. More than 12 km (`MAX_INLINE_SPLITS`) opens
+  in the server's 5 km groups, because Claude clips a tall card. A column with
+  no data (no altitude, no heart rate) is left out, never 0.
+- Reps: `get-activity-reps-data` is called twice, keyed `reps` and `similar`,
+  when the view first opens. The bars do not wait for the search; the similar sessions have
+  their own loading line, reason and error below them. No recovery is drawn: a
+  jog recovery is not in the result.
+- The model context describes the view on screen (`splitsSummary`,
+  `repsSummary`), not the hidden streams chart.
 
 ### Cadence Trends
 
@@ -585,6 +620,11 @@ CTL/ATL/TSB follow `runOnly`.
   first), runs, time, elevation, warnings. Footer `Legend` toggles trend line,
   load line (the right axis hides with it) and warning highlighting; mobile
   drops the axis titles.
+- On mobile there is no tooltip: a press on a week's column opens it in a panel
+  under the chart (`WeekPanel`, #623), which stays. It shows the tooltip's own rows
+  (`WeekDetails`) and the week's runs (`runList` in the feed, the rows `runs` and
+  `distanceKm` count). The newest week is open at first, and the arrows step
+  through the weeks. The narration and the model context name the week.
 - The week in progress holds only the days so far, so `buildLoadRows` keeps its
   load off the solid line (the way `trendKm` is null for it) and the chart
   draws it as a hollow point of its own beside the dashed partial bar. On the

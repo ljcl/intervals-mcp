@@ -1324,6 +1324,18 @@ nullable) alongside the existing display `name` ("Recovery" for an unlabeled
 RECOVERY interval, else "Lap N"). Cadence stays raw strides/min on the wire;
 the app doubles it client-side for step-cadence activity types.
 
+A run's payload also carries `splits` (#622): `get-split-analysis`'s own km rows,
+verdict, fastest and slowest km (`analyseSplits`, mapped by
+`activityChartSplits.ts`), plus `groups`, the same run binned in 5 km groups. It
+comes from the streams the handler already holds, so it costs no request. It is
+absent for other sports. `isIntervals: true` is set when `get-interval-analysis`
+calls the run an interval session (`analyseIntervals`); the app then offers its
+Reps view, whose data is `get-activity-reps-data` (#624): the tool's structured
+result as JSON, plus `average_pace_sec_per_km` over all reps. The app calls it
+twice, first without and then with `findSimilar`, so the bars do not wait for the
+search. `view-activity-chart` takes an optional `view` (`streams`, `splits`,
+`reps`) for the view it opens on; with `reps` its text is the interval analysis.
+
 An activity with no streams (a manual entry; `IntervalsStreamsUnavailableError`
 from `loadIntervalsStreams`, the one error these handlers degrade on, as
 `get-route-map-data` does) is not an error (#65). `get-activity-streams-raw`
@@ -2380,8 +2392,9 @@ without it).
 
 | Tool | Description |
 | ---- | ----------- |
-| `view-activity-chart` | Interactive chart with HR, power, pace, altitude, cadence, grade, and running-dynamics overlays; interval bands (MCP App) |
-| `get-activity-streams-raw` | Downsampled per-sample streams plus interval bands for the activity chart UI (app-only) |
+| `view-activity-chart` | Interactive chart with HR, power, pace, altitude, cadence, grade, and running-dynamics overlays; interval bands; km splits for a run and reps for an interval session (MCP App) |
+| `get-activity-streams-raw` | Downsampled per-sample streams plus interval bands, and a run's km splits, for the activity chart UI (app-only) |
+| `get-activity-reps-data` | get-interval-analysis's result as JSON for the chart's Reps view (app-only) |
 | `view-cadence-trends` | Interactive cadence trends with timeline, scatter, zones, and overlay views (MCP App) |
 | `get-cadence-trend-data` | Summary cadence/pace data for the cadence trends UI (app-only) |
 | `view-route-map` | Interactive map of an activity's GPS track or a stored route's version (`route_id`), fit to bounds with start/finish markers; optional distance-anchored waypoints and stretches, `compare_to_version`, and edits on the map that call `amend-route` (MCP App) |

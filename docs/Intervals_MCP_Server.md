@@ -94,7 +94,7 @@ matching read tool (for example `get-fitness-trend` or `get-training-load`).
 
 | View tool | Data tool | Shows |
 | --------- | --------- | ----- |
-| `view-activity-chart` | `get-activity-streams-raw` | HR, power, pace, altitude, cadence, grade and dynamics overlays, with interval bands |
+| `view-activity-chart` | `get-activity-streams-raw` | HR, power, pace, altitude, cadence, grade and dynamics overlays, with interval bands. A run also has km splits, and an interval session its reps beside earlier ones like it: `view` picks where it opens (`streams`, `splits`, `reps`) |
 | `view-cadence-trends` | `get-cadence-trend-data` | Cadence over time: timeline, scatter, zones and overlay views |
 | `view-route-map` | `get-route-map-data` | A GPS track with start and finish markers and optional waypoints. With `id`, `from_km` and `to_km`, only that part of a run, to check it before you save a corridor. With `route_id`, a stored route with a colour per section, km markers, via points, `compare_to_version`, and edits on the map (each one an `amend-route` call). A client without MCP Apps gets a picture |
 | `view-route-suggestions` | `get-route-suggestions-data` | Past and new routes for a planned run, with a picker, an elevation strip and any hill for repeats |
@@ -108,6 +108,7 @@ matching read tool (for example `get-fitness-trend` or `get-training-load`).
 When a chart is open, change it with that chart's own tool. Each reply says
 what the card now shows.
 
+- `show-chart-view`: the activity chart shows streams, splits or reps.
 - `set-brush-window`: the activity chart zooms to a stretch.
 - `set-viewport`: the route map frames a stretch by km.
 - `set-view`: cadence trends picks the view, the runs to overlay (by

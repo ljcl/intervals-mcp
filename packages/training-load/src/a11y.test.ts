@@ -200,4 +200,12 @@ describe("buildLoadA11y", () => {
       "The longest run is 14.2 km, in the week of 8 Jun 2026.",
     );
   });
+
+  it("names the week open in the mobile panel", () => {
+    const weeks = data([week("2026-06-08", 30)]);
+    expect(buildLoadA11y(weeks, undefined, "2026-06-08").desc).toContain(
+      "The week of 8 Jun 2026 is selected; its details are below the chart.",
+    );
+    expect(buildLoadA11y(weeks).desc).not.toContain("is selected");
+  });
 });

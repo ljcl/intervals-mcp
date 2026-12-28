@@ -13,11 +13,13 @@ import { type TrainingLoadData } from "./types";
  * model can talk about the visible state without re-calling the data tool.
  * `hiddenSeries` names the series turned off, by the values `set-scope`
  * accepts, so the model can say what the athlete is not looking at and
- * switch it back.
+ * switch it back. `selectedWeek` is the week open in the mobile panel, with
+ * its runs, so "why was that week hard?" has a subject.
  */
 export function buildTrainingLoadContextSummary(
   data: TrainingLoadData,
   hiddenSeries: readonly string[] = [],
+  selectedWeek: string | null = null,
 ): string | null {
   if (!data.days) return null;
 
@@ -72,6 +74,17 @@ export function buildTrainingLoadContextSummary(
 
   if (hiddenSeries.length > 0) {
     parts.push(`Hidden series: ${hiddenSeries.join(", ")}.`);
+  }
+
+  const week = data.weeks.find((w) => w.weekStarting === selectedWeek);
+  if (week) {
+    const runs = (week.runList ?? []).map(
+      (run) =>
+        `${run.name}${run.id ? ` (${run.id})` : ""} on ${run.date.slice(0, 10)}, ${run.km} km`,
+    );
+    parts.push(
+      `Selected week: ${week.weekStarting}, ${week.distanceKm} km, load ${week.load}${runs.length ? `; runs: ${runs.join("; ")}` : ""}.`,
+    );
   }
 
   return parts.join(" ");

@@ -20,6 +20,9 @@ export function metricLabel(key: string, paceLabel: string): string {
 
 export interface ChartContextInput {
   activityName: string | null;
+  /** What the Splits or Reps view shows. Set, it replaces the description of
+   * the streams chart, which is then off screen. */
+  viewSummary?: string | null;
   availableMetrics: string[];
   hidden: Set<string>;
   smooth: boolean;
@@ -52,8 +55,11 @@ export function buildChartContextSummary(
     paceLabel,
     zoomWindow,
     dynamicsSummary,
+    viewSummary,
   } = input;
   if (!activityName || availableMetrics.length === 0) return null;
+
+  if (viewSummary) return `Viewing activity "${activityName}". ${viewSummary}`;
 
   const label = (k: string) => metricLabel(k, paceLabel);
   const shown = availableMetrics.filter((m) => !hidden.has(m)).map(label);

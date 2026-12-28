@@ -40,6 +40,7 @@ import {
   searchActivitiesByIntervals,
 } from "../intervalsClient";
 import {
+  type IntervalsStreams,
   IntervalsStreamsUnavailableError,
   loadIntervalsStreams,
 } from "../intervalsStreams";
@@ -714,6 +715,36 @@ function planLines(plan: PlanComparison): string[] {
   return [...lines, ...text];
 }
 
+/**
+ * The rep analysis of one activity from its laps and streams. Exported for the
+ * activity chart feed, which asks only whether the run is an interval session.
+ */
+export function analyseIntervals(
+  activity: IntervalsActivity,
+  streams: IntervalsStreams,
+): IntervalAnalysis {
+  const intervalStreams: IntervalStreams = {
+    time: streams.time,
+    distance: streams.distance ?? [],
+    moving: streams.moving,
+    heartrate: streams.heartrate,
+    cadence: streams.cadence,
+    watts: streams.watts,
+  };
+  return computeIntervalAnalysis(
+    intervalStreams,
+    (activity.icu_intervals ?? []).map(toIntervalLap),
+    {
+      athleteMaxHr: activity.athlete_max_hr,
+      hrZones: activity.icu_hr_zones,
+    },
+    {
+      indoor: isIndoor(activity),
+      running: isPaceActivity(activity.type ?? "Workout"),
+    },
+  );
+}
+
 export const getIntervalAnalysisTool = {
   name,
   title: "Interval analysis",
@@ -753,24 +784,7 @@ export const getIntervalAnalysisTool = {
       }
 
       progress("Computing interval analysis", { important: true });
-      const intervalStreams: IntervalStreams = {
-        time: streams.time,
-        distance: streams.distance ?? [],
-        moving: streams.moving,
-        heartrate: streams.heartrate,
-        cadence: streams.cadence,
-        watts: streams.watts,
-      };
-      const laps = (activity.icu_intervals ?? []).map(toIntervalLap);
-      const analysis = computeIntervalAnalysis(
-        intervalStreams,
-        laps,
-        {
-          athleteMaxHr: activity.athlete_max_hr,
-          hrZones: activity.icu_hr_zones,
-        },
-        { indoor: isIndoor(activity), running: isPaceActivity(type) },
-      );
+      const analysis = analyseIntervals(activity, streams);
       const cadenceUnitLabel = cadenceLabel(type);
       const byTarget = similarBy === "target";
       const similar =

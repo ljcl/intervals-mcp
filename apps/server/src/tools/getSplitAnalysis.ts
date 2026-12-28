@@ -17,6 +17,7 @@ import { gapModelLine, gapSourceOf, resolveGapModel } from "../hillAnalysis";
 import { cadenceLabel, cadenceUnit } from "../intervalLaps";
 import { getActivity, type IntervalsActivity } from "../intervalsClient";
 import {
+  type IntervalsStreams,
   IntervalsStreamsUnavailableError,
   loadIntervalsStreams,
   rawStreamIndex,
@@ -87,7 +88,8 @@ const inputSchema = z.object({
 
 type GetSplitAnalysisInput = z.infer<typeof inputSchema>;
 
-const STREAM_TYPES = [
+/** The streams {@link analyseSplits} reads. */
+export const SPLIT_STREAM_TYPES = [
   "distance",
   "altitude",
   "fixed_altitude",
@@ -245,7 +247,9 @@ async function splitComparison(
   >,
   primary: LoadedSplitAnalysis,
 ) {
-  const streams = await loadIntervalsStreams(apiKey, id, [...STREAM_TYPES]);
+  const streams = await loadIntervalsStreams(apiKey, id, [
+    ...SPLIT_STREAM_TYPES,
+  ]);
   const both = resolveBothElevations(activity, streams);
   const forSource = async (source: ElevationSource) => {
     const resolved = both[source];
@@ -321,13 +325,30 @@ function comparisonLines(comparison: SplitComparison): string[] {
 export async function loadSplitAnalysis(
   apiKey: string,
   id: string,
-  activity: Pick<
-    IntervalsActivity,
-    "total_elevation_gain" | "use_elevation_correction" | "gap_model"
-  >,
+  activity: SplitActivity,
   useCorrectedElevation = true,
 ): Promise<LoadedSplitAnalysis> {
-  const streams = await loadIntervalsStreams(apiKey, id, [...STREAM_TYPES]);
+  const streams = await loadIntervalsStreams(apiKey, id, [
+    ...SPLIT_STREAM_TYPES,
+  ]);
+  return analyseSplits(activity, streams, useCorrectedElevation);
+}
+
+/** The activity fields the split analysis reads. */
+type SplitActivity = Pick<
+  IntervalsActivity,
+  "total_elevation_gain" | "use_elevation_correction" | "gap_model"
+>;
+
+/**
+ * {@link loadSplitAnalysis} for a caller that already holds the streams (the
+ * activity chart feed), read with {@link SPLIT_STREAM_TYPES} among its types.
+ */
+export function analyseSplits(
+  activity: SplitActivity,
+  streams: IntervalsStreams,
+  useCorrectedElevation = true,
+): LoadedSplitAnalysis {
   const elevation = resolveElevation(activity, streams, useCorrectedElevation);
   const gapModel = resolveGapModel(activity, streams, elevation.source);
   const splitStreams: SplitStreams = {

@@ -11,7 +11,7 @@
 }
 
 .legend[data-size="touch"] {
-  gap: var(--space-1-5);
+  gap: 0 var(--space-1-5);
   font-size: var(--font-text-sm-size);
 }
 
@@ -34,15 +34,16 @@
   cursor: default;
 }
 
-.legend[data-size="touch"] .legendButton {
-  /* off-scale: intentional touch-mode tweak */
-  gap: 5px;
-  padding: var(--space-2) 1px;
-}
-
 .legendButton:focus-visible {
   outline: 2px solid var(--color-text-primary);
   outline-offset: 2px;
+}
+
+.legend[data-size="touch"] .legendButton {
+  /* off-scale: intentional touch-mode tweak */
+  gap: 5px;
+  min-height: 44px;
+  padding: 0 1px;
 }
 
 .swatch {

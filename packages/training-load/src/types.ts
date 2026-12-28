@@ -42,6 +42,16 @@ export interface WeekSummary {
   intensity: IntensitySplit | null;
   /** The week's longest run; null for a week with no run distance. */
   longRun: LongRun | null;
+  /** The week's runs, oldest first. Absent in older payloads. */
+  runList?: WeekRun[];
+}
+
+export interface WeekRun {
+  id: string | null;
+  name: string;
+  /** Local start timestamp. */
+  date: string;
+  km: number;
 }
 
 /** Most recent CTL/ATL/TSB, from get-training-load-data. */

@@ -97,7 +97,7 @@ function SeriesPanel({ data, spec, showDates, mode }: SeriesPanelProps) {
             // the lowest y tick that hangs below the plot.
             margin={{
               top: 8,
-              right: isMobile ? 20 : 24,
+              right: 24,
               bottom: showDates ? 24 : 8,
               left: 0,
             }}

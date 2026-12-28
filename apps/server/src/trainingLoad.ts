@@ -15,6 +15,7 @@ import {
 } from "./activityWeather";
 import { speedEfficiencyFactor } from "./aerobicAnalysis";
 import { RUN_TYPES } from "./fitnessTrend";
+import { activityDisplayName } from "./formatters";
 import { isRepSession } from "./repSession";
 import { addDays, daysBetween, startOfWeekMonday } from "./utils/localDate";
 
@@ -401,6 +402,16 @@ export interface TrainingLoadWeek {
   efficiency: number | null;
   /** Steady runs `efficiency` is computed from. */
   efficiencyRuns: number;
+  /** The runs `runs` and `distanceKm` count, oldest first. */
+  runList: TrainingLoadRun[];
+}
+
+export interface TrainingLoadRun {
+  id: string | null;
+  name: string;
+  /** Local start timestamp. */
+  date: string;
+  km: number;
 }
 
 export interface TrainingLoadAppData {
@@ -999,6 +1010,15 @@ export function buildTrainingLoadData(
       longRun: weekLongRun(bucket),
       efficiency: efficiency?.ef ?? null,
       efficiencyRuns: efficiency?.runs ?? 0,
+      runList: runs
+        .filter((a) => getWeekStart(a.start_date_local) === bucket.weekStarting)
+        .sort((a, b) => a.start_date_local.localeCompare(b.start_date_local))
+        .map((a) => ({
+          id: a.id ?? null,
+          name: activityDisplayName(a),
+          date: a.start_date_local,
+          km: Math.round((a.distance || 0) / 10) / 100,
+        })),
     };
   });
   const zoneTotals = hrZoneSummary(buckets);

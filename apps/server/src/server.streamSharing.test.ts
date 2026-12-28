@@ -321,3 +321,76 @@ describe("opening compare-activities (#71)", () => {
     }
   });
 });
+
+describe("the activity chart's views of a run", () => {
+  const feed = async (name: string, args: Record<string, unknown>) =>
+    JSON.parse((await dispatchToolCall(name, args)).content[0]?.text ?? "");
+
+  it.each([MULTILAP_ID, HILLY_ID])(
+    "sends get-split-analysis's own km splits for %s (#622)",
+    async (id) => {
+      const chart = await feed("get-activity-streams-raw", { id });
+      const text = (await dispatchToolCall("get-split-analysis", { id }))
+        .structuredContent as {
+        splits: Record<string, unknown>[];
+        verdict: { interpretation: string } | null;
+        fastest_split: number | null;
+        slowest_split: number | null;
+      };
+
+      expect(chart.splits.rows.length).toBeGreaterThan(0);
+      expect(chart.splits.rows).toEqual(
+        text.splits.map((s) => ({
+          startM: s.start_m,
+          endM: s.end_m,
+          distanceM: s.distance_m,
+          partial: s.partial,
+          movingTimeS: s.moving_time_s,
+          paceSecPerKm: s.pace_sec_per_km,
+          gapPaceSecPerKm: s.gap_pace_sec_per_km,
+          elevationChangeM: s.elevation_change_m,
+          avgHr: s.avg_hr,
+        })),
+      );
+      expect(chart.splits.verdict).toBe(text.verdict?.interpretation ?? null);
+      expect(chart.splits.fastest).toBe(text.fastest_split);
+      expect(chart.splits.slowest).toBe(text.slowest_split);
+      expect(streamReads()).toHaveLength(1);
+    },
+  );
+
+  it("offers reps only when get-interval-analysis finds a session (#624)", async () => {
+    for (const id of [MULTILAP_ID, HILLY_ID]) {
+      const chart = await feed("get-activity-streams-raw", { id });
+      const text = (await dispatchToolCall("get-interval-analysis", { id }))
+        .structuredContent as { is_intervals: boolean };
+      expect(chart.isIntervals ?? false, id).toBe(text.is_intervals);
+    }
+  });
+
+  it("feeds the reps view get-interval-analysis's own result", async () => {
+    const reps = await feed("get-activity-reps-data", { id: MULTILAP_ID });
+    const { structuredContent } = await dispatchToolCall(
+      "get-interval-analysis",
+      { id: MULTILAP_ID },
+    );
+    const { average_pace_sec_per_km: average, ...rest } = reps;
+    expect(rest).toEqual(structuredContent);
+    const paces = rest.reps.map(
+      (r: { pace_sec_per_km: number }) => r.pace_sec_per_km,
+    );
+    if (paces.length === 0) expect(average).toBeNull();
+    else {
+      expect(average).toBeGreaterThanOrEqual(Math.min(...paces));
+      expect(average).toBeLessThanOrEqual(Math.max(...paces));
+    }
+  });
+
+  it("gives the reps text when the card opens on reps", async () => {
+    const result = await dispatchToolCall("view-activity-chart", {
+      id: MULTILAP_ID,
+      view: "reps",
+    });
+    expect(result.content[0]?.text).toContain("Interval Analysis:");
+  });
+});

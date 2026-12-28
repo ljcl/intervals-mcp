@@ -20,6 +20,7 @@ import {
   buildActivityChartData,
   emptyActivityChartData,
 } from "./activityChartData";
+import { buildChartSplits } from "./activityChartSplits";
 import {
   type ActivityZonesData,
   hrZoneMismatchWarning,
@@ -54,12 +55,15 @@ import {
 } from "./fitnessTrendApp";
 import { activityDisplayName, formatSigned } from "./formatters";
 import { serverInstructions } from "./instructions";
+import { IntervalAnalysisError } from "./intervalAnalysis";
+import { averageRepPace } from "./intervalSimilarity";
 import {
   getActivity as getIntervalsActivity,
   getSportSettings,
   listActivities as listActivitiesFn,
 } from "./intervalsClient";
 import {
+  type IntervalsStreams,
   IntervalsStreamsUnavailableError,
   type IntervalsStreamType,
   loadIntervalsStreams,
@@ -108,6 +112,7 @@ import {
 import { heatmapLines, type LoadedHeatmap, loadRunHeatmap } from "./runHeatmap";
 import { SERVER_INFO } from "./serverInfo";
 import { readSkillFile, registerSkills } from "./skills";
+import { SplitAnalysisError } from "./splitAnalysis";
 import { SECTION_COLOUR_NAMES } from "./staticMap";
 import {
   ERROR_RESULT_CLASS,
@@ -153,14 +158,21 @@ import { getCorridorEffortsTool } from "./tools/getCorridorEfforts";
 import { getDailyBriefTool } from "./tools/getDailyBrief";
 import { getFitnessTrendTool } from "./tools/getFitnessTrend";
 import { getHillAnalysisTool } from "./tools/getHillAnalysis";
-import { getIntervalAnalysisTool } from "./tools/getIntervalAnalysis";
+import {
+  analyseIntervals,
+  getIntervalAnalysisTool,
+} from "./tools/getIntervalAnalysis";
 import { getPlannedWorkoutsTool } from "./tools/getPlannedWorkouts";
 import { getRacePredictionTool } from "./tools/getRacePrediction";
 import { getRunConditionsTool } from "./tools/getRunConditions";
 import { getRunningDynamicsTool } from "./tools/getRunningDynamics";
 import { getRunningRecapTool } from "./tools/getRunningRecap";
 import { getRunningSummaryTool } from "./tools/getRunningSummary";
-import { getSplitAnalysisTool } from "./tools/getSplitAnalysis";
+import {
+  analyseSplits,
+  getSplitAnalysisTool,
+  SPLIT_STREAM_TYPES,
+} from "./tools/getSplitAnalysis";
 import { getTrainingLoadTool } from "./tools/getTrainingLoad";
 import {
   getWellnessTool,
@@ -465,9 +477,22 @@ const runHeatmapInput = z.object({
 const APP_TOOL_INPUT_SCHEMAS: Record<string, z.ZodType> = {
   "view-activity-chart": z.object({
     id: intervalsActivityIdInput("The intervals.icu activity id to visualize."),
+    view: z
+      .enum(["streams", "splits", "reps"])
+      .optional()
+      .describe(
+        "What a run's chart opens on: streams (default) the overlays, splits one bar per km, reps the reps of an interval session beside earlier sessions like it. A view the activity does not have opens on streams.",
+      ),
   }),
   "get-activity-streams-raw": z.object({
     id: intervalsActivityIdInput("The intervals.icu activity id."),
+  }),
+  "get-activity-reps-data": z.object({
+    id: intervalsActivityIdInput("The intervals.icu activity id."),
+    findSimilar: z
+      .boolean()
+      .default(false)
+      .describe("Also find earlier sessions with the same reps (slower)."),
   }),
   "view-cadence-trends": z.object({ days: cadenceDaysInput }),
   "get-cadence-trend-data": z.object({ days: cadenceDaysInput }),
@@ -716,6 +741,7 @@ function buildToolDefs(): ToolDef[] {
     title: "Activity chart",
     description:
       "Open an interactive chart of one activity with selectable heart rate, power, pace, altitude, cadence, and grade overlays. " +
+      'For a run it also has km splits as bars, and for an interval session its reps: set view to open there ("show me my splits"). ' +
       "Prefer this over a text summary when the user wants to see or explore how metrics change over the course of an activity. Takes the activity id.",
     inputSchema: toInputSchema(APP_TOOL_INPUT_SCHEMAS["view-activity-chart"]!),
     annotations: READ_ONLY,
@@ -732,6 +758,24 @@ function buildToolDefs(): ToolDef[] {
       "The view-activity-chart app calls this; not intended for direct model use.",
     inputSchema: toInputSchema(
       APP_TOOL_INPUT_SCHEMAS["get-activity-streams-raw"]!,
+    ),
+    annotations: READ_ONLY,
+    _meta: {
+      ui: {
+        resourceUri: "ui://activity-chart/app.html",
+        visibility: ["app"],
+      },
+    },
+  });
+
+  defs.push({
+    name: "get-activity-reps-data",
+    title: "Activity chart reps",
+    description:
+      "Internal data feed for the Reps view of the activity chart UI: get-interval-analysis's structured result as JSON, plus the reps' average pace. " +
+      "The view-activity-chart app calls this; not intended for direct model use.",
+    inputSchema: toInputSchema(
+      APP_TOOL_INPUT_SCHEMAS["get-activity-reps-data"]!,
     ),
     annotations: READ_ONLY,
     _meta: {
@@ -1303,11 +1347,14 @@ async function handleViewActivityChart(
       kind: "activity chart",
       // get-activity-streams would only repeat that there are none.
       footer: noStreams ? "get-activity" : "get-activity-streams",
-      // The per-km text of a run; other sports have no one text twin.
+      // The per-km text of a run, or its reps when the card opens on them;
+      // other sports have no one text twin.
       twin:
         noStreams || !isPaceActivity(activity.type ?? "")
           ? undefined
-          : getSplitAnalysisTool.name,
+          : args.view === "reps"
+            ? getIntervalAnalysisTool.name
+            : getSplitAnalysisTool.name,
     },
     args,
     token,
@@ -1325,7 +1372,9 @@ async function handleGetActivityStreamsRaw(
 
   let streams: Awaited<ReturnType<typeof loadIntervalsStreams>>;
   try {
-    streams = await loadIntervalsStreams(token, activityId, CHART_STREAM_TYPES);
+    streams = await loadIntervalsStreams(token, activityId, [
+      ...new Set([...CHART_STREAM_TYPES, ...SPLIT_STREAM_TYPES]),
+    ]);
   } catch (error) {
     // Same rule as `get-route-map-data`: a genuinely stream-less activity
     // (e.g. a manual entry) is a valid empty payload, so the app renders its
@@ -1347,8 +1396,59 @@ async function handleGetActivityStreamsRaw(
     streams,
     activity.icu_intervals ?? [],
   );
+  if (isPaceActivity(activity.type ?? ""))
+    Object.assign(result, runViews(activity, streams));
 
   return { content: [{ type: "text", text: JSON.stringify(result) }] };
+}
+
+/**
+ * What the Splits and Reps views of a run need. Streams that cannot be split
+ * (no distance) leave a view out; the chart itself still has its data.
+ */
+function runViews(
+  activity: Awaited<ReturnType<typeof getIntervalsActivity>>,
+  streams: IntervalsStreams,
+): Pick<ActivityChartData, "splits" | "isIntervals"> {
+  const views: Pick<ActivityChartData, "splits" | "isIntervals"> = {};
+  try {
+    views.splits = buildChartSplits(analyseSplits(activity, streams));
+  } catch (error) {
+    if (!(error instanceof SplitAnalysisError)) throw error;
+  }
+  try {
+    if (analyseIntervals(activity, streams).isIntervals)
+      views.isIntervals = true;
+  } catch (error) {
+    if (!(error instanceof IntervalAnalysisError)) throw error;
+  }
+  return views;
+}
+
+/** get-interval-analysis's structured result for the app, with the average
+ * pace of the reps, which the text tool leaves to the reader. */
+async function handleGetActivityRepsData(
+  args: Record<string, unknown>,
+  token: string,
+  progress: ReportProgress,
+): Promise<ToolCallResult> {
+  const result = await getIntervalAnalysisTool.execute(
+    { id: String(args.id), findSimilar: args.findSimilar === true },
+    token,
+    progress,
+  );
+  const { structuredContent } = result;
+  if (!structuredContent) return result;
+  const data = {
+    ...structuredContent,
+    average_pace_sec_per_km: averageRepPace(
+      structuredContent.reps.map((rep) => ({
+        distanceM: rep.distance_m,
+        movingTimeS: rep.moving_time_s,
+      })),
+    ),
+  };
+  return { content: [{ type: "text", text: JSON.stringify(data) }] };
 }
 
 /**
@@ -2402,6 +2502,7 @@ const APP_TOOL_HANDLERS: Record<
 > = {
   "view-activity-chart": handleViewActivityChart,
   "get-activity-streams-raw": handleGetActivityStreamsRaw,
+  "get-activity-reps-data": handleGetActivityRepsData,
   "view-cadence-trends": handleViewCadenceTrends,
   "get-cadence-trend-data": handleGetCadenceTrendData,
   "view-route-map": handleViewRouteMap,

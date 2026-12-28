@@ -44,7 +44,7 @@ export function TrendView({
   const tokens = {
     ...chartTokens,
     marginRight: isMobile ? 8 : 16,
-    marginLeft: isMobile ? -8 : 0,
+    marginLeft: 0,
     // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
     marginBottom: 24,
     // Alias for call-site clarity.
@@ -160,7 +160,7 @@ export function TrendView({
             }}
             tickLine={false}
             axisLine={false}
-            width={isMobile ? 34 : 40}
+            width={isMobile ? "auto" : 40}
             label={
               isMobile
                 ? undefined

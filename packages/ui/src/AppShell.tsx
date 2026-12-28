@@ -138,7 +138,9 @@ export function AppShell({ hostCtx, mode, children, app }: AppShellProps) {
     app != null &&
     (hostCtx.availableDisplayModes?.includes("fullscreen") ?? false);
   return (
-    <div style={cardStyle(hostCtx, mode)}>
+    // `data-app-mode` is what the shared controls' touch styles key on, so a
+    // pill or an icon button gets its 44 px tap area without a prop.
+    <div style={cardStyle(hostCtx, mode)} data-app-mode={mode}>
       {canFullscreen && <FullscreenToggle app={app} hostCtx={hostCtx} />}
       {children}
     </div>

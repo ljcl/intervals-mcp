@@ -60,11 +60,6 @@
   border-radius: var(--border-radius-full);
 }
 
-.list[data-size="touch"] .chip {
-  padding: var(--space-1-5) var(--space-3);
-  font-size: var(--font-text-sm-size);
-}
-
 .chip:focus-visible {
   outline: 2px solid var(--color-text-primary);
   outline-offset: 2px;
@@ -73,6 +68,26 @@
 .chip:disabled {
   cursor: not-allowed;
   opacity: 0.4;
+}
+
+/* Touch: a 32px chip with a 44px tap area. The list clips what is outside
+ * its padding, so the padding holds the extra area. */
+.list[data-size="touch"] {
+  padding-block: var(--space-1-5);
+}
+
+.list[data-size="touch"] .chip {
+  position: relative;
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--font-text-sm-size);
+}
+
+.list[data-size="touch"] .chip::after {
+  position: absolute;
+  inset: -7px 0;
+  content: "";
 }
 
 .chip[data-selected] {

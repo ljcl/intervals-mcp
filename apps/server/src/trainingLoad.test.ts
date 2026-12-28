@@ -830,6 +830,31 @@ describe("buildTrainingLoadData", () => {
     });
   });
 
+  it("lists the runs behind each week's count and distance (#623)", () => {
+    const { weeks } = buildTrainingLoadData(
+      [
+        run("2026-06-11", 5, { id: "i2", name: null, type: "Run" }),
+        run("2026-06-09", 10, { id: "i1", name: "Easy loop" }),
+      ],
+      until("2026-06-15"),
+      {
+        runOnly: false,
+        loadActivities: [run("2026-06-10", 30, { type: "Ride" })],
+      },
+    );
+    expect(weeks[0]!.runList).toMatchObject([
+      { id: "i1", name: "Easy loop", km: 10 },
+      { id: "i2", name: "Run", km: 5 },
+    ]);
+    for (const week of weeks) {
+      expect(week.runList).toHaveLength(week.runs);
+      expect(week.runList.reduce((km, r) => km + r.km, 0)).toBeCloseTo(
+        week.distanceKm,
+        1,
+      );
+    }
+  });
+
   it("sums load per week from a separate loadActivities set (whole-body)", () => {
     const data = buildTrainingLoadData(
       [run("2026-06-09", 10), run("2026-06-11", 5)],

@@ -88,8 +88,8 @@
 }
 
 .container[data-compact] .zoomButton {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
 }
 
 .zoomButton:hover:not(:disabled) {
@@ -139,6 +139,14 @@
 
 .basemap[data-compact] {
   aspect-ratio: 340 / 300;
+}
+
+/* MapLibre's attribution button is 24px. The extra tap area goes upward, over
+ * the map, because the attribution links open beside and below it. */
+.basemap[data-compact] :global(.maplibregl-ctrl-attrib-button)::after {
+  position: absolute;
+  inset: -20px 0 0;
+  content: "";
 }
 
 /* ── Elevation strip ──────────────────────────── */

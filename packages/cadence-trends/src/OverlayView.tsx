@@ -114,8 +114,9 @@ export function OverlayView({
   const chartTokens = getChartTokens(mode);
   const tokens = {
     ...chartTokens,
-    marginRight: isMobile ? 8 : 16,
-    marginLeft: isMobile ? -8 : 0,
+    // Half of the last distance or time label is past the end of the plot.
+    marginRight: isMobile ? 24 : 16,
+    marginLeft: 0,
     marginBottom: 24,
     // OverlayView stacks many streams; use the lighter secondary stroke.
     strokeWidth: chartTokens.secondaryStrokeWidth,
@@ -340,7 +341,7 @@ export function OverlayView({
               }}
               tickLine={false}
               axisLine={false}
-              width={isMobile ? 34 : 40}
+              width={isMobile ? "auto" : 40}
               label={
                 isMobile
                   ? undefined

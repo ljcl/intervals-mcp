@@ -22,6 +22,7 @@ import styles from "./App.module.css";
 import { buildTrainingLoadContextSummary } from "./contextSummary";
 import { LoadChart } from "./LoadChart";
 import {
+  buildLoadRows,
   buildLoadSubtitle,
   buildScopeNote,
   buildTotalsStats,
@@ -41,6 +42,7 @@ import {
   type SetScopeArgs,
 } from "./setScope";
 import { type TrainingLoadData } from "./types";
+import { WeekPanel } from "./WeekPanel";
 
 interface AppProps {
   app: ReturnType<typeof useApp>["app"];
@@ -171,10 +173,24 @@ export function App({
     };
   });
 
+  // The week in the mobile panel: the newest until one is chosen, so the card
+  // has its full height from the start. A chosen week survives a scope change.
+  const rows = useMemo(
+    () => (data ? buildLoadRows(data.weeks, !isPastWindow(data)) : []),
+    [data],
+  );
+  const [chosenWeek, setChosenWeek] = useState<string | null>(null);
+  const chosenIndex = rows.findIndex((r) => r.weekStarting === chosenWeek);
+  const weekIndex = chosenIndex === -1 ? rows.length - 1 : chosenIndex;
+  const panelWeek = isMobile ? (rows[weekIndex]?.weekStarting ?? null) : null;
+
   useModelContextSync(
     app ?? undefined,
-    () => (data ? buildTrainingLoadContextSummary(data, hiddenSeries) : null),
-    [data, hiddenSeries],
+    () =>
+      data
+        ? buildTrainingLoadContextSummary(data, hiddenSeries, panelWeek)
+        : null,
+    [data, hiddenSeries, panelWeek],
   );
 
   return (
@@ -228,8 +244,13 @@ export function App({
               showWarnings={showWarnings}
               showLoad={showLoad}
               mode={mode}
+              selectedWeek={panelWeek}
+              onSelectWeek={isMobile ? setChosenWeek : undefined}
             />
           </div>
+          {panelWeek && (
+            <WeekPanel rows={rows} index={weekIndex} onSelect={setChosenWeek} />
+          )}
         </>
       )}
       {data && data.weeks.length > 0 && (

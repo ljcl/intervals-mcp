@@ -8,6 +8,7 @@ import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
 import {
   CardHeader,
   EmptyState,
+  type KeyedFetchState,
   Legend,
   LegendItem,
   type ModelContextApp,
@@ -47,11 +48,19 @@ import {
 import { buildChartContextSummary } from "./contextSummary";
 import { selectLapLabels } from "./lapLabels";
 import { type ChartLap, smoothData } from "./normalize";
+import { repsSummary, splitsSummary } from "./paceRows";
+import { RepsView } from "./RepsView";
+import { MAX_INLINE_SPLITS, SplitsView } from "./SplitsView";
 import {
   type ActivityMeta,
+  CHART_VIEWS,
   type ChartDataPoint,
+  type ChartSplitRow,
+  type ChartSplits,
+  type ChartView,
   type DynamicsMetricKey,
   type MetricKey,
+  type RepsData,
 } from "./types";
 
 const COLORS = {
@@ -84,6 +93,12 @@ const ALL_METRICS: MetricKey[] = [
   "grade",
   ...DYNAMICS_METRICS,
 ];
+
+const VIEW_LABELS: Record<ChartView, string> = {
+  streams: "Streams",
+  splits: "Splits",
+  reps: "Reps",
+};
 
 /* ── Preset system ────────────────────────────────────────────── */
 
@@ -316,10 +331,25 @@ interface LegendEntry {
 
 /* ── Main chart ───────────────────────────────────────────────── */
 
+/** The Reps view's data, fetched when the view first opens. */
+export interface RepsFeed {
+  reps: KeyedFetchState<RepsData> | undefined;
+  similar: KeyedFetchState<RepsData> | undefined;
+  retryReps: () => void;
+  retrySimilar: () => void;
+}
+
 interface ActivityChartProps {
   data: ChartDataPoint[];
   meta: ActivityMeta;
   laps?: ChartLap[];
+  /** Km splits; without them there is no Splits view. */
+  splits?: ChartSplits;
+  /** Set for an interval session; without it there is no Reps view. */
+  repsFeed?: RepsFeed;
+  /** Called while the Reps view is on screen, so its data can be fetched. */
+  onRepsOpen?: () => void;
+  initialView?: ChartView;
   mode?: "mobile" | "desktop";
   app?: ModelContextApp;
   /** Where `set-brush-window`'s implementation is installed. */
@@ -330,6 +360,10 @@ export function ActivityChart({
   data,
   meta,
   laps,
+  splits,
+  repsFeed,
+  onRepsOpen,
+  initialView = "streams",
   mode = "desktop",
   viewToolRegistry = null,
   app,
@@ -402,6 +436,61 @@ export function ActivityChart({
   // manual entry (`data` empty), or a time stream with no metric on it.
   const hasNothingToChart = data.length === 0 || availableMetrics.size === 0;
 
+  // The views this activity has. One it does not have opens on the streams.
+  const views: ChartView[] = hasNothingToChart
+    ? []
+    : [
+        "streams",
+        ...(splits?.rows.length ? (["splits"] as const) : []),
+        ...(repsFeed ? (["reps"] as const) : []),
+      ];
+  const [askedView, setView] = useState<ChartView>(initialView);
+  const view = views.includes(askedView) ? askedView : "streams";
+  const [grouped, setGrouped] = useState(
+    (splits?.rows.length ?? 0) > MAX_INLINE_SPLITS,
+  );
+
+  useEffect(() => {
+    if (view === "reps") onRepsOpen?.();
+  }, [view, onRepsOpen]);
+
+  useViewTool(viewToolRegistry, "show-chart-view", (args) => {
+    const asked = CHART_VIEWS.find((v) => v === args.view);
+    if (!asked)
+      return {
+        text: `Pass view: ${views.join(", ") || "none available"}.`,
+        isError: true,
+      };
+    if (!views.includes(asked))
+      return {
+        text:
+          asked === "reps"
+            ? "This activity is not an interval session, so it has no reps view."
+            : `This activity has no ${asked} view.`,
+        isError: true,
+      };
+    setView(asked);
+    return { text: `Showing the ${VIEW_LABELS[asked]} view of ${meta.name}.` };
+  });
+
+  const viewsRef = useRef<HTMLDivElement>(null);
+
+  /** Show a split on the streams chart: its row counts from the first sample. */
+  const zoomToSplit = (row: ChartSplitRow) => {
+    const distances = data.map((p) => p.distance);
+    const base = distances.find((d) => d !== undefined) ?? 0;
+    const range = indexRangeForValues(
+      distances,
+      base + row.startM,
+      base + row.endM,
+    );
+    if (range) setZoomRange(range);
+    setView("streams");
+    // The pressed row goes away with its view: the focus goes to the pill of
+    // the one that opens, which also says so to a screen reader.
+    viewsRef.current?.querySelector<HTMLElement>('[role="radio"]')?.focus();
+  };
+
   /**
    * `set-brush-window`: the model zooms the chart to the part of the
    * run under discussion — "the surge in the last km" — instead of asking the
@@ -423,6 +512,7 @@ export function ActivityChart({
     }
     if (args.reset === true) {
       setZoomRange({});
+      setView("streams");
       return { text: `Showing all of ${meta.name}.` };
     }
 
@@ -469,6 +559,7 @@ export function ActivityChart({
     }
 
     setZoomRange(range);
+    setView("streams");
     // Read back on the axis the model asked in. A window that spans the whole
     // activity is not a zoom, which `describeZoomWindow` reports as null.
     const shown = describeZoomWindow(data, axis, range, formatTime);
@@ -496,6 +587,17 @@ export function ActivityChart({
     return parts.length ? parts.join(" ") : null;
   }, [availableMetrics, data]);
 
+  const viewSummary =
+    view === "splits" && splits
+      ? splitsSummary(splits, grouped, meta.speed)
+      : view === "reps"
+        ? repsSummary(
+            repsFeed?.reps?.data ?? null,
+            repsFeed?.similar?.data?.similar ?? null,
+            meta.speed,
+          )
+        : null;
+
   useModelContextSync(
     app,
     () =>
@@ -513,6 +615,7 @@ export function ActivityChart({
           formatTime,
         ),
         dynamicsSummary,
+        viewSummary,
       }),
     [
       meta,
@@ -522,6 +625,7 @@ export function ActivityChart({
       data,
       zoomRange,
       dynamicsSummary,
+      viewSummary,
     ],
   );
 
@@ -536,8 +640,10 @@ export function ActivityChart({
   // before the observer fires (and in non-DOM renders).
   const chartAreaRef = useRef<HTMLDivElement>(null);
   const [plotWidth, setPlotWidth] = useState(isMobile ? 340 : 720);
+  // The chart area is mounted only in the streams view.
+  const showsStreams = view === "streams";
   useEffect(() => {
-    const el = chartAreaRef.current;
+    const el = showsStreams ? chartAreaRef.current : null;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width ?? 0;
@@ -549,7 +655,7 @@ export function ActivityChart({
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [showsStreams]);
 
   // Bands drawn behind the chart (skip swim rests at the wall, which cover
   // no distance; older feeds carry no RECOVERY type, only a 0 m lap).
@@ -753,6 +859,8 @@ export function ActivityChart({
           <YAxis
             yAxisId="left"
             domain={["auto", "auto"]}
+            // A short window has a narrow range: "152.4" does not fit.
+            allowDecimals={false}
             stroke="var(--color-text-tertiary)"
             fontSize={tokens.axisFont}
             tickCount={isMobile ? 4 : 5}
@@ -983,7 +1091,7 @@ export function ActivityChart({
             className={styles.brush}
             dataKey={meta.isSwimming ? "distance" : "time"}
             tickFormatter={meta.isSwimming ? formatDistance : formatTime}
-            height={isMobile ? 26 : 20}
+            height={isMobile ? 44 : 20}
             travellerWidth={isMobile ? 12 : 8}
             startIndex={zoomRange.startIndex}
             endIndex={zoomRange.endIndex}
@@ -1045,50 +1153,82 @@ export function ActivityChart({
         compact={isCompact}
       />
 
-      <div
-        ref={chartAreaRef}
-        className={styles.chartArea}
-        data-hovered={hoveredLegendKey ?? undefined}
-      >
-        {chart}
-      </div>
-
-      {/* Footer: presets + smooth (left) | legend (right) */}
-      <div className={styles.footer}>
-        <div className={styles.footerControls}>
-          <PresetSelector
-            presets={presets}
-            activePresetId={activePresetId}
-            onSelect={handlePresetSelect}
-          />
-          {/* Smooth toggle only on desktop — mobile defaults to smoothed
-              and hides the control to save footer width */}
-          {!isMobile && (
-            <PillGroup label="Smoothing" multiple>
-              <Pill active={smooth} onClick={() => setSmooth((s) => !s)}>
-                Smooth
+      {views.length > 1 && (
+        <div ref={viewsRef} className={styles.views}>
+          <PillGroup label="View">
+            {views.map((v) => (
+              <Pill key={v} active={v === view} onClick={() => setView(v)}>
+                {VIEW_LABELS[v]}
               </Pill>
-            </PillGroup>
-          )}
+            ))}
+          </PillGroup>
         </div>
-        <Legend size={tokens.legendSize}>
-          {legendItems.map(({ key, color, label }) => (
-            <LegendItem
-              key={key}
-              color={color}
-              label={label}
-              hidden={hidden.has(key)}
-              onClick={() => toggle(key)}
-              onMouseEnter={() => setHoveredLegendKey(key)}
-              onMouseLeave={() => setHoveredLegendKey(null)}
-              // Same setter on focus/blur: tabbing the legend isolates
-              // the series exactly as hovering it does.
-              onFocus={() => setHoveredLegendKey(key)}
-              onBlur={() => setHoveredLegendKey(null)}
-            />
-          ))}
-        </Legend>
-      </div>
+      )}
+
+      {view === "splits" && splits ? (
+        <SplitsView
+          splits={splits}
+          speed={meta.speed}
+          grouped={grouped}
+          onGroupedChange={setGrouped}
+          onSelect={zoomToSplit}
+        />
+      ) : view === "reps" && repsFeed ? (
+        <RepsView
+          reps={repsFeed.reps}
+          similar={repsFeed.similar}
+          onRetryReps={repsFeed.retryReps}
+          onRetrySimilar={repsFeed.retrySimilar}
+          speed={meta.speed}
+        />
+      ) : (
+        <>
+          <div
+            ref={chartAreaRef}
+            className={styles.chartArea}
+            data-hovered={hoveredLegendKey ?? undefined}
+          >
+            {chart}
+          </div>
+
+          {/* Footer: presets + smooth (left) | legend (right) */}
+          <div className={styles.footer}>
+            <div className={styles.footerControls}>
+              <PresetSelector
+                presets={presets}
+                activePresetId={activePresetId}
+                onSelect={handlePresetSelect}
+              />
+              {/* Smooth toggle only on desktop — mobile defaults to smoothed
+              and hides the control to save footer width */}
+              {!isMobile && (
+                <PillGroup label="Smoothing" multiple>
+                  <Pill active={smooth} onClick={() => setSmooth((s) => !s)}>
+                    Smooth
+                  </Pill>
+                </PillGroup>
+              )}
+            </div>
+            <Legend size={tokens.legendSize}>
+              {legendItems.map(({ key, color, label }) => (
+                <LegendItem
+                  key={key}
+                  color={color}
+                  label={label}
+                  hidden={hidden.has(key)}
+                  onClick={() => toggle(key)}
+                  onMouseEnter={() => setHoveredLegendKey(key)}
+                  onMouseLeave={() => setHoveredLegendKey(null)}
+                  // Same setter on focus/blur: tabbing the legend isolates
+                  // the series exactly as hovering it does.
+                  onFocus={() => setHoveredLegendKey(key)}
+                  onBlur={() => setHoveredLegendKey(null)}
+                />
+              ))}
+            </Legend>
+          </div>
+        </>
+      )}
     </div>
   );
 }

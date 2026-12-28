@@ -1,6 +1,7 @@
 @import "@intervals-mcp/design-system/tokens.css";
 
 .pillGroup {
+  box-sizing: border-box;
   display: inline-flex;
   gap: var(--space-0-5);
   padding: var(--space-1);
@@ -39,4 +40,38 @@
 /* A standalone action has no group track behind it, so it carries its own. */
 .pill[data-action] {
   background: var(--color-background-secondary);
+}
+
+/* Touch: a 32px pill with a 44px tap area. The group wraps, because a card
+ * must not scroll sideways, and the row gap keeps two rows' areas apart. The
+ * radius is half of one row's height: round for one row, a plain corner for
+ * more. */
+[data-app-mode="mobile"] .pillGroup {
+  flex-wrap: wrap;
+  row-gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 20px;
+}
+
+[data-app-mode="mobile"] .pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 32px;
+}
+
+[data-app-mode="mobile"] .pill::after {
+  position: absolute;
+  inset: calc(-1 * var(--space-1-5)) 0;
+  content: "";
+}
+
+/* A long label (a route's via point) shortens; its text stays in the DOM, so
+ * the accessible name keeps all of it. The padding keeps descenders. */
+[data-app-mode="mobile"] .label {
+  padding-block: var(--space-0-5);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

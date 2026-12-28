@@ -47,6 +47,9 @@ export const SPLIT_LENGTH_M = 1000;
  */
 export const EVEN_SPLIT_PCT = 2;
 
+/** Km splits per row when a long run is folded into groups. */
+export const SPLITS_PER_GROUP = 5;
+
 /** Minimum moving seconds per half before a verdict is worth stating. */
 export const MIN_HALF_MOVING_SECONDS = 120;
 
@@ -127,6 +130,9 @@ export interface SplitVerdict {
 
 export interface SplitAnalysis {
   splits: Split[];
+  /** The same splits in groups of {@link SPLITS_PER_GROUP}, binned from the
+   * streams rather than averaged from rounded splits. */
+  groups: Split[];
   verdict: SplitVerdict | null;
   /** First sample at or past the midpoint of distance, where the verdict's
    * halves are cut. */
@@ -435,6 +441,39 @@ export function ascentFromAltitude(altitude: number[]): number {
   return gain;
 }
 
+/** One row per bin; `fullM` is the length below which a row is partial. */
+function splitsFromBins(bins: Bin[], base: number, fullM: number): Split[] {
+  return bins.map((bin, i) => {
+    const partial = bin.endM - bin.startM < fullM - 1;
+    const change = elevationChange(bin);
+    return {
+      index: i + 1,
+      startM: Math.round(bin.startM - base),
+      endM: Math.round(bin.endM - base),
+      distanceM: Math.round(bin.distanceM),
+      partial,
+      movingTimeS: Math.round(bin.movingTimeS),
+      elapsedTimeS: Math.round(bin.elapsedTimeS),
+      paceSecPerKm: roundOrNull(paceFromBin(bin)),
+      gapPaceSecPerKm: roundOrNull(gapPaceFromBin(bin)),
+      elevationChangeM: change,
+      avgGradePct:
+        change != null && bin.distanceM > 0
+          ? round((change / bin.distanceM) * 100, 1)
+          : null,
+      avgHr: bin.hrW > 0 ? Math.round(bin.hrSum / bin.hrW) : null,
+      avgCadence: bin.cadW > 0 ? round(bin.cadSum / bin.cadW, 1) : null,
+      // Omit power when coverage is too thin to be meaningful.
+      avgWatts:
+        bin.wattsW > 0 &&
+        bin.weightS > 0 &&
+        bin.wattsW / bin.weightS >= POWER_COVERAGE_MIN
+          ? Math.round(bin.wattsSum / bin.wattsW)
+          : null,
+    };
+  });
+}
+
 /**
  * Fixed-km splits plus the two-halves verdict. Halves are binned at the
  * exact midpoint of recorded distance rather than by grouping splits, so an
@@ -508,37 +547,22 @@ export function computeSplitAnalysis(
     splitEdges.splice(splitEdges.length - 2, 1);
   }
 
-  const splitBins = binByDistance(normalized, gap, splitEdges);
-  const splits: Split[] = splitBins.map((bin, i) => {
-    const partial = bin.endM - bin.startM < SPLIT_LENGTH_M - 1;
-    const change = elevationChange(bin);
-    return {
-      index: i + 1,
-      startM: Math.round(bin.startM - base),
-      endM: Math.round(bin.endM - base),
-      distanceM: Math.round(bin.distanceM),
-      partial,
-      movingTimeS: Math.round(bin.movingTimeS),
-      elapsedTimeS: Math.round(bin.elapsedTimeS),
-      paceSecPerKm: roundOrNull(paceFromBin(bin)),
-      gapPaceSecPerKm: roundOrNull(gapPaceFromBin(bin)),
-      elevationChangeM: change,
-      avgGradePct:
-        change != null && bin.distanceM > 0
-          ? round((change / bin.distanceM) * 100, 1)
-          : null,
-      avgHr: bin.hrW > 0 ? Math.round(bin.hrSum / bin.hrW) : null,
-      avgCadence: bin.cadW > 0 ? round(bin.cadSum / bin.cadW, 1) : null,
-      // Omit power when coverage is too thin to be meaningful.
-      avgWatts:
-        bin.wattsW > 0 &&
-        bin.weightS > 0 &&
-        bin.wattsW / bin.weightS >= POWER_COVERAGE_MIN
-          ? Math.round(bin.wattsSum / bin.wattsW)
-          : null,
-    };
-  });
-
+  const splits = splitsFromBins(
+    binByDistance(normalized, gap, splitEdges),
+    base,
+    SPLIT_LENGTH_M,
+  );
+  const groups = splitsFromBins(
+    binByDistance(
+      normalized,
+      gap,
+      splitEdges.filter(
+        (_, i) => i % SPLITS_PER_GROUP === 0 || i === splitEdges.length - 1,
+      ),
+    ),
+    base,
+    SPLITS_PER_GROUP * SPLIT_LENGTH_M,
+  );
   if (splits.length === 1 && splits[0]!.partial) {
     warnings.push(
       "The activity is shorter than one km; the single split covers the whole activity.",
@@ -584,6 +608,7 @@ export function computeSplitAnalysis(
 
   return {
     splits,
+    groups,
     verdict,
     halfwayIndex: distance.findIndex((d) => d >= base + totalM / 2),
     gradeSource,

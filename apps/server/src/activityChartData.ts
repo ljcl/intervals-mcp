@@ -31,6 +31,7 @@
  * last step: downsampling and the band indices use the unrounded values.
  */
 
+import { type ChartSplits } from "./activityChartSplits";
 import { activityDisplayName } from "./formatters";
 import {
   type IntervalsActivity,
@@ -99,6 +100,12 @@ export interface ActivityChartData {
     step_length?: (number | null)[];
   };
   laps: ActivityChartBand[];
+  /** Km splits of a run, get-split-analysis's own; absent for other sports
+   * and for a run with no distance to split. */
+  splits?: ChartSplits;
+  /** Set when get-interval-analysis calls this run an interval session: the
+   * app then offers its Reps view. */
+  isIntervals?: true;
   /** Set when intervals.icu has no streams for the activity (#65); streams.time is then empty. */
   noStreams?: true;
 }

@@ -18,6 +18,13 @@
   border-radius: var(--border-radius-md);
 }
 
+/* A 44px tap area around the 28px button. */
+[data-app-mode="mobile"] .fullscreenToggle::after {
+  position: absolute;
+  inset: calc(-1 * var(--space-2));
+  content: "";
+}
+
 .fullscreenToggle:hover {
   color: var(--color-text-secondary);
   background: var(--color-background-secondary);

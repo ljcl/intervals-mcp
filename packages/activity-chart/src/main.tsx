@@ -4,19 +4,19 @@ import {
   AppShell,
   ErrorState,
   type HostCtx,
-  type IdToolArgs,
   LoadingState,
-  parseIdToolArgs,
   Skeleton,
   useServerToolData,
+  useServerToolFetcher,
   type ViewToolRegistry,
 } from "@intervals-mcp/ui";
 import { type useApp } from "@modelcontextprotocol/ext-apps/react";
-import { StrictMode, useMemo } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ActivityChart } from "./ActivityChart";
+import { type ChartToolArgs, parseChartToolArgs } from "./chartToolArgs";
 import { extractMeta, toChartData, toLapData } from "./normalize";
-import { type ActivityStreamData } from "./types";
+import { type ActivityStreamData, type RepsData } from "./types";
 import { VIEW_TOOLS } from "./viewToolDeclarations";
 import "./global.css";
 
@@ -28,7 +28,7 @@ const LoadingSkeleton = () => (
 
 interface AppContentProps {
   app: ReturnType<typeof useApp>["app"];
-  toolArgs: IdToolArgs;
+  toolArgs: ChartToolArgs;
   hostCtx: HostCtx;
   mode: AppMode;
   viewToolRegistry: ViewToolRegistry | null;
@@ -62,6 +62,25 @@ function AppContent({
     [streamData],
   );
 
+  // Two calls: the reps alone answer at once, the search takes longer.
+  const {
+    entries,
+    request,
+    retry: retryKey,
+  } = useServerToolFetcher<RepsData>(app, "get-activity-reps-data", (key) => ({
+    id: toolArgs.id,
+    findSimilar: key === "similar",
+  }));
+  const [repsOpen, setRepsOpen] = useState(false);
+  const openReps = useCallback(() => setRepsOpen(true), []);
+  const reps = entries.get("reps");
+  const hasReps = Boolean(reps?.data);
+  useEffect(() => {
+    if (!repsOpen) return;
+    request("reps");
+    if (hasReps) request("similar");
+  }, [repsOpen, hasReps, request]);
+
   return (
     <AppShell hostCtx={hostCtx} mode={mode} app={app}>
       {loading ? (
@@ -76,6 +95,19 @@ function AppContent({
           data={derived.data}
           meta={derived.meta}
           laps={derived.laps}
+          splits={streamData?.splits}
+          initialView={toolArgs.view}
+          onRepsOpen={openReps}
+          repsFeed={
+            streamData?.isIntervals
+              ? {
+                  reps,
+                  similar: entries.get("similar"),
+                  retryReps: () => retryKey("reps"),
+                  retrySimilar: () => retryKey("similar"),
+                }
+              : undefined
+          }
           mode={mode}
           app={app ?? undefined}
           viewToolRegistry={viewToolRegistry}
@@ -87,15 +119,17 @@ function AppContent({
 
 function Root() {
   return (
-    <AppRoot<IdToolArgs>
+    <AppRoot<ChartToolArgs>
       appInfo={{ name: "Activity Chart", version: "1.0.0" }}
-      parseToolInput={parseIdToolArgs}
+      parseToolInput={parseChartToolArgs}
       missingArgsMessage="No activity id was provided to the chart view."
       viewTools={VIEW_TOOLS}
       loading={<LoadingSkeleton />}
     >
       {({ app, toolArgs, hostCtx, mode, viewToolRegistry }) => (
         <AppContent
+          // A new activity starts over: the reps are fetched once per mount.
+          key={toolArgs.id}
           app={app}
           toolArgs={toolArgs}
           hostCtx={hostCtx}

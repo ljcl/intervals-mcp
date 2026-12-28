@@ -8,6 +8,7 @@ import {
   ComposedChart,
   Line,
   Tooltip as RechartsTooltip,
+  ReferenceArea,
   ResponsiveContainer,
   XAxis,
   YAxis,
@@ -41,6 +42,9 @@ interface LoadChartProps {
   /** Draw weekly training load as a line on its own right-hand axis. */
   showLoad: boolean;
   mode?: "mobile" | "desktop";
+  /** Monday of the week the mobile panel shows. Desktop has the tooltip. */
+  selectedWeek?: string | null;
+  onSelectWeek?: (weekStarting: string) => void;
 }
 
 export function LoadChart({
@@ -49,6 +53,8 @@ export function LoadChart({
   showWarnings,
   showLoad,
   mode = "desktop",
+  selectedWeek = null,
+  onSelectWeek,
 }: LoadChartProps) {
   const { weeks } = data;
   const isMobile = mode === "mobile";
@@ -57,7 +63,7 @@ export function LoadChart({
     // The load axis sits on the right and carries its own width, so the
     // margin only needs to keep its last tick off the card edge.
     marginRight: isMobile ? 4 : 8,
-    marginLeft: isMobile ? -8 : 0,
+    marginLeft: 0,
     marginTop: 8,
     // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
     marginBottom: 24,
@@ -72,11 +78,15 @@ export function LoadChart({
     () => buildLoadRows(weeks, endsToday),
     [weeks, endsToday],
   );
+  const selectedLabel = chartData.find(
+    (row) => row.weekStarting === selectedWeek,
+  )?.weekLabel;
   const hasWeekInProgress = chartData.some((row) => row.inProgress);
 
   const a11y = useMemo(
-    () => buildLoadA11y(data, { showTrend, showWarnings, showLoad }),
-    [data, showTrend, showWarnings, showLoad],
+    () =>
+      buildLoadA11y(data, { showTrend, showWarnings, showLoad }, selectedWeek),
+    [data, showTrend, showWarnings, showLoad, selectedWeek],
   );
 
   if (chartData.length === 0) {
@@ -91,6 +101,18 @@ export function LoadChart({
           title={a11y.title}
           desc={a11y.desc}
           data={chartData}
+          // A press anywhere in a week's column counts, its date label
+          // included. Measured here: for a press outside the plot, Recharts
+          // reports the week of the press before it.
+          onClick={(_, event) => {
+            const plot = event.currentTarget
+              .querySelector(".recharts-cartesian-grid")
+              ?.getBoundingClientRect();
+            if (!plot?.width) return;
+            const across = (event.clientX - plot.left) / plot.width;
+            const row = chartData[Math.floor(across * chartData.length)];
+            if (row) onSelectWeek?.(row.weekStarting);
+          }}
           margin={{
             top: tokens.marginTop,
             right: tokens.marginRight,
@@ -124,7 +146,7 @@ export function LoadChart({
             }}
             tickLine={false}
             axisLine={false}
-            width={isMobile ? 34 : 40}
+            width={isMobile ? "auto" : 40}
             label={
               isMobile
                 ? undefined
@@ -168,7 +190,19 @@ export function LoadChart({
                   }
             }
           />
-          <RechartsTooltip content={<LoadTooltip />} />
+          {selectedLabel && (
+            // The column, not the bar: a week with no run has no bar.
+            <ReferenceArea
+              yAxisId="distance"
+              x1={selectedLabel}
+              x2={selectedLabel}
+              fill="var(--color-text-primary)"
+              fillOpacity={0.08}
+              stroke="var(--color-text-primary)"
+              radius={4}
+            />
+          )}
+          {!isMobile && <RechartsTooltip content={<LoadTooltip />} />}
           <Bar yAxisId="distance" dataKey="distanceKm" radius={[4, 4, 0, 0]}>
             {chartData.map((entry) => {
               const fill =

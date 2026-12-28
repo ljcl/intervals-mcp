@@ -614,3 +614,30 @@ describe("the Strava GAP model (#508)", () => {
     expect(analysis.splits.every((s) => s.gapPaceSecPerKm === 250)).toBe(true);
   });
 });
+
+describe("5 km groups", () => {
+  it("bins the same run, and marks a short last group", () => {
+    const { groups, splits } = computeSplitAnalysis(
+      streams([
+        { metres: 5000, secPerKm: 300, hr: 140 },
+        { metres: 7400, secPerKm: 330, hr: 150 },
+      ]),
+    );
+    expect(splits).toHaveLength(13);
+    expect(groups.map((g) => [g.startM, g.endM, g.partial])).toEqual([
+      [0, 5000, false],
+      [5000, 10000, false],
+      [10000, 12400, true],
+    ]);
+    expect(groups.map((g) => g.paceSecPerKm)).toEqual([300, 330, 330]);
+    expect(groups.map((g) => g.avgHr)).toEqual([140, 150, 150]);
+  });
+
+  it("is one partial group for a run under 5 km", () => {
+    const { groups } = computeSplitAnalysis(
+      streams([{ metres: 3000, secPerKm: 300 }]),
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ partial: true, paceSecPerKm: 300 });
+  });
+});
