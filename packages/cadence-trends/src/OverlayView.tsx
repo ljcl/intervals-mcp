@@ -114,7 +114,8 @@ export function OverlayView({
   const chartTokens = getChartTokens(mode);
   const tokens = {
     ...chartTokens,
-    marginRight: isMobile ? 8 : 16,
+    // Half of the last distance or time label is past the end of the plot.
+    marginRight: isMobile ? 24 : 16,
     marginLeft: 0,
     marginBottom: 24,
     // OverlayView stacks many streams; use the lighter secondary stroke.
