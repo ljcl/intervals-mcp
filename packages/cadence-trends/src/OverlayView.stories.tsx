@@ -1,6 +1,6 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import { MobileCardShell } from "@intervals-mcp/ui";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, type CSSProperties, useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
 import {
   allFailedStreams,
@@ -355,6 +355,9 @@ export const DuplicateNames = meta.story({
   },
 });
 
+/** The app sets the chart's height, not the view's: the footer sits below. */
+const mobileChartHeight = { "--chart-height": "260px" } as CSSProperties;
+
 export const Mobile = meta.story({
   args: {
     selectedRunIds: bothRuns,
@@ -370,7 +373,7 @@ export const Mobile = meta.story({
   decorators: [
     (StoryFn) => (
       <MobileCardShell>
-        <div style={{ height: 260 }}>
+        <div style={mobileChartHeight}>
           <StoryFn />
         </div>
       </MobileCardShell>
@@ -387,7 +390,7 @@ export const DuplicateNamesMobile = DuplicateNames.extend({
   decorators: [
     (StoryFn) => (
       <MobileCardShell>
-        <div style={{ height: 260 }}>
+        <div style={mobileChartHeight}>
           <StoryFn />
         </div>
       </MobileCardShell>

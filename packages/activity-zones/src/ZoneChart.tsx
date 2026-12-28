@@ -44,7 +44,7 @@ export function ZoneChart({
   const tokens = {
     ...getChartTokens(mode),
     marginRight: isMobile ? 8 : 16,
-    marginLeft: isMobile ? -8 : 0,
+    marginLeft: 0,
     marginTop: isMobile ? 20 : 16,
     // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
     marginBottom: 24,
@@ -106,7 +106,7 @@ export function ZoneChart({
             }}
             tickLine={false}
             axisLine={false}
-            width={isMobile ? 34 : 40}
+            width={isMobile ? "auto" : 40}
             label={
               isMobile
                 ? undefined

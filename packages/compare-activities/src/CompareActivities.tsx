@@ -375,8 +375,8 @@ export function CompareActivities({
   const tokens = useMemo(
     () => ({
       ...getChartTokens(mode),
-      marginRight: 12,
-      marginLeft: isMobile ? -14 : -8,
+      marginRight: isMobile ? 24 : 12,
+      marginLeft: isMobile ? 0 : -8,
       marginTop: isMobile ? 8 : 5,
       // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
       marginBottom: 24,
@@ -533,7 +533,7 @@ export function CompareActivities({
             }
             axisLine={false}
             tickLine={false}
-            width={isMobile ? 42 : 48}
+            width={isMobile ? "auto" : 48}
           />
           <Tooltip
             content={

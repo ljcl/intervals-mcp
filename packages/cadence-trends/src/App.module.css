@@ -69,3 +69,13 @@
   background: none;
   border: none;
 }
+
+/* Touch: the remove button fills the chip's height, 44px. */
+.container[data-compact] .selectedRun {
+  padding-block: 0;
+}
+
+.container[data-compact] .selectedRun button {
+  min-width: 32px;
+  min-height: 44px;
+}

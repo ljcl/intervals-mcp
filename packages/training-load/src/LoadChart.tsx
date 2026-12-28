@@ -57,7 +57,7 @@ export function LoadChart({
     // The load axis sits on the right and carries its own width, so the
     // margin only needs to keep its last tick off the card edge.
     marginRight: isMobile ? 4 : 8,
-    marginLeft: isMobile ? -8 : 0,
+    marginLeft: 0,
     marginTop: 8,
     // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
     marginBottom: 24,
@@ -124,7 +124,7 @@ export function LoadChart({
             }}
             tickLine={false}
             axisLine={false}
-            width={isMobile ? 34 : 40}
+            width={isMobile ? "auto" : 40}
             label={
               isMobile
                 ? undefined

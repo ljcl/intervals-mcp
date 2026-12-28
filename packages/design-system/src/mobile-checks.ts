@@ -1,0 +1,116 @@
+/**
+ * Layout checks that run after every story in the `claudeIosCard` viewport
+ * (`preview.tsx`), so a new mobile story is covered without naming them:
+ *
+ * - no axis tick label crosses the edge of its chart. A clipped "172" reads
+ *   as "72", which is worse than no label (#621);
+ * - no control ends outside the card. A strip that scrolls sideways is
+ *   measured by its own box;
+ * - each control answers a tap over at least 44 px of height. This asks the
+ *   browser which element is at each point, so an area that a neighbour
+ *   covers, or that an `overflow` clips, does not count.
+ */
+
+/** Claude's design guidelines: tap targets of at least 44 pt. */
+export const MIN_TAP_HEIGHT_PX = 44;
+
+const CONTROLS =
+  'button, input, select, summary, [role="button"], [role="radio"]';
+const TICKS = "text.recharts-cartesian-axis-tick-value";
+/** Sub-pixel text layout, not a cut glyph. */
+const TOLERANCE_PX = 0.75;
+const SETTLE_TIMEOUT_MS = 3000;
+
+const nameOf = (el: Element) =>
+  `"${el.getAttribute("aria-label") ?? el.textContent?.trim() ?? el.tagName}"`;
+
+const isShown = (el: Element) => {
+  const box = el.getBoundingClientRect();
+  return box.width > 0 && box.height > 0;
+};
+
+function cutTicks(root: HTMLElement): string[] {
+  return [...root.querySelectorAll(TICKS)].filter(isShown).flatMap((tick) => {
+    const chart = tick.closest("svg")?.getBoundingClientRect();
+    if (!chart) return [];
+    const box = tick.getBoundingClientRect();
+    const cut = Math.max(chart.left - box.left, box.right - chart.right);
+    return cut > TOLERANCE_PX
+      ? [`axis label ${nameOf(tick)} is cut by ${cut.toFixed(1)} px`]
+      : [];
+  });
+}
+
+function scrollsSideways(el: Element, root: HTMLElement): boolean {
+  for (let p = el.parentElement; p && p !== root; p = p.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(p).overflowX)) return true;
+  }
+  return false;
+}
+
+/** Tappable height through the control's middle, in px. */
+function tapHeight(el: Element): number {
+  const box = el.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const middle = box.top + box.height / 2;
+  const hits = (y: number) => {
+    const hit = document.elementFromPoint(x, y);
+    // A label passes its tap on to its input.
+    return (
+      hit !== null &&
+      (el.contains(hit) || (hit.closest("label")?.contains(el) ?? false))
+    );
+  };
+  const reach = (step: 1 | -1) => {
+    let d = 0;
+    while (d < MIN_TAP_HEIGHT_PX && hits(middle + step * (d + 0.5))) d += 1;
+    return d;
+  };
+  return reach(1) + reach(-1);
+}
+
+function badControls(root: HTMLElement): string[] {
+  const width = document.documentElement.clientWidth;
+  return [...root.querySelectorAll(CONTROLS)].filter(isShown).flatMap((el) => {
+    const problems: string[] = [];
+    const box = el.getBoundingClientRect();
+    const past = Math.max(box.right - width, -box.left);
+    if (scrollsSideways(el, root)) {
+      el.scrollIntoView({ block: "center", inline: "center" });
+    } else {
+      // Vertical only: a sideways scroll also moves an `overflow: hidden`
+      // card, which would bring a control into view that no user can reach.
+      window.scrollBy(0, box.top + box.height / 2 - window.innerHeight / 2);
+    }
+    if (past > TOLERANCE_PX && !scrollsSideways(el, root)) {
+      problems.push(`${nameOf(el)} ends ${past.toFixed(1)} px off the card`);
+    }
+    const height = tapHeight(el);
+    // The probe steps in whole pixels, so allow one for the rounding.
+    if (height < MIN_TAP_HEIGHT_PX - 1) {
+      problems.push(`${nameOf(el)} has a tap area ${height} px high`);
+    }
+    return problems;
+  });
+}
+
+const pendingCharts = (root: HTMLElement) =>
+  [...root.querySelectorAll(".recharts-responsive-container")].some(
+    (chart) => !chart.querySelector("svg"),
+  );
+
+/** Throws when the story breaks a rule above. Waits for charts to lay out. */
+export async function checkMobileLayout(root: HTMLElement): Promise<void> {
+  const deadline = Date.now() + SETTLE_TIMEOUT_MS;
+  for (;;) {
+    const problems = pendingCharts(root)
+      ? ["a chart did not mount"]
+      : [...cutTicks(root), ...badControls(root)];
+    if (problems.length === 0) break;
+    if (Date.now() > deadline) {
+      throw new Error(`Mobile layout:\n- ${problems.join("\n- ")}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  window.scrollTo(0, 0);
+}

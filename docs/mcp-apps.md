@@ -119,6 +119,24 @@ tighter YAxis width, drop axis-label titles and dense overlays on mobile, hide
 secondary controls that cost footer width, `Legend size="touch"` for tappable
 vertical padding.
 
+On a phone, every control answers a tap over 44 px of height, and nothing ends
+outside the card (#621):
+
+- `AppShell` puts `data-app-mode` on the card, and the shared controls key
+  their touch styles on it. A pill is 32 px high with a 44 px tap area from a
+  pseudo-element, a legend entry is 44 px high. A new icon button needs the
+  same treatment.
+- A `PillGroup` wraps to more rows. Do not put one in a strip that scrolls
+  sideways.
+- A y axis whose labels are the only text in it takes `width="auto"` on
+  mobile, which measures the longest tick label, with no negative left margin.
+  Wellness keeps fixed widths, because its stacked panels must line up. A last
+  tick on a distance or date axis needs about 24 px of right margin.
+- `packages/design-system/src/mobile-checks.ts` checks all this after every
+  story in the `claudeIosCard` viewport: cut axis labels, controls off the
+  card, and tap height. It asks the browser what is under each point, so an
+  area that a neighbour covers does not count.
+
 Storybook mobile previews use `globals: { viewport: { value: "claudeIosCard" } }`,
 `parameters: { layout: "fullscreen" }`, and a `MobileCardShell` decorator —
 what renders inside the host iframe, not Storybook's padded canvas.

@@ -2,6 +2,7 @@ import addonA11y from "@storybook/addon-a11y";
 import addonDocs from "@storybook/addon-docs";
 import { definePreview } from "@storybook/react-vite";
 import { HOST_THEMES, type HostThemePreset } from "./host-themes";
+import { checkMobileLayout } from "./mobile-checks";
 import "./tokens.css";
 
 /**
@@ -63,6 +64,11 @@ export default definePreview({
   initialGlobals: {
     backgrounds: { value: "light" },
     hostTheme: "none",
+  },
+  afterEach: async ({ canvasElement, globals }) => {
+    if (globals.viewport?.value === "claudeIosCard") {
+      await checkMobileLayout(canvasElement);
+    }
   },
   decorators: [
     (StoryFn, context) => {

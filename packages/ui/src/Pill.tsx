@@ -92,7 +92,7 @@ export function Pill({ active, onClick, children, value, choice }: PillProps) {
       data-active={active || undefined}
       {...radio}
     >
-      {children}
+      <span className={styles.label}>{children}</span>
     </Toggle>
   );
 }
@@ -114,7 +114,7 @@ export function PillButton({ onClick, children }: PillButtonProps) {
       className={styles.pill}
       data-action=""
     >
-      {children}
+      <span className={styles.label}>{children}</span>
     </button>
   );
 }

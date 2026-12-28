@@ -36,7 +36,7 @@ export function ScatterView({
   const tokens = {
     ...getChartTokens(mode),
     marginRight: isMobile ? 8 : 16,
-    marginLeft: isMobile ? -8 : 0,
+    marginLeft: 0,
     marginBottom: 24,
   };
 
@@ -149,7 +149,7 @@ export function ScatterView({
             }}
             tickLine={false}
             axisLine={false}
-            width={isMobile ? 34 : 40}
+            width={isMobile ? "auto" : 40}
             label={
               isMobile
                 ? undefined

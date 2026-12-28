@@ -115,7 +115,7 @@ export function OverlayView({
   const tokens = {
     ...chartTokens,
     marginRight: isMobile ? 8 : 16,
-    marginLeft: isMobile ? -8 : 0,
+    marginLeft: 0,
     marginBottom: 24,
     // OverlayView stacks many streams; use the lighter secondary stroke.
     strokeWidth: chartTokens.secondaryStrokeWidth,
@@ -340,7 +340,7 @@ export function OverlayView({
               }}
               tickLine={false}
               axisLine={false}
-              width={isMobile ? 34 : 40}
+              width={isMobile ? "auto" : 40}
               label={
                 isMobile
                   ? undefined
