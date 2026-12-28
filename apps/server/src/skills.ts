@@ -230,6 +230,8 @@ function invalidParams(message: string): ProtocolError {
 export function registerSkills(
   server: Server,
   cache: { ttlMs: number; cacheScope: "private" },
+  /** Told of each skill served, with the request's envelope. */
+  onGet: (uri: string, envelope: unknown) => void = () => {},
 ): void {
   server.registerCapabilities({ extensions: { [SKILLS_EXTENSION_ID]: {} } });
   server.setRequestHandler(
@@ -246,10 +248,11 @@ export function registerSkills(
   server.setRequestHandler(
     SKILLS_GET_METHOD,
     { params: getParams },
-    async (params) => {
+    async (params, ctx) => {
       const { skills } = await loadSkillCatalog();
       const skill = skills.find((entry) => entry.uri === params.uri);
       if (!skill) throw invalidParams(`No skill is served at ${params.uri}`);
+      onGet(skill.uri, ctx.mcpReq.envelope);
       return { skill, ...cache };
     },
   );

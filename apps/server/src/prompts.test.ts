@@ -29,6 +29,8 @@ describe("listPrompts", () => {
 
     expect(prompts.map((p) => p.name)).toEqual([
       "weekly-review",
+      "workout-briefing",
+      "after-run-check-in",
       "annotate-last-run",
       "race-readiness",
       "run-debrief",
@@ -72,6 +74,86 @@ describe("weekly-review", () => {
       );
     },
   );
+});
+
+describe("weekly-review and the plan (#612)", () => {
+  it("reads the plan of the window and of the next 7 days", () => {
+    const t = text("weekly-review", { weeks: "1" });
+    expect(t).toContain(
+      "get-planned-workouts with oldest=2026-09-29 and newest=2026-10-12",
+    );
+    expect(t).toContain("never missed or failed");
+    expect(t).toContain("fit the sessions on the calendar");
+  });
+
+  it("keeps a long review inside the tool's 42 days", () => {
+    const t = text("weekly-review", { weeks: "12" });
+    expect(t).toContain(
+      "get-planned-workouts with oldest=2026-09-08 and newest=2026-10-12",
+    );
+    expect(t).toContain("in the last 4 weeks");
+  });
+});
+
+describe("workout-briefing", () => {
+  it("briefs today from get-daily-brief alone", () => {
+    const t = text("workout-briefing");
+    expect(t).toContain("Call get-daily-brief");
+    expect(t).not.toContain("get-run-conditions");
+    expect(t).toContain("Do not invent one");
+    expect(t).toContain("never edit the plan");
+  });
+
+  it("reads the plan and the forecast of a later day", () => {
+    const t = text("workout-briefing", { date: "2026-10-07" });
+    expect(t).toContain(
+      "get-planned-workouts with oldest=2026-10-07 and newest=2026-10-07",
+    );
+    expect(t).toContain("get-run-conditions with date=2026-10-07");
+  });
+
+  it.each(["2026-10-04", "2026-10-19", "tomorrow", "2026-02-30"])(
+    "rejects %s",
+    (date) => {
+      expectInvalidParams(
+        () => getPrompt("workout-briefing", { date }, undefined, TODAY),
+        /date must be YYYY-MM-DD/,
+      );
+    },
+  );
+});
+
+describe("after-run-check-in", () => {
+  it("reads, reads back, and writes both on one yes", () => {
+    const t = text("after-run-check-in", { said: "a 7, legs sore" });
+    expect(t).toContain('I said: "a 7, legs sore"');
+    const order = [
+      "list-activities",
+      "get-activity",
+      "wait for one yes",
+      "make both writes: update-activity",
+    ].map((s) => t.indexOf(s));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(t).toContain('commentsMode: "append"');
+    expect(t).toContain("only if it is from today");
+  });
+
+  it("reads and writes the scores of one day, today when no run has synced", () => {
+    const t = text("after-run-check-in");
+    expect(t).toContain(
+      `The day to log is the run's date, or ${TODAY} when today's run has not synced`,
+    );
+    expect(t).toContain("update-wellness with date set to the same day");
+  });
+
+  it("looks for a run that the athlete named", () => {
+    expect(text("after-run-check-in")).toContain("If I named one");
+  });
+
+  it("asks once when nothing was said", () => {
+    expect(text("after-run-check-in")).toContain("in one question");
+  });
 });
 
 describe("annotate-last-run", () => {

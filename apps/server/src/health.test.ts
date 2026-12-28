@@ -176,6 +176,7 @@ describe("handleHealth", () => {
     const response = handleHealth(new Request("http://localhost/health"));
     const body = await response.json();
 
+    expect(body.clients.unnamed).toMatchObject({ tool_calls: 2 });
     expect(body.tools["get-best-efforts"]).toMatchObject({
       calls: 2,
       errors: 1,
@@ -190,6 +191,7 @@ describe("handleHealth", () => {
     const body = await response.json();
 
     expect(body.tools).toBeUndefined();
+    expect(body.clients).toBeUndefined();
   });
 
   it("advertises the release version from root package.json, not a hardcoded one", () => {

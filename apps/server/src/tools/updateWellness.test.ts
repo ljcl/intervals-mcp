@@ -404,11 +404,14 @@ describe("updateWellnessTool replace confirmation (#417)", () => {
     expect(result.content[0]?.text).toContain(`Updated wellness for ${DATE}`);
   });
 
-  it("writes nothing on a decline and says so", async () => {
+  it.each([
+    ["decline", "came back declined"],
+    ["cancel", "was not answered"],
+  ])("writes nothing on a %s and says which", async (action, says) => {
     mockedRead.mockResolvedValueOnce(day({ comments: "Slept badly" }));
 
     const result = await execute({
-      inputResponses: { confirm_write: { action: "cancel" } },
+      inputResponses: { confirm_write: { action } },
     });
 
     expect(mockedPut).not.toHaveBeenCalled();
@@ -419,6 +422,9 @@ describe("updateWellnessTool replace confirmation (#417)", () => {
       result.structuredContent,
     );
     expect(structured.changes).toEqual([]);
-    expect(structured.warnings[0]).toContain("declined");
+    expect(structured.warnings[0]).toContain(says);
+    if (action === "cancel") {
+      expect(JSON.stringify(result)).not.toContain("declined");
+    }
   });
 });

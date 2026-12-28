@@ -1,6 +1,6 @@
 ---
 name: activity-writes
-description: Use before you change the athlete's intervals.icu data with log-activity, update-activity, update-wellness or update-gear. Covers adding a run the watch missed, renaming or annotating a run, setting its gear, RPE or feel, marking it as a race, tagging it, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
+description: Use before you change the athlete's intervals.icu data with log-activity, update-activity, update-wellness or update-gear. Covers adding a run the watch missed, renaming or annotating a run, setting its gear, RPE or feel, marking it as a race, tagging it, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Has the after-run check-in, which logs effort, feel and soreness with one yes. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
 ---
 
 # Changing the athlete's intervals.icu data
@@ -40,8 +40,14 @@ confirmation in the host: a `replace` that would drop existing text (it
 shows the current and the new text), retiring gear with `update-gear`
 (it names the item and its distance), and every `log-activity` (it shows the
 whole entry). Nothing is sent until the athlete
-accepts. If the athlete declines,
-nothing changed: say so, and do not send the call again unless they ask.
+accepts, and the reply says which of these happened:
+
+- **It came back declined.** Nothing changed: say so, and do not send the call
+  again unless they ask.
+- **It was not answered.** The form was closed or timed out, which is not a
+  no. Never say that the athlete declined. Say that nothing was sent, ask in
+  the chat, and send the call again only after a yes. In a scheduled run,
+  report it and stop.
 
 ## When a write may already have applied
 
@@ -52,6 +58,35 @@ Re-read with `get-activity`, `get-wellness`, `list-gear`, or `list-activities`
 after `log-activity`, tell the athlete
 what the data shows now, and write again only if the change is not there. A
 logged run can take a minute to show in `list-activities`, so check twice.
+
+## After-run check-in
+
+"That was a 7 out of 10, felt strong, legs a bit sore" is two writes on one yes.
+
+1. Find the run with `list-activities` and `type: "runs"`. When the athlete
+   named one ("yesterday's long run"), look for that run by date or name. If
+   not, take the newest (`limit: 1`), and **only when it is from today: never put
+   the effort on an older run**. If it is older, say that today's run has not
+   synced, and log only the day's scores.
+2. The day to log is the run's date, or today when today's run has not synced.
+   Call `get-wellness` for that day's scores and comments, and, with a run,
+   `get-activity` for the RPE and feel it has now. `get-running-summary` has no
+   RPE or feel.
+3. Turn the words into values with
+   [Wellness scores](references/wellness-scores.md), which also has RPE and
+   feel. Leave out what was not said. Ask at most one question, and only when a
+   word fits two values.
+4. Read everything back in one sentence: the run's name and day, each value, and
+   each value that it replaces. For example: "Tuesday's Easy Run: effort 7, feel
+   strong, soreness 2, which replaces soreness 1. Log it?"
+5. On one yes, call `update-activity` (`rpe`, `feel`) and `update-wellness`
+   (the same day as `date`, the scores, and a niggle in `comments` with `commentsMode: "append"`). Skip a
+   write that has nothing in it.
+
+If one write fails or cannot be confirmed, say which one landed, and follow the
+rule above before you send anything again.
+
+The `after-run-check-in` prompt runs this sequence.
 
 ## log-activity
 

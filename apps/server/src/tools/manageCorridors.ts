@@ -15,11 +15,7 @@ import {
   updateCorridor,
 } from "../routeStore";
 import { WRITE_DESTRUCTIVE } from "./_annotations";
-import {
-  confirmWrite,
-  DECLINED_WARNING,
-  type WriteConfirmContext,
-} from "./_confirm";
+import { confirmWrite, type WriteConfirmContext } from "./_confirm";
 import { corridorEntry, corridorLine } from "./_corridors";
 import { prefixedErrorText } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
@@ -200,20 +196,20 @@ export const manageCorridorsTool = {
           if (confirmation.status === "ask") {
             return { content: [], inputRequired: confirmation.result };
           }
-          if (confirmation.status === "declined") {
+          if ("warning" in confirmation) {
             const structured = {
               action: args.action,
               corridor: shown,
               created: false,
               deleted: false,
-              warnings: [DECLINED_WARNING],
+              warnings: [confirmation.warning],
             };
             warnOnSchemaDrift(name, CorridorResultOutputSchema, structured);
             return {
               content: [
                 {
                   type: "text" as const,
-                  text: `Corridor ${id} was not deleted: ${DECLINED_WARNING} Do not send it again unless the athlete asks.`,
+                  text: `Corridor ${id} was not deleted: ${confirmation.warning} ${confirmation.advice}`,
                 },
               ],
               structuredContent: structured,

@@ -15,11 +15,7 @@ import {
 } from "../utils/activityWrite";
 import { todayLocal } from "../utils/localDate";
 import { WRITE_DESTRUCTIVE } from "./_annotations";
-import {
-  confirmWrite,
-  DECLINED_WARNING,
-  type WriteConfirmContext,
-} from "./_confirm";
+import { confirmWrite, type WriteConfirmContext } from "./_confirm";
 import {
   isDefiniteWriteRejection,
   noteToolFailure,
@@ -264,19 +260,19 @@ export const updateGearTool = {
           if (confirmation.status === "ask") {
             return { content: [], inputRequired: confirmation.result };
           }
-          if (confirmation.status === "declined") {
+          if ("warning" in confirmation) {
             const structured = {
               action,
               gear: mapGear(before),
               changes: [],
-              warnings: [DECLINED_WARNING],
+              warnings: [confirmation.warning],
             };
             warnOnSchemaDrift(name, GearWriteOutputSchema, structured);
             return {
               content: [
                 {
                   type: "text" as const,
-                  text: `Gear ${gearLabel(before)} was not retired: ${DECLINED_WARNING} Do not send it again unless the athlete asks.`,
+                  text: `Gear ${gearLabel(before)} was not retired: ${confirmation.warning} ${confirmation.advice}`,
                 },
               ],
               structuredContent: structured,

@@ -366,7 +366,7 @@ carries `from_run`. `recut` replaces a corridor's line from a new run range
 and keeps its id, name and one-way flag. `delete` reads the corridor first,
 so a missing id reports not-found; then a client with form-mode elicitation
 is asked to confirm, with the corridor's name, id and length, and a decline
-deletes nothing (`deleted: false` and a warning). The accept is bound to the
+or no answer deletes nothing (`deleted: false` and a warning that says which). The accept is bound to the
 corridor's version count, so a re-cut between the two rounds asks again
 (#530). The rules live in `corridors.ts`.
 
@@ -2282,7 +2282,7 @@ clock repeats: the form names it, and without a form the run is refused. A
 client with form-mode elicitation always asks the athlete first; the form shows
 the entry and says that intervals.icu can give the run the default shoe and add
 its distance to that shoe, can compute a load from the pace, and that a later
-sync of the same run can be a duplicate. A decline sends nothing and answers
+sync of the same run can be a duplicate. A decline or no answer sends nothing and answers
 with `logged: false` and `activity: null`. Then it sends one unretried `POST`,
 re-reads the activity and reports what was stored: the gear by name,
 `training_load` (null, with a warning, when there is none), and a warning for
@@ -2312,8 +2312,8 @@ full. When the client advertised form-mode elicitation, an explicit
 returns an `input_required` result whose form quotes the current and new
 description (up to 1,500 characters each) and any other field the write
 changes, and the PUT goes out only when the retried call carries an accept
-for that same change. A decline sends nothing and answers with "was not
-updated", `changes: []` and a warning (docs/architecture.md, "Confirming a
+for that same change. A decline or no answer sends nothing and answers with
+"was not updated", `changes: []` and a warning that says which (docs/architecture.md, "Confirming a
 replace through the host"). `gearId` is validated against `list-gear`: an unknown id fails
 and lists the available gear ids and names; a retired gear id is accepted
 with a warning. `gear_name` names the gear the re-read activity shows on
@@ -2368,7 +2368,7 @@ name and distance as an existing one is refused, so a repeated call adds no
 duplicate; retiring retired gear (or the reverse) reports "no change". A retirement,
 from a client with form-mode elicitation, first asks the host to confirm it,
 naming the item, its distance and activity count and the date; a decline
-sends nothing and answers with `changes: []` and a warning (#530). Putting
+or no answer sends nothing and answers with `changes: []` and a warning (#530). Putting
 gear back in use and the reminder changes never ask. Then
 it sends one unretried write (`PUT /gear/{gearId}` with `retired`,
 `POST /gear/{gearId}/reminder`, or `PUT .../reminder/{id}?reset=true`), re-reads
@@ -2586,7 +2586,9 @@ Reusable multi-step workflows a host can offer as slash commands or starters.
 
 | Prompt | Arguments | What it does |
 | ------ | --------- | ------------ |
-| `weekly-review` | `weeks` (optional, 1-52, default 4) | Reviews recent training (load trend, key workouts across the whole window, shoe use, cadence patterns), ending with focus points for next week |
+| `weekly-review` | `weeks` (optional, 1-52, default 4) | Reviews recent training (load trend, key workouts across the whole window, shoe use, planned against done over at most the last 4 weeks, cadence patterns), ending with focus points that fit the next 7 days' sessions |
+| `workout-briefing` | `date` (optional, today to 13 days ahead, default today) | Before a run: the planned session with its targets, recovery, form, the last session with the same reps, one caution and one cue. Reads only |
+| `after-run-check-in` | `said` (optional, how it felt in the athlete's words) | Finds the newest run, turns the words into RPE, feel and wellness scores, reads them back in one sentence and makes both writes on one yes. Never writes to a run that is not from today unless the athlete names it |
 | `annotate-last-run` | `id` (optional, defaults to the newest Run, TrailRun or VirtualRun; `activity_id` still accepted) | Analyses a run and appends a short coaching note to its activity description. Confirms before writing |
 | `race-readiness` | `raceDate` (required, after today, at most 180 days ahead), `distance` (optional), `targetTsb` (optional, default 10) | Race-day form, the taper that lands on it and the form the calendar plan reaches, predicted time, last 7 days of recovery, recent load; ends with a ready / nearly / not-yet verdict |
 | `run-debrief` | `id` (optional, defaults to the newest run) | The run summary with its plan, then the one analysis that fits the session (intervals with `findSimilar`, splits, hills or aerobic), plus that day's wellness (and the day before, with food and fluid, for a long run or a late fade) |
@@ -2594,8 +2596,9 @@ Reusable multi-step workflows a host can offer as slash commands or starters.
 | `injury-check` | none | Volume-spike warnings, the 4-week HRV and resting-HR trend, form flags, 56 days of shoe use (the athlete's gear reminders first) and, for a sore spot, its earlier episodes; ends with a risk read and what to change, not a diagnosis |
 
 In Claude Desktop and Claude Code these appear in the prompt picker once the
-server is connected. `annotate-last-run` uses a write tool (`update-activity`),
-so a client needs to grant it before the prompt can write the note.
+server is connected. `annotate-last-run` and `after-run-check-in` use write tools
+(`update-activity`, and `update-wellness` for the check-in), so a client needs to
+grant them before the prompt can write.
 
 A bad argument (`weeks: 100`, a past `raceDate`, an unknown distance) is
 rejected with Invalid Params (-32602) naming the fix, rather than rendering a
@@ -2618,9 +2621,10 @@ links to relatively.
 | ----- | ------------ | ----- |
 | `reading-intervals-data` | The basics behind any answer: activity ids, input names, units, which view tool opens a chart and how to change an open one, gaps in charts, pacing and cache delays | `SKILL.md`, `references/units.md`, `references/caching.md` |
 | `run-analysis` | One activity or two compared: which tool first, which analysis fits the session, moving time, zone bounds, other sports, weather, similar sessions, efforts on a saved corridor | `SKILL.md` |
-| `fitness-and-racing` | Fitness, fatigue and form, training load, totals, a recap of a month or a year, best efforts, race predictions, tapers, zones and thresholds, recovery, whether to run hard today, the best time to run from the forecast; the weekly review, race readiness and injury check; whole-body versus run-only | `SKILL.md` |
+| `fitness-and-racing` | Fitness, fatigue and form, training load, totals, a recap of a month or a year, best efforts, race predictions, tapers, zones and thresholds, recovery, whether to run hard today, the best time to run from the forecast; the briefing before a workout, the weekly review, race readiness and injury check; whole-body versus run-only | `SKILL.md` |
 | `route-planning` | Where to run, and building, changing, saving, mapping or exporting a route | `SKILL.md` |
-| `activity-writes` | Before `log-activity`, `update-activity`, `update-wellness` or `update-gear`: adding a missed run, confirming a change, keeping existing text, retrying after an ambiguous write | `SKILL.md`, `references/wellness-scores.md` |
+| `activity-writes` | Before `log-activity`, `update-activity`, `update-wellness` or `update-gear`: adding a missed run, the after-run check-in, confirming a change, keeping existing text, retrying after an ambiguous write | `SKILL.md`, `references/wellness-scores.md` |
+| `scheduled-messages` | A message without asking each time: three task texts (morning brief, after-run debrief, Sunday review) that work with no skill loaded, and how to set the task up so that it only reads | `SKILL.md` |
 
 The skills are the one home of the long-form guide (#528).
 docs/Intervals_MCP_Server.md, for clients without skills, is generated from

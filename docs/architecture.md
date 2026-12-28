@@ -936,8 +936,8 @@ sections. A section's own share stays as stored.
 `dispatchToolCall` is timed end to end and emits one structured JSON line per
 call via `telemetry.ts`: the finish time (`ts`), tool name, duration, outcome,
 the failure (`error_class`, `http_status`), the rate-limit snapshot, which
-client made the call (`client_apps`, `client_elicitation`, `client_name`,
-`client_version`) and the
+client made the call (`era`, `client_apps`, `client_elicitation`,
+`client_extensions`, `client_name`, `client_version`) and the
 W3C trace ids (`trace_id`, `parent_id`). The timer starts **before token
 resolution**, so a not-connected call is recorded too — it cost the caller a round trip. A
 handler returning `isError` counts as an error alongside a throw, or the
@@ -1021,6 +1021,16 @@ the 2026-07-28 revision deprecates it (SEP-2577), and a record holds nothing
 the caller does not already know (#72). A request that carries the
 `io.modelcontextprotocol/logLevel` envelope key gets its normal response and
 no `notifications/message`.
+
+**Reads and clients (#607).** `recordSurfaceRead` writes one `mcp_read` line for
+each served `skills/get`, `prompts/get` and `resources/read`, after the answer is
+built, so a refused read writes none. The whole of it is guarded: a logging fault
+never fails the read. `name` is always the server's own text (a skill URI from
+the catalog, a prompt or app name, or the fixed `route-export`), and a prompt's
+arguments are never passed to it. `requestClient` in `server.ts` is the one
+reader of the envelope for both lines. `recordToolCall` and `recordSurfaceRead`
+also count per client for the authed half of `/health` (`clientStats`): 20 names
+at most, then `other`, because the client controls the name.
 
 ### Rejected requests
 
@@ -1602,7 +1612,8 @@ about a write the server would then refuse. With no answer it returns an
 `inputRequired()` result (protocol revision 2026-07-28, multi-round-trip):
 one form-mode elicitation under `confirm_write`, whose message quotes the
 current and new text and every other field the same PUT changes, with one
-required boolean `confirm`. The handler returns it as
+boolean `confirm` (not in `required`, which hosts treat differently; a missing
+value reads as no). The handler returns it as
 `{ content: [], inputRequired }`; the dispatcher logs outcome
 `input_required` and skips the ignored-argument note, and only the
 `tools/call` handler answers with it, as it adds `attachments` to
@@ -1611,9 +1622,11 @@ arguments plus `inputResponses` and the echoed `requestState`, which
 `tools/call` hands on as `DispatchOptions.input`. The retry reads the
 record fresh and rebuilds the change; only an accept with `confirm: true`
 whose `requestState` equals the SHA-256 of that change (tool, id or date,
-the text dropped, the patch) lets the PUT go out. A decline, a cancel or an
-unticked box writes nothing and answers with `changes: []` and a warning,
-not an error. An accept for another change (the stored text moved between
+the text dropped, the patch) lets the PUT go out. A decline, an
+unticked box or a cancel writes nothing and answers with `changes: []` and a
+warning, not an error. A decline and an unticked box are `declined`; a
+`cancel`, which is what a host sends when the form times out or is closed, is
+`unanswered`, and its text never says that the athlete declined (#611). An accept for another change (the stored text moved between
 rounds, or the arguments changed) asks again. The fingerprint is not a
 security control, because the client that echoes it also answers the
 form; it binds the yes to the text the athlete saw. A client without the
@@ -1625,8 +1638,8 @@ The same round covers two other writes the athlete cannot see before they
 happen (#530): `update-gear` with `retired: true` (bound to the gear id and
 the retirement date) and `manage-corridors` `delete` (bound to the corridor
 id and its version count, after a read that reports a missing corridor
-first). Every decline returns `DECLINED_WARNING` from `_confirm.ts`, the
-one text every such tool uses.
+first). Both outcomes carry their `warning` and `advice` from `_confirm.ts`,
+the one text every such tool uses.
 
 **`update-wellness` and `update-gear` follow the same pattern.**
 `update-wellness` (`tools/updateWellness.ts`) reads the day fresh, refuses

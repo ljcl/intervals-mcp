@@ -71,6 +71,23 @@ function reviewWeeks(raw: string | undefined): number {
   return weeks;
 }
 
+/** The furthest day ahead that get-run-conditions can have a forecast for. */
+const MAX_BRIEFING_DAYS = 13;
+
+function briefingDate(raw: string | undefined, today: string): string {
+  if (!raw) return today;
+  if (
+    !isValidCalendarDate(raw) ||
+    raw < today ||
+    daysBetween(today, raw) > MAX_BRIEFING_DAYS
+  ) {
+    throw invalidParams(
+      `date must be YYYY-MM-DD, from today to ${MAX_BRIEFING_DAYS} days ahead; got "${raw}".`,
+    );
+  }
+  return raw;
+}
+
 const RACE_DISTANCE_NAMES = Object.keys(RACE_DISTANCES);
 
 function raceDistance(raw: string | undefined): string | null {
@@ -117,7 +134,7 @@ const PROMPTS: PromptDefinition[] = [
     name: "weekly-review",
     title: "Weekly training review",
     description:
-      "Review recent training: load trend, key workouts, and cadence patterns, ending with focus points for next week.",
+      "Review recent training: load trend, planned against done, key workouts and cadence patterns, ending with focus points that fit next week's sessions.",
     arguments: [
       {
         name: "weeks",
@@ -130,6 +147,8 @@ const PROMPTS: PromptDefinition[] = [
       const weeks = reviewWeeks(args.weeks);
       const days = weeks * 7;
       const oldest = addDays(today, -(days - 1));
+      // get-planned-workouts reads at most 42 days, the next 7 included.
+      const planFrom = addDays(today, -(Math.min(weeks, 4) * 7 - 1));
       return [
         `Give me a training review of my last ${weeks} weeks (${oldest} to ${today}).`,
         "",
@@ -138,11 +157,82 @@ const PROMPTS: PromptDefinition[] = [
         `2. Call list-activities with oldest=${oldest}, newest=${today} and limit=200 to identify the hardest efforts (entries name interval reps). The long runs are already in step 1.`,
         "3. For the 1-2 standout runs (the longest long run, the hardest effort), call get-running-summary (and compare-activities if two are directly comparable).",
         `4. Call list-gear with usageDays=${days} for which shoes did the work. If its notes give something to check, or runs have no gear, ask me; do not call it an error.`,
-        `5. Render view-cadence-trends with days=${days} so I can explore cadence patterns interactively.`,
+        `5. Call get-planned-workouts with oldest=${planFrom} and newest=${addDays(today, 7)}: what was planned and what was done${weeks > 4 ? " in the last 4 weeks" : ""}, and the sessions of the next 7 days. Call a session with no paired run "not done", never missed or failed: it can have been moved. The calendar can stop before the plan does, so name its last planned day and do not call later days rest.`,
+        `6. Render view-cadence-trends with days=${days} so I can explore cadence patterns interactively.`,
         "",
-        "Finish with: what went well, what to watch, and 2-3 concrete focus points for next week. Keep it grounded in the numbers you fetched.",
+        "Finish with: what went well, what to watch, and 2-3 concrete focus points for next week that fit the sessions on the calendar. If you would change a session, say so as a suggestion: I change it in the app that writes the plan. Keep it grounded in the numbers you fetched.",
       ].join("\n");
     },
+  },
+  {
+    name: "workout-briefing",
+    title: "Workout briefing",
+    description:
+      "Brief me before a run: the planned session and its targets, how recovered I am, one caution and one cue.",
+    arguments: [
+      {
+        name: "date",
+        description: `Day to brief, YYYY-MM-DD, from today to ${MAX_BRIEFING_DAYS} days ahead (default: today)`,
+        required: false,
+      },
+    ],
+    build: (args, { today }) => {
+      const date = briefingDate(args.date, today);
+      const isToday = date === today;
+      return [
+        isToday
+          ? `Brief me before I head out. Today is ${today}.`
+          : `Brief me for my run on ${date}. Today is ${today}.`,
+        "",
+        "Steps:",
+        ...(isToday
+          ? [
+              "1. Call get-daily-brief: today's session with its steps, recovery, form, the last 3 days and the best time to run. It has these numbers, so call no other tool for them.",
+            ]
+          : [
+              `1. Call get-planned-workouts with oldest=${date} and newest=${date} for the session and its steps, get-daily-brief for my recovery and form as they are today, and get-run-conditions with date=${date} for the weather.`,
+            ]),
+        `2. Only when the session has reps: call list-activities with type="runs", oldest=${addDays(today, -56)} and limit=100 to find the last session with the same reps, and get-interval-analysis on it for the paces I ran. If there is none, say nothing about it.`,
+        "",
+        "Rules:",
+        "- With no session planned that day, say so. Do not invent one, and ask whether it is a race day, because races on the calendar are not read.",
+        "- When a target is only in the step text or the description, quote it. Do not work out a pace.",
+        "- If last night has not synced, say so. Do not give an older day's values as last night's.",
+        "- With no forecast, leave the weather out. Do not guess it.",
+        "- Suggest a change to the session if the facts call for one, but never edit the plan: I change it in the app that writes it. Suggest a route only if I ask.",
+        "",
+        "Finish in at most five short sentences: the session, its targets, how I come into it, one caution, and one cue to run by.",
+      ].join("\n");
+    },
+  },
+  {
+    name: "after-run-check-in",
+    title: "After-run check-in",
+    description:
+      "Log how a run felt: effort (RPE), feel, soreness or a niggle, read back in one sentence and written on one yes.",
+    arguments: [
+      {
+        name: "said",
+        description:
+          'How it felt, in your own words ("7 out of 10, felt strong, legs a bit sore")',
+        required: false,
+      },
+    ],
+    build: (args, { today }) =>
+      [
+        args.said
+          ? `Log how my run felt. I said: "${args.said}". Today is ${today}.`
+          : `Log how my run felt. Today is ${today}. Ask me how hard it was from 1 to 10, how I felt, and whether anything is sore, in one question.`,
+        "",
+        "Steps:",
+        `1. Find the run. If I named one ("yesterday's long run"), find it with list-activities (type="runs", with oldest and newest, or nameContains). Otherwise take the newest run (type="runs", limit=1), and only if it is from today. If it is not, today's run has not synced: say so, write no effort or feel, and log only the wellness scores.`,
+        `2. The day to log is the run's date, or ${today} when today's run has not synced. Call get-wellness with date set to that day for the scores and comments it has now. With a run, also call get-activity with its id for its RPE and feel now.`,
+        "3. Turn my words into values: rpe 1 to 10 (10 is the hardest), feel 1 to 5 (1 is the strongest, 5 the weakest), and the wellness scores 1 to 4 (1 is the best state). Leave out what I did not mention. Ask at most one question, and only when a word fits two values.",
+        "4. Read the whole change back in one sentence: the run's name and day, every value, and any value or score that it replaces. Then wait for one yes.",
+        '5. On that yes, make both writes: update-activity with rpe and feel, and update-wellness with date set to the same day, the scores, and a niggle as comments with commentsMode: "append". Skip a write that has nothing in it.',
+        "",
+        "Finish with one sentence that says what was logged. If one write failed or could not be confirmed, say which one landed, and read the data again before you send anything twice. If I mention pain, tell me to get it checked and name no diagnosis.",
+      ].join("\n"),
   },
   {
     name: "annotate-last-run",

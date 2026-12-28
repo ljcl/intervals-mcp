@@ -1,6 +1,6 @@
 ---
 name: fitness-and-racing
-description: Use for questions about whether to run hard today, a morning brief, today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
+description: Use for questions about whether to run hard today, a morning brief, today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the briefing before a workout, the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
 ---
 
 # Fitness, load and racing
@@ -155,6 +155,26 @@ For the weather of a finished run, use `get-running-summary`.
 
 ## Workflows
 
+### Briefing before a workout
+
+1. `get-daily-brief` for today's session with its steps, recovery, form and the
+   best time to run. For a later day, `get-planned-workouts` and
+   `get-run-conditions` for that day too.
+2. Only for a session with reps: `list-activities` for the last session with the
+   same reps, then `get-interval-analysis` on it for the paces that were run.
+
+- Keep it to a few sentences: the session, its targets, how the athlete comes
+  into it, one caution and one cue. For example: "6 x 1 km at threshold, 2
+  minutes easy between. Form is a little low, so start the first rep at the slow
+  end."
+- With no session planned, say so and do not invent one.
+- When a target is only in the text of the workout, quote it.
+- Name recovery that has not synced as missing. Leave out weather with no
+  forecast.
+- Suggest a route only when asked: route planning uses a daily quota.
+
+The `workout-briefing` prompt runs this sequence.
+
 ### Weekly review
 
 1. `get-training-load` for volume, trend, warnings, the weekly
@@ -163,7 +183,10 @@ For the weather of a finished run, use `get-running-summary`.
 3. `get-running-summary` on those runs (and `compare-activities` for two
    comparable runs).
 4. `list-gear` with `usageDays` for the same days: which shoes did the work.
-5. `view-cadence-trends` to explore cadence patterns.
+5. `get-planned-workouts` from the start of the review (at most 42 days in one
+   call) to 7 days after today: planned against done, and next week's sessions.
+   The focus points must fit those sessions.
+6. `view-cadence-trends` to explore cadence patterns.
 
 The `weekly-review` prompt runs this sequence.
 

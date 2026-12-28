@@ -24,7 +24,6 @@ import {
 import { WRITE_DESTRUCTIVE } from "./_annotations";
 import {
   confirmWrite,
-  DECLINED_WARNING,
   quoteForConfirmation,
   type WriteConfirmContext,
 } from "./_confirm";
@@ -54,7 +53,7 @@ Notes:
   fail and write nothing.
 - With commentsMode "replace", a host that supports elicitation asks the
   athlete to confirm the old and new comments before any are dropped. A
-  decline writes nothing; do not resend unless the athlete asks.
+  decline or no answer writes nothing; the result says which.
 - It reads the day fresh, sends only the fields that differ in one PUT
   (never retried), then re-reads and echoes before and after values. Device
   fields (HRV, resting HR, sleep time, weight) are never sent.
@@ -181,7 +180,6 @@ function toOutput(
   };
 }
 
-/** The warning a declined confirmation leaves (#417). */
 /** The confirmation's text: the comments lost, their replacement, and the
  * scores the same write changes. */
 function replaceMessage(
@@ -319,14 +317,14 @@ export const updateWellnessTool = {
         if (confirmation.status === "ask") {
           return { content: [], inputRequired: confirmation.result };
         }
-        if (confirmation.status === "declined") {
-          const structured = toOutput(date, before, [], [DECLINED_WARNING]);
+        if ("warning" in confirmation) {
+          const structured = toOutput(date, before, [], [confirmation.warning]);
           warnOnSchemaDrift(name, WellnessWriteOutputSchema, structured);
           return {
             content: [
               {
                 type: "text" as const,
-                text: `Wellness for ${date} was not updated: ${DECLINED_WARNING} Do not send it again unless the athlete asks.`,
+                text: `Wellness for ${date} was not updated: ${confirmation.warning} ${confirmation.advice}`,
               },
             ],
             structuredContent: structured,

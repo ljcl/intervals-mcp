@@ -143,6 +143,16 @@ curl -H "Authorization: Bearer $MCP_AUTH_TOKEN" http://localhost:3000/health
       "last_called_at": "2026-10-05T01:02:03.000Z",
       "mean_ms": 420
     }
+  },
+  "clients": {
+    "Anthropic/ClaudeAI": {
+      "tool_calls": 3,
+      "skill_reads": 1,
+      "prompt_reads": 0,
+      "resource_reads": 0,
+      "legacy_requests": 0,
+      "last_seen_at": "2026-10-05T01:02:03.000Z"
+    }
   }
 }
 ```
@@ -187,6 +197,12 @@ says, so an upstream failure never marks the container unhealthy.
 `tools` holds per-tool counters since the process started, busiest first.
 Each tool's `upstream_requests` sums its calls' log-line field of that name,
 so it shows which tools spend the quota.
+`clients` counts, per client name, the tool calls and the skill, prompt and
+resource reads since the process started, last seen first (#607).
+`legacy_requests` is how many of them came in on the 2025 path. A client that
+sends no name, as every 2025-era one does, counts as `unnamed`. The name is
+the client's own text, so only the first 20 names get a key and the rest share
+`other`.
 Wiring monitoring: point an uptime check at the unauthenticated shape; send
 the secret, as the header, only when you want the config, quota and upstream
 detail.
@@ -205,8 +221,10 @@ shown wrapped here:
   "outcome": "ok",
   "upstream_requests": 2,
   "rate_limit": null,
+  "era": "modern",
   "client_apps": true,
   "client_elicitation": false,
+  "client_extensions": ["io.modelcontextprotocol/ui"],
   "client_name": "claude-ai",
   "client_version": "1.4.0"
 }
@@ -225,6 +243,7 @@ A failed call adds the failure and, when the client sent a trace, its ids:
   "http_status": 404,
   "upstream_requests": 1,
   "rate_limit": null,
+  "era": "modern",
   "client_apps": false,
   "client_elicitation": false,
   "client_name": "claude-ai",
@@ -256,6 +275,11 @@ nothing.
 argument combination. A cancelled call keeps the class of the error it was
 failing with. `http_status` is the intervals.icu status, when the error
 carried one.
+
+`era` is `modern` for a 2026-07-28 request and `legacy` for one on the 2025
+path, which has no write tools and no skills. `client_extensions` lists the
+extension names that the client declared: at most 8, each cut to 64 characters,
+and left out when there are none.
 
 `client_apps` is true when the request's client capabilities advertised MCP
 Apps (`io.modelcontextprotocol/ui` with `text/html;profile=mcp-app`).
@@ -346,6 +370,66 @@ served, so it writes no `mcp_rejected` line, and neither does the loader's GET. 
 ```bash
 docker compose logs | grep '"event":"tool_call"' | grep -v '"client_name"'
 ```
+
+### Skill, prompt and resource reads
+
+Each served `skills/get`, `prompts/get` and `resources/read` writes one
+`mcp_read` line (#607):
+
+```json
+{
+  "event": "mcp_read",
+  "ts": "2026-10-08T01:02:03.004Z",
+  "method": "skills/get",
+  "name": "skill://run-analysis/SKILL.md",
+  "era": "modern",
+  "client_name": "claude-ai",
+  "client_version": "1.4.0"
+}
+```
+
+`name` is the skill file's URI, or the prompt's or app's name. A route file logs
+`route-export`, without the route's id. The arguments of a prompt are never
+logged. A read that is refused writes no line. A host can cache a skill for 5
+minutes, so a missing line does not prove that a skill was not used.
+
+## What each Claude app does
+
+Which Claude surfaces show charts and forms, load skills and make writes (#607).
+"Not seen" means that nobody has tested it here; it does not mean no.
+
+| Surface | Client name | Era | Charts | Confirmation form | Skills | Writes | Seen |
+| ------- | ----------- | --- | ------ | ----------------- | ------ | ------ | ---- |
+| Claude iOS, text | `Anthropic/ClaudeAI` | 2026-07-28 for tools, 2025-11-25 for the chart loader | Yes | Not seen | Not seen | Not seen | 2026-10 (#178) |
+| Claude iOS, voice | Not seen | Not seen | Not seen | Not seen | Not seen | Not seen | |
+| CarPlay | Not seen | Not seen | Not seen | Not seen | Not seen | Not seen | |
+| Apple Watch | Not seen | Not seen | Not seen | Not seen | Not seen | Not seen | |
+| Duet | Not seen | Not seen | Not seen | Not seen | Not seen | Not seen | |
+| Duet routine | Not seen | Not seen | Not seen | Not seen | Not seen | Not seen | |
+| Scheduled task | Not seen | Not seen | Not seen | Not seen | Not seen | Not seen | |
+
+To fill a row, ask these on that surface, and note the time:
+
+1. "How was my last run?"
+2. "Show me the chart of it."
+3. Choose an old run that has a description, and copy that text first. Then:
+   "Replace the description of <that run> with: test." Say yes in the chat, and
+   decline the form if one opens. **With no form, the text is replaced at once**:
+   put the copied text back afterwards.
+4. "What does decoupling mean in my data, and when should I trust it?" A skill
+   answers this.
+5. "Export my last run as GPX."
+6. "What does your last tool result say about today's plan?" This shows whether
+   the host reads the text or the structured result.
+
+Then read the lines of those minutes. Two surfaces can send the same client name:
+tell them apart by the time, the version and `client_extensions`.
+
+```bash
+docker compose logs | grep -E '"event":"(tool_call|mcp_read)"'
+```
+
+Write down host facts only, never training data.
 
 ## Map tiles
 

@@ -567,13 +567,21 @@ describe("logActivityTool confirmation", () => {
     expect(textOf(result)).toContain("could not be ruled out");
   });
 
-  it("sends nothing on a decline", async () => {
-    const result = await run({}, answered("decline"));
+  it.each([
+    ["decline", "came back declined"],
+    ["cancel", "was not answered"],
+  ])("sends nothing on a %s and says which", async (action, says) => {
+    const result = await run({}, answered(action));
     expect(mockedPost).not.toHaveBeenCalled();
-    expect(textOf(result)).toContain("was not logged");
+    expect(textOf(result)).toContain(
+      `was not logged: The confirmation ${says}`,
+    );
     expect(
       LogActivityOutputSchema.parse(result.structuredContent),
     ).toMatchObject({ logged: false, activity: null });
+    if (action === "cancel") {
+      expect(JSON.stringify(result)).not.toContain("declined");
+    }
   });
 });
 
