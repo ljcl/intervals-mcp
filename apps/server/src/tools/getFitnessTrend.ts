@@ -367,7 +367,7 @@ export const getFitnessTrendTool = {
           (day) => day.date === (plannedLoadsAfter ?? calendarPlanEnd?.date),
         );
         if (planEnd) {
-          output += `  ${(plannedLoadsAfter ? loaded.plannedLoadsAfterCertain : calendarPlanEnd?.certain) ? "Last planned day" : "Last day with a planned load"} (${planEnd.date}): CTL ${planEnd.ctl}, TSB ${formatSigned(planEnd.tsb)}\n`;
+          output += `  ${(plannedLoadsAfter ? loaded.plannedLoadsAfterCertain : calendarPlanEnd?.certain) ? "Last planned day" : `Last day with a planned load${parts.filter((p) => p.source === "calendar").length > 1 ? " before a gap" : ""}`} (${planEnd.date}): CTL ${planEnd.ctl}, TSB ${formatSigned(planEnd.tsb)}\n`;
         }
         const last = projection[projection.length - 1];
         if (last) {

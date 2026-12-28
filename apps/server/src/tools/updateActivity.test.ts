@@ -1133,7 +1133,7 @@ describe("updateActivityTool race and tags (#616)", () => {
     );
     const asked = JSON.stringify(result);
     expect(asked).toContain("Race: yes");
-    expect(asked).toContain("Tags: club, 10k");
+    expect(asked).toContain("Tags: club, 10k (now: club)");
     expect(mockedPut).not.toHaveBeenCalled();
   });
 

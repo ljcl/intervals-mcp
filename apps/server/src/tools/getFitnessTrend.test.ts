@@ -2009,6 +2009,13 @@ describe("get-fitness-trend plannedLoads after the calendar plan (#618)", () => 
     );
   });
 
+  it("says when there is no fitness to start plannedLoads from", async () => {
+    const { notes } = await project(rows(8, []).slice(1), {
+      plannedLoads: [load(8, 50)],
+    });
+    expect(notes).toContain("plannedLoads could not be applied");
+  });
+
   it("does not credit the calendar for form that plannedLoads give", async () => {
     // The first synced workout is more than 14 days away: no calendar part.
     const wellness = rows(20, [17]).map((row, i) =>
@@ -2047,6 +2054,20 @@ describe("get-fitness-trend plannedLoads after the calendar plan (#618)", () => 
     const empty = await project(rows(8, []), { plannedLoads: [load(8, 20)] });
     expect(empty.notes).toContain("No projected day has a load");
     expect(empty.notes).not.toContain("has no planned workouts");
+    // A load after a long gap is not hidden by the hedged wording.
+    mockedPlannedWorkouts.mockRejectedValueOnce(new Error("offline"));
+    const gap = await project(rows(26, [1, 5, 25]), {
+      plannedLoads: [load(10, 20), load(26, 20)],
+    });
+    expect(gap.notes).toContain(
+      `loads up to ${inDays(5)}, then none until ${inDays(25)}`,
+    );
+    expect(gap.text).toContain("Last day with a planned load before a gap");
+    mockedPlannedWorkouts.mockRejectedValueOnce(new Error("offline"));
+    const lateOnly = await project(rows(22, [20]), {
+      plannedLoads: [load(5, 20), load(22, 20)],
+    });
+    expect(lateOnly.notes).toContain(`No projected day before ${inDays(20)}`);
   });
 
   it("stays the calendar's projection when its race load is the only entry", async () => {

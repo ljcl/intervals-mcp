@@ -196,10 +196,12 @@ export function continueWithPlannedLoads(input: {
     handover === null
       ? input.certain
         ? "The intervals.icu calendar has no planned workouts at the start of the projection."
-        : "No projected day has a load on the calendar."
+        : `No projected day${later[0] ? ` before ${later[0].date}` : ""} has a load on the calendar.`
       : input.certain
         ? `The intervals.icu calendar has planned workouts up to ${handover}.`
-        : `The last day with a load on the calendar is ${handover}.`;
+        : later[0]
+          ? `The calendar has loads up to ${handover}, then none until ${later[0].date}.`
+          : `The last day with a load on the calendar is ${handover}.`;
   warnings.push(
     `${plan} The days ${from}to ${lastProjected} are an estimate: they follow plannedLoads, each read as running load, and a day with no entry is rest${later.length > 0 ? `, except for the calendar's own load on ${later.map((day) => day.date).join(", ")}` : ""}.`,
   );

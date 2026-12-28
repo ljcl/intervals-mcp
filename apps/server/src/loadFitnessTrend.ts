@@ -409,6 +409,12 @@ export async function loadFitnessTrend(
       }
       if (!labelled) {
         warnings.push(...coveredLoadsWarnings(usableLoads.filter(isIgnored)));
+        // Without a CTL/ATL to start from, the other entries are lost too.
+        if (!usableLoads.every(isIgnored)) {
+          warnings.push(
+            "plannedLoads could not be applied: the window has no recorded CTL/ATL to start from. Use a larger days value.",
+          );
+        }
       }
       // A race with no load on the calendar can have one in plannedLoads.
       const loaded = new Set(

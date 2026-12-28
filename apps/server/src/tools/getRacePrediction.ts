@@ -310,7 +310,7 @@ function courseText(
     if (climbsLeftOut > 0)
       out += `  ${climbsLeftOut} smaller climb${climbsLeftOut === 1 ? "" : "s"} not listed\n`;
   } else if (course.climb_m >= MAIN_CLIMB_MIN_GAIN_M) {
-    out += `\nNo main climb: none has ${MAIN_CLIMB_MIN_GAIN_M} m of gain over ${CLIMB_MIN_LENGTH_M} m or more at ${CLIMB_MIN_GRADE_PCT}% or steeper. The climb of each km is in the table.\n`;
+    out += `\nNo main climb: none has ${MAIN_CLIMB_MIN_GAIN_M} m of gain over ${CLIMB_MIN_LENGTH_M} m or more at an average of ${CLIMB_MIN_GRADE_PCT}% or more. The climb of each km is in the table.\n`;
   }
   return out;
 }

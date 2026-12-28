@@ -57,6 +57,18 @@ describe("planningFactor", () => {
 });
 
 describe("buildRaceCourse", () => {
+  it("keeps a stepped climb whole", () => {
+    const steps = Array.from({ length: 10 }, (): [number, number][] => [
+      [300, 3],
+      [200, 1.5],
+    ]).flat();
+    const { climbs } = buildRaceCourse([
+      section([[2000, 0], ...steps, [3000, 0]]),
+    ]);
+    expect(climbs).toHaveLength(1);
+    expect(climbs[0]!.gainM).toBeGreaterThan(115);
+  });
+
   it("lists a steep climb that a long false flat follows", () => {
     const { climbs } = buildRaceCourse([
       section([

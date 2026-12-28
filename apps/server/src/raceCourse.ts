@@ -175,15 +175,18 @@ export function buildRaceCourse(sections: CourseSection[]): RaceCourse {
     descentM: relief(down, from, to),
   });
 
-  // A false flat after a climb ends it: with it, the average can fall under
-  // the minimum, and the steepest climb of the course would not be listed.
-  const main = detectSustained(
+  // A long false flat after a climb can pull its average under the minimum, so
+  // that neither is found. A second pass, which ends a climb where the ground
+  // turns gentle, adds the climbs that the first one lost.
+  const whole = detectSustained(grades, distance, altitude, 1);
+  const lost = detectSustained(
     grades,
     distance,
     altitude,
     1,
     CLIMB_MIN_GRADE_PCT,
-  )
+  ).filter((c) => !whole.some((w) => c.start < w.end && w.start < c.end));
+  const main = [...whole, ...lost]
     .map(({ start, end }) => {
       const startM = distance[start]!;
       const endM = distance[end]!;

@@ -264,7 +264,10 @@ async function withGearNames(
 
 /** The warning a declined confirmation leaves (#417). */
 /** The other fields a confirmed replace also writes, one line each. */
-function otherChangeLines(patch: IntervalsActivityUpdate): string[] {
+function otherChangeLines(
+  before: IntervalsActivity,
+  patch: IntervalsActivityUpdate,
+): string[] {
   const lines: string[] = [];
   if (patch.name !== undefined) lines.push(`Name: "${patch.name}"`);
   if (patch.gear !== undefined) lines.push(`Gear: ${patch.gear.id}`);
@@ -273,7 +276,9 @@ function otherChangeLines(patch: IntervalsActivityUpdate): string[] {
   if (patch.race !== undefined)
     lines.push(`Race: ${patch.race ? "yes" : "no"}`);
   if (patch.tags !== undefined)
-    lines.push(`Tags: ${tagsText(patch.tags) ?? "none"}`);
+    lines.push(
+      `Tags: ${tagsText(patch.tags) ?? "none"} (now: ${tagsText(before.tags ?? []) ?? "none"})`,
+    );
   return lines;
 }
 
@@ -284,7 +289,7 @@ function replaceMessage(
   before: IntervalsActivity,
   patch: IntervalsActivityUpdate,
 ): string {
-  const others = otherChangeLines(patch);
+  const others = otherChangeLines(before, patch);
   return [
     `Replace the description of activity ${id} ("${before.name ?? id}")? The current description will be removed.`,
     `Current description:\n${quoteForConfirmation(before.description)}`,

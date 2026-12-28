@@ -1831,8 +1831,7 @@ and the result warns when it made that reading.
 `course` (#617; needs `raceDistance`) is a stored route's id (its latest version)
 or a past activity's id, and adds `target.course`: km splits at an even effort
 over the hills, with the climb and descent of each km, the main climbs (10 m of
-gain or more over at least 200 m at 2% or steeper, the eight highest; gentler
-ground after a climb ends it) with the seconds to allow for each, and
+gain or more over at least 200 m at an average of 2% or more, the eight highest) with the seconds to allow for each, and
 `cost_seconds`, what the hills add against a flat course. The table ends on the
 goal or predicted time. A prediction knows no course, so the text gives the cost
 as an estimate to add; a goal is read as a time for this course, so the result
