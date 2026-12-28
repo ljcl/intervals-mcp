@@ -66,7 +66,7 @@ Notes:
   warning.
 - The altitude is intervals.icu's corrected elevation when the activity has
   elevation correction on, else the recorded (barometric) altitude. It is
-  also the recorded one when the two gains are far apart; elevation_source
+  also the recorded one when the two are far apart; elevation_source
   and elevation_note say which and why. elevationSource "both" adds elevation_comparison, each source's
   climbs, and warns when the sources disagree.
 - With no elevation data (no grade, no real altitude samples), it returns

@@ -49,8 +49,8 @@ import {
 import { thinIndices } from "./routeGeometry";
 
 /** Goes up when what a stored track holds changes, so the fill reads every
- * run again: 3 is the altitude and GAP of #682's elevation choice. */
-const FORMAT = 3;
+ * run again: 4 is the altitude and GAP of #692's elevation choice. */
+const FORMAT = 4;
 const INDEX_FILE = "index.json";
 const TRACK_ID_RE = /^[A-Za-z0-9]{1,32}$/;
 

@@ -14,6 +14,7 @@ import {
   activityGainSource,
   type ElevationSource,
   mixedElevationNote,
+  stretchPhrase,
 } from "../elevationSource";
 import { formatDuration, formatSigned, round } from "../formatters";
 import {
@@ -318,7 +319,7 @@ function kmComparisonOf(
     ),
     ...[a, b].map(({ elevationApart: apart }, i) =>
       apart
-        ? `Activity ${i + 1}'s per-km table uses the recorded altitude (${apart.recorded} m of climb). Its elevation gain, GAP and efficiency outside the table are intervals.icu's, from the corrected elevation (${apart.corrected} m), so trust the table over them.`
+        ? `Activity ${i + 1}'s per-km table uses the recorded altitude (${apart.recorded} m of climb). Its elevation gain, GAP and efficiency outside the table are intervals.icu's, from the corrected elevation (${apart.corrected} m)${apart.step ? `, and the two are too far apart ${stretchPhrase(apart.step)}` : ""}, so trust the table over them.`
         : null,
     ),
     comparison.basis === "gap" &&

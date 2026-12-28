@@ -676,6 +676,9 @@ A background job fills it, at startup and then hourly:
 - It stops at a rate limit, for an hour or the server's `Retry-After` if that
   is longer. It also stops for the UTC day once this process has sent 2,500
   requests, half of the draft daily limit.
+- A release that changes what a stored track holds (`FORMAT` in
+  `trackStore.ts`) makes it read every run again. Until that is done, the
+  history is shorter, and results say so.
 - A restart carries on with the runs that are left. Until the first fill is
   done, results say how far back the history goes.
 - When the directory cannot be read or written, the pass stops before it asks
