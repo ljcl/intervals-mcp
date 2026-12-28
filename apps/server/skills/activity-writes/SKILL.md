@@ -1,6 +1,6 @@
 ---
 name: activity-writes
-description: Use before you change the athlete's intervals.icu data with log-activity, update-activity, update-wellness or update-gear. Covers adding a run the watch missed, renaming or annotating a run, setting its gear, RPE or feel, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
+description: Use before you change the athlete's intervals.icu data with log-activity, update-activity, update-wellness or update-gear. Covers adding a run the watch missed, renaming or annotating a run, setting its gear, RPE or feel, marking it as a race, tagging it, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
 ---
 
 # Changing the athlete's intervals.icu data
@@ -10,7 +10,7 @@ Four tools write to intervals.icu:
 | Tool | Changes | Key inputs |
 | --- | --- | --- |
 | `log-activity` | Adds one completed run that intervals.icu does not have ("my watch died, add yesterday's run") | `date`, `startTime`, `distanceKm`, `movingTimeSec`, `type`, `name`, `description`, `rpe`, `feel` |
-| `update-activity` | One activity's name, description, gear, RPE (1 to 10) or feel (1 to 5) | `id`, `name`, `description`, `descriptionMode`, `gearId`, `rpe`, `feel` |
+| `update-activity` | One activity's name, description, gear, RPE (1 to 10), feel (1 to 5), race mark or tags ("that was a race, mark it") | `id`, `name`, `description`, `descriptionMode`, `gearId`, `rpe`, `feel`, `race`, `addTags`, `removeTags` |
 | `update-wellness` | One day's soreness, fatigue, stress, mood, motivation, injury, sleep quality and comments ("log today: legs sore, left calf tight") | `date`, `soreness`, `fatigue`, `stress`, `mood`, `motivation`, `injury`, `sleepQuality`, `comments`, `commentsMode` |
 | `update-gear` | One gear item: retire it, put it back in use, add a distance reminder or reset one ("remind me at 700 km on the new pair; retire the old ones") | `gearId`, one of `retired`, `addReminderKm` (+ `reminderName`), `resetReminderId` |
 
@@ -100,6 +100,16 @@ logged run can take a minute to show in `list-activities`, so check twice.
   `list-gear`. intervals.icu ignores a request to set no gear.
 - `rpe` is 1 (easiest) to 10 (hardest). `feel` is 1 ("Strong") to 5 (the
   weakest feeling).
+- **Marking a race:** `race: true` makes `get-race-prediction` count the run
+  twice, and `get-best-efforts` and `get-running-recap` name it as a race. A run
+  from a watch has no mark. Offer it when the athlete or the name of the run
+  says that it was a race. Never set it without a yes: a training run marked as
+  a race makes the predictions wrong. `race: false` removes the mark.
+- **Tags:** `addTags` and `removeTags` keep every other tag. Spell a tag as
+  `list-activities` shows it, because case counts. Find the runs of a tag with
+  `list-activities` and `search: "#tag"`.
+- If the reply says that intervals.icu analysed the activity again, tell the
+  athlete which numbers changed.
 
 ## update-wellness
 

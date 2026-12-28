@@ -55,8 +55,15 @@ export interface FitnessTrendToolArgs {
   projectDays?: number;
   /** Project from the plan on the intervals.icu calendar instead of rest. */
   calendarPlan?: boolean;
+  /** The athlete's own future loads; after the calendar plan when both are set. */
+  plannedLoads?: PlannedLoad[];
   targetDate?: string;
   targetTsb?: number;
+}
+
+export interface PlannedLoad {
+  date: string;
+  load: number;
 }
 
 /**
@@ -67,8 +74,10 @@ export interface FitnessTrendBaseArgs {
   days: number;
   /** The window's last day, for a past block; omitted, the window ends today. */
   newest?: string;
-  projectDays: number;
+  /** Omitted with `plannedLoads`: the server then runs to their latest date. */
+  projectDays?: number;
   calendarPlan?: boolean;
+  plannedLoads?: PlannedLoad[];
   targetDate?: string;
   targetTsb?: number;
 }
@@ -88,6 +97,13 @@ export interface CalendarPlanEnd {
   laterRest?: { after: string; until: string | null }[];
 }
 
+/** Where a projected day's load is from; absent in older payloads. */
+export type LoadSource = "calendar" | "plannedLoads" | "rest";
+
+export interface ProjectedDay extends TrendDay {
+  loadSource?: LoadSource;
+}
+
 /** Response from the get-fitness-trend-data tool. */
 export interface FitnessTrendData {
   /** Lookback window in days. */
@@ -95,7 +111,7 @@ export interface FitnessTrendData {
   /** Recorded days, oldest first. */
   series: TrendDay[];
   /** Past the last recorded day: zero-load decay, or the calendar plan (see `projectionSource`). */
-  projection: TrendDay[];
+  projection: ProjectedDay[];
   /**
    * `"intervals.icu calendar"` when `projection` is intervals.icu's own from
    * the planned workouts on the calendar; null or absent for a rest projection.
@@ -111,6 +127,13 @@ export interface FitnessTrendData {
    * `tsbPositiveDate` is then null.
    */
   restPositiveDate?: string | null;
+  /**
+   * Last day of the calendar plan when `plannedLoads` carry on after it
+   * (#618). Null or absent otherwise.
+   */
+  plannedLoadsAfter?: string | null;
+  /** The part of the projection `tsbPositiveDate` is in. Absent in older payloads. */
+  tsbPositiveSource?: LoadSource | null;
   /** Solved taper, when the caller named a target date. */
   taper: TaperPlan | null;
   current: TrendDay | null;

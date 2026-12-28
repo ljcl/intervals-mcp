@@ -4,10 +4,13 @@ import {
   isPastWindow,
   isPlanned,
   isPositiveToday,
+  loadsAfterDate,
   planDays,
   planEndDoubt,
+  positivePart,
   projectionLabel,
   restAfterDate,
+  restAfterLoads,
   restUntilDate,
 } from "./normalize";
 import { type FitnessTrendData } from "./types";
@@ -51,14 +54,21 @@ export function buildFitnessTrendContextSummary(
     const planEnd = plan.find((day) => day.date === restAfter);
     // Form on the last planned day is where the plan leads; the rest of the
     // line is not (#579).
-    const span = planEnd
-      ? `Calendar plan projection to ${planEnd.date}${planEndDoubt(data)}, at form ${formatSignedTsb(planEnd.tsb)}, then rest ${restUntil ? `until the next planned day, ${restUntil}${finalRest ? `, and again after ${finalRest}` : ""}; it ends on ${landing.date}` : `to ${landing.date}`}`
-      : `${projectionLabel(data)} to ${landing.date}`;
+    const loadsAfter = plan.find((day) => day.date === loadsAfterDate(data));
+    const lastLoad = restAfterLoads(data);
+    const toEnd = lastLoad
+      ? `to ${lastLoad}, then rest to ${landing.date}`
+      : `to ${landing.date}`;
+    const span = loadsAfter
+      ? `Calendar plan projection to ${loadsAfter.date}, at form ${formatSignedTsb(loadsAfter.tsb)}, then the planned loads (an estimate) ${toEnd}`
+      : planEnd
+        ? `Calendar plan projection to ${planEnd.date}${planEndDoubt(data)}, at form ${formatSignedTsb(planEnd.tsb)}, then rest ${restUntil ? `until the next planned day, ${restUntil}${finalRest ? `, and again after ${finalRest}` : ""}; it ends on ${landing.date}` : `to ${landing.date}`}`
+        : `${projectionLabel(data)} ${toEnd}`;
     parts.push(
       isPositiveToday(data)
         ? `${span}; form is already positive today (${data.tsbPositiveDate}).`
         : data.tsbPositiveDate
-          ? `${span}; form turns positive on ${data.tsbPositiveDate}.`
+          ? `${span}; form turns positive on ${data.tsbPositiveDate}${positivePart(data)}.`
           : data.restPositiveDate
             ? `${span}; form turns positive on ${data.restPositiveDate}, only by resting.`
             : `${span}, reaching form ${formatSignedTsb(landing.tsb)}.`,

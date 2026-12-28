@@ -829,6 +829,11 @@ export function buildSplits(
   distanceMeters: number,
   unit: SplitUnit = "km",
   negativeSplitPct = 0,
+  /**
+   * Share (0-1) of the total time spent by a distance, for a pace that
+   * follows the course (`raceCourse.ts`); default even or negative pacing.
+   */
+  shareAt?: (meters: number) => number,
 ): SplitPlan {
   const unitMeters = 1000;
   const splits: Split[] = [];
@@ -842,12 +847,14 @@ export function buildSplits(
       index += 1;
       const cumulativeMeters = Math.min(covered + unitMeters, distanceMeters);
       const segmentMeters = cumulativeMeters - covered;
-      const cumulativeSeconds = cumulativeSecondsAt(
-        cumulativeMeters,
-        totalSeconds,
-        distanceMeters,
-        negativeSplitPct,
-      );
+      const cumulativeSeconds = shareAt
+        ? totalSeconds * shareAt(cumulativeMeters)
+        : cumulativeSecondsAt(
+            cumulativeMeters,
+            totalSeconds,
+            distanceMeters,
+            negativeSplitPct,
+          );
       const splitSeconds = cumulativeSeconds - previousCumulative;
       splits.push({
         index,

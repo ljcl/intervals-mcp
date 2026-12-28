@@ -1,8 +1,17 @@
 import { z } from "zod";
 import { getTimeZone } from "../config";
 import { formatDuration, round } from "../formatters";
+import { CLIMB_MIN_GRADE_PCT, CLIMB_MIN_LENGTH_M } from "../hillAnalysis";
 import { getAthletePaceCurves } from "../intervalsClient";
+import { type LoadedRaceCourse, loadRaceCourse } from "../loadRaceCourse";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
+import {
+  COURSE_GRADE_MODEL,
+  courseLengthWarning,
+  courseMismatch,
+  courseTimes,
+  MAIN_CLIMB_MIN_GAIN_M,
+} from "../raceCourse";
 import {
   buildSplits,
   type CriticalSpeedModel,
@@ -31,7 +40,9 @@ import {
 import { todayLocal } from "../utils/localDate";
 import { formatPaceSeconds } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { toolErrorText } from "./_errors";
+import { prefixedErrorText, toolErrorText } from "./_errors";
+import { courseIdInput } from "./_ids";
+import { routeErrorResult } from "./_storedRoutes";
 import { RacePredictionOutputSchema, warnOnSchemaDrift } from "./outputs";
 
 const name = "get-race-prediction";
@@ -40,8 +51,10 @@ const description = `
 Predicts race times at 5km, 10km, half marathon and marathon (plus the race
 you name) from intervals.icu's pace curves, and builds even and
 negative-split km tables for that race, paced to the prediction or to your
-goal time. Use it for "what could I run?" or "is my goal realistic, and what
-are my splits?".
+goal time. Give a course (a stored route or a past run on it) for splits that
+follow its hills at an even effort, and its main climbs. Use it for "what
+could I run?", "is my goal realistic, and what are my splits?" or "how do I
+pace this hilly race?".
 
 For recorded best times, use get-best-efforts.
 
@@ -52,6 +65,8 @@ Notes:
 - Each prediction carries a confidence grade, the effort that drives it and
   the spread across runs. It is an extrapolation, and assumes training
   suited to the distance.
+- The prediction knows no course. With one, the result gives the hills'
+  estimated cost in seconds: add it to a prediction; a goal includes it.
 - intervals.icu's own critical-speed model is shown alongside, from the 90d
   curve (else all). It is stated as valid for about 3 to 60 minutes;
   predictions outside that are flagged, not hidden.
@@ -59,22 +74,32 @@ Notes:
 
 /** ISO date-time-agnostic goal time input, still free text so runners can
  * write it however they naturally would ("1:45:00", "45:30", "1h45m"). */
-const inputSchema = z.object({
-  raceDistance: z
-    .enum(
-      Object.keys(RACE_DISTANCES) as [RaceDistanceName, ...RaceDistanceName[]],
-    )
-    .optional()
-    .describe(
-      "The race being planned. Supply it to get a km split table; omit for predictions only.",
-    ),
-  goalTime: z
-    .string()
-    .optional()
-    .describe(
-      "Pace the splits to this target instead of the prediction ('1:45:00', '45:30', '1h45m'). A two-part time is M:SS, or H:MM if that would beat world-record pace ('1:45' for a half marathon). Needs raceDistance.",
-    ),
-});
+const inputSchema = z
+  .object({
+    raceDistance: z
+      .enum(
+        Object.keys(RACE_DISTANCES) as [
+          RaceDistanceName,
+          ...RaceDistanceName[],
+        ],
+      )
+      .optional()
+      .describe(
+        "The race being planned. Supply it to get a km split table; omit for predictions only.",
+      ),
+    goalTime: z
+      .string()
+      .optional()
+      .describe(
+        "Pace the splits to this target instead of the prediction ('1:45:00', '45:30', '1h45m'). A two-part time is M:SS, or H:MM if that would beat world-record pace ('1:45' for a half marathon). Needs raceDistance.",
+      ),
+    course: courseIdInput(
+      "The race's course, for km splits that follow its hills: a stored route's route_id (from stitch-route or suggest-run-route), or a past run on the course. Needs raceDistance.",
+    ).optional(),
+  })
+  .refine(({ course, raceDistance }) => !course || raceDistance, {
+    message: "course needs raceDistance: the race run on it.",
+  });
 
 type GetRacePredictionInput = z.infer<typeof inputSchema>;
 
@@ -182,6 +207,115 @@ const serializeSplitPlan = (plan: SplitPlan) => ({
 });
 
 /**
+ * The course's own splits, main climbs and cost for a race of `raceMeters`
+ * in `totalSeconds`, with the text's rows. The table has the shape of the
+ * even one, and on a flat course its numbers.
+ */
+function coursePlan(
+  loaded: LoadedRaceCourse,
+  raceMeters: number,
+  totalSeconds: number,
+  isGoal: boolean,
+) {
+  const { course } = loaded;
+  const times = courseTimes(course, raceMeters, totalSeconds, isGoal);
+  const plan = buildSplits(totalSeconds, raceMeters, "km", 0, times.shareAt);
+  const relief = plan.splits.map((split) => {
+    const { climbM, descentM } = times.reliefBetween(
+      split.cumulativeMeters - split.segmentMeters,
+      split.cumulativeMeters,
+    );
+    return { climb_m: Math.round(climbM), descent_m: Math.round(descentM) };
+  });
+  const flat = times.flatEquivalentSeconds;
+  return {
+    plan,
+    result: {
+      type: loaded.type,
+      id: loaded.id,
+      version: loaded.version,
+      name: loaded.name,
+      distance_m: Math.round(course.lengthM),
+      distance_difference_m: Math.round(course.lengthM - raceMeters),
+      climb_m: Math.round(course.climbM),
+      descent_m: Math.round(course.descentM),
+      elevation_source: loaded.elevationSource,
+      grade_model: COURSE_GRADE_MODEL,
+      cost_seconds: Math.round(times.costSeconds),
+      flat_equivalent_seconds: flat === null ? null : Math.round(flat),
+      splits: serializeSplitPlan(plan).splits.map((split, i) => ({
+        ...split,
+        ...relief[i]!,
+      })),
+      climbs: times.climbs.map((climb) => ({
+        from_km: round(climb.fromKm, 2),
+        to_km: round(climb.toKm, 2),
+        gain_m: Math.round(climb.gainM),
+        avg_grade_pct: round(climb.avgGradePct, 1),
+        extra_seconds: Math.round(climb.extraSeconds),
+      })),
+    },
+  };
+}
+
+type CourseResult = ReturnType<typeof coursePlan>["result"];
+
+const ELEVATION_TEXT: Record<string, string> = {
+  corrected: "corrected elevation",
+  barometric: "recorded altitude",
+  recorded: "recorded altitude",
+  elevation_model: "elevation model",
+  "elevation_model+recorded": "elevation model and recorded altitude",
+};
+
+/** The course part of the text: what it is, what it costs, its splits and climbs. */
+function courseText(
+  course: CourseResult,
+  plan: SplitPlan,
+  climbsLeftOut: number,
+): string {
+  const km = (meters: number) => (meters / 1000).toFixed(2);
+  const diff = course.distance_difference_m;
+  const version = course.version === null ? "" : ` v${course.version}`;
+  const elevation = course.elevation_source
+    ? ELEVATION_TEXT[course.elevation_source]
+    : "no altitude";
+  let out = `\nCourse splits at an even effort - ${course.name} (${course.type} ${course.id}${version})\n`;
+  out += `  ${km(course.distance_m)} km, ${course.climb_m} m up, ${course.descent_m} m down (${elevation}); grade model: ${course.grade_model}\n`;
+  if (diff !== 0) {
+    out += `  The course is ${Math.abs(diff)} m ${diff > 0 ? "longer" : "shorter"} than the race distance, so the table is scaled to the race.\n`;
+  }
+  const cost = course.cost_seconds;
+  const size = formatRaceTime(Math.abs(cost));
+  if (course.flat_equivalent_seconds !== null) {
+    out += `  Estimated effect of the hills: ${size} ${cost < 0 ? "faster" : "slower"} than flat at the same effort. Your goal here takes the effort of a flat ${formatRaceTime(course.flat_equivalent_seconds)}.\n`;
+  } else {
+    out += `  The prediction does not know the course. The hills are estimated to make it ${size} ${cost < 0 ? "faster" : "slower"} than that at the same effort; the table below ends on the prediction itself. To race by it, call again with goalTime set to the prediction plus the hills.\n`;
+  }
+  out += `${" ".repeat(11)}split cumulative    pace  climb descent\n`;
+  plan.splits.forEach((split, i) => {
+    const row = course.splits[i]!;
+    const partial =
+      split.segmentMeters < 999
+        ? ` (${Math.round(split.segmentMeters)} m)`
+        : "";
+    out += `  ${String(split.index).padStart(2)} km  ${row.split_formatted.padStart(7)}   ${row.cumulative_formatted.padStart(8)}   ${row.pace_min_per_km.padStart(5)}  ${`+${row.climb_m}`.padStart(5)}   ${`-${row.descent_m}`.padStart(5)}${partial}\n`;
+  });
+  if (course.climbs.length > 0) {
+    out +=
+      "\nMain climbs (race km; seconds over flat ground at the same effort)\n";
+    for (const climb of course.climbs) {
+      out += `  km ${climb.from_km.toFixed(1)}-${climb.to_km.toFixed(1)}: +${climb.gain_m} m at ${climb.avg_grade_pct}%, allow ${climb.extra_seconds} s\n`;
+    }
+    if (climbsLeftOut > 0)
+      out += `  ${climbsLeftOut} smaller climb${climbsLeftOut === 1 ? "" : "s"} not listed\n`;
+  } else if (course.climb_m >= MAIN_CLIMB_MIN_GAIN_M) {
+    out += `\nNo main climb: none has ${MAIN_CLIMB_MIN_GAIN_M} m of gain over ${CLIMB_MIN_LENGTH_M} m or more at an average of ${CLIMB_MIN_GRADE_PCT}% or more. The climb of each km is in the table.\n`;
+  }
+  return out;
+}
+
+/**
  * Column header for `renderSplitTable`. Padded to line up with the rows it
  * emits: index+unit occupy 7 chars, split ends at 16, cumulative at 27.
  */
@@ -213,7 +347,7 @@ export const getRacePredictionTool = {
   annotations: READ_ONLY,
   outputSchema: RacePredictionOutputSchema,
   execute: async (
-    { raceDistance, goalTime }: GetRacePredictionInput,
+    { raceDistance, goalTime, course: courseId }: GetRacePredictionInput,
     apiKey: string,
     progress: ReportProgress = NO_PROGRESS,
   ) => {
@@ -237,6 +371,33 @@ export const getRacePredictionTool = {
         ],
         isError: true,
       };
+    }
+
+    let loadedCourse: LoadedRaceCourse | null = null;
+    if (courseId && raceDistance) {
+      try {
+        progress("Reading the course...", { important: true });
+        loadedCourse = await loadRaceCourse(apiKey, courseId);
+      } catch (error) {
+        return routeErrorResult(
+          error,
+          "read the race course",
+          `No activity ${courseId} was found to use as the course. Check the id with list-activities.`,
+        );
+      }
+      const mismatch = courseMismatch(
+        loadedCourse.course.lengthM,
+        RACE_DISTANCES[raceDistance],
+        raceDistance,
+      );
+      if (mismatch) {
+        return {
+          content: [
+            { type: "text" as const, text: prefixedErrorText(mismatch) },
+          ],
+          isError: true,
+        };
+      }
     }
 
     try {
@@ -332,6 +493,9 @@ export const getRacePredictionTool = {
           warnings: [
             ...warnings,
             "No recorded pace-curve points of 1500 m or longer were found.",
+            ...(loadedCourse
+              ? ["The course is not used: there is no table to pace on it."]
+              : []),
           ],
           method,
         };
@@ -360,9 +524,11 @@ export const getRacePredictionTool = {
         goal_vs_predicted_seconds: number | null;
         goal_assessment: string | null;
         splits: ReturnType<typeof serializeSplitPlan>[];
+        course: CourseResult | null;
       } | null = null;
 
       let targetPlans: SplitPlan[] = [];
+      let onCourse: ReturnType<typeof coursePlan> | null = null;
 
       if (raceDistance) {
         const targetMeters = RACE_DISTANCES[raceDistance];
@@ -375,13 +541,38 @@ export const getRacePredictionTool = {
             buildSplits(totalSeconds, targetMeters, "km", NEGATIVE_SPLIT_PCT),
           ];
 
+          if (loadedCourse) {
+            onCourse = coursePlan(
+              loadedCourse,
+              targetMeters,
+              totalSeconds,
+              goalSeconds !== null,
+            );
+            warnings.push(...loadedCourse.course.warnings);
+            const lengthWarning = courseLengthWarning(
+              loadedCourse.course.lengthM,
+              targetMeters,
+            );
+            if (lengthWarning) warnings.push(lengthWarning);
+            if (loadedCourse.elevationNote)
+              warnings.push(loadedCourse.elevationNote);
+          }
+
           const delta =
             goalSeconds !== null && predicted
               ? goalSeconds - predicted.predictedSeconds
               : null;
           let assessment: string | null = null;
           if (delta !== null && predicted) {
-            const gap = Math.abs(delta);
+            // A prediction is for a flat race. On a course the goal holds the
+            // hills too, so its flat time is the one to compare.
+            const flatGoal =
+              onCourse?.result.flat_equivalent_seconds ?? goalSeconds!;
+            const flatDelta = flatGoal - predicted.predictedSeconds;
+            const goalIs = onCourse
+              ? `Your goal on this course takes the effort of a flat ${formatRaceTime(flatGoal)}. That is`
+              : "Your goal is";
+            const gap = Math.abs(flatDelta);
             const pct = (gap / predicted.predictedSeconds) * 100;
             // A slow-side estimate cannot rule a goal out. A goal well past
             // the athlete's best older effort is out of reach all the same.
@@ -393,19 +584,17 @@ export const getRacePredictionTool = {
                 targetMeters,
               );
             const beyondOlder =
-              olderSeconds !== null &&
-              goalSeconds !== null &&
-              goalSeconds < olderSeconds * 0.94;
-            if (delta > 0 && pct >= 2) {
-              assessment = `Your goal is ${formatRaceTime(gap)} slower than the ${formatRaceTime(predicted.predictedSeconds)} your efforts predict, a conservative target you should be able to hold.`;
+              olderSeconds !== null && flatGoal < olderSeconds * 0.94;
+            if (flatDelta > 0 && pct >= 2) {
+              assessment = `${goalIs} ${formatRaceTime(gap)} slower than the ${formatRaceTime(predicted.predictedSeconds)} your efforts predict, a conservative target you should be able to hold.`;
             } else if (pct < 2) {
-              assessment = `Your goal is within ${formatRaceTime(gap)} of the ${formatRaceTime(predicted.predictedSeconds)} predicted, right on what your efforts support.`;
+              assessment = `${goalIs} within ${formatRaceTime(gap)} of the ${formatRaceTime(predicted.predictedSeconds)} predicted, right on what your efforts support.`;
             } else if (slowSideNote && !beyondOlder) {
-              assessment = `Your goal is ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), but your recent running may all have been easy. That makes the prediction a slow-side estimate, which cannot say whether the goal is realistic.`;
+              assessment = `${goalIs} ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), but your recent running may all have been easy. That makes the prediction a slow-side estimate, which cannot say whether the goal is realistic.`;
             } else if (pct < 6) {
-              assessment = `Your goal is ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), a stretch that needs the race to go right.`;
+              assessment = `${goalIs} ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), a stretch that needs the race to go right.`;
             } else {
-              assessment = `Your goal is ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), well beyond what your recorded efforts support. Going out at this pace risks blowing up.`;
+              assessment = `${goalIs} ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), well beyond what your recorded efforts support. Going out at this pace risks blowing up.`;
             }
           }
 
@@ -419,6 +608,7 @@ export const getRacePredictionTool = {
             goal_vs_predicted_seconds: delta,
             goal_assessment: assessment,
             splits: targetPlans.map(serializeSplitPlan),
+            course: onCourse?.result ?? null,
           };
         }
       }
@@ -506,6 +696,13 @@ export const getRacePredictionTool = {
           output += `   ${target.goal_assessment}\n`;
         }
 
+        if (onCourse && loadedCourse) {
+          output += courseText(
+            onCourse.result,
+            onCourse.plan,
+            loadedCourse.course.climbsLeftOut,
+          );
+        }
         if (kmPlan) {
           output += "\nEven splits - kilometres\n";
           output += SPLIT_TABLE_HEADER;

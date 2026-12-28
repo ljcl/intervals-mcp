@@ -22,7 +22,7 @@ for the write tools. The full per-tool schemas are in [tools.md](tools.md).
 - **Analysing a run** (skill `run-analysis`): Use to analyse one activity or to compare two. Covers the run summary, laps, splits, hills, intervals, aerobic decoupling, running dynamics, time in zones, raw streams, weather and times on a saved corridor, which tool to call first and which analysis fits which session, and how to read moving time, zone bounds, other sports and similar sessions.
 - **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about whether to run hard today, a morning brief, today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
 - **Planning and changing routes** (skill `route-planning`): Use to plan where the athlete should run, or to build, change, save, map or export a route. Covers route suggestions from past runs and generated routes, stitched routes, amending a stored route by version, saved running corridors, route maps and GPX or GeoJSON files.
-- **Changing the athlete's intervals.icu data** (skill `activity-writes`): Use before you change the athlete's intervals.icu data with log-activity, update-activity, update-wellness or update-gear. Covers adding a run the watch missed, renaming or annotating a run, setting its gear, RPE or feel, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
+- **Changing the athlete's intervals.icu data** (skill `activity-writes`): Use before you change the athlete's intervals.icu data with log-activity, update-activity, update-wellness or update-gear. Covers adding a run the watch missed, renaming or annotating a run, setting its gear, RPE or feel, marking it as a race, tagging it, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
 
 ## Reading intervals.icu data
 
@@ -407,7 +407,7 @@ flagged (`is_strava_stub`). Do not expect streams or laps for it.
 | `get-athlete-stats` | Run totals with the longest run, and totals for every sport (strength sessions, swim distance), for this week, month and year to date, last year to date, and any date range | `oldest`, `newest` (an optional range) |
 | `get-running-recap` | How was my year (or month) of running? Biggest month or week, streaks, longest and hilliest run, races, best times set in it | `period` (`month` or `year` so far), or `oldest`/`newest` (at most 366 days) |
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
-| `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime` |
+| `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime`, `course` |
 | `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
 | `get-wellness` | HRV, resting HR, sleep, soreness and how I felt, for a day or a range. Is my HRV low, or normal for me? | `date`, or `oldest`/`newest` |
 | `search-wellness-comments` | My knee is back: what was I doing before it started last time? | `query`, `episodes: true` |
@@ -581,8 +581,9 @@ The `recap` prompt runs this sequence.
 - `get-fitness-trend` with `targetDate` and `targetTsb` for race-day form
   and the taper, plus `calendarPlan` for where form lands if the athlete
   follows the workouts planned on the intervals.icu calendar. The calendar
-  often stops before race day: see the rule under fitness and taper planning.
-- `get-race-prediction` for the time.
+  often stops before race day: add `plannedLoads` for the later days, see the rule under fitness and taper planning.
+- `get-race-prediction` for the time, with `course` when the athlete has the
+  course as a stored route or a past run.
 - `get-wellness` for the last 7 days.
 - `get-training-load` for recent load.
 
@@ -630,10 +631,28 @@ or `goalTime` to pace the splits to a target instead of a prediction. It
 uses one pace-curve point per run, and it counts runs marked as races in
 intervals.icu twice.
 
+For a hilly race, also pass `course`: a `route_id` or the id of a past run on
+the course. `target.course` then has splits at an even effort over the hills,
+and the main climbs.
+
+- A prediction knows no course. `cost_seconds` is what the hills are estimated
+  to add: give it with the prediction. With no goal the splits end on the
+  prediction, which is too fast for a hilly course. For splits to race by, call
+  again with `goalTime` set to the prediction plus `cost_seconds`.
+- A goal is read as the time on that course. `flat_equivalent_seconds` is the
+  flat time of the same effort. `goal_assessment` compares that with the
+  prediction; `goal_vs_predicted_seconds` compares the goal itself.
+- The splits are an estimate from grade. They hold no wind, heat, surface or
+  crowd, and the athlete runs the climbs by effort, not by the clock.
+- With no course at hand, find a past run there with `list-activities`, or
+  build the route with `stitch-route`.
+
+It leaves out some inputs, and says so:
+
 - It leaves out runs that look easy beside the best effort of the last 90
   days, and names them in `warnings`. A race is never left out. If the athlete
-  says that a named run was a hard effort, tell them to mark it as a race in
-  intervals.icu.
+  says that a named run was a hard effort, offer to mark it as a race with
+  `update-activity` (`race: true`) if it was one.
 - It ignores an activity with a time faster than world-record level, as a GPS
   error, and names it in `warnings`.
 - It never predicts slower than a time run at that distance in the last 90
@@ -651,6 +670,15 @@ intervals.icu twice.
   names that day: later days are assumed rest, not the plan. Give form on that
   day as where the plan leads. `tsb_positive_date` is then null unless the
   plan itself reaches it; the warning has the later date, which takes rest.
+- When the synced workouts stop before race day, pass `calendarPlan: true` and
+  `plannedLoads` for the days after the last one, race day included. Ask for the
+  rest of the plan, or read it from the app that holds it, such as RunFun. A
+  planned run has no load yet: estimate one from recent runs of the same kind
+  and length in `list-activities` (`training_load` for each km or hour, times
+  the planned length). Tell the athlete that those loads are your estimate, and
+  list them. `projection_parts` says which days have their load from the
+  calendar and which from `plannedLoads`, and `tsb_positive_source` says which part form turns
+  positive in.
 - `view-fitness-trend` shows the same thing as a chart, with a Whole body /
   Runs only toggle.
 
@@ -811,7 +839,7 @@ Four tools write to intervals.icu:
 | Tool | Changes | Key inputs |
 | --- | --- | --- |
 | `log-activity` | Adds one completed run that intervals.icu does not have ("my watch died, add yesterday's run") | `date`, `startTime`, `distanceKm`, `movingTimeSec`, `type`, `name`, `description`, `rpe`, `feel` |
-| `update-activity` | One activity's name, description, gear, RPE (1 to 10) or feel (1 to 5) | `id`, `name`, `description`, `descriptionMode`, `gearId`, `rpe`, `feel` |
+| `update-activity` | One activity's name, description, gear, RPE (1 to 10), feel (1 to 5), race mark or tags ("that was a race, mark it") | `id`, `name`, `description`, `descriptionMode`, `gearId`, `rpe`, `feel`, `race`, `addTags`, `removeTags` |
 | `update-wellness` | One day's soreness, fatigue, stress, mood, motivation, injury, sleep quality and comments ("log today: legs sore, left calf tight") | `date`, `soreness`, `fatigue`, `stress`, `mood`, `motivation`, `injury`, `sleepQuality`, `comments`, `commentsMode` |
 | `update-gear` | One gear item: retire it, put it back in use, add a distance reminder or reset one ("remind me at 700 km on the new pair; retire the old ones") | `gearId`, one of `retired`, `addReminderKm` (+ `reminderName`), `resetReminderId` |
 
@@ -901,6 +929,16 @@ logged run can take a minute to show in `list-activities`, so check twice.
   `list-gear`. intervals.icu ignores a request to set no gear.
 - `rpe` is 1 (easiest) to 10 (hardest). `feel` is 1 ("Strong") to 5 (the
   weakest feeling).
+- **Marking a race:** `race: true` makes `get-race-prediction` count the run
+  twice, and `get-best-efforts` and `get-running-recap` name it as a race. A run
+  from a watch has no mark. Offer it when the athlete or the name of the run
+  says that it was a race. Never set it without a yes: a training run marked as
+  a race makes the predictions wrong. `race: false` removes the mark.
+- **Tags:** `addTags` and `removeTags` keep every other tag. Spell a tag as
+  `list-activities` shows it, because case counts. Find the runs of a tag with
+  `list-activities` and `search: "#tag"`.
+- If the reply says that intervals.icu analysed the activity again, tell the
+  athlete which numbers changed.
 
 ### update-wellness
 

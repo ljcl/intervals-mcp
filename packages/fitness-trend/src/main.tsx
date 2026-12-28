@@ -82,6 +82,7 @@ const TOOL_ARG_KEYS = [
   "newest",
   "projectDays",
   "calendarPlan",
+  "plannedLoads",
   "targetDate",
   "targetTsb",
 ];

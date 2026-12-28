@@ -10,6 +10,7 @@
 
 import { type CalendarPlanEnd } from "./calendarPlan";
 import { type FitnessTrendDay, type FitnessTrendResult } from "./fitnessTrend";
+import { type LoadSource, type ProjectedDay } from "./plannedLoads";
 
 export interface TrendBandData {
   kind: "deep-fatigue" | "fresh" | "steep-ramp";
@@ -41,6 +42,19 @@ const appDay = ({
   ...day
 }: FitnessTrendDay): FitnessTrendAppDay => day;
 
+/** A projected day also says where its load is from (#618). */
+export interface ProjectedAppDay extends FitnessTrendAppDay {
+  loadSource?: LoadSource;
+}
+
+const projectedAppDay = ({
+  load_source,
+  ...day
+}: FitnessTrendDay & Partial<ProjectedDay>): ProjectedAppDay => ({
+  ...appDay(day),
+  ...(load_source ? { loadSource: load_source } : {}),
+});
+
 export interface TaperPlanData {
   targetDate: string;
   targetTsb: number;
@@ -56,7 +70,7 @@ export interface TaperPlanData {
 export interface FitnessTrendAppData {
   days: number;
   series: FitnessTrendAppDay[];
-  projection: FitnessTrendAppDay[];
+  projection: ProjectedAppDay[];
   taper: TaperPlanData | null;
   current: FitnessTrendAppDay | null;
   tsbPositiveDate: string | null;
@@ -110,6 +124,10 @@ export interface FitnessTrendAppData {
   calendarPlanEnd?: CalendarPlanEnd | null;
   /** First day form turns positive after that end; `tsbPositiveDate` is then null. */
   restPositiveDate?: string | null;
+  /** Last day of the calendar plan when plannedLoads carry on after it (#618). */
+  plannedLoadsAfter?: string | null;
+  /** The part of the projection `tsbPositiveDate` is in. */
+  tsbPositiveSource?: LoadSource | null;
 }
 
 export interface FitnessTrendAppMeta {
@@ -139,6 +157,10 @@ export interface FitnessTrendAppMeta {
   calendarPlanEnd?: CalendarPlanEnd | null;
   /** See {@link FitnessTrendAppData.restPositiveDate}. */
   restPositiveDate?: string | null;
+  /** See {@link FitnessTrendAppData.plannedLoadsAfter}. */
+  plannedLoadsAfter?: string | null;
+  /** See {@link FitnessTrendAppData.tsbPositiveSource}. */
+  tsbPositiveSource?: LoadSource | null;
 }
 
 /** Map a computed trend to the app's wire shape. */
@@ -149,7 +171,7 @@ export function mapFitnessTrendApp(
   return {
     days: meta.days,
     series: trend.days.map(appDay),
-    projection: trend.projection.map(appDay),
+    projection: trend.projection.map(projectedAppDay),
     taper: trend.taper
       ? {
           targetDate: trend.taper.target_date,
@@ -194,5 +216,7 @@ export function mapFitnessTrendApp(
     projectionSource: meta.projectionSource ?? null,
     calendarPlanEnd: meta.calendarPlanEnd ?? null,
     restPositiveDate: meta.restPositiveDate ?? null,
+    plannedLoadsAfter: meta.plannedLoadsAfter ?? null,
+    tsbPositiveSource: meta.tsbPositiveSource ?? null,
   };
 }

@@ -96,6 +96,8 @@ export interface CurrentActivityFields {
   gearId: string | null;
   rpe: number | null;
   feel: number | null;
+  race: boolean;
+  tags: string[];
 }
 
 /** The fields a caller asked to change, already resolved (description has
@@ -106,6 +108,44 @@ export interface RequestedActivityFields {
   gearId?: string;
   rpe?: number;
   feel?: number;
+  race?: boolean;
+  /** The full list after the change, from {@link composeTags}. */
+  tags?: string[];
+}
+
+/** A tag as intervals.icu stores it: "#Race day " is "Race day". */
+export function cleanTag(tag: string): string {
+  return tag.trim().replace(/^#+\s*/, "");
+}
+
+/**
+ * The activity's tags with `add` added and `remove` removed. A write replaces
+ * the whole list, so every other tag is kept, in its order. `notFound` has the
+ * tags to remove that the activity does not have.
+ */
+export function composeTags(
+  existing: readonly string[],
+  add: readonly string[] = [],
+  remove: readonly string[] = [],
+): { tags: string[]; notFound: string[] } {
+  const removed = new Set(remove.map(cleanTag));
+  return {
+    tags: [...new Set([...existing, ...add.map(cleanTag)])].filter(
+      (tag) => !removed.has(tag),
+    ),
+    notFound: [...removed].filter((tag) => !existing.includes(tag)),
+  };
+}
+
+/** Whether two lists have the same tags, in any order. */
+function sameTags(a: readonly string[], b: readonly string[]): boolean {
+  const other = new Set(b);
+  return new Set(a).size === other.size && a.every((tag) => other.has(tag));
+}
+
+/** Tags as one text value, null when there are none. */
+export function tagsText(tags: readonly string[]): string | null {
+  return tags.length > 0 ? tags.join(", ") : null;
 }
 
 /**
@@ -136,6 +176,12 @@ export function buildActivityPatch(
   }
   if (requested.feel !== undefined && requested.feel !== current.feel) {
     patch.feel = requested.feel;
+  }
+  if (requested.race !== undefined && requested.race !== current.race) {
+    patch.race = requested.race;
+  }
+  if (requested.tags !== undefined && !sameTags(requested.tags, current.tags)) {
+    patch.tags = requested.tags;
   }
   return patch;
 }
@@ -213,5 +259,64 @@ export function diffActivityWrite(
     }
   }
 
+  if (patch.race !== undefined) {
+    changes.push({
+      field: "race",
+      before: String(before.race),
+      after: String(after.race),
+    });
+    if (after.race !== patch.race) {
+      warnings.push(
+        `race was not applied: sent ${patch.race}, activity now shows ${after.race}.`,
+      );
+    }
+  }
+  if (patch.tags !== undefined) {
+    changes.push({
+      field: "tags",
+      before: tagsText(before.tags),
+      after: tagsText(after.tags),
+    });
+    if (!sameTags(after.tags, patch.tags)) {
+      warnings.push(
+        `tags were not applied as sent: sent ${tagsText(patch.tags) ?? "none"}, activity now shows ${tagsText(after.tags) ?? "none"}.`,
+      );
+    }
+  }
+
   return { changes, warnings };
+}
+
+/** The numbers intervals.icu can compute again after a write. */
+export interface RecomputedFields {
+  distance?: number | null;
+  moving_time?: number | null;
+  icu_training_load?: number | null;
+}
+
+/**
+ * Warns when a write changed a number nobody asked to change: a write can
+ * make intervals.icu analyse the activity again (docs/api-notes.md).
+ */
+export function recomputedWarnings(
+  before: RecomputedFields,
+  after: RecomputedFields,
+): string[] {
+  const parts = (
+    [
+      ["distance", "distance", " m"],
+      ["moving time", "moving_time", " s"],
+      ["training load", "icu_training_load", ""],
+    ] as const
+  ).flatMap(([label, key, unit]) => {
+    const [was, is] = [before[key] ?? null, after[key] ?? null];
+    const show = (value: number | null) =>
+      value === null ? "none" : `${value}${unit}`;
+    return was === is ? [] : [`${label} from ${show(was)} to ${show(is)}`];
+  });
+  return parts.length > 0
+    ? [
+        `intervals.icu also changed the activity's ${parts.join(", ")}: it analysed the activity again.`,
+      ]
+    : [];
 }

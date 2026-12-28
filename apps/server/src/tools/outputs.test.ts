@@ -282,6 +282,8 @@ describe("schemas align with the real tool rawObjects", () => {
       gap_note: null,
       rpe: 5,
       feel: 4,
+      race: true,
+      tags: ["club"],
       achievements: [],
       hr_recovery: null,
       hr_zones: [{ zone: 1, min_bpm: 0, max_bpm: 142, seconds: 60 }],
@@ -403,6 +405,8 @@ describe("schemas align with the real tool rawObjects", () => {
       efficiency_factor: null,
       rpe: 6,
       feel: null,
+      race: true,
+      tags: ["club"],
       achievements: [
         {
           type: "LTHR_UP",

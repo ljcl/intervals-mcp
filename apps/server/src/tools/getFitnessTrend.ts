@@ -10,11 +10,15 @@ import {
 } from "../fitnessTrend";
 import { formatSigned } from "../formatters";
 import { loadFitnessTrend } from "../loadFitnessTrend";
+import {
+  DEFAULT_CALENDAR_PROJECT_DAYS,
+  projectionParts,
+  resolveProjectDays,
+} from "../plannedLoads";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import {
   addDays,
   dateInputSchema,
-  daysBetween,
   resolveWindowEnd,
   todayLocal,
 } from "../utils/localDate";
@@ -46,12 +50,11 @@ Notes:
   says how much load to spend, not which sessions. If even complete rest
   cannot reach the target, the response says so and gives the form rest
   would reach.
-- Projections assume rest unless plannedLoads is given. plannedLoads entries
-  on or before today, or past the projection, are ignored with a warning.
+- Projections assume rest unless plannedLoads is given.
 - calendarPlan projects projectDays (default 14) from the athlete's
   intervals.icu calendar plan, using intervals.icu's own future CTL/ATL:
-  "fresh if I follow my plan?". Whole-body only, overrides plannedLoads; a
-  taper stays rest-based.
+  "fresh if I follow my plan?". Whole-body only. When the synced workouts
+  stop before race day, add plannedLoads for the days after the last one.
 - as_of is the latest date CTL/ATL is known for; it can lag today until
   wellness syncs.
 - newest reviews a past block such as a race build, with no projection or
@@ -104,15 +107,17 @@ const inputSchema = z.object({
     .describe(
       "Planned future training load to project with instead of rest: " +
         "[{ date: YYYY-MM-DD, load }], dates after today. Dates inside the " +
-        "projection window that are not listed count as rest (zero).",
+        "projection window that are not listed count as rest (zero). With " +
+        "calendarPlan, they carry on after the last planned day; earlier " +
+        "entries are ignored.",
     ),
   calendarPlan: z
     .boolean()
     .optional()
     .describe(
       "Project over projectDays from the planned workouts on the " +
-        "intervals.icu calendar (its own future CTL/ATL), not rest or " +
-        "plannedLoads. Whole-body only; ignored with runOnly or a past newest.",
+        "intervals.icu calendar (its own future CTL/ATL), not rest; " +
+        "plannedLoads carry on where it ends. Whole-body only; ignored with runOnly or a past newest.",
     ),
   targetDate: dateInputSchema
     .optional()
@@ -131,8 +136,17 @@ const inputSchema = z.object({
 
 type GetFitnessTrendInput = z.infer<typeof inputSchema>;
 
+const formatForm = (day: FitnessTrendDay) =>
+  `CTL ${day.ctl}, ATL ${day.atl}, TSB ${formatSigned(day.tsb)}`;
+
 function formatDay(day: FitnessTrendDay): string {
-  return `  ${day.date}: load ${day.load}, CTL ${day.ctl}, ATL ${day.atl}, TSB ${formatSigned(day.tsb)}`;
+  return `  ${day.date}: load ${day.load}, ${formatForm(day)}`;
+}
+
+/** "calendar 2026-01-02 to 2026-01-09": which projected days one source covers. */
+function partText(part: ReturnType<typeof projectionParts>[number]): string {
+  const { source, from, to } = part;
+  return `${source} ${from}${to === from ? "" : ` to ${to}`}`;
 }
 
 /** One line per planned week: what to spend, and how that compares to recent. */
@@ -146,55 +160,6 @@ function formatTaperWeek(week: TaperWeek): string {
       ? ""
       : `, ${week.pct_of_recent}% of recent weekly load`;
   return `  Week ${week.week} (${span}): ${week.daily_load}/day, ${week.week_load} total${recent}`;
-}
-
-/**
- * `projectDays` when not given explicitly: 14 for a calendar projection,
- * matching view-fitness-trend's default; else 0, unless `plannedLoads` is
- * present, in which case the span from `today` out to its latest date
- * (capped at 60, floored at 0 so an all-past plan doesn't go negative).
- */
-function resolveProjectDays(
-  projectDays: number | undefined,
-  plannedLoads: PlannedLoad[] | undefined,
-  today: string,
-  calendarProjection: boolean,
-): number {
-  if (projectDays !== undefined) return projectDays;
-  if (calendarProjection) return 14;
-  if (!plannedLoads || plannedLoads.length === 0) return 0;
-  const lastDate = plannedLoads.reduce(
-    (max, p) => (p.date > max ? p.date : max),
-    plannedLoads[0]!.date,
-  );
-  return Math.min(Math.max(daysBetween(today, lastDate), 0), 60);
-}
-
-/** Warns about plannedLoads entries the projection will silently ignore. */
-function plannedLoadWarnings(
-  plannedLoads: PlannedLoad[] | undefined,
-  today: string,
-  projectDays: number,
-): string[] {
-  if (!plannedLoads || plannedLoads.length === 0) return [];
-  const warnings: string[] = [];
-
-  const stale = plannedLoads.filter((p) => p.date <= today);
-  if (stale.length > 0) {
-    warnings.push(
-      `plannedLoads has ${stale.length} ${stale.length === 1 ? "entry" : "entries"} on or before today (${today}); only dates after today count toward the projection.`,
-    );
-  }
-
-  const lastProjected = addDays(today, projectDays);
-  const beyond = plannedLoads.filter((p) => p.date > lastProjected);
-  if (beyond.length > 0) {
-    warnings.push(
-      `plannedLoads has ${beyond.length} ${beyond.length === 1 ? "entry" : "entries"} beyond the ${projectDays}-day projection (after ${lastProjected}); they will not be applied.`,
-    );
-  }
-
-  return warnings;
 }
 
 export const getFitnessTrendTool = {
@@ -254,7 +219,7 @@ export const getFitnessTrendTool = {
             typedPlannedLoads,
             endDate,
             // runOnly ignores calendarPlan, so it gets no rest projection either.
-            !!calendarPlan && !runOnly,
+            calendarPlan && !runOnly ? DEFAULT_CALENDAR_PROJECT_DAYS : 0,
           )
         : 0;
 
@@ -291,14 +256,8 @@ export const getFitnessTrendTool = {
         tsb7dDelta: tsb7d,
       } = loaded;
 
-      // A past window uses no plannedLoads, so there is nothing to warn
-      // about them; the loader's past-window note comes first instead.
-      const warnings: string[] = [
-        ...(endsToday
-          ? plannedLoadWarnings(typedPlannedLoads, endDate, resolvedProjectDays)
-          : []),
-        ...loaded.warnings,
-      ];
+      const { warnings, plannedLoadsAfter, tsbPositiveSource } = loaded;
+      const parts = projectionParts(projection);
 
       // The loader's `ctlDelta`, by date over its 7-day lookback; the app
       // narrates the same value.
@@ -331,11 +290,14 @@ export const getFitnessTrendTool = {
         bands,
         warnings,
         daily: displaySeries,
-        projection,
+        projection: projection.map(({ load_source: _source, ...day }) => day),
+        projection_parts: parts,
         projection_source: projectionSource,
+        planned_loads_after: plannedLoadsAfter,
         // Null when form turns positive only after the calendar plan ends:
         // the warning then gives that date and says that it takes rest (#579).
         tsb_positive_date: tsbPositiveDate,
+        tsb_positive_source: tsbPositiveSource,
         taper,
         activity_types_included: activityTypesIncluded,
         activities_included: activitiesIncluded,
@@ -382,21 +344,30 @@ export const getFitnessTrendTool = {
         const nextPlanned = calendarPlanEnd?.nextDate ?? null;
         const resumes =
           nextPlanned !== null && nextPlanned <= projection.at(-1)!.date;
-        output += `**Projection (${resolvedProjectDays} days${projectionSource ? `, ${projectionSource}: ${calendarPlanEnd?.date === null ? `no planned load ${resumes ? `before ${calendarPlanEnd.nextDate}, so rest until then` : "found, so all rest"}` : "intervals.icu's projection from the planned workouts"}` : typedPlannedLoads ? ", planned load" : ", zero load"})**\n`;
+        output += `**Projection (${resolvedProjectDays} days${plannedLoadsAfter ? `, load from ${parts.map(partText).join(", ")}` : projectionSource ? `, ${projectionSource}: ${calendarPlanEnd?.date === null ? `no planned load ${resumes ? `before ${calendarPlanEnd.nextDate}, so rest until then` : "found, so all rest"}` : "intervals.icu's projection from the planned workouts"}` : typedPlannedLoads ? ", planned load" : ", zero load"})**\n`;
         if (tsbPositiveDate === endDate) {
           output += `  TSB is already positive today (${endDate})\n`;
         } else if (tsbPositiveDate) {
-          output += `  TSB returns positive on ${tsbPositiveDate}\n`;
+          // Said only where the projection has more than one part.
+          let part = "";
+          if (tsbPositiveSource === "rest" && typedPlannedLoads?.length)
+            part = ", only by resting: no load is given that late";
+          else if (plannedLoadsAfter)
+            part =
+              tsbPositiveSource === "calendar"
+                ? ", in the calendar plan"
+                : ", in the plannedLoads part";
+          output += `  TSB returns positive on ${tsbPositiveDate}${part}\n`;
         } else if (restPositiveDate) {
           output += `  TSB returns positive on ${restPositiveDate}, but only by resting: the plan has a gap or ends before that day\n`;
         } else {
           output += `  TSB stays negative for the whole projection\n`;
         }
         const planEnd = projection.find(
-          (day) => day.date === calendarPlanEnd?.date,
+          (day) => day.date === (plannedLoadsAfter ?? calendarPlanEnd?.date),
         );
         if (planEnd) {
-          output += `  ${calendarPlanEnd?.certain ? "Last planned day" : "Last day with a planned load"} (${planEnd.date}): CTL ${planEnd.ctl}, TSB ${formatSigned(planEnd.tsb)}\n`;
+          output += `  ${(plannedLoadsAfter ? loaded.plannedLoadsAfterCertain : calendarPlanEnd?.certain) ? "Last planned day" : `Last day with a planned load${parts.filter((p) => p.source === "calendar").length > 1 ? " before a gap" : ""}`} (${planEnd.date}): CTL ${planEnd.ctl}, TSB ${formatSigned(planEnd.tsb)}\n`;
         }
         const last = projection[projection.length - 1];
         if (last) {
@@ -430,16 +401,19 @@ export const getFitnessTrendTool = {
 
       // Some hosts pass only this text to the model, so the days before the
       // last 14 are listed too, one per week counting back from the most
-      // recent, rather than left to structuredContent alone.
+      // recent, rather than left to structuredContent alone. A window over
+      // half a year lists one per four weeks, to stay in the response budget.
       const recent = displaySeries.slice(-14);
       const earlier = displaySeries.slice(0, -14);
+      const step = displaySeries.length > 183 ? 28 : 7;
       const weekly = earlier.filter(
-        (_, i) => (earlier.length - 1 - i) % 7 === 0,
+        (_, i) => (earlier.length - 1 - i) % step === 0,
       );
       if (weekly.length > 0) {
-        output += `**Earlier, weekly** (every 7th day)\n`;
+        output += `**Earlier, ${step === 7 ? "weekly" : "every 4 weeks"}** (every ${step}th day)\n`;
+        // One day's load says nothing about the days around it.
         for (const day of weekly) {
-          output += `${formatDay(day)}\n`;
+          output += `  ${day.date}: ${formatForm(day)}\n`;
         }
         output += `\n`;
       }

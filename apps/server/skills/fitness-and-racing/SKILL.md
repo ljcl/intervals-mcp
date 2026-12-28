@@ -17,7 +17,7 @@ description: Use for questions about whether to run hard today, a morning brief,
 | `get-athlete-stats` | Run totals with the longest run, and totals for every sport (strength sessions, swim distance), for this week, month and year to date, last year to date, and any date range | `oldest`, `newest` (an optional range) |
 | `get-running-recap` | How was my year (or month) of running? Biggest month or week, streaks, longest and hilliest run, races, best times set in it | `period` (`month` or `year` so far), or `oldest`/`newest` (at most 366 days) |
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
-| `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime` |
+| `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime`, `course` |
 | `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
 | `get-wellness` | HRV, resting HR, sleep, soreness and how I felt, for a day or a range. Is my HRV low, or normal for me? | `date`, or `oldest`/`newest` |
 | `search-wellness-comments` | My knee is back: what was I doing before it started last time? | `query`, `episodes: true` |
@@ -191,8 +191,9 @@ The `recap` prompt runs this sequence.
 - `get-fitness-trend` with `targetDate` and `targetTsb` for race-day form
   and the taper, plus `calendarPlan` for where form lands if the athlete
   follows the workouts planned on the intervals.icu calendar. The calendar
-  often stops before race day: see the rule under fitness and taper planning.
-- `get-race-prediction` for the time.
+  often stops before race day: add `plannedLoads` for the later days, see the rule under fitness and taper planning.
+- `get-race-prediction` for the time, with `course` when the athlete has the
+  course as a stored route or a past run.
 - `get-wellness` for the last 7 days.
 - `get-training-load` for recent load.
 
@@ -240,10 +241,28 @@ or `goalTime` to pace the splits to a target instead of a prediction. It
 uses one pace-curve point per run, and it counts runs marked as races in
 intervals.icu twice.
 
+For a hilly race, also pass `course`: a `route_id` or the id of a past run on
+the course. `target.course` then has splits at an even effort over the hills,
+and the main climbs.
+
+- A prediction knows no course. `cost_seconds` is what the hills are estimated
+  to add: give it with the prediction. With no goal the splits end on the
+  prediction, which is too fast for a hilly course. For splits to race by, call
+  again with `goalTime` set to the prediction plus `cost_seconds`.
+- A goal is read as the time on that course. `flat_equivalent_seconds` is the
+  flat time of the same effort. `goal_assessment` compares that with the
+  prediction; `goal_vs_predicted_seconds` compares the goal itself.
+- The splits are an estimate from grade. They hold no wind, heat, surface or
+  crowd, and the athlete runs the climbs by effort, not by the clock.
+- With no course at hand, find a past run there with `list-activities`, or
+  build the route with `stitch-route`.
+
+It leaves out some inputs, and says so:
+
 - It leaves out runs that look easy beside the best effort of the last 90
   days, and names them in `warnings`. A race is never left out. If the athlete
-  says that a named run was a hard effort, tell them to mark it as a race in
-  intervals.icu.
+  says that a named run was a hard effort, offer to mark it as a race with
+  `update-activity` (`race: true`) if it was one.
 - It ignores an activity with a time faster than world-record level, as a GPS
   error, and names it in `warnings`.
 - It never predicts slower than a time run at that distance in the last 90
@@ -261,6 +280,15 @@ intervals.icu twice.
   names that day: later days are assumed rest, not the plan. Give form on that
   day as where the plan leads. `tsb_positive_date` is then null unless the
   plan itself reaches it; the warning has the later date, which takes rest.
+- When the synced workouts stop before race day, pass `calendarPlan: true` and
+  `plannedLoads` for the days after the last one, race day included. Ask for the
+  rest of the plan, or read it from the app that holds it, such as RunFun. A
+  planned run has no load yet: estimate one from recent runs of the same kind
+  and length in `list-activities` (`training_load` for each km or hour, times
+  the planned length). Tell the athlete that those loads are your estimate, and
+  list them. `projection_parts` says which days have their load from the
+  calendar and which from `plannedLoads`, and `tsb_positive_source` says which part form turns
+  positive in.
 - `view-fitness-trend` shows the same thing as a chart, with a Whole body /
   Runs only toggle.
 

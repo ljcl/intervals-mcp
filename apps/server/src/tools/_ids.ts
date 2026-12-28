@@ -14,6 +14,12 @@ const INTERVALS_DIGITS = /^i?\d+$/;
 const INTERVALS_DIGITS_OR_LATEST = /^(?:i?\d+|latest)$/;
 
 /**
+ * Same, plus a stored route's id (`isRouteId` in `routeStore.ts`; not a
+ * corridor, prefix `c`): what a race course can be.
+ */
+const COURSE_ID = /^(?:i?\d+|latest|[rs][a-z2-7]{10})$/;
+
+/**
  * Metadata recorded per id schema, so the shared JSON-schema override can
  * recognise a schema produced by `intervalsActivityIdInput` when the server
  * projects a tool's advertised input schema, and narrow it to the right
@@ -173,5 +179,19 @@ export const intervalsActivityIdInput = (
       ? 'id must be a string of digits, optionally prefixed with "i", or "latest"'
       : 'id must be a string of digits, optionally prefixed with "i"; "latest" is not accepted for a write: use the id shown by get-running-summary or list-activities',
     hint: allowLatest ? INTERVALS_ID_HINT_LATEST : INTERVALS_ID_HINT,
+    oversizedNumberHint: "returned by list-activities",
+  });
+
+/**
+ * A race course: a stored route's id, or a past activity's id under the
+ * rules of {@link intervalsActivityIdInput}, `"latest"` included.
+ */
+export const courseIdInput = (description: string) =>
+  idInput({
+    description,
+    pattern: COURSE_ID,
+    digitsMessage:
+      'course must be a stored route id (e.g. "r7k2m9qx4ab"), an activity id (digits, optionally prefixed with "i"), or "latest"',
+    hint: INTERVALS_ID_HINT_LATEST,
     oversizedNumberHint: "returned by list-activities",
   });

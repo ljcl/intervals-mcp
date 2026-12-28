@@ -1027,3 +1027,122 @@ describe("updateActivityTool replace confirmation (#417)", () => {
     expect(mockedPut).toHaveBeenCalledOnce();
   });
 });
+
+describe("updateActivityTool race and tags (#616)", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  /** Serves the activity before and after the write. */
+  const serve = (
+    before: Partial<IntervalsActivity>,
+    after: Partial<IntervalsActivity>,
+  ) => {
+    mockedGetActivity
+      .mockResolvedValueOnce(activity(before))
+      .mockResolvedValueOnce(activity(after));
+    mockedPut.mockResolvedValue(activity(after));
+  };
+  const update = async (input: Record<string, unknown>) => {
+    const result = await updateActivityTool.execute(
+      updateActivityTool.inputSchema.parse({ id: "555", ...input }),
+      "test-token",
+    );
+    const structured =
+      "structuredContent" in result && result.structuredContent
+        ? ActivityWriteOutputSchema.parse(result.structuredContent)
+        : null;
+    return { text: result.content[0]!.text, structured };
+  };
+
+  it.each([
+    [true, "marked as a race"],
+    [false, "not a race"],
+  ])("writes race: %s and echoes it", async (race, wording) => {
+    serve({ race: !race }, { race });
+    const { text, structured } = await update({ race });
+    expect(mockedPut).toHaveBeenCalledWith("test-token", "555", { race });
+    expect(structured).toMatchObject({
+      race,
+      changes: [{ field: "race", before: String(!race), after: String(race) }],
+      warnings: [],
+    });
+    expect(text).toContain(wording);
+  });
+
+  it("sends the full tag list, so every other tag stays", async () => {
+    serve({ tags: ["club", "wet"] }, { tags: ["club", "10k"] });
+    const { text, structured } = await update({
+      addTags: ["#10k"],
+      removeTags: ["wet"],
+    });
+    expect(mockedPut).toHaveBeenCalledWith("test-token", "555", {
+      tags: ["club", "10k"],
+    });
+    expect(structured!.tags).toEqual(["club", "10k"]);
+    expect(text).toContain('tags to "club, 10k" (was "club, wet")');
+  });
+
+  it("reads a cleared list, which comes back as null, as no tags", async () => {
+    serve({ tags: ["wet"] }, { tags: null });
+    const { structured } = await update({ removeTags: ["wet"] });
+    expect(mockedPut).toHaveBeenCalledWith("test-token", "555", { tags: [] });
+    expect(structured).toMatchObject({ tags: [], warnings: [] });
+  });
+
+  it("sends nothing for a tag that is there or one that is not", async () => {
+    mockedGetActivity.mockResolvedValue(
+      activity({ tags: ["club"], race: true }),
+    );
+    const { text, structured } = await update({
+      race: true,
+      addTags: ["club"],
+      removeTags: ["Wet"],
+    });
+    expect(mockedPut).not.toHaveBeenCalled();
+    expect(text).toContain("No change");
+    expect(text).toContain(
+      "Not removed, because the activity does not have it: Wet. Its tags: club.",
+    );
+    expect(structured!.changes).toEqual([]);
+  });
+
+  it("warns when the mark did not stick and when numbers changed", async () => {
+    serve(
+      { race: false, icu_training_load: 80 },
+      { race: false, icu_training_load: 84 },
+    );
+    const { text } = await update({ race: true });
+    expect(text).toContain("race was not applied");
+    expect(text).toContain("training load from 80 to 84");
+  });
+
+  it("names both in the confirmation of a description replace", async () => {
+    mockedGetActivity.mockResolvedValue(
+      activity({ description: "Old text", tags: ["club"] }),
+    );
+    const result = await updateActivityTool.execute(
+      {
+        id: "555",
+        description: "New",
+        descriptionMode: "replace",
+        race: true,
+        addTags: ["10k"],
+      },
+      "test-token",
+      undefined,
+      { clientElicitation: true } as never,
+    );
+    const asked = JSON.stringify(result);
+    expect(asked).toContain("Race: yes");
+    expect(asked).toContain("Tags: club, 10k (now: club)");
+    expect(mockedPut).not.toHaveBeenCalled();
+  });
+
+  it("refuses an empty tag, an empty list and a tag in both lists", () => {
+    const ok = (input: object) =>
+      updateActivityTool.inputSchema.safeParse({ id: "555", ...input }).success;
+    expect(ok({ addTags: ["# "] })).toBe(false);
+    expect(ok({ addTags: [] })).toBe(false);
+    expect(ok({ addTags: ["a"], removeTags: ["#a"] })).toBe(false);
+    expect(ok({ addTags: ["a"], removeTags: ["b"] })).toBe(true);
+  });
+});

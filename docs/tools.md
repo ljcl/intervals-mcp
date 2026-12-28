@@ -131,7 +131,7 @@ descriptions.
 | `manage-corridors` | Save a corridor from a past run's km range, two places a run passes, or a stored route's km range; re-cut it (`recut`, a new version, same id), rename it, mark it one-way, or delete it (destructive); `action`, `route_id`, `name`, `one_way`, `activity`, `route` |
 | `export-route` | A stored route's version or a past run's GPS track as a GPX or GeoJSON file, with a waypoint every km and any pins: a browser download URL that works for 1 hour (needs `PUBLIC_URL`), and a resource link the client reads |
 | `log-activity` | Add a completed run that was not recorded (date, start time, distance, moving time, optional name, note, RPE and feel), echoing what intervals.icu stored, gear and training load included (write tool) |
-| `update-activity` | Update an activity's name, description, gear, RPE, or feel, echoing before/after values, with gear names (write tool) |
+| `update-activity` | Update an activity's name, description, gear, RPE, feel, race mark or tags, echoing before/after values, with gear names (write tool) |
 | `update-wellness` | Log how the athlete feels on a day (soreness, fatigue, stress, mood, motivation, injury, sleep quality, comments), echoing before/after values (write tool) |
 | `update-gear` | Retire or un-retire a gear item, or add or reset a distance reminder on it, echoing before/after values (write tool) |
 
@@ -1826,7 +1826,26 @@ for instance, is still returned and flagged rather than hidden. `raceDistance`
 `50km`, "5K" style still accepted) adds a km split table (even and negative-split) for that race, and
 `goalTime` paces it to a goal instead of the prediction; a two-part time is
 M:SS unless that is faster than 2:30 /km, then H:MM ("1:45" for a half marathon),
-and the result warns when it made that reading. Output is km only, no
+and the result warns when it made that reading.
+
+`course` (#617; needs `raceDistance`) is a stored route's id (its latest version)
+or a past activity's id, and adds `target.course`: km splits at an even effort
+over the hills, with the climb and descent of each km, the main climbs (10 m of
+gain or more over at least 200 m at an average of 2% or more, the eight highest) with the seconds to allow for each, and
+`cost_seconds`, what the hills add against a flat course. The table ends on the
+goal or predicted time. A prediction knows no course, so the text gives the cost
+as an estimate to add; a goal is read as a time for this course, so the result
+gives `flat_equivalent_seconds`, the flat time of the same effort, and
+`goal_assessment` judges that time (`goal_vs_predicted_seconds` stays the goal
+less the prediction). The even and
+negative tables stay as they are, so a flat course gives the even table twice.
+The course is scaled to the official distance: the text states the difference,
+past 5% a warning does too, and past 25% the call is refused before the pace
+curves are read. A section with no altitude is paced flat, with a warning.
+The result names the elevation source and the grade model
+(docs/architecture.md). Weather is not in it.
+
+Output is km only, no
 mile paces or splits. Pace is a flat `pace_sec_per_km`/`pace_min_per_km` pair
 (bare `m:ss`), matching every other tool, wherever a prediction, the goal
 target, or a split row reports one; `units.distance` is `"m"`, matching the
@@ -1959,7 +1978,7 @@ per this athlete's intervals.icu settings. `projectDays` (default 0; 14 with
 given and this is omitted, the days out to its latest date, capped at 60) projects TSB forward assuming rest, or `plannedLoads`
 (`[{ date: YYYY-MM-DD, load }]`, dates after today; two entries on one date
 add up; unlisted dates in the projection count as rest; an entry on or before
-today, or beyond the projection, is ignored and named in a warning) projects
+today, or beyond the projection, is ignored and counted in a warning) projects
 with a specific plan instead. `calendarPlan: true` (whole-body, window
 ending today) projects from the workouts planned on the athlete's intervals.icu
 calendar: one wellness read extended to today plus `projectDays`, and its
@@ -1979,14 +1998,30 @@ a first workout more than 2 days away does not make it a plan. `tsb_positive_dat
 reaches TSB 0, and the warning and text give the later date as one that takes
 rest. Another warning names planned days with no load, which count as rest.
 If the calendar read fails, the projection stays and the last day with a load
-stands in, worded as less certain, and a warning always says so. It overrides `plannedLoads` (warning),
+stands in, worded as less certain, and a warning always says so. 
+
+With `calendarPlan` and `plannedLoads` together (#618), the projection follows
+the calendar up to its last planned day and `plannedLoads` after it, for the
+usual case that only the next weeks are synced. The calendar part is the same
+rows as without `plannedLoads`; the later part runs the recurrence from the
+unrounded values of the last row. `planned_loads_after` is that day (null when
+there is no hand-over), `projection_parts` gives the source of each day as date ranges (`calendar`,
+`plannedLoads`, or `rest` after the last entry), and `tsb_positive_source` says
+which part form turns positive in. An entry on a day that the calendar covers
+is ignored, and a warning names it; a load that the calendar holds after a gap
+of more than 14 days stays. With no synced workouts the result is the plain
+`plannedLoads` projection. A warning says that the later part reads each load as
+running load: an ATL-only load, such as strength, would raise fitness too much.
+Without `projectDays` it runs to the latest `plannedLoads` date, at most 60 days.
+
+`calendarPlan`
 is ignored with a warning under `runOnly` or a past `newest` (and then sets
 no 14-day default), makes no projection with an explicit `projectDays: 0`, and
 leaves a `targetDate` taper rest-based. When wellness has not synced, the gap
 warning says the calendar projection is intervals.icu's own rather than
-assuming rest for the unsynced days. The app pair takes `calendarPlan` too
-(`projectionSource`, `calendarPlanEnd` and `restPositiveDate` in its
-payload). The `race-readiness` prompt asks for it alongside the taper.
+assuming rest for the unsynced days. The app pair takes `calendarPlan` and
+`plannedLoads` too (`projectionSource`, `calendarPlanEnd`, `restPositiveDate`,
+`plannedLoadsAfter` and `tsbPositiveSource` in its payload). The `race-readiness` prompt asks for it alongside the taper.
 `tsb_positive_date` (only with a projection) is today when TSB is already ≥ 0
 today, and the text says "already positive today"; otherwise it is the first projected date TSB reaches 0 (on a calendar projection, only up to
 the last planned day), or null. `targetDate`/`targetTsb`
@@ -2257,7 +2292,7 @@ apart, because that read is cached for a minute; a failed re-read gives the new
 id. Both say not to send it again. The server cannot delete an activity.
 
 `update-activity` changes an activity's name, description, gear, RPE
-(`icu_rpe`), or feel. It always does a fresh read first (bypassing the
+(`icu_rpe`), feel, race mark or tags. It always does a fresh read first (bypassing the
 cache), writes only the fields that differ from the current value in a
 single PUT, never retried even on a 5xx, then does a fresh re-read and
 reports `changes: [{ field, before, after }]` for exactly the fields that
@@ -2289,7 +2324,14 @@ and the text says `gear to "Name" [id] (was "Old name" [id])`. Gear can be switc
 a null gear id (docs/api-notes.md). Name, description, and RPE writes were
 live-verified 2026-09-25 (docs/api-notes.md); `feel` is 1 to 5 on
 intervals.icu's scale, 1 the strongest feeling and 5 the weakest (verified
-2026-09-26 in the intervals.icu web UI, docs/api-notes.md). A
+2026-09-26 in the intervals.icu web UI, docs/api-notes.md). `race` (#616) sets or removes
+intervals.icu's race mark, which `get-race-prediction` counts twice and
+`get-best-efforts` labels. A write of `tags` replaces the whole list, so
+`addTags` and `removeTags` build it from the fresh read (`composeTags`) and keep
+every other tag; a leading `#` is dropped, and case counts. A tag to remove that
+is not there is named in a warning. `changes` gives both as text. When the
+re-read shows another distance, moving time or training load, a warning says
+that intervals.icu analysed the activity again. A
 request with nothing left to change after diffing against the
 current activity reports "no change" and sends no PUT. Any field whose
 re-read value does not match what was sent (e.g. gear not applied) adds a

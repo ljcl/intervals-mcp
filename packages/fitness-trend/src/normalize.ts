@@ -9,6 +9,7 @@ import {
   type FitnessTrendBaseArgs,
   type FitnessTrendData,
   type FitnessTrendToolArgs,
+  type LoadSource,
   type TaperPlan,
   type TrendBand,
   type TrendDay,
@@ -28,8 +29,15 @@ export function buildBaseArgs(
   return {
     days: toolArgs.days ?? 90,
     ...(toolArgs.newest ? { newest: toolArgs.newest } : {}),
-    projectDays: toolArgs.projectDays ?? 14,
+    // With plannedLoads the server runs to their latest date, so it must see
+    // that no length was asked for.
+    ...(toolArgs.projectDays !== undefined || !toolArgs.plannedLoads?.length
+      ? { projectDays: toolArgs.projectDays ?? 14 }
+      : {}),
     ...(toolArgs.calendarPlan ? { calendarPlan: true } : {}),
+    ...(toolArgs.plannedLoads?.length
+      ? { plannedLoads: toolArgs.plannedLoads }
+      : {}),
     ...(toolArgs.targetDate ? { targetDate: toolArgs.targetDate } : {}),
     ...(toolArgs.targetTsb !== undefined
       ? { targetTsb: toolArgs.targetTsb }
@@ -120,10 +128,56 @@ export function planEndDoubt(data: FitnessTrendData): string {
 }
 
 /**
- * What a projection (no taper) is called: rest, intervals.icu's calendar plan,
+ * The last day of the calendar plan when the athlete's own loads carry on
+ * after it (#618), or null. `restAfterDate` is null then: the later days are
+ * not rest.
+ */
+export function loadsAfterDate(data: FitnessTrendData): string | null {
+  return isPlanned(data) ? null : (data.plannedLoadsAfter ?? null);
+}
+
+/**
+ * The last day with a known load when the athlete's own loads stop before the
+ * projection does; the days after it are rest. Null without such days.
+ */
+export function restAfterLoads(data: FitnessTrendData): string | null {
+  if (isPlanned(data) || !hasPlannedLoads(data)) return null;
+  if (data.projection.at(-1)?.loadSource !== "rest") return null;
+  return (
+    data.projection.filter((day) => day.loadSource !== "rest").at(-1)?.date ??
+    null
+  );
+}
+
+/** Where form turns positive, after its date, when the projection follows the athlete's own loads. */
+export function positivePart(data: FitnessTrendData): string {
+  if (isPlanned(data) || !hasPlannedLoads(data)) return "";
+  if (data.tsbPositiveSource === "rest")
+    return ", by resting after the last planned load";
+  if (!loadsAfterDate(data)) return "";
+  return data.tsbPositiveSource === "calendar"
+    ? ", in the calendar plan"
+    : ", in the planned loads part";
+}
+
+/** Whether the drawn projection follows the athlete's own loads anywhere. */
+function hasPlannedLoads(data: FitnessTrendData): boolean {
+  return data.projection.some((day) => day.loadSource === "plannedLoads");
+}
+
+const SOURCE_LABELS: Record<LoadSource, string> = {
+  calendar: "Calendar plan projection",
+  plannedLoads: "Planned loads projection",
+  rest: "Rest projection",
+};
+
+/**
+ * What a projection (no taper) is called: planned loads, rest, intervals.icu's calendar plan,
  * or the plan and then rest when it runs past the last planned day.
  */
 export function projectionLabel(data: FitnessTrendData): string {
+  if (loadsAfterDate(data)) return "Calendar plan, then planned loads";
+  if (hasPlannedLoads(data)) return SOURCE_LABELS.plannedLoads;
   if (!data.projectionSource) return "Rest projection";
   if (!data.calendarPlanEnd) return "Calendar plan projection";
   if (restUntilDate(data)) return "Calendar plan with a rest gap";
@@ -137,6 +191,10 @@ export function projectionDayLabel(
   data: FitnessTrendData,
   date: string,
 ): string {
+  if (hasPlannedLoads(data)) {
+    const day = data.projection.find((d) => d.date === date);
+    return SOURCE_LABELS[day?.loadSource ?? "plannedLoads"];
+  }
   if (restAfterDate(data) === null) return projectionLabel(data);
   return isRestDay(data, date) ? "Rest projection" : "Calendar plan projection";
 }
@@ -264,8 +322,16 @@ export function buildSummaryStats(data: FitnessTrendData): SummaryStat[] {
       value: formatSignedTsb(data.taper.achievedTsb),
     });
   } else if (data.tsbPositiveDate) {
+    // A date in the athlete's own part of a mixed projection says so (#618).
+    const estimated =
+      loadsAfterDate(data) && data.tsbPositiveSource === "plannedLoads";
+    const resting = hasPlannedLoads(data) && data.tsbPositiveSource === "rest";
     stats.push({
-      label: "Fresh on",
+      label: resting
+        ? "Fresh if resting"
+        : estimated
+          ? "Fresh on (est.)"
+          : "Fresh on",
       value: isPositiveToday(data)
         ? "Today"
         : formatShortDate(data.tsbPositiveDate),

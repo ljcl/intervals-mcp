@@ -4,12 +4,19 @@ import {
   mockEmptyCalendarData,
   mockFitnessTrendData,
   mockPastFitnessTrendData,
+  mockPlanThenLoadsData,
   mockPlanThenRestData,
   mockRestProjectionData,
 } from "./__fixtures__/trend";
 import { buildTrendA11y } from "./a11y";
 
 describe("buildTrendA11y", () => {
+  it("says where the calendar plan hands over to the planned loads (#618)", () => {
+    expect(buildTrendA11y(mockPlanThenLoadsData).desc).toContain(
+      "the calendar plan to 3 Jul 2026, at form -9, then the planned loads, reaching form +11",
+    );
+  });
+
   it("names the window, today's values, and the shaded periods", () => {
     const { title, desc } = buildTrendA11y(mockFitnessTrendData);
     const current = mockFitnessTrendData.current!;

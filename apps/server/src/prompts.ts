@@ -210,9 +210,9 @@ const PROMPTS: PromptDefinition[] = [
         `Am I ready for my race on ${race}, ${daysOut} days away? Today is ${today}.`,
         "",
         "Work through it in this order:",
-        `1. Call get-fitness-trend with targetDate=${raceDate}, targetTsb=${tsb}, calendarPlan=true and projectDays=${Math.min(daysOut, 60)}: current form, the taper plan that lands on it, whether rest alone can reach it, and where form lands if the planned workouts on the intervals.icu calendar are followed. If a warning says that those workouts stop before race day, the later days are assumed rest: give form on the last planned day, name that day, and do not present later form as where the plan leads.`,
+        `1. Call get-fitness-trend with targetDate=${raceDate}, targetTsb=${tsb}, calendarPlan=true and projectDays=${Math.min(daysOut, 60)}: current form, the taper plan that lands on it, whether rest alone can reach it, and where form lands if the planned workouts on the intervals.icu calendar are followed. If a warning says that those workouts stop before race day, the later days are assumed rest. If you can read the rest of my plan, call it again with plannedLoads for those days, race day included, and say which loads are your estimate. If not, give form on the last planned day, name that day, and do not present later form as where the plan leads.`,
         distance
-          ? `2. Call get-race-prediction with raceDistance="${distance}" for the predicted time and km splits.`
+          ? `2. Call get-race-prediction with raceDistance="${distance}" for the predicted time and km splits. If I named the course and it is a stored route or a past run of mine, pass its id as course: the splits then follow the hills, and the result gives their cost in seconds. The prediction itself does not know the course.`
           : "2. Call get-race-prediction with no raceDistance, for predicted times across distances.",
         `3. Call get-wellness with oldest=${addDays(today, -6)}, newest=${today} for sleep, HRV, resting HR and soreness over the last 7 days.`,
         "4. Call get-training-load with days=28 for recent volume and any volume-spike warnings (a sharp rise on the recent average, not an injury measure).",
@@ -249,6 +249,8 @@ const PROMPTS: PromptDefinition[] = [
         "3. Call get-wellness with date set to the run's date, for how I came into it (sleep, HRV, resting HR, soreness). For a long run or a late fade, set oldest to the day before and newest to the run's date instead, and give the food and fluid logged on each day. A low total can be an incomplete log: say so, and do not judge what I ate.",
         "",
         "Finish with: what the run shows, how it compares with the planned workout (for an easy run: did the pace and HR zones stay as easy as planned?), and one thing to carry into the next run. If no planned workout is linked, or it could not be read, say which and do not guess the intent. Keep it grounded in the numbers you fetched.",
+        "",
+        "If I or the name of the run say that it was a race, offer to mark it as one in intervals.icu with update-activity (race: true); a run that is marked already stays as it is. Do not mark it before I say yes.",
       ].join("\n"),
   },
   {

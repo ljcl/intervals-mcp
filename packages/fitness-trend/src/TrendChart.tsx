@@ -22,8 +22,10 @@ import {
   handoverDate,
   hasRecordedLoad,
   isPlanned,
+  loadsAfterDate,
   planDays,
   projectionDayLabel,
+  projectionLabel,
   restAfterDate,
 } from "./normalize";
 import { TrendTooltip } from "./TrendTooltip";
@@ -86,16 +88,18 @@ export function TrendChart({
   );
   const handover = handoverDate(data);
   const planned = isPlanned(data);
-  // Where a calendar projection stops following a plan. With nothing planned
+  // Where a calendar projection stops following a plan: the later days are
+  // rest, or the athlete's own loads. With nothing planned
   // that is the handover itself, whose own label then says "rest".
   const restAfter = restAfterDate(data);
-  const restLine = restAfter !== handover ? restAfter : null;
+  const loadsAfter = loadsAfterDate(data);
+  const partLine = loadsAfter ?? (restAfter !== handover ? restAfter : null);
   // The label goes on the roomier side of the line: a plan of a few days
   // leaves no space before it, a rest of a few days none after it.
   const planDates = planDays(data).map((day) => day.date);
-  const restLabelRight =
-    restLine !== null &&
-    planDates.indexOf(restLine) + 1 <= planDates.length / 2;
+  const partLabelRight =
+    partLine !== null &&
+    planDates.indexOf(partLine) + 1 <= planDates.length / 2;
 
   // The categorical axis is keyed on the date, so a band spans the rows of
   // its own dates; one whose dates are not charted is skipped.
@@ -225,21 +229,29 @@ export function TrendChart({
                   ? "plan"
                   : data.projectionSource && restAfter !== handover
                     ? "calendar plan"
-                    : "rest",
+                    : projectionLabel(data) === "Planned loads projection"
+                      ? "planned loads"
+                      : "rest",
                 position: "insideTopRight",
                 style: { fontSize: 10, fill: "var(--color-text-tertiary)" },
               }}
             />
           )}
-          {showPlan && restLine && (
+          {showPlan && partLine && (
             <ReferenceLine
               yAxisId="load"
-              x={restLine}
+              x={partLine}
               stroke="var(--color-border-primary)"
               strokeDasharray={PLAN_DASHARRAY}
               label={{
-                value: "rest",
-                position: restLabelRight ? "insideTopLeft" : "insideTopRight",
+                value: loadsAfter ? "planned loads" : "rest",
+                // The longer label can fit on neither side on a phone, so it
+                // goes under the hand-over label, where the chart is wide.
+                position:
+                  partLabelRight && !loadsAfter
+                    ? "insideTopLeft"
+                    : "insideTopRight",
+                dy: loadsAfter ? 12 : 0,
                 style: { fontSize: 10, fill: "var(--color-text-tertiary)" },
               }}
             />

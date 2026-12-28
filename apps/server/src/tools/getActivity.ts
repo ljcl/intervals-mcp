@@ -179,6 +179,8 @@ export interface ActivityDetail {
   efficiency_factor: number | null;
   rpe: number | null;
   feel: number | null;
+  race: boolean;
+  tags: string[];
   achievements: Achievement[];
   hr_recovery: HrRecovery | null;
   hr_zones: HrZoneEntry[];
@@ -412,6 +414,8 @@ export function mapActivityDetail(
         : round(activity.icu_efficiency_factor, 2),
     rpe: activity.icu_rpe ?? null,
     feel: activity.feel ?? null,
+    race: activity.race ?? false,
+    tags: activity.tags ?? [],
     achievements: mapAchievements(activity.icu_achievements),
     hr_recovery: mapHrRecovery(activity.icu_hrr),
     hr_zones: buildHrZones(activity, sportSettings, type),
@@ -597,6 +601,7 @@ export function formatActivityDetailText(
   const lines = [`${d.date} ${d.type} ${d.name} [${d.id}]`];
   if (d.is_strava_stub) lines.push(STRAVA_STUB_NOTE);
   if (d.indoor) lines.push(INDOOR_NOTE);
+  if (d.race) lines.push("Marked as a race");
 
   lines.push(formatMetricsLine(d));
 
@@ -620,6 +625,7 @@ export function formatActivityDetailText(
 
   const gearLine = formatGearLine(d);
   if (gearLine) lines.push(gearLine);
+  if (d.tags.length > 0) lines.push(`Tags: ${d.tags.join(", ")}`);
 
   if (d.description) {
     lines.push(`Description: ${truncateDescription(d.description)}`);

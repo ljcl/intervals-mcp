@@ -1321,6 +1321,47 @@ describe("fitness trend handlers", () => {
     vi.mocked(listPlannedWorkoutsFn).mockReset().mockResolvedValue([]);
   });
 
+  it("the card and the view's text carry on from the calendar with plannedLoads (#618)", async () => {
+    mockedWellness.mockResolvedValue([
+      ...wellnessSeries(TODAY, 91, 21, 80),
+      ...Array.from({ length: 20 }, (_, i) => ({
+        id: inDays(i + 1),
+        ctl: 60,
+        atl: 66,
+        ctlLoad: i < 2 ? 40 : 0,
+        atlLoad: i < 2 ? 40 : 0,
+      })),
+    ]);
+    mockedIntervalsList.mockResolvedValue([]);
+    const args = {
+      calendarPlan: true,
+      plannedLoads: [{ date: inDays(20), load: 10 }],
+    };
+
+    const data = JSON.parse(
+      (await dispatchToolCall("get-fitness-trend-data", args)).content[0]
+        ?.text ?? "",
+    );
+    // To the latest entry, not the card's fortnight.
+    expect(data.projection).toHaveLength(20);
+    expect(data.plannedLoadsAfter).toBe(inDays(2));
+    expect(data.projection[1].loadSource).toBe("calendar");
+    expect(data.projection[2].loadSource).toBe("plannedLoads");
+    expect(data.projection[2]).not.toHaveProperty("load_source");
+    expect(data.tsbPositiveSource).toBe("plannedLoads");
+
+    const view = await dispatchToolCall("view-fitness-trend", args);
+    expect(view.content[0]?.text).toContain("Projection (20 days");
+    mockedIntervalsList.mockRejectedValueOnce(new Error("offline"));
+    const own = await dispatchToolCall("view-fitness-trend", args);
+    expect(own.content[0]?.text).toContain(
+      `the calendar plan to ${inDays(2)}, then plannedLoads to ${inDays(20)}`,
+    );
+    expect(own.content[0]?.text).toContain("Following the planned loads");
+    mockedWellness.mockReset();
+    mockedIntervalsList.mockReset();
+  });
+
   it("get-fitness-trend-data solves a taper in camelCase for the app", async () => {
     mockedWellness.mockResolvedValueOnce(wellnessSeries(TODAY, 91, 21, 80));
     mockedIntervalsList.mockResolvedValueOnce([]);

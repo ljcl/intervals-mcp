@@ -140,13 +140,29 @@ export async function loadCalendarPlanCoverage(
   return calendarPlanCoverage(projection, today, workoutDates);
 }
 
+/** The projected stretches with nothing planned, oldest first. */
+function restStretches(end: CalendarPlanEnd, today: string): RestStretch[] {
+  return [{ after: end.date ?? today, until: end.nextDate }, ...end.laterRest];
+}
+
+/** Whether a projected day is in a stretch with nothing planned, so only rest. */
+export function isPastPlan(
+  end: CalendarPlanEnd,
+  today: string,
+  date: string,
+): boolean {
+  return restStretches(end, today).some(
+    ({ after, until }) => date > after && (until === null || date < until),
+  );
+}
+
 /** "after 2026-07-03 until 2026-07-12, and after 2026-07-12": the rest days, in short. */
 export function restStretchesText(
   end: CalendarPlanEnd,
   today: string,
   lastProjected: string,
 ): string {
-  return [{ after: end.date ?? today, until: end.nextDate }, ...end.laterRest]
+  return restStretches(end, today)
     .map(
       ({ after, until }) =>
         `after ${after}${until !== null && until <= lastProjected ? ` until ${until}` : ""}`,

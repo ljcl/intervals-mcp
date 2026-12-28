@@ -537,6 +537,20 @@ describe("mapActivityDetail", () => {
 });
 
 describe("formatActivityDetailText", () => {
+  it("shows the race mark and the tags only when there are any (#616)", () => {
+    const text = (extra: object) =>
+      formatActivityDetailText(
+        mapActivityDetail({ ...runActivity, ...extra }, null, null),
+      );
+    expect(text({ race: true, tags: ["club", "10k"] })).toContain(
+      "Marked as a race",
+    );
+    expect(text({ race: true, tags: ["club", "10k"] })).toContain(
+      "Tags: club, 10k",
+    );
+    expect(text({ race: false, tags: null })).not.toMatch(/a race|Tags:/);
+  });
+
   it("renders title, metrics, load, dynamics, zones, and interval lines", () => {
     const detail = mapActivityDetail(
       runActivityWithIntervals,
