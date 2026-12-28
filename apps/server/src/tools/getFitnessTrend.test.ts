@@ -1852,8 +1852,10 @@ describe("get-fitness-trend plannedLoads after the calendar plan (#618)", () => 
       { source: "calendar", from: inDays(1), to: inDays(5) },
       { source: "plannedLoads", from: inDays(6), to: inDays(10) },
     ]);
+    // The days after the plan are rest without plannedLoads.
     expect(plain.projection_parts).toEqual([
-      { source: "calendar", from: inDays(1), to: inDays(10) },
+      { source: "calendar", from: inDays(1), to: inDays(5) },
+      { source: "rest", from: inDays(6), to: inDays(10) },
     ]);
     expect(mixed.projection_source).toBe("intervals.icu calendar");
     expect(mixed.planned_loads_after).toBe(inDays(5));
@@ -1950,6 +1952,76 @@ describe("get-fitness-trend plannedLoads after the calendar plan (#618)", () => 
     expect(result.planned_loads_after).toBeNull();
     expect(result.notes).toContain("count as rest because no workout");
     expect(result.notes).toContain(`(${inDays(3)})`);
+  });
+
+  it("keeps the calendar part when intervals.icu returns fewer days", async () => {
+    // Rows to day 10 only, planned to the last one, and an entry on day 15.
+    const wellness = rows(10, [2, 5, 10]);
+    const result = await project(wellness, {
+      plannedLoads: [load(3, 500), load(15, 60)],
+    });
+    expect(result.projection).toHaveLength(15);
+    expect(result.planned_loads_after).toBe(inDays(10));
+    expect(result.projection_source).toBe("intervals.icu calendar");
+    expect(result.projection[0]!.atl).toBe(69);
+    expect(result.projection[2]!.load).toBe(0);
+    expect(result.notes).toContain(`covers (${inDays(3)})`);
+  });
+
+  it("does not call a planned race rest when plannedLoads gives its load", async () => {
+    mockedPlannedWorkouts.mockResolvedValueOnce([
+      { id: 1, start_date_local: `${inDays(25)}T00:00:00` },
+    ] as never);
+    const { projection, notes } = await project(rows(25, [1, 5]), {
+      plannedLoads: [load(10, 50), load(25, 150)],
+    });
+    expect(projection.at(-1)!.load).toBe(150);
+    expect(notes).not.toContain("no training load (");
+  });
+
+  it("labels an empty calendar rest when every entry is stale", async () => {
+    const result = await project(rows(14, []), {
+      plannedLoads: [load(-2, 50)],
+    });
+    expect(result.projection_parts).toEqual([
+      { source: "rest", from: inDays(1), to: inDays(14) },
+    ]);
+  });
+
+  it("carries on from the calendar when today has not synced", async () => {
+    const wellness = rows(10, [2, 5]).slice(1);
+    const result = await project(wellness, {
+      plannedLoads: [load(8, 40), load(10, 20)],
+    });
+    expect(result.planned_loads_after).toBe(inDays(5));
+    expect(result.projection.at(-1)!.load).toBe(20);
+    expect(result.notes).not.toContain("the calendar plan covers");
+  });
+
+  it("does not credit the calendar for form that plannedLoads give", async () => {
+    // The first synced workout is more than 14 days away: no calendar part.
+    const wellness = rows(20, [17]).map((row, i) =>
+      i === 0 ? { ...row, ctl: 50, atl: 95 } : row,
+    );
+    const result = await project(wellness, {
+      plannedLoads: Array.from({ length: 20 }, (_, i) => load(i + 1, 48)),
+    });
+    expect(result.projection_source).toBeNull();
+    expect(result.tsb_positive_source).not.toBe("calendar");
+  });
+
+  it("gives no part for a form that is positive today, unsynced", async () => {
+    mockedWellness.mockResolvedValueOnce([
+      wellnessRow(inDays(-1), { ctl: 50, atl: 50.5, ctlLoad: 0, atlLoad: 0 }),
+    ]);
+    const result = await getFitnessTrendTool.execute(
+      { ...DEFAULT_INPUT, days: 3, plannedLoads: [load(6, 30)] },
+      "test-key",
+    );
+    expect(result.structuredContent).toMatchObject({
+      tsb_positive_date: TODAY,
+      tsb_positive_source: null,
+    });
   });
 
   it("carries on when the calendar could not be read, and says so", async () => {

@@ -1835,7 +1835,9 @@ gain or more, the eight highest) with the seconds to allow for each, and
 `cost_seconds`, what the hills add against a flat course. The table ends on the
 goal or predicted time. A prediction knows no course, so the text gives the cost
 as an estimate to add; a goal is read as a time for this course, so the result
-gives `flat_equivalent_seconds`, the flat time of the same effort. The even and
+gives `flat_equivalent_seconds`, the flat time of the same effort, and
+`goal_assessment` judges that time (`goal_vs_predicted_seconds` stays the goal
+less the prediction). The even and
 negative tables stay as they are, so a flat course gives the even table twice.
 The course is scaled to the official distance: the text states the difference,
 past 5% a warning does too, and past 25% the call is refused before the pace

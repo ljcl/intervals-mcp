@@ -288,7 +288,7 @@ function courseText(
   if (course.flat_equivalent_seconds !== null) {
     out += `  Estimated effect of the hills: ${size} ${cost < 0 ? "faster" : "slower"} than flat at the same effort. Your goal here takes the effort of a flat ${formatRaceTime(course.flat_equivalent_seconds)}.\n`;
   } else {
-    out += `  The prediction does not know the course. The hills are estimated to make it ${size} ${cost < 0 ? "faster" : "slower"} than that at the same effort; the table below ends on the prediction itself.\n`;
+    out += `  The prediction does not know the course. The hills are estimated to make it ${size} ${cost < 0 ? "faster" : "slower"} than that at the same effort; the table below ends on the prediction itself. To race by it, call again with goalTime set to the prediction plus the hills.\n`;
   }
   out += `${" ".repeat(11)}split cumulative    pace  climb descent\n`;
   plan.splits.forEach((split, i) => {
@@ -560,7 +560,15 @@ export const getRacePredictionTool = {
               : null;
           let assessment: string | null = null;
           if (delta !== null && predicted) {
-            const gap = Math.abs(delta);
+            // A prediction is for a flat race. On a course the goal holds the
+            // hills too, so its flat time is the one to compare.
+            const flatGoal =
+              onCourse?.result.flat_equivalent_seconds ?? goalSeconds!;
+            const flatDelta = flatGoal - predicted.predictedSeconds;
+            const goalIs = onCourse
+              ? `Your goal on this course takes the effort of a flat ${formatRaceTime(flatGoal)}. That is`
+              : "Your goal is";
+            const gap = Math.abs(flatDelta);
             const pct = (gap / predicted.predictedSeconds) * 100;
             // A slow-side estimate cannot rule a goal out. A goal well past
             // the athlete's best older effort is out of reach all the same.
@@ -572,19 +580,17 @@ export const getRacePredictionTool = {
                 targetMeters,
               );
             const beyondOlder =
-              olderSeconds !== null &&
-              goalSeconds !== null &&
-              goalSeconds < olderSeconds * 0.94;
-            if (delta > 0 && pct >= 2) {
-              assessment = `Your goal is ${formatRaceTime(gap)} slower than the ${formatRaceTime(predicted.predictedSeconds)} your efforts predict, a conservative target you should be able to hold.`;
+              olderSeconds !== null && flatGoal < olderSeconds * 0.94;
+            if (flatDelta > 0 && pct >= 2) {
+              assessment = `${goalIs} ${formatRaceTime(gap)} slower than the ${formatRaceTime(predicted.predictedSeconds)} your efforts predict, a conservative target you should be able to hold.`;
             } else if (pct < 2) {
-              assessment = `Your goal is within ${formatRaceTime(gap)} of the ${formatRaceTime(predicted.predictedSeconds)} predicted, right on what your efforts support.`;
+              assessment = `${goalIs} within ${formatRaceTime(gap)} of the ${formatRaceTime(predicted.predictedSeconds)} predicted, right on what your efforts support.`;
             } else if (slowSideNote && !beyondOlder) {
-              assessment = `Your goal is ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), but your recent running may all have been easy. That makes the prediction a slow-side estimate, which cannot say whether the goal is realistic.`;
+              assessment = `${goalIs} ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), but your recent running may all have been easy. That makes the prediction a slow-side estimate, which cannot say whether the goal is realistic.`;
             } else if (pct < 6) {
-              assessment = `Your goal is ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), a stretch that needs the race to go right.`;
+              assessment = `${goalIs} ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), a stretch that needs the race to go right.`;
             } else {
-              assessment = `Your goal is ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), well beyond what your recorded efforts support. Going out at this pace risks blowing up.`;
+              assessment = `${goalIs} ${formatRaceTime(gap)} faster than the ${formatRaceTime(predicted.predictedSeconds)} predicted (${pct.toFixed(1)}%), well beyond what your recorded efforts support. Going out at this pace risks blowing up.`;
             }
           }
 

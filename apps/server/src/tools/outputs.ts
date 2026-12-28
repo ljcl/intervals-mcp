@@ -3812,7 +3812,12 @@ export const RacePredictionOutputSchema = z.object({
       pace_min_per_km: z.string().nullable(),
       /** Seconds the goal is faster (negative) or slower than the prediction. */
       goal_vs_predicted_seconds: z.number().int().nullable(),
-      goal_assessment: z.string().nullable(),
+      goal_assessment: z
+        .string()
+        .nullable()
+        .describe(
+          "How realistic the goal is. With a course it compares course.flat_equivalent_seconds with the prediction, not the goal itself",
+        ),
       splits: z.array(SplitPlanSchema),
       course: RaceCourseSchema.nullable().describe(
         "Splits for the course's hills; null when no course was given",

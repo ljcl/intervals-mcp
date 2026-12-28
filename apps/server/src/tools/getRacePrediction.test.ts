@@ -778,6 +778,29 @@ describe("get-race-prediction with a course (#617)", () => {
     ]);
   });
 
+  it("judges the goal by its flat time, not by the time on the hills", async () => {
+    // Up and down 6% all the way: the goal is slower than the prediction,
+    // but on this course it takes a faster run.
+    serveActivity({
+      distance,
+      fixed_altitude: distance.map(
+        (d) => 20 + 0.06 * (d % 1000 < 500 ? d % 1000 : 1000 - (d % 1000)),
+      ),
+    });
+    const result = await run({
+      raceDistance: "10km",
+      goalTime: "46:00",
+      course: "i77",
+    });
+    const target = payload(result).target!;
+    expect(target.goal_vs_predicted_seconds).toBe(60);
+    expect(courseOf(result).flat_equivalent_seconds).toBeLessThan(2700);
+    expect(target.goal_assessment).toContain(
+      "Your goal on this course takes the effort of a flat 4",
+    );
+    expect(target.goal_assessment).toContain("faster than the 45:00 predicted");
+  });
+
   it("says that a prediction does not know the course, and its cost", async () => {
     hilly();
     const result = await run({ raceDistance: "10km", course: "i77" });

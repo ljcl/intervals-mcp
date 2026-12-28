@@ -136,6 +136,30 @@ export function loadsAfterDate(data: FitnessTrendData): string | null {
   return isPlanned(data) ? null : (data.plannedLoadsAfter ?? null);
 }
 
+/**
+ * The last day with a known load when the athlete's own loads stop before the
+ * projection does; the days after it are rest. Null without such days.
+ */
+export function restAfterLoads(data: FitnessTrendData): string | null {
+  if (isPlanned(data) || !hasPlannedLoads(data)) return null;
+  if (data.projection.at(-1)?.loadSource !== "rest") return null;
+  return (
+    data.projection.filter((day) => day.loadSource !== "rest").at(-1)?.date ??
+    null
+  );
+}
+
+/** Where form turns positive, after its date, when the projection follows the athlete's own loads. */
+export function positivePart(data: FitnessTrendData): string {
+  if (isPlanned(data) || !hasPlannedLoads(data)) return "";
+  if (data.tsbPositiveSource === "rest")
+    return ", by resting after the last planned load";
+  if (!loadsAfterDate(data)) return "";
+  return data.tsbPositiveSource === "calendar"
+    ? ", in the calendar plan"
+    : ", in the planned loads part";
+}
+
 /** Whether the drawn projection follows the athlete's own loads anywhere. */
 function hasPlannedLoads(data: FitnessTrendData): boolean {
   return data.projection.some((day) => day.loadSource === "plannedLoads");
@@ -301,8 +325,13 @@ export function buildSummaryStats(data: FitnessTrendData): SummaryStat[] {
     // A date in the athlete's own part of a mixed projection says so (#618).
     const estimated =
       loadsAfterDate(data) && data.tsbPositiveSource === "plannedLoads";
+    const resting = hasPlannedLoads(data) && data.tsbPositiveSource === "rest";
     stats.push({
-      label: estimated ? "Fresh on (est.)" : "Fresh on",
+      label: resting
+        ? "Fresh if resting"
+        : estimated
+          ? "Fresh on (est.)"
+          : "Fresh on",
       value: isPositiveToday(data)
         ? "Today"
         : formatShortDate(data.tsbPositiveDate),

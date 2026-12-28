@@ -18,6 +18,7 @@ import {
   type CalendarPlanEnd,
   calendarPlanEndNote,
   daysWithoutLoadNote,
+  isPastPlan,
   loadCalendarPlanCoverage,
 } from "./calendarPlan";
 import {
@@ -103,7 +104,7 @@ export interface FitnessTrendLoadResult {
    * counts: a later one is in `restPositiveDate`.
    */
   tsbPositiveDate: string | null;
-  /** Which part of the projection `tsbPositiveDate` is in; null for today or no date. */
+  /** Which part of the projection `tsbPositiveDate` is in; null for the window's last day or no date. */
   tsbPositiveSource: LoadSource | null;
   /**
    * Last day of the calendar part when `plannedLoads` carry on after it
@@ -147,11 +148,15 @@ export interface FitnessTrendLoadResult {
 function tsbSource(
   projection: ProjectedDay[],
   date: string | null,
-  plannedLoadsAfter: string | null,
+  endDate: string,
+  /** Last day of the calendar part; null when the projection has none. */
+  calendarTo: string | null,
 ): LoadSource | null {
+  // Unsynced days up to today are in the projection too, but today is no part of it.
+  if (!date || date === endDate) return null;
   const source = projection.find((day) => day.date === date)?.load_source;
-  if (!source || !date) return null;
-  return source === "calendar" && plannedLoadsAfter && date > plannedLoadsAfter
+  if (!source) return null;
+  return source === "calendar" && (calendarTo === null || date > calendarTo)
     ? "plannedLoads"
     : source;
 }
@@ -350,13 +355,17 @@ export async function loadFitnessTrend(
       const covered = planEnd
         ? (planEnd.date ?? endDate)
         : (planned.at(-1)?.date ?? endDate);
-      if (seed && usableLoads.some((p) => p.date > covered)) {
+      // The calendar part has its own seed; without it, today's is needed.
+      if (
+        (seed || covered > endDate) &&
+        usableLoads.some((p) => p.date > covered)
+      ) {
         const continued = continueWithPlannedLoads({
           today: endDate,
           lastProjected,
           calendar: planned,
           calendarSeeds: plannedSeeds,
-          planEnd: planEnd?.date ?? null,
+          planEnd: covered > endDate ? covered : null,
           plannedLoads: usableLoads,
           projectFromToday: (loads) =>
             projectFromWellness(
@@ -387,8 +396,18 @@ export async function loadFitnessTrend(
       } else if (!coverage.read) {
         warnings.push(CALENDAR_UNREAD_NOTE);
       }
-      if (!labelled) warnings.push(...coveredLoadsWarnings(usableLoads));
-      const noLoad = daysWithoutLoadNote(coverage.daysWithoutLoad);
+      if (!labelled) {
+        warnings.push(
+          ...coveredLoadsWarnings(usableLoads.filter((p) => p.date <= covered)),
+        );
+      }
+      // A race with no load on the calendar can have one in plannedLoads.
+      const loaded = new Set(
+        projection.filter((day) => day.load > 0).map((day) => day.date),
+      );
+      const noLoad = daysWithoutLoadNote(
+        coverage.daysWithoutLoad.filter((date) => !loaded.has(date)),
+      );
       if (noLoad) warnings.push(noLoad);
       if (!labelled && planned.length < projectDays) {
         warnings.push(
@@ -464,7 +483,13 @@ export async function loadFitnessTrend(
   }
 
   labelled ??= projectionSource
-    ? projection.map((day) => ({ ...day, load_source: "calendar" as const }))
+    ? projection.map((day) => ({
+        ...day,
+        load_source:
+          calendarPlanEnd && isPastPlan(calendarPlanEnd, endDate, day.date)
+            ? ("rest" as const)
+            : ("calendar" as const),
+      }))
     : withLoadSource(projection, usableLoads, endDate);
   return {
     endDate,
@@ -475,7 +500,14 @@ export async function loadFitnessTrend(
     current,
     projection: labelled,
     tsbPositiveDate,
-    tsbPositiveSource: tsbSource(labelled, tsbPositiveDate, plannedLoadsAfter),
+    tsbPositiveSource: tsbSource(
+      labelled,
+      tsbPositiveDate,
+      endDate,
+      projectionSource
+        ? (plannedLoadsAfter ?? labelled.at(-1)?.date ?? null)
+        : null,
+    ),
     plannedLoadsAfter,
     calendarPlanEnd,
     restPositiveDate,

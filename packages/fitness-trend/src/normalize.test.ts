@@ -12,6 +12,7 @@ import {
   mockRestProjectionData,
 } from "./__fixtures__/trend";
 import { buildTrendA11y } from "./a11y";
+import { buildFitnessTrendContextSummary } from "./contextSummary";
 import {
   BAND_COLORS,
   BAND_LABELS,
@@ -28,9 +29,11 @@ import {
   isPlanned,
   loadsAfterDate,
   planDays,
+  positivePart,
   projectionDayLabel,
   projectionLabel,
   restAfterDate,
+  restAfterLoads,
   restUntilDate,
 } from "./normalize";
 
@@ -227,6 +230,24 @@ describe("planned loads in the projection (#618)", () => {
     expect(
       label({ ...mockPlanThenLoadsData, tsbPositiveSource: "calendar" }),
     ).toBe("Fresh on");
+  });
+
+  it("says when only resting after the last load brings form up", () => {
+    const resting = {
+      ...mockPlannedLoadsData,
+      tsbPositiveSource: "rest" as const,
+    };
+    expect(buildSummaryStats(resting).at(-1)!.label).toBe("Fresh if resting");
+    expect(positivePart(resting)).toContain("by resting");
+    expect(restAfterLoads(resting)).toBe("2026-07-11");
+    expect(restAfterLoads(mockPlanThenLoadsData)).toBeNull();
+    expect(positivePart(mockRestProjectionData)).toBe("");
+    expect(buildTrendA11y(resting).desc).toContain(
+      "with rest after 11 Jul 2026, reaching form",
+    );
+    expect(buildFitnessTrendContextSummary(resting)).toContain(
+      "Planned loads projection to 2026-07-11, then rest to 2026-07-12; form turns positive on 2026-07-07, by resting after the last planned load.",
+    );
   });
 
   it("draws a taper instead when there is one", () => {

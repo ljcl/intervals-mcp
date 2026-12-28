@@ -632,14 +632,16 @@ uses one pace-curve point per run, and it counts runs marked as races in
 intervals.icu twice.
 
 For a hilly race, also pass `course`: a `route_id` or the id of a past run on
-the course. `target.course` then has the splits to race by, at an even effort
-over the hills, and the main climbs.
+the course. `target.course` then has splits at an even effort over the hills,
+and the main climbs.
 
 - A prediction knows no course. `cost_seconds` is what the hills are estimated
-  to add: give it with the prediction.
+  to add: give it with the prediction. With no goal the splits end on the
+  prediction, which is too fast for a hilly course. For splits to race by, call
+  again with `goalTime` set to the prediction plus `cost_seconds`.
 - A goal is read as the time on that course. `flat_equivalent_seconds` is the
-  flat time of the same effort: compare that with the prediction to judge the
-  goal.
+  flat time of the same effort. `goal_assessment` compares that with the
+  prediction; `goal_vs_predicted_seconds` compares the goal itself.
 - The splits are an estimate from grade. They hold no wind, heat, surface or
   crowd, and the athlete runs the climbs by effort, not by the clock.
 - With no course at hand, find a past run there with `list-activities`, or

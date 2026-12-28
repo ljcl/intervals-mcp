@@ -57,6 +57,29 @@ describe("planningFactor", () => {
 });
 
 describe("buildRaceCourse", () => {
+  it("costs a track with few points as the same hills with many", () => {
+    // The router stores a point only where its line turns.
+    const sparse = buildRaceCourse([
+      {
+        distance: [0, 4000, 5000, 6000, 10_000],
+        altitude: [0, 0, 50, 0, 0],
+      },
+    ]);
+    const dense = buildRaceCourse([
+      section([
+        [4000, 0],
+        [1000, 5],
+        [1000, -5],
+        [4000, 0],
+      ]),
+    ]);
+    expect(sparse.meanFactor).toBeCloseTo(dense.meanFactor, 4);
+    expect(sparse.costAt(5000)).toBeCloseTo(dense.costAt(5000), 0);
+    expect(sparse.lengthM).toBe(10_000);
+    const [climb] = courseTimes(sparse, 10_000, 3000, false).climbs;
+    expect(climb!.extraSeconds).toBeGreaterThan(40);
+  });
+
   it("gives the even table on a flat course", () => {
     const course = buildRaceCourse([section([[10_000, 0]])]);
     expect(course.meanFactor).toBe(1);

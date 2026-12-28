@@ -399,7 +399,9 @@ that `get-activity` and `get-activity-laps` print for the same run, 10 to
 from docs/api-notes.md, as a table, with the flat at 1. `raceCourse.ts` is the one
 home of the race splits built on it: it joins the course's sections into one
 track (each section moved to start at the height the last one ended on, because
-two altitude sources can disagree by metres where they meet), takes the grade
+two altitude sources can disagree by metres where they meet), adds points so that
+no step is over 10 m (the router stores a point only where its line turns), takes
+the grade
 from `computeGrades` and `gapGrades` as every GAP does, and gives each metre a
 share of the target time. On ten hilly runs of one athlete, each km's planned
 pace was 3 to 10 s/km (RMS) from a plan made with intervals.icu's own samples;

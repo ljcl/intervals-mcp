@@ -25,6 +25,12 @@ export const MAIN_CLIMB_MIN_GAIN_M = 10;
 /** Main climbs listed, the highest gains first. */
 export const MAX_MAIN_CLIMBS = 8;
 
+/**
+ * Longest step (m) between two points of a course. Each step takes the 100 m
+ * averaged grade at its end, so a longer one would read the ground after it.
+ */
+export const COURSE_STEP_M = 10;
+
 /** The name of {@link planningFactor}'s curve in a result. */
 export const COURSE_GRADE_MODEL =
   "intervals.icu (Strava) grade factor, as measured";
@@ -84,14 +90,32 @@ function interpolator(xs: number[], ys: number[]): (x: number) => number {
 }
 
 /**
+ * The track with points added on its straight lines, so that no step is over
+ * {@link COURSE_STEP_M}: a stored route from the router has a point only
+ * where its line turns, which can be hundreds of metres apart.
+ */
+function densify(distance: number[], altitude: number[]) {
+  const dense = { distance: [distance[0]!], altitude: [altitude[0]!] };
+  for (let i = 1; i < distance.length; i++) {
+    const [d0, a0] = [distance[i - 1]!, altitude[i - 1]!];
+    const [d1, a1] = [distance[i]!, altitude[i]!];
+    const steps = Math.max(1, Math.ceil((d1 - d0) / COURSE_STEP_M));
+    for (let k = 1; k <= steps; k++) {
+      dense.distance.push(k === steps ? d1 : d0 + ((d1 - d0) * k) / steps);
+      dense.altitude.push(k === steps ? a1 : a0 + ((a1 - a0) * k) / steps);
+    }
+  }
+  return dense;
+}
+
+/**
  * Joins the sections into one track. Two sections can come from different
  * altitude sources, so the height can jump where they meet: each section is
  * moved to start at the height the last one ended on, and a jump is never
  * read as a wall. A section with no altitude is level, with a warning.
  */
 export function buildRaceCourse(sections: CourseSection[]): RaceCourse {
-  const distance: number[] = [];
-  const altitude: number[] = [];
+  const joined = { distance: [] as number[], altitude: [] as number[] };
   const warnings: string[] = [];
   for (const section of sections) {
     if (!hasRealSample(section.distance)) continue;
@@ -100,14 +124,14 @@ export function buildRaceCourse(sections: CourseSection[]): RaceCourse {
     const a = known
       ? interpolateNulls(section.altitude!)
       : new Array<number>(d.length).fill(0);
-    const startM = (distance.at(-1) ?? 0) + (section.joinM ?? 0);
-    const lift = (altitude.at(-1) ?? 0) - a[0]!;
+    const startM = (joined.distance.at(-1) ?? 0) + (section.joinM ?? 0);
+    const lift = (joined.altitude.at(-1) ?? 0) - a[0]!;
     let along = startM;
     for (let i = 0; i < d.length; i++) {
       // A recorded distance never runs backwards here.
       along = Math.max(along, startM + d[i]! - d[0]!);
-      distance.push(along);
-      altitude.push(a[i]! + lift);
+      joined.distance.push(along);
+      joined.altitude.push(a[i]! + lift);
     }
     if (!known) {
       warnings.push(
@@ -115,8 +139,9 @@ export function buildRaceCourse(sections: CourseSection[]): RaceCourse {
       );
     }
   }
-  const lengthM = distance.at(-1) ?? 0;
+  const lengthM = joined.distance.at(-1) ?? 0;
   if (lengthM <= 0) throw new RangeError("The course has no distance.");
+  const { distance, altitude } = densify(joined.distance, joined.altitude);
 
   const { grades } = computeGrades({ distance, altitude });
   const averaged = gapGrades(grades, distance);
