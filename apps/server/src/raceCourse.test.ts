@@ -57,6 +57,20 @@ describe("planningFactor", () => {
 });
 
 describe("buildRaceCourse", () => {
+  it("lists a steep climb that a long false flat follows", () => {
+    const { climbs } = buildRaceCourse([
+      section([
+        [2000, 0],
+        [600, 8],
+        [5000, 1.1],
+        [2400, 0],
+      ]),
+    ]);
+    expect(climbs).toHaveLength(1);
+    expect(climbs[0]!.gainM).toBeGreaterThan(45);
+    expect(climbs[0]!.avgGradePct).toBeGreaterThan(6);
+  });
+
   it("costs a track with few points as the same hills with many", () => {
     // The router stores a point only where its line turns.
     const sparse = buildRaceCourse([

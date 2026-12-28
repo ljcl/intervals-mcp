@@ -143,6 +143,8 @@ export function continueWithPlannedLoads(input: {
   calendarSeeds: Map<string, { ctl: number; atl: number }>;
   /** The last planned day (`CalendarPlanEnd.date`), or null for none. */
   planEnd: string | null;
+  /** False when the planned workouts could not be read: `planEnd` is then only the last day with a load. */
+  certain: boolean;
   /** Entries inside the projection only. */
   plannedLoads: PlannedLoad[];
   /** Projects given loads from today, when the calendar covers no day. */
@@ -190,8 +192,16 @@ export function continueWithPlannedLoads(input: {
 
   const warnings = coveredLoadsWarnings(ignored);
   const from = handover === null ? "" : "after it ";
+  const plan =
+    handover === null
+      ? input.certain
+        ? "The intervals.icu calendar has no planned workouts at the start of the projection."
+        : "No projected day has a load on the calendar."
+      : input.certain
+        ? `The intervals.icu calendar has planned workouts up to ${handover}.`
+        : `The last day with a load on the calendar is ${handover}.`;
   warnings.push(
-    `${handover === null ? "The intervals.icu calendar has no planned workouts at the start of the projection. " : `The intervals.icu calendar has planned workouts up to ${handover}. `}The days ${from}to ${lastProjected} are an estimate: they follow plannedLoads, each read as running load, and a day with no entry is rest${later.length > 0 ? `, except for the calendar's own load on ${later.map((day) => day.date).join(", ")}` : ""}.`,
+    `${plan} The days ${from}to ${lastProjected} are an estimate: they follow plannedLoads, each read as running load, and a day with no entry is rest${later.length > 0 ? `, except for the calendar's own load on ${later.map((day) => day.date).join(", ")}` : ""}.`,
   );
 
   return {

@@ -249,6 +249,8 @@ const PROMPTS: PromptDefinition[] = [
         "3. Call get-wellness with date set to the run's date, for how I came into it (sleep, HRV, resting HR, soreness). For a long run or a late fade, set oldest to the day before and newest to the run's date instead, and give the food and fluid logged on each day. A low total can be an incomplete log: say so, and do not judge what I ate.",
         "",
         "Finish with: what the run shows, how it compares with the planned workout (for an easy run: did the pace and HR zones stay as easy as planned?), and one thing to carry into the next run. If no planned workout is linked, or it could not be read, say which and do not guess the intent. Keep it grounded in the numbers you fetched.",
+        "",
+        "If I or the name of the run say that it was a race, offer to mark it as one in intervals.icu with update-activity (race: true); a run that is marked already stays as it is. Do not mark it before I say yes.",
       ].join("\n"),
   },
   {

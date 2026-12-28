@@ -605,13 +605,15 @@ interface IndexRange {
  * Sustained-grade detection: a segment opens when signed grade reaches
  * CLIMB_MIN_GRADE_PCT, stays alive while it holds CLIMB_CONTINUE_GRADE_PCT,
  * tolerates dips shorter than CLIMB_GRACE_DISTANCE_M, and validates on
- * length and average grade. `sign` +1 finds climbs, −1 descents.
+ * length and average grade. `sign` +1 finds climbs, −1 descents. A higher
+ * `continuePct` ends a climb where the ground turns gentle.
  */
 export function detectSustained(
   grades: number[],
   distance: number[],
   altitude: number[] | undefined,
   sign: 1 | -1,
+  continuePct = CLIMB_CONTINUE_GRADE_PCT,
 ): IndexRange[] {
   const ranges: IndexRange[] = [];
   let start = -1;
@@ -639,7 +641,7 @@ export function detectSustained(
       }
       continue;
     }
-    if (g >= CLIMB_CONTINUE_GRADE_PCT) {
+    if (g >= continuePct) {
       lastStrong = i;
     } else if (distance[i]! - distance[lastStrong]! > CLIMB_GRACE_DISTANCE_M) {
       close();

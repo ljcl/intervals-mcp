@@ -1364,6 +1364,8 @@ interface WrittenActivityLike {
   gear?: { id?: string | null; name?: string | null } | null;
   icu_rpe?: number | null;
   feel?: number | null;
+  race?: boolean | null;
+  tags?: string[] | null;
 }
 
 /** One field update-activity changed, echoing the pre-write and post-write
@@ -1415,6 +1417,8 @@ export function toActivityWriteOutput(
       gearName !== undefined ? gearName : (activity.gear?.name ?? null),
     rpe: activity.icu_rpe ?? null,
     feel: activity.feel ?? null,
+    race: activity.race ?? false,
+    tags: activity.tags ?? [],
     changes,
     warnings,
     url: `https://intervals.icu/activities/${activity.id}`,
@@ -1429,6 +1433,8 @@ export const ActivityWriteOutputSchema = z.object({
   gear_name: z.string().nullable(),
   rpe: z.number().nullable(),
   feel: z.number().nullable(),
+  race: z.boolean().describe("Marked as a race in intervals.icu"),
+  tags: z.array(z.string()).describe("All its tags; empty when none"),
   changes: z.array(ActivityWriteChangeSchema),
   warnings: z.array(z.string()),
   url: z.string().describe("intervals.icu web URL for the activity"),
@@ -2307,6 +2313,8 @@ export const ActivityDetailOutputSchema = z.object({
   efficiency_factor: z.number().nullable(),
   rpe: z.number().nullable(),
   feel: z.number().nullable(),
+  race: z.boolean().describe("Marked as a race in intervals.icu"),
+  tags: z.array(z.string()).describe("intervals.icu tags; empty when none"),
   achievements: z
     .array(AchievementSchema)
     .describe(

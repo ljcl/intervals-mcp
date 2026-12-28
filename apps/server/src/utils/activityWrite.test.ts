@@ -3,11 +3,13 @@ import { type IntervalsGear } from "../intervalsClient";
 import {
   buildActivityPatch,
   composeDescription,
+  composeTags,
   describeGearOptions,
   diffActivityWrite,
   discardedDescription,
   findGear,
   isGearRetired,
+  recomputedWarnings,
 } from "./activityWrite";
 
 describe("composeDescription", () => {
@@ -109,6 +111,8 @@ const current = {
   gearId: "g1",
   rpe: 5,
   feel: 3,
+  race: false,
+  tags: ["club"],
 };
 
 describe("buildActivityPatch", () => {
@@ -146,6 +150,61 @@ describe("buildActivityPatch", () => {
       icu_rpe: 8,
       feel: 2,
     });
+  });
+});
+
+describe("race and tags (#616)", () => {
+  it("keeps every other tag, and leaves out what is already so", () => {
+    expect(composeTags(["club", "wet"], ["#10k ", "club"], ["wet"])).toEqual({
+      tags: ["club", "10k"],
+      notFound: [],
+    });
+    expect(composeTags(["club"], undefined, ["Club"])).toEqual({
+      tags: ["club"],
+      notFound: ["Club"],
+    });
+    expect(
+      buildActivityPatch({ race: false, tags: ["club"] }, current),
+    ).toEqual({});
+    expect(buildActivityPatch({ race: true, tags: [] }, current)).toEqual({
+      race: true,
+      tags: [],
+    });
+  });
+
+  it("warns when either did not stick, and ignores the tag order", () => {
+    const patch = { race: true, tags: ["a", "b"] };
+    expect(
+      diffActivityWrite(patch, current, {
+        ...current,
+        race: true,
+        tags: ["b", "a"],
+      }),
+    ).toEqual({
+      changes: [
+        { field: "race", before: "false", after: "true" },
+        { field: "tags", before: "club", after: "b, a" },
+      ],
+      warnings: [],
+    });
+    expect(diffActivityWrite(patch, current, current).warnings).toEqual([
+      "race was not applied: sent true, activity now shows false.",
+      "tags were not applied as sent: sent a, b, activity now shows club.",
+    ]);
+  });
+
+  it("names the numbers that intervals.icu computed again", () => {
+    const run = { distance: 5000, moving_time: 1500, icu_training_load: 40 };
+    expect(recomputedWarnings(run, { ...run })).toEqual([]);
+    expect(
+      recomputedWarnings(run, {
+        ...run,
+        distance: 5010,
+        icu_training_load: null,
+      }),
+    ).toEqual([
+      "intervals.icu also changed the activity's distance from 5000 m to 5010 m, training load from 40 to none: it analysed the activity again.",
+    ]);
   });
 });
 

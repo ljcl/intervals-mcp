@@ -1870,7 +1870,8 @@ function fitnessTrendViewLines(data: FitnessTrendAppData): string[] {
     lines.push(
       `Projection: the calendar plan to ${data.plannedLoadsAfter}, then plannedLoads to ${lastProjected.date}`,
     );
-  } else if (!data.taper && data.warnings?.includes(CALENDAR_UNREAD_NOTE)) {
+  }
+  if (!data.taper && data.warnings?.includes(CALENDAR_UNREAD_NOTE)) {
     lines.push(CALENDAR_UNREAD_NOTE);
   }
   for (const flag of data.flags) {

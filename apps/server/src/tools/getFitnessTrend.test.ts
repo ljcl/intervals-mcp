@@ -1996,6 +1996,17 @@ describe("get-fitness-trend plannedLoads after the calendar plan (#618)", () => 
     expect(result.planned_loads_after).toBe(inDays(5));
     expect(result.projection.at(-1)!.load).toBe(20);
     expect(result.notes).not.toContain("the calendar plan covers");
+    expect(result.notes).not.toContain("nothing to project");
+
+    // With yesterday synced, the gap note keeps to the calendar part.
+    const yesterday = wellnessRow(inDays(-1), { ctl: 50, atl: 70 });
+    const synced = await project([yesterday, ...wellness], {
+      days: 3,
+      plannedLoads: [load(10, 20)],
+    });
+    expect(synced.notes).toContain(
+      `from its calendar plan, up to ${inDays(5)}`,
+    );
   });
 
   it("does not credit the calendar for form that plannedLoads give", async () => {
@@ -2029,6 +2040,24 @@ describe("get-fitness-trend plannedLoads after the calendar plan (#618)", () => 
     const result = await project(rows(8, [3]), { plannedLoads: [load(8, 20)] });
     expect(result.planned_loads_after).toBe(inDays(3));
     expect(result.notes).toContain("could not be read");
+    expect(result.notes).toContain("The last day with a load on the calendar");
+    expect(result.notes).not.toContain("has planned workouts up to");
+    expect(result.text).toContain("Last day with a planned load");
+    mockedPlannedWorkouts.mockRejectedValueOnce(new Error("offline"));
+    const empty = await project(rows(8, []), { plannedLoads: [load(8, 20)] });
+    expect(empty.notes).toContain("No projected day has a load");
+    expect(empty.notes).not.toContain("has no planned workouts");
+  });
+
+  it("stays the calendar's projection when its race load is the only entry", async () => {
+    const wellness = rows(25, [1, 5, 25]);
+    const plain = await project(wellness, { projectDays: 25 });
+    const result = await project(wellness, { plannedLoads: [load(25, 150)] });
+    expect(result.projection).toEqual(plain.projection);
+    expect(result.planned_loads_after).toBeNull();
+    expect(result.tsb_positive_date).toBe(plain.tsb_positive_date);
+    expect(result.notes).toContain(`calendar plan covers (${inDays(25)})`);
+    expect(result.notes).not.toContain("they follow plannedLoads");
   });
 
   it("runs at most 60 days without projectDays, and warns about the rest", async () => {

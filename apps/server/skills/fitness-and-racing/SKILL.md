@@ -261,8 +261,8 @@ It leaves out some inputs, and says so:
 
 - It leaves out runs that look easy beside the best effort of the last 90
   days, and names them in `warnings`. A race is never left out. If the athlete
-  says that a named run was a hard effort, tell them to mark it as a race in
-  intervals.icu.
+  says that a named run was a hard effort, offer to mark it as a race with
+  `update-activity` (`race: true`) if it was one.
 - It ignores an activity with a time faster than world-record level, as a GPS
   error, and names it in `warnings`.
 - It never predicts slower than a time run at that distance in the last 90

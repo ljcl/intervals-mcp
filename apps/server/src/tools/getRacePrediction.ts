@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getTimeZone } from "../config";
 import { formatDuration, round } from "../formatters";
+import { CLIMB_MIN_GRADE_PCT, CLIMB_MIN_LENGTH_M } from "../hillAnalysis";
 import { getAthletePaceCurves } from "../intervalsClient";
 import { type LoadedRaceCourse, loadRaceCourse } from "../loadRaceCourse";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
@@ -9,6 +10,7 @@ import {
   courseLengthWarning,
   courseMismatch,
   courseTimes,
+  MAIN_CLIMB_MIN_GAIN_M,
 } from "../raceCourse";
 import {
   buildSplits,
@@ -307,6 +309,8 @@ function courseText(
     }
     if (climbsLeftOut > 0)
       out += `  ${climbsLeftOut} smaller climb${climbsLeftOut === 1 ? "" : "s"} not listed\n`;
+  } else if (course.climb_m >= MAIN_CLIMB_MIN_GAIN_M) {
+    out += `\nNo main climb: none has ${MAIN_CLIMB_MIN_GAIN_M} m of gain over ${CLIMB_MIN_LENGTH_M} m or more at ${CLIMB_MIN_GRADE_PCT}% or steeper. The climb of each km is in the table.\n`;
   }
   return out;
 }

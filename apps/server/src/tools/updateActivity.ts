@@ -11,12 +11,16 @@ import {
   type ActivityWriteChange,
   buildActivityPatch,
   type CurrentActivityFields,
+  cleanTag,
   composeDescription,
+  composeTags,
   describeGearOptions,
   diffActivityWrite,
   discardedDescription,
   findGear,
   isGearRetired,
+  recomputedWarnings,
+  tagsText,
 } from "../utils/activityWrite";
 import { WRITE_DESTRUCTIVE } from "./_annotations";
 import {
@@ -41,7 +45,8 @@ import {
 const name = "update-activity";
 
 const description = `
-Updates one intervals.icu activity's name, description, gear, RPE or feel.
+Updates one intervals.icu activity's name, description, gear, RPE, feel, race
+mark or tags ("that was a race, mark it", "tag this run").
 It writes data: confirm the change with the athlete first. To log how the
 athlete feels on a day, use update-wellness. To add a run that is missing,
 use log-activity.
@@ -49,7 +54,10 @@ To add a note, use descriptionMode "append" so the existing description
 stays.
 
 Notes:
-- Give at least one of name, description, gearId, rpe or feel.
+- Give at least one field to change.
+- race marks the run as a race, which counts more in get-race-prediction. Set
+  it only when the athlete says that it was one.
+- addTags and removeTags keep every other tag.
 - With no descriptionMode, a call that would overwrite an existing
   description fails and writes nothing.
 - It reads the activity fresh, sends only the fields that differ in one PUT
@@ -64,6 +72,18 @@ Notes:
   may already be updated. The response says so: check with get-activity
   before sending the same update again.
 `;
+
+const tagList = (text: string) =>
+  z
+    .array(
+      z.string().refine((tag) => cleanTag(tag) !== "", {
+        message: "A tag must not be empty.",
+      }),
+    )
+    .min(1)
+    .max(20)
+    .optional()
+    .describe(text);
 
 const inputSchema = z
   .object({
@@ -109,8 +129,22 @@ const inputSchema = z
       .describe(
         'How the activity felt, 1 to 5 on intervals.icu\'s scale: 1 is the strongest feeling ("Strong"), 5 the weakest.',
       ),
+    race: z
+      .boolean()
+      .optional()
+      .describe("true marks the activity as a race, false removes the mark."),
+    addTags: tagList("Tags to add, e.g. ['parkrun']."),
+    removeTags: tagList("Tags to remove, spelled as list-activities shows."),
   })
   .superRefine((data, ctx) => {
+    const added = new Set((data.addTags ?? []).map(cleanTag));
+    if ((data.removeTags ?? []).some((tag) => added.has(cleanTag(tag)))) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["removeTags"],
+        message: "A tag cannot be in both addTags and removeTags.",
+      });
+    }
     if (data.descriptionMode !== undefined && data.description === undefined) {
       ctx.addIssue({
         code: "custom",
@@ -143,6 +177,8 @@ function toFields(activity: IntervalsActivity): CurrentActivityFields {
     gearId: activity.gear?.id ?? null,
     rpe: activity.icu_rpe ?? null,
     feel: activity.feel ?? null,
+    race: activity.race ?? false,
+    tags: activity.tags ?? [],
   };
 }
 
@@ -172,6 +208,12 @@ function formatGear(id: string | number | null, gearName?: string | null) {
 function formatChangeSummary(change: ActivityWriteChange): string {
   if (change.field === "gear") {
     return `gear to ${formatGear(change.after, change.after_name)} (was ${formatGear(change.before, change.before_name)})`;
+  }
+  if (change.field === "race") {
+    return change.after === "true" ? "marked as a race" : "not a race";
+  }
+  if (change.field === "tags") {
+    return `tags to ${formatChangeValue(change.after)} (was ${formatChangeValue(change.before)})`;
   }
   if (change.field !== "description") {
     return `${change.field} to ${formatChangeValue(change.after)}`;
@@ -228,6 +270,10 @@ function otherChangeLines(patch: IntervalsActivityUpdate): string[] {
   if (patch.gear !== undefined) lines.push(`Gear: ${patch.gear.id}`);
   if (patch.icu_rpe !== undefined) lines.push(`RPE: ${patch.icu_rpe}`);
   if (patch.feel !== undefined) lines.push(`Feel: ${patch.feel}`);
+  if (patch.race !== undefined)
+    lines.push(`Race: ${patch.race ? "yes" : "no"}`);
+  if (patch.tags !== undefined)
+    lines.push(`Tags: ${tagsText(patch.tags) ?? "none"}`);
   return lines;
 }
 
@@ -268,6 +314,9 @@ export const updateActivityTool = {
       gearId,
       rpe,
       feel,
+      race,
+      addTags,
+      removeTags,
     } = input;
 
     const hasMutation =
@@ -275,14 +324,17 @@ export const updateActivityTool = {
       newDescription !== undefined ||
       gearId !== undefined ||
       rpe !== undefined ||
-      feel !== undefined;
+      feel !== undefined ||
+      race !== undefined ||
+      addTags !== undefined ||
+      removeTags !== undefined;
 
     if (!hasMutation) {
       return {
         content: [
           {
             type: "text" as const,
-            text: "❌ Nothing to update: provide at least one of name, description, gearId, rpe, or feel.",
+            text: "❌ Nothing to update: provide at least one of name, description, gearId, rpe, feel, race, addTags, or removeTags.",
           },
         ],
         isError: true,
@@ -352,6 +404,18 @@ export const updateActivityTool = {
             )
           : undefined;
 
+      const tagChange =
+        addTags || removeTags
+          ? composeTags(beforeFields.tags, addTags, removeTags)
+          : undefined;
+      // Said on a write and on a call with nothing to write alike.
+      const notes = gearWarning ? [gearWarning] : [];
+      if (tagChange && tagChange.notFound.length > 0) {
+        notes.push(
+          `Not removed, because the activity does not have it: ${tagChange.notFound.join(", ")}. Its tags: ${tagsText(beforeFields.tags) ?? "none"}.`,
+        );
+      }
+
       const patch = buildActivityPatch(
         {
           name: newName,
@@ -359,6 +423,8 @@ export const updateActivityTool = {
           gearId,
           rpe,
           feel,
+          race,
+          tags: tagChange?.tags,
         },
         beforeFields,
       );
@@ -367,7 +433,7 @@ export const updateActivityTool = {
         const structured = toActivityWriteOutput(
           before,
           [],
-          gearWarning ? [gearWarning] : [],
+          notes,
           await gearNameOf(apiKey, before, gearList),
         );
         warnOnSchemaDrift(name, ActivityWriteOutputSchema, structured);
@@ -375,7 +441,7 @@ export const updateActivityTool = {
           content: [
             {
               type: "text" as const,
-              text: `No change: activity ${id} already matches the requested values.`,
+              text: `No change: activity ${id} already matches the requested values.${notes.length > 0 ? ` ${notes.join(" ")}` : ""}`,
             },
           ],
           structuredContent: structured,
@@ -449,8 +515,11 @@ export const updateActivityTool = {
       const afterFields = toFields(after);
 
       const diff = diffActivityWrite(patch, beforeFields, afterFields);
-      const { warnings } = diff;
-      if (gearWarning) warnings.unshift(gearWarning);
+      const warnings = [
+        ...notes,
+        ...diff.warnings,
+        ...recomputedWarnings(before, after),
+      ];
       const gearName = await gearNameOf(apiKey, after, gearList);
       const changes = await withGearNames(
         diff.changes,

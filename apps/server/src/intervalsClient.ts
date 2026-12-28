@@ -1192,6 +1192,10 @@ export interface IntervalsActivityUpdate {
   gear?: { id: string };
   icu_rpe?: number;
   feel?: number;
+  /** intervals.icu sets `sub_type` ("RACE" or null) to match. */
+  race?: boolean;
+  /** Replaces the whole list; an empty one clears it. */
+  tags?: string[];
 }
 
 /**

@@ -131,7 +131,7 @@ descriptions.
 | `manage-corridors` | Save a corridor from a past run's km range, two places a run passes, or a stored route's km range; re-cut it (`recut`, a new version, same id), rename it, mark it one-way, or delete it (destructive); `action`, `route_id`, `name`, `one_way`, `activity`, `route` |
 | `export-route` | A stored route's version or a past run's GPS track as a GPX or GeoJSON file, with a waypoint every km and any pins: a browser download URL that works for 1 hour (needs `PUBLIC_URL`), and a resource link the client reads |
 | `log-activity` | Add a completed run that was not recorded (date, start time, distance, moving time, optional name, note, RPE and feel), echoing what intervals.icu stored, gear and training load included (write tool) |
-| `update-activity` | Update an activity's name, description, gear, RPE, or feel, echoing before/after values, with gear names (write tool) |
+| `update-activity` | Update an activity's name, description, gear, RPE, feel, race mark or tags, echoing before/after values, with gear names (write tool) |
 | `update-wellness` | Log how the athlete feels on a day (soreness, fatigue, stress, mood, motivation, injury, sleep quality, comments), echoing before/after values (write tool) |
 | `update-gear` | Retire or un-retire a gear item, or add or reset a distance reminder on it, echoing before/after values (write tool) |
 
@@ -1831,7 +1831,8 @@ and the result warns when it made that reading.
 `course` (#617; needs `raceDistance`) is a stored route's id (its latest version)
 or a past activity's id, and adds `target.course`: km splits at an even effort
 over the hills, with the climb and descent of each km, the main climbs (10 m of
-gain or more, the eight highest) with the seconds to allow for each, and
+gain or more over at least 200 m at 2% or steeper, the eight highest; gentler
+ground after a climb ends it) with the seconds to allow for each, and
 `cost_seconds`, what the hills add against a flat course. The table ends on the
 goal or predicted time. A prediction knows no course, so the text gives the cost
 as an estimate to add; a goal is read as a time for this course, so the result
@@ -2292,7 +2293,7 @@ apart, because that read is cached for a minute; a failed re-read gives the new
 id. Both say not to send it again. The server cannot delete an activity.
 
 `update-activity` changes an activity's name, description, gear, RPE
-(`icu_rpe`), or feel. It always does a fresh read first (bypassing the
+(`icu_rpe`), feel, race mark or tags. It always does a fresh read first (bypassing the
 cache), writes only the fields that differ from the current value in a
 single PUT, never retried even on a 5xx, then does a fresh re-read and
 reports `changes: [{ field, before, after }]` for exactly the fields that
@@ -2324,7 +2325,14 @@ and the text says `gear to "Name" [id] (was "Old name" [id])`. Gear can be switc
 a null gear id (docs/api-notes.md). Name, description, and RPE writes were
 live-verified 2026-09-25 (docs/api-notes.md); `feel` is 1 to 5 on
 intervals.icu's scale, 1 the strongest feeling and 5 the weakest (verified
-2026-09-26 in the intervals.icu web UI, docs/api-notes.md). A
+2026-09-26 in the intervals.icu web UI, docs/api-notes.md). `race` (#616) sets or removes
+intervals.icu's race mark, which `get-race-prediction` counts twice and
+`get-best-efforts` labels. A write of `tags` replaces the whole list, so
+`addTags` and `removeTags` build it from the fresh read (`composeTags`) and keep
+every other tag; a leading `#` is dropped, and case counts. A tag to remove that
+is not there is named in a warning. `changes` gives both as text. When the
+re-read shows another distance, moving time or training load, a warning says
+that intervals.icu analysed the activity again. A
 request with nothing left to change after diffing against the
 current activity reports "no change" and sends no PUT. Any field whose
 re-read value does not match what was sent (e.g. gear not applied) adds a

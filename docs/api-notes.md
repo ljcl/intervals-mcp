@@ -117,7 +117,7 @@ at `apps/server/src/__fixtures__/intervals/`.
   which is why `get-race-prediction` keeps one per run. The `activities{}` map carries `name`,
   `distance`, `moving_time`, `start_date_local`, `training_load`, `icu_weight` and a `race`
   boolean per activity. Every activity on this account has `race: false`, so a `true` value has
-  not been observed yet.
+  not been observed in this map yet (it has on the activity itself, see "Race mark and tags").
 - `decoupling` and `icu_efficiency_factor` are null on every activity since 2024-01-01 for this
   account, so the analysis tools' unit convention for both (`decoupling_pct` as a percent;
   `efficiency_factor` as pace/power per heartbeat) is an assumption carried over from the
@@ -340,6 +340,24 @@ was restored to its original value afterward. Also confirmed: setting `descripti
 `feel` was not exercised by this write check. Its scale was verified separately (2026-09-26):
 setting Feel to "Strong" in the intervals.icu web UI reads back as `feel: 1`, so 1 is the
 strongest feeling and 5 the weakest, as `update-activity`'s tool description says.
+
+## Race mark and tags (2026-12-28, #616, user-approved, one run)
+
+Three `PUT /activity/{id}` calls on one run that had `race: false`, `sub_type: null` and
+`tags: null`, each read back after 3 s:
+
+| Sent | Read back |
+| --- | --- |
+| `{"race": true, "tags": ["test-a"]}` | `race: true`, `sub_type: "RACE"`, `tags: ["test-a"]` |
+| `{"tags": ["test-b"]}` | `race: true`, `sub_type: "RACE"`, `tags: ["test-b"]` |
+| `{"race": false, "tags": []}` | `race: false`, `sub_type: null`, `tags: null` |
+
+- `race` is enough: intervals.icu sets `sub_type` to match, and clears it again.
+- `tags` replaces the whole list. An empty list clears it and reads back as `null`.
+- No other field of the activity changed, so these writes did not start a new analysis. The run
+  read the same at the end as at the start.
+- Not verified: what `race: true` does to another `sub_type` (such as a commute), and whether
+  tags that differ only in case are two tags.
 
 ## Activity search probe (2026-10-05, live read-only)
 

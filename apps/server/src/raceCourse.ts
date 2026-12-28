@@ -6,6 +6,7 @@
  */
 import { round } from "./formatters";
 import {
+  CLIMB_MIN_GRADE_PCT,
   computeGrades,
   detectSustained,
   gapGrades,
@@ -174,7 +175,15 @@ export function buildRaceCourse(sections: CourseSection[]): RaceCourse {
     descentM: relief(down, from, to),
   });
 
-  const main = detectSustained(grades, distance, altitude, 1)
+  // A false flat after a climb ends it: with it, the average can fall under
+  // the minimum, and the steepest climb of the course would not be listed.
+  const main = detectSustained(
+    grades,
+    distance,
+    altitude,
+    1,
+    CLIMB_MIN_GRADE_PCT,
+  )
     .map(({ start, end }) => {
       const startM = distance[start]!;
       const endM = distance[end]!;
