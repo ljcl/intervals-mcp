@@ -1,10 +1,11 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import { type McpUiDisplayMode } from "@modelcontextprotocol/ext-apps";
 import { useState } from "react";
-import { expect } from "storybook/test";
+import { expect, waitFor } from "storybook/test";
 import { AppShell, type DisplayModeApp } from "./AppShell";
 import { CardHeader } from "./CardHeader";
 import { EmptyState } from "./EmptyState";
+import { FillChart, FillTop } from "./FillLayout";
 import { type HostCtx } from "./useMobileMode";
 
 const meta = preview.meta({
@@ -196,5 +197,71 @@ export const HostLeavesFullscreen = meta.story({
       canvas.getByRole("button", { name: "Host leaves fullscreen" }),
     );
     await canvas.findByRole("button", { name: "Enter fullscreen" });
+  },
+});
+
+/** Grants fullscreen and sends no context; its own close control does. */
+function QuietHost() {
+  const [reports, setReports] = useState(0);
+  return (
+    <>
+      <AppShell
+        hostCtx={{
+          displayMode: "inline",
+          displayModeReports: reports,
+          availableDisplayModes: ["inline", "fullscreen"],
+          // Of the inline card, and never sent again.
+          containerDimensions: { width: 360, height: 300 },
+        }}
+        mode="mobile"
+        app={grantingApp}
+        fill
+      >
+        <div>
+          <FillTop>
+            <CardHeader title="Morning Run" subtitle="Run · 10.2 km" compact />
+          </FillTop>
+          <FillChart>Chart</FillChart>
+        </div>
+      </AppShell>
+      <button type="button" onClick={() => setReports((n) => n + 1)}>
+        Host reports inline
+      </button>
+    </>
+  );
+}
+
+/**
+ * The card takes the window's height, not the old one of the inline card, and
+ * a report of `inline` ends the fill even when the host named that mode before
+ * (#625).
+ */
+export const FillsTheWindow = meta.story({
+  tags: ["!autodocs"],
+  render: () => <QuietHost />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const card = () => canvasElement.querySelector<HTMLElement>("[data-fill]");
+    await expect(card()).toBeNull();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Enter fullscreen" }),
+    );
+    await waitFor(() => expect(card()).not.toBeNull());
+    await expect(card()!.offsetHeight).toBe(window.innerHeight);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Host reports inline" }),
+    );
+    await waitFor(() => expect(card()).toBeNull());
+  },
+});
+
+/** A card with no chart to fill (the route map) keeps its own height. */
+export const FullscreenWithoutFill = meta.story({
+  render: () => (
+    <AppShell hostCtx={{ displayMode: "fullscreen" }} mode="mobile">
+      {content}
+    </AppShell>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector("[data-fill]")).toBeNull();
   },
 });

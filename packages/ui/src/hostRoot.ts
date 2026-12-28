@@ -188,9 +188,16 @@ export function useHostRoot<TArgs>({
   // the host did not send again.
   useEffect(() => {
     if (!app) return;
-    const syncHostCtx = () => {
+    let displayModeReports = 0;
+    const syncHostCtx = (changed?: McpUiHostContext) => {
+      if (changed?.displayMode) displayModeReports += 1;
       const ctx = app.getHostContext();
-      if (ctx) setHostCtx(pickHostCtx(ctx));
+      if (ctx) {
+        setHostCtx({
+          ...pickHostCtx(ctx),
+          ...(displayModeReports > 0 && { displayModeReports }),
+        });
+      }
     };
     syncHostCtx();
     app.addEventListener("hostcontextchanged", syncHostCtx);

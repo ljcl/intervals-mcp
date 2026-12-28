@@ -3,6 +3,8 @@ import { getChartTokens } from "@intervals-mcp/design-system";
 import {
   CardHeader,
   ErrorState,
+  FillChart,
+  FillTop,
   Legend,
   LegendItem,
   LoadingState,
@@ -195,31 +197,36 @@ export function App({
 
   return (
     <div className={styles.container} data-compact={isMobile || undefined}>
-      <CardHeader
-        title="Training load"
-        subtitle={
-          data
-            ? buildLoadSubtitle(data)
-            : lookbackLabel(dataArgs.days, dataArgs.newest)
-        }
-        compact={isMobile}
-      />
-      <div className={styles.scopeRow}>
-        <PillGroup label="Load scope">
-          <Pill
-            active={scope === "wholeBody"}
-            onClick={() => setScope("wholeBody")}
-          >
-            Whole body
-          </Pill>
-          <Pill
-            active={scope === "runOnly"}
-            onClick={() => setScope("runOnly")}
-          >
-            Runs only
-          </Pill>
-        </PillGroup>
-      </div>
+      <FillTop>
+        <CardHeader
+          title="Training load"
+          subtitle={
+            data
+              ? buildLoadSubtitle(data)
+              : lookbackLabel(dataArgs.days, dataArgs.newest)
+          }
+          compact={isMobile}
+        />
+        <div className={styles.scopeRow}>
+          <PillGroup label="Load scope">
+            <Pill
+              active={scope === "wholeBody"}
+              onClick={() => setScope("wholeBody")}
+            >
+              Whole body
+            </Pill>
+            <Pill
+              active={scope === "runOnly"}
+              onClick={() => setScope("runOnly")}
+            >
+              Runs only
+            </Pill>
+          </PillGroup>
+        </div>
+        {data && !otherLoading && !otherError && (
+          <SummaryBar compact={isMobile} stats={totalsStats} />
+        )}
+      </FillTop>
       {otherLoading ? (
         <LoadingState
           label="Loading training load"
@@ -235,9 +242,8 @@ export function App({
         />
       ) : (
         <>
-          <SummaryBar compact={isMobile} stats={totalsStats} />
           <span className={styles.scopeNote}>{scopeNote}</span>
-          <div className={styles.viewContainer}>
+          <FillChart className={styles.viewContainer}>
             <LoadChart
               data={data}
               showTrend={showTrend}
@@ -247,7 +253,7 @@ export function App({
               selectedWeek={panelWeek}
               onSelectWeek={isMobile ? setChosenWeek : undefined}
             />
-          </div>
+          </FillChart>
           {panelWeek && (
             <WeekPanel rows={rows} index={weekIndex} onSelect={setChosenWeek} />
           )}

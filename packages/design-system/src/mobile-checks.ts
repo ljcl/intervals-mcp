@@ -76,7 +76,8 @@ function badControls(root: HTMLElement): string[] {
     const problems: string[] = [];
     const box = el.getBoundingClientRect();
     const past = Math.max(box.right - width, -box.left);
-    if (scrollsSideways(el, root)) {
+    // A fullscreen card scrolls itself, not the page.
+    if (scrollsSideways(el, root) || el.closest("[data-fill]")) {
       el.scrollIntoView({ block: "center", inline: "center" });
     } else {
       // Vertical only: a sideways scroll also moves an `overflow: hidden`
@@ -114,4 +115,30 @@ export async function checkMobileLayout(root: HTMLElement): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   window.scrollTo(0, 0);
+  root.querySelector("[data-fill]")?.scrollTo(0, 0);
+}
+
+/**
+ * A fullscreen card fits its window, and its chart has at least half of a tall
+ * one (#625). A story whose card holds a list under the chart sets
+ * `parameters.fillScrolls`: the card may then scroll, but the page may not.
+ */
+export function checkFill(root: HTMLElement, scrolls: boolean): void {
+  const card = root.querySelector<HTMLElement>("[data-fill]");
+  if (!card) throw new Error("Fullscreen layout: no card fills the window");
+  const problems: string[] = [];
+  const page = document.documentElement.scrollHeight - window.innerHeight;
+  if (page > 1) problems.push(`the page is ${page} px too high`);
+  const over = card.scrollHeight - card.clientHeight;
+  if (over > 1 && !scrolls) problems.push(`the card overflows by ${over} px`);
+  const chart = card.querySelector("[data-fill-chart]");
+  const share = chart
+    ? chart.getBoundingClientRect().height / window.innerHeight
+    : 0;
+  if (chart && card.dataset.fill === "tall" && share < 0.5) {
+    problems.push(`the chart has ${Math.round(share * 100)}% of the height`);
+  }
+  if (problems.length > 0) {
+    throw new Error(`Fullscreen layout:\n- ${problems.join("\n- ")}`);
+  }
 }

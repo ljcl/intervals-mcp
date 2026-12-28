@@ -105,11 +105,28 @@ describe("useHostRoot host context", () => {
     await host.changeHostContext({ displayMode: "fullscreen" });
 
     const root = harness.current();
-    expect(root.hostCtx).toEqual({ ...PHONE, displayMode: "fullscreen" });
+    expect(root.hostCtx).toEqual({
+      ...PHONE,
+      displayMode: "fullscreen",
+      displayModeReports: 1,
+    });
     // AppShell's fullscreen gate: the exit control must stay on screen.
     expect(root.app).not.toBeNull();
     expect(root.hostCtx.availableDisplayModes).toContain("fullscreen");
     expect(root.mode).toBe("mobile");
+
+    await harness.unmount();
+  });
+
+  it("counts a report that repeats the mode, and nothing else", async () => {
+    const { host, harness } = await connect(PHONE);
+    const reports = () => harness.current().hostCtx.displayModeReports;
+    expect(reports()).toBeUndefined();
+
+    await host.changeHostContext({ displayMode: "inline" });
+    expect(reports()).toBe(1);
+    await host.changeHostContext({ theme: "dark" });
+    expect(reports()).toBe(1);
 
     await harness.unmount();
   });

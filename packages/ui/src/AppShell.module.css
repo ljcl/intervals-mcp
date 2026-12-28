@@ -1,5 +1,18 @@
 @import "@intervals-mcp/design-system/tokens.css";
 
+/* A fullscreen card shares its height out through the app's root element
+ * (FillLayout.module.css). */
+.card[data-fill] {
+  display: flex;
+  flex-direction: column;
+}
+
+.card[data-fill] > div {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
 .fullscreenToggle {
   position: absolute;
   top: var(--space-2);

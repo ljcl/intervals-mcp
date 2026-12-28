@@ -21,7 +21,14 @@ export type HostCtx = Pick<
   | "userAgent"
   | "displayMode"
   | "availableDisplayModes"
->;
+> & {
+  /**
+   * How many times the host named a display mode after connect, the same one
+   * included. `useHostRoot` counts them, so that `AppShell` can tell a new
+   * report from an old one.
+   */
+  displayModeReports?: number;
+};
 
 /**
  * Extract a width hint (in px) from host-reported container dimensions.
@@ -38,6 +45,20 @@ export function widthFromHost(
   return undefined;
 }
 
+const onResize = (notify: () => void) => {
+  window.addEventListener("resize", notify);
+  return () => window.removeEventListener("resize", notify);
+};
+
+/** Live window.innerHeight. */
+export function useViewportHeight(): number {
+  return useSyncExternalStore(
+    onResize,
+    () => window.innerHeight,
+    () => 0,
+  );
+}
+
 /**
  * Subscribe to window.innerWidth so we re-render when the iframe is
  * resized. This is our most reliable mobile signal when the host doesn't
@@ -46,10 +67,7 @@ export function widthFromHost(
  */
 export function useViewportWidth(): number {
   return useSyncExternalStore(
-    (notify) => {
-      window.addEventListener("resize", notify);
-      return () => window.removeEventListener("resize", notify);
-    },
+    onResize,
     () => window.innerWidth,
     () => MOBILE_BREAKPOINT_PX + 1,
   );

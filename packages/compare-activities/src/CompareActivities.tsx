@@ -9,6 +9,8 @@ import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
 import {
   CardHeader,
   EmptyState,
+  FillChart,
+  FillTop,
   Legend,
   LegendItem,
   type ModelContextApp,
@@ -17,6 +19,7 @@ import {
   Skeleton,
   TooltipEntry,
   Tooltip as UiTooltip,
+  useFill,
   useModelContextSync,
   useViewTool,
   type ViewToolRegistry,
@@ -372,6 +375,7 @@ export function CompareActivities({
 }: CompareActivitiesProps) {
   const isMobile = mode === "mobile";
   const isCompact = isMobile;
+  const fills = useFill() !== null;
   const tokens = useMemo(
     () => ({
       ...getChartTokens(mode),
@@ -488,7 +492,10 @@ export function CompareActivities({
     if (!metric || aligned.length === 0) return null;
     const reversed = metric === "pace" && display.reversed;
     return (
-      <ResponsiveContainer width="100%" aspect={tokens.chartAspect}>
+      <ResponsiveContainer
+        width="100%"
+        {...(fills ? { height: "100%" } : { aspect: tokens.chartAspect })}
+      >
         <ComposedChart
           accessibilityLayer
           title={buildCompareA11yTitle(a.name, b.name)}
@@ -582,6 +589,7 @@ export function CompareActivities({
     cadenceUnit,
     hidden,
     isMobile,
+    fills,
     paceDomain,
     tokens,
     a.name,
@@ -598,37 +606,39 @@ export function CompareActivities({
       className={styles.compareActivities}
       data-compact={isCompact || undefined}
     >
-      <CardHeader
-        title={
-          <>
-            {a.name} <span className={styles.vs}>vs</span> {b.name}
-          </>
-        }
-        subtitle={subtitle}
-        compact={isCompact}
-      />
+      <FillTop>
+        <CardHeader
+          title={
+            <>
+              {a.name} <span className={styles.vs}>vs</span> {b.name}
+            </>
+          }
+          subtitle={subtitle}
+          compact={isCompact}
+        />
 
-      {compareLoading && <Skeleton variant="bar" />}
+        {compareLoading && <Skeleton variant="bar" />}
 
-      {tiles.length > 0 && (
-        <div className={styles.deltaBar}>
-          {tiles.map((tile) => (
-            <div key={tile.key} className={styles.tile}>
-              <div className={styles.tileLabel}>{tile.label}</div>
-              <div className={styles.tileValues}>
-                <span className={styles.tileA}>{tile.a}</span>
-                <span className={styles.tileArrow}>→</span>
-                <span className={styles.tileB}>{tile.b}</span>
-              </div>
-              {tile.delta && (
-                <div className={styles.tileDelta} data-trend={tile.trend}>
-                  {tile.delta}
+        {tiles.length > 0 && (
+          <div className={styles.deltaBar}>
+            {tiles.map((tile) => (
+              <div key={tile.key} className={styles.tile}>
+                <div className={styles.tileLabel}>{tile.label}</div>
+                <div className={styles.tileValues}>
+                  <span className={styles.tileA}>{tile.a}</span>
+                  <span className={styles.tileArrow}>→</span>
+                  <span className={styles.tileB}>{tile.b}</span>
                 </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+                {tile.delta && (
+                  <div className={styles.tileDelta} data-trend={tile.trend}>
+                    {tile.delta}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </FillTop>
 
       {compare?.weather_note && (
         <div className={styles.note}>{compare.weather_note}</div>
@@ -639,7 +649,7 @@ export function CompareActivities({
       ) : null}
 
       {chart ? (
-        <div className={styles.chartArea}>{chart}</div>
+        <FillChart>{chart}</FillChart>
       ) : (
         <EmptyState>
           These activities have no overlapping streams to overlay.
@@ -656,7 +666,11 @@ export function CompareActivities({
                   active={key === metric}
                   onClick={() => setMetric(key)}
                 >
-                  {metricLabel(key, display)}
+                  {/* Short in fullscreen, so that a phone shows one row. The
+                      row this saves is spare room for the tiles. */}
+                  {fills && key === "heartrate"
+                    ? "HR"
+                    : metricLabel(key, display)}
                 </Pill>
               ))}
             </PillGroup>

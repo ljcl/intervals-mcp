@@ -79,3 +79,16 @@
   font-size: 10px;
   fill: var(--color-text-tertiary);
 }
+
+/* A phone on its side: one row, so that the chart keeps the height. */
+[data-fill="wide"] .activityChart[data-compact] .footer {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  margin-top: 0;
+}
+
+[data-fill="wide"] .footerControls {
+  flex-shrink: 0;
+}

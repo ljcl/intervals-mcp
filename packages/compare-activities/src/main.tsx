@@ -71,7 +71,7 @@ function AppContent({
   };
 
   return (
-    <AppShell hostCtx={hostCtx} mode={mode} app={app}>
+    <AppShell hostCtx={hostCtx} mode={mode} app={app} fill>
       {loading ? (
         <LoadingSkeleton />
       ) : streamError || !streamsA.data || !streamsB.data ? (

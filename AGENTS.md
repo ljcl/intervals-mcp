@@ -470,13 +470,16 @@ Non-negotiables:
   the effect refetches forever).
 - Every app opens with `CardHeader`; no-data renders `EmptyState` (test what the chart actually
   needs, not just row count); layout comes from `mode` via `getChartTokens(mode)`.
+- Fullscreen: a chart card passes `fill` to `AppShell` and puts its chart in `FillChart`; never size a
+  chart by `displayMode` in an app.
 - Mobile detection: `useMobileMode(hostCtx)` only. Bias toward mobile — false positives are
   cosmetic, false negatives make charts unreadable.
 - New app checklist: an `"./app.html": "./dist/app.html"` entry in the package's `exports`
   (the server resolves resources through it at runtime and throws without one), one
   `APP_RESOURCES` table entry in `server.ts` (drives both resource descriptor and content
   `_meta.ui`), one runner `COPY` line in the Dockerfile (`dockerRuntime.test.ts` enforces
-  coverage in both directions), stories with desktop + `claudeIosCard` variants.
+  coverage in both directions), stories with desktop + `claudeIosCard` variants, and
+  `fullscreenStory` ones for a chart.
 
 ## Commands
 

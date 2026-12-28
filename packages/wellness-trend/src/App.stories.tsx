@@ -1,5 +1,5 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { MobileCardShell } from "@intervals-mcp/ui";
+import { fullscreenStory, MobileCardShell } from "@intervals-mcp/ui";
 import { expect, waitFor } from "storybook/test";
 import {
   dailyData,
@@ -107,4 +107,20 @@ export const Empty = meta.story({
 export const Dark = meta.story({
   args: { app: null, data: dailyData },
   globals: darkGlobals,
+});
+
+/** The chart takes the height that the rest of the card leaves (#625). */
+export const Fullscreen = meta.story({
+  ...fullscreenStory("portrait"),
+  args: { app: null, data: dailyData, mode: "mobile" },
+});
+
+export const FullscreenLandscape = meta.story({
+  ...fullscreenStory("landscape"),
+  args: { app: null, data: dailyData, mode: "mobile" },
+});
+
+export const FullscreenPanel = meta.story({
+  ...fullscreenStory("panel"),
+  args: { app: null, data: dailyData, mode: "mobile" },
 });

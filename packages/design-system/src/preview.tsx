@@ -2,7 +2,7 @@ import addonA11y from "@storybook/addon-a11y";
 import addonDocs from "@storybook/addon-docs";
 import { definePreview } from "@storybook/react-vite";
 import { HOST_THEMES, type HostThemePreset } from "./host-themes";
-import { checkMobileLayout } from "./mobile-checks";
+import { checkFill, checkMobileLayout } from "./mobile-checks";
 import "./tokens.css";
 
 /**
@@ -43,6 +43,21 @@ export default definePreview({
           styles: { width: "360px", height: "780px" },
           type: "mobile",
         },
+        fullscreenPortrait: {
+          name: "Fullscreen, portrait",
+          styles: { width: "390px", height: "844px" },
+          type: "mobile",
+        },
+        fullscreenLandscape: {
+          name: "Fullscreen, landscape",
+          styles: { width: "844px", height: "390px" },
+          type: "mobile",
+        },
+        fullscreenPanel: {
+          name: "Fullscreen, side panel",
+          styles: { width: "320px", height: "720px" },
+          type: "desktop",
+        },
       },
     },
   },
@@ -65,9 +80,13 @@ export default definePreview({
     backgrounds: { value: "light" },
     hostTheme: "none",
   },
-  afterEach: async ({ canvasElement, globals }) => {
-    if (globals.viewport?.value === "claudeIosCard") {
+  afterEach: async ({ canvasElement, globals, parameters }) => {
+    const viewport = String(globals.viewport?.value);
+    if (viewport === "claudeIosCard" || viewport.startsWith("fullscreen")) {
       await checkMobileLayout(canvasElement);
+    }
+    if (viewport.startsWith("fullscreen")) {
+      checkFill(canvasElement, parameters.fillScrolls === true);
     }
   },
   decorators: [

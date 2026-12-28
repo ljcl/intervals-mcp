@@ -1,6 +1,8 @@
 import { formatShortDate, windowShortLabel } from "@intervals-mcp/data";
 import {
   CardHeader,
+  FillChart,
+  FillTop,
   Pill,
   PillGroup,
   SummaryBar,
@@ -237,55 +239,57 @@ export function App({
 
   return (
     <div className={styles.container} data-compact={isMobile || undefined}>
-      <CardHeader
-        title="Cadence trends"
-        subtitle={buildCadenceSubtitle(stats.runCount, data.days)}
-        compact={isMobile}
-      />
-      <SummaryBar
-        compact={isMobile}
-        stats={[
-          {
-            label: "Avg Cadence",
-            value: stats.average > 0 ? `${stats.average} spm` : "—",
-          },
-          {
-            label: "Trend",
-            value:
-              stats.delta === null
-                ? "—"
-                : stats.delta !== 0
-                  ? `${stats.delta > 0 ? "+" : ""}${stats.delta} spm`
-                  : "flat",
-            direction:
-              stats.delta === null
-                ? undefined
-                : stats.delta > 0
-                  ? "up"
-                  : stats.delta < 0
-                    ? "down"
+      <FillTop>
+        <CardHeader
+          title="Cadence trends"
+          subtitle={buildCadenceSubtitle(stats.runCount, data.days)}
+          compact={isMobile}
+        />
+        <SummaryBar
+          compact={isMobile}
+          stats={[
+            {
+              label: "Avg Cadence",
+              value: stats.average > 0 ? `${stats.average} spm` : "—",
+            },
+            {
+              label: "Trend",
+              value:
+                stats.delta === null
+                  ? "—"
+                  : stats.delta !== 0
+                    ? `${stats.delta > 0 ? "+" : ""}${stats.delta} spm`
                     : "flat",
-          },
-          {
-            label: "Runs",
-            value: `${stats.runCount} in ${windowShortLabel(data.days)}`,
-          },
-        ]}
-      />
-      <div className={styles.nav}>
-        <PillGroup label="Chart view">
-          {VIEWS.map((v) => (
-            <Pill
-              key={v.id}
-              active={activeView === v.id}
-              onClick={() => showView(v.id)}
-            >
-              {v.label}
-            </Pill>
-          ))}
-        </PillGroup>
-      </div>
-      <div className={styles.viewContainer}>
+              direction:
+                stats.delta === null
+                  ? undefined
+                  : stats.delta > 0
+                    ? "up"
+                    : stats.delta < 0
+                      ? "down"
+                      : "flat",
+            },
+            {
+              label: "Runs",
+              value: `${stats.runCount} in ${windowShortLabel(data.days)}`,
+            },
+          ]}
+        />
+        <div className={styles.nav}>
+          <PillGroup label="Chart view">
+            {VIEWS.map((v) => (
+              <Pill
+                key={v.id}
+                active={activeView === v.id}
+                onClick={() => showView(v.id)}
+              >
+                {v.label}
+              </Pill>
+            ))}
+          </PillGroup>
+        </div>
+      </FillTop>
+      <FillChart className={styles.viewContainer}>
         {activeView === "trend" && (
           <TrendView
             activities={data.activities}
@@ -322,7 +326,7 @@ export function App({
             mode={mode}
           />
         )}
-      </div>
+      </FillChart>
       {showRunPicker && (
         <RunSelectList
           runs={selectableRuns}

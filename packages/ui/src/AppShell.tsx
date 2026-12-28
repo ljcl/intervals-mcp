@@ -5,6 +5,7 @@ import {
 import { type CSSProperties, type ReactNode, useState } from "react";
 import styles from "./AppShell.module.css";
 import { ErrorState } from "./ErrorState";
+import { type Fill, FillContext, fillFor, useCardBox } from "./FillLayout";
 import {
   type AppMode,
   type HostRoot,
@@ -14,14 +15,28 @@ import {
 import { type HostCtx } from "./useMobileMode";
 import { type ViewToolRegistry } from "./viewTools";
 
-/** Compute the outer card chrome (safe-area insets, margin, width clamp). */
-function cardStyle(hostCtx: HostCtx, mode: AppMode): CSSProperties {
+/**
+ * Compute the outer card chrome (safe-area insets, margin, width clamp), and
+ * in fullscreen the height of the card.
+ */
+function cardStyle(
+  hostCtx: HostCtx,
+  mode: AppMode,
+  fill: Fill | null,
+  height: number,
+): CSSProperties {
   const safeAreaInsets = hostCtx.safeAreaInsets;
-  const basePad = mode === "mobile" ? { y: 16, x: 14 } : { y: 24, x: 20 };
+  const basePad =
+    fill === "wide"
+      ? { y: 8, x: 14 }
+      : mode === "mobile"
+        ? { y: 16, x: 14 }
+        : { y: 24, x: 20 };
   // Small outer margin on mobile so the card's border isn't clipped by
   // the host iframe edge (seen on Claude iOS where the chat card gives
   // the app iframe zero surrounding padding).
-  const outerMargin = mode === "mobile" ? 3 : 0;
+  // In fullscreen no chat card surrounds it.
+  const outerMargin = mode === "mobile" && !fill ? 3 : 0;
 
   return {
     boxSizing: "border-box",
@@ -39,7 +54,10 @@ function cardStyle(hostCtx: HostCtx, mode: AppMode): CSSProperties {
     paddingLeft: `calc(${basePad.x}px + ${safeAreaInsets?.left ?? 0}px)`,
     paddingRight: `calc(${basePad.x}px + ${safeAreaInsets?.right ?? 0}px)`,
     paddingTop: `calc(${basePad.y}px + ${safeAreaInsets?.top ?? 0}px)`,
-    overflow: "hidden",
+    // A filled card scrolls when a list under its chart does not fit.
+    overflowX: "hidden",
+    overflowY: fill ? "auto" : "hidden",
+    ...(fill && { height, "--fill-height": `${height}px` }),
   };
 }
 
@@ -56,35 +74,44 @@ export interface DisplayModeApp {
 const EXPAND_PATH = "M9 1h4v4M13 1L8.5 5.5M5 13H1V9M1 13l4.5-4.5";
 const COMPRESS_PATH = "M13 5H9V1M9 5l4.5-4.5M1 9h4v4M5 9L.5 13.5";
 
-interface FullscreenToggleProps {
-  app: DisplayModeApp;
-  hostCtx: HostCtx;
-}
-
 /**
- * Enter/exit-fullscreen control. It shows the display mode that the host
- * reports. After a request, it shows the mode that `requestDisplayMode`
- * returned instead. This local echo covers hosts that grant a request
- * without re-sending context. The next mode that the host reports replaces
- * the echo.
+ * The display mode: the one the host reports, or after a request the one that
+ * `requestDisplayMode` returned (`echo`). This covers hosts that grant a
+ * request without re-sending context. The next report from the host replaces
+ * the echo, also when it names the mode that the host named before.
  */
-function FullscreenToggle({ app, hostCtx }: FullscreenToggleProps) {
+function useDisplayMode(
+  hostCtx: HostCtx,
+): [McpUiDisplayMode, (echo: McpUiDisplayMode) => void] {
   const [localMode, setLocalMode] = useState<McpUiDisplayMode | null>(null);
-  // Drop the echo when the host reports a new mode. Doing this during render,
+  // Drop the echo when the host reports a mode. Doing this during render,
   // not in an effect, keeps a stale echo off the screen.
-  const [lastHostMode, setLastHostMode] = useState(hostCtx.displayMode);
-  if (hostCtx.displayMode !== lastHostMode) {
-    setLastHostMode(hostCtx.displayMode);
+  const report = `${hostCtx.displayMode} ${hostCtx.displayModeReports ?? 0}`;
+  const [lastReport, setLastReport] = useState(report);
+  if (report !== lastReport) {
+    setLastReport(report);
     setLocalMode(null);
   }
-  const displayMode = localMode ?? hostCtx.displayMode ?? "inline";
-  const isFullscreen = displayMode === "fullscreen";
+  return [localMode ?? hostCtx.displayMode ?? "inline", setLocalMode];
+}
 
+interface FullscreenToggleProps {
+  app: DisplayModeApp;
+  isFullscreen: boolean;
+  onMode: (mode: McpUiDisplayMode) => void;
+}
+
+/** Enter/exit-fullscreen control. */
+function FullscreenToggle({
+  app,
+  isFullscreen,
+  onMode,
+}: FullscreenToggleProps) {
   const toggle = async () => {
     const next: McpUiDisplayMode = isFullscreen ? "inline" : "fullscreen";
     try {
       const result = await app.requestDisplayMode({ mode: next });
-      setLocalMode(result.mode);
+      onMode(result.mode);
     } catch {
       // Host declined or errored; keep showing the current state.
     }
@@ -124,6 +151,11 @@ export interface AppShellProps {
    * shared fullscreen toggle in its top-right corner.
    */
   app?: DisplayModeApp | null;
+  /**
+   * In fullscreen, give the card the height there is, which its `FillChart`
+   * takes up. A card with no `FillChart` leaves this out and scrolls.
+   */
+  fill?: boolean;
 }
 
 /**
@@ -133,16 +165,37 @@ export interface AppShellProps {
  * `app` and a fullscreen-capable host it also owns the display-mode toggle,
  * so every app gets the control at once.
  */
-export function AppShell({ hostCtx, mode, children, app }: AppShellProps) {
+export function AppShell({
+  hostCtx,
+  mode,
+  children,
+  app,
+  fill: canFill = false,
+}: AppShellProps) {
+  const [displayMode, setEcho] = useDisplayMode(hostCtx);
+  const isFullscreen = displayMode === "fullscreen";
+  const { width, height } = useCardBox();
+  const fill = canFill && isFullscreen ? fillFor(width, height) : null;
   const canFullscreen =
     app != null &&
     (hostCtx.availableDisplayModes?.includes("fullscreen") ?? false);
   return (
     // `data-app-mode` is what the shared controls' touch styles key on, so a
     // pill or an icon button gets its 44 px tap area without a prop.
-    <div style={cardStyle(hostCtx, mode)} data-app-mode={mode}>
-      {canFullscreen && <FullscreenToggle app={app} hostCtx={hostCtx} />}
-      {children}
+    <div
+      className={styles.card}
+      style={cardStyle(hostCtx, mode, fill, height)}
+      data-app-mode={mode}
+      data-fill={fill ?? undefined}
+    >
+      {canFullscreen && (
+        <FullscreenToggle
+          app={app}
+          isFullscreen={isFullscreen}
+          onMode={setEcho}
+        />
+      )}
+      <FillContext value={fill}>{children}</FillContext>
     </div>
   );
 }

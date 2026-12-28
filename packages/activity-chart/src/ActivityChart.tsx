@@ -8,6 +8,8 @@ import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
 import {
   CardHeader,
   EmptyState,
+  FillChart,
+  FillTop,
   type KeyedFetchState,
   Legend,
   LegendItem,
@@ -16,6 +18,7 @@ import {
   PillGroup,
   TooltipEntry,
   Tooltip as UiTooltip,
+  useFill,
   useModelContextSync,
   useViewTool,
   type ViewToolRegistry,
@@ -371,6 +374,7 @@ export function ActivityChart({
   const isMobile = mode === "mobile";
   // Compact flag used by the CSS module for header/footer spacing.
   const isCompact = isMobile;
+  const fills = useFill() !== null;
   const tokens = useMemo(() => {
     const chartTokens = getChartTokens(mode);
     return {
@@ -816,7 +820,10 @@ export function ActivityChart({
     );
 
     return (
-      <ResponsiveContainer width="100%" aspect={tokens.chartAspect}>
+      <ResponsiveContainer
+        width="100%"
+        {...(fills ? { height: "100%" } : { aspect: tokens.chartAspect })}
+      >
         <ComposedChart
           accessibilityLayer
           title={buildChartA11yTitle(meta)}
@@ -1114,6 +1121,7 @@ export function ActivityChart({
     bandLaps,
     plotWidth,
     isMobile,
+    fills,
     availableMetrics,
     hidden,
     a11yDescription,
@@ -1147,23 +1155,25 @@ export function ActivityChart({
 
   return (
     <div className={styles.activityChart} data-compact={isCompact || undefined}>
-      <CardHeader
-        title={meta.name}
-        subtitle={meta.activityType}
-        compact={isCompact}
-      />
+      <FillTop>
+        <CardHeader
+          title={meta.name}
+          subtitle={meta.activityType}
+          compact={isCompact}
+        />
 
-      {views.length > 1 && (
-        <div ref={viewsRef} className={styles.views}>
-          <PillGroup label="View">
-            {views.map((v) => (
-              <Pill key={v} active={v === view} onClick={() => setView(v)}>
-                {VIEW_LABELS[v]}
-              </Pill>
-            ))}
-          </PillGroup>
-        </div>
-      )}
+        {views.length > 1 && (
+          <div ref={viewsRef} className={styles.views}>
+            <PillGroup label="View">
+              {views.map((v) => (
+                <Pill key={v} active={v === view} onClick={() => setView(v)}>
+                  {VIEW_LABELS[v]}
+                </Pill>
+              ))}
+            </PillGroup>
+          </div>
+        )}
+      </FillTop>
 
       {view === "splits" && splits ? (
         <SplitsView
@@ -1183,13 +1193,13 @@ export function ActivityChart({
         />
       ) : (
         <>
-          <div
+          <FillChart
             ref={chartAreaRef}
             className={styles.chartArea}
             data-hovered={hoveredLegendKey ?? undefined}
           >
             {chart}
-          </div>
+          </FillChart>
 
           {/* Footer: presets + smooth (left) | legend (right) */}
           <div className={styles.footer}>

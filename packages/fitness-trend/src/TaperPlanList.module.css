@@ -86,3 +86,8 @@
 .plan[data-compact] .weekPct {
   width: 100%;
 }
+
+/* Fullscreen: the legend stays with the chart, and this list scrolls. */
+[data-fill] .plan {
+  order: 1;
+}
