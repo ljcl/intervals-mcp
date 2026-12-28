@@ -47,9 +47,9 @@ chart (an MCP App) for the same data.
 | ---- | ------- | ---------- |
 | `list-activities` | What did I do recently? What is this activity's id? When did I last do X? Which runs were over 25 km, which were races, what are my longest runs? Each entry has `tags`, `race` and `achievement_types` (a best or a threshold rise) | `oldest`/`newest` (YYYY-MM-DD, default the last 28 days), `type` (`runs` for Run/TrailRun/VirtualRun, one type, or a comma list), `nameContains`, `textContains` (name or description, in the window; "which runs did I note knee pain in?"), `search` (all history: text in the name or description, or `#tag`), `minDistanceKm`/`maxDistanceKm`, `race`, `gearId`, `indoor`, `allHistory` (every year; not with `oldest`), `sort` (`newest` or `longest`), `limit` |
 | `get-activity` | Full detail on one activity: gear name, swim pace per 100 m, HR recovery, and any best or threshold rise intervals.icu marked (an LTHR_UP is its estimate, not a changed setting; for a run PB, use `get-best-efforts`) | `id` |
-| `list-gear` | What shoes or bikes do I have, their mileage, reminders and auto-assign rules? | `includeRetired` |
-| `get-wellness` | HRV, resting HR, sleep, weight, CTL/ATL/TSB and how I felt, for a day or a range, and whether HRV, resting HR and sleep are in my usual range | `date`, or `oldest`/`newest` (up to 366 days; past 90 days it gives weekly averages without the usual range, CTL/ATL/TSB, ramp, sleep score, SpO2, respiration or comments) |
-| `search-wellness-comments` | When did I mention my knee? Which days did I note a cold? Each matching day with the full comment and its injury, soreness and fatigue scores | `query`, `oldest`/`newest` (default the last 366 days, up to 20 years) or `allHistory`, `limit` |
+| `list-gear` | What shoes or bikes do I have, their mileage, reminders and auto-assign rules? Which shoes did I wear for this block, when did I last use a pair, and when will it reach its reminder? | `includeRetired`, `usageDays` (use per pair over the last 1 to 366 days) |
+| `get-wellness` | HRV, resting HR, sleep, weight, CTL/ATL/TSB, logged food and fluid, and how I felt, for a day or a range, and whether HRV, resting HR and sleep are in my usual range | `date`, or `oldest`/`newest` (up to 366 days; past 90 days it gives weekly averages without the usual range, CTL/ATL/TSB, ramp, sleep score, SpO2, respiration or comments) |
+| `search-wellness-comments` | When did I mention my knee? Which days did I note a cold? Each matching day with the full comment and its injury, soreness and fatigue scores. With `episodes`: what was I doing before this niggle started last time? | `query`, `episodes`, `oldest`/`newest` (default the last 366 days, up to 20 years) or `allHistory`, `limit` |
 
 Let `list-activities` filter and sort; do not page through years of rows.
 "Every run over 25 km" is `type: "runs"`, `minDistanceKm: 25`,
@@ -226,7 +226,21 @@ accuracy score. When the run is not linked to a planned workout, say so and do
 not guess what it was meant to be.
 
 For other sports, use `get-activity`. The `run-debrief` prompt runs this
-sequence, and adds that day's wellness from `get-wellness`.
+sequence, and adds that day's wellness from `get-wellness` (the day before too,
+for a long run or a late fade).
+
+#### Food and fluid before a long run
+
+For a long run, or a run that faded late, read `get-wellness` with `oldest` set
+to the day before and `newest` to the run's day. The day before matters too.
+
+- `energy_eaten_kcal`, `carbohydrates_g`, `protein_g` and `fluid_l` are what a
+  food app synced. They are absent on a day with none: say that nothing was
+  logged, not that nothing was eaten.
+- A low total can be an incomplete log. Ask before you link it to the run.
+- A day's total does not say when it was eaten: on the run's day, some of it can
+  be from after the run.
+- Give the numbers. Do not judge what was eaten, and give no weight-loss target.
 
 ### Per-activity detail
 
@@ -395,6 +409,7 @@ flagged (`is_strava_stub`). Do not expect streams or laps for it.
 | `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime` |
 | `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
 | `get-wellness` | HRV, resting HR, sleep, soreness and how I felt, for a day or a range. Is my HRV low, or normal for me? | `date`, or `oldest`/`newest` |
+| `search-wellness-comments` | My knee is back: what was I doing before it started last time? | `query`, `episodes: true` |
 
 For a chart of the same numbers, use `view-fitness-trend`,
 `view-training-load` or `view-wellness`.
@@ -536,7 +551,8 @@ For the weather of a finished run, use `get-running-summary`.
 2. `list-activities` to find the hardest efforts.
 3. `get-running-summary` on those runs (and `compare-activities` for two
    comparable runs).
-4. `view-cadence-trends` to explore cadence patterns.
+4. `list-gear` with `usageDays` for the same days: which shoes did the work.
+5. `view-cadence-trends` to explore cadence patterns.
 
 The `weekly-review` prompt runs this sequence.
 
@@ -577,10 +593,34 @@ The `race-readiness` prompt runs this sequence.
   not an injury measure).
 - The HRV and resting-HR trend from `get-wellness`, with its `baseline`.
 - `get-fitness-trend` flags.
-- Shoe mileage from `list-gear` (the athlete's own reminders first).
+- Shoe use from `list-gear` with `usageDays: 56` (the athlete's own reminders
+  first). `km_left` and `estimated_date` say when a reminder comes. Distance
+  alone does not show that a pair is worn out.
+- For a sore spot, `search-wellness-comments` with `episodes: true`: see below.
 
 This is training-load guidance, not a diagnosis. The `injury-check` prompt
 runs this sequence.
+
+#### A niggle that came back
+
+`search-wellness-comments` with the body part as `query` and `episodes: true`
+groups the days and runs that mention it. Beside each start it gives the 14 days
+before, and an average 14 days of the 4 weeks before that.
+
+- Read the mentions first. One can say that the niggle is gone, and a word can
+  match something else.
+- Say how many episodes and logged days the answer rests on. With one episode,
+  claim no pattern. With more, say what the starts have in common, never what
+  caused them.
+- No mention means that nobody wrote about it, not that it healed.
+- `gear_first_used` holds gear ids: `list-gear` with `includeRetired: true` has
+  the names. "First" goes back only to `activities_oldest`.
+- `before` stops the day before the first mention. When a run on that day may
+  matter, look at it with `list-activities`.
+- Suggest one change at a time. The athlete makes a change to the plan in the
+  app that writes it, such as RunFun.
+- Pain that lasts, gets worse or changes the stride needs a professional. Say so,
+  and name no diagnosis.
 
 #### Race prediction
 
@@ -881,6 +921,10 @@ logged run can take a minute to show in `list-activities`, so check twice.
 
 - `list-gear` shows each item's distance, purchase date, reminders (with
   their ids) and auto-assign rules. Get `gearId` and reminder ids there.
+- `list-gear` with `usageDays` finds runs with no gear, and an auto-assign rule
+  that put every run on one pair. Ask which pair was worn. Then correct each
+  run with one `update-activity` call and its own yes. A write to an old activity
+  can make intervals.icu analyse it again: say so first.
 - One change per call: exactly one of `retired`, `addReminderKm` (with an
   optional `reminderName`) or `resetReminderId`. For two changes, make two
   calls, each confirmed.
@@ -922,5 +966,5 @@ comment text before you send them.
 
 #### After logging
 
-`get-wellness` over a range shows when a niggle started. `get-training-load`
-for the same weeks shows the load around it.
+`search-wellness-comments` with `episodes: true` shows when a niggle started
+and the training before it. It finds only the days that were logged.

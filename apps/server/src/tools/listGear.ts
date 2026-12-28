@@ -1,13 +1,17 @@
 import { z } from "zod";
+import { getTimeZone } from "../config";
 import { round } from "../formatters";
+import { buildGearUsage, formatGearUsage, type GearUsage } from "../gearUsage";
 import {
   type IntervalsActivityFilter,
   type IntervalsGear,
   type IntervalsGearReminder,
+  listActivities as listActivitiesClient,
   listGear as listGearClient,
 } from "../intervalsClient";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import { isGearRetired } from "../utils/activityWrite";
+import { addDays, todayLocal } from "../utils/localDate";
 import { READ_ONLY } from "./_annotations";
 import { toolErrorText } from "./_errors";
 import { GearListOutputSchema, warnOnSchemaDrift } from "./outputs";
@@ -20,19 +24,39 @@ count, purchase date, notes, retirement status, usage reminders and
 auto-assign rules. Use it to see which shoes are racking up mileage, to find
 a gear id for update-activity, or a gear or reminder id for update-gear.
 
+With usageDays it also answers "which shoes did I wear for this block?",
+"when did I last use the older pair?" and "when will this pair reach its
+reminder?": usage has, per pair, the last day worn, km, share, longest run,
+rep sessions and km left to a reminder, plus the runs with no gear.
+
 Notes:
 - Retired gear is left out unless includeRetired is true.
 - Auto-assign rules are why intervals.icu puts the gear on some new
   activities and not others.
 - distance_km includes any starting distance entered when the item was added,
   not only distance from activities.
+- usage covers only its window: a pair with no use in it can have been worn
+  before. Distance alone does not show that a pair is worn out.
+- A retired pair is in usage only when it was worn in the window.
 `;
+
+/** One activity listing covers at most this many days. */
+const MAX_USAGE_DAYS = 366;
 
 const inputSchema = z.object({
   includeRetired: z
     .boolean()
     .default(false)
     .describe("Include retired gear. Default false."),
+  usageDays: z
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_USAGE_DAYS)
+    .optional()
+    .describe(
+      `Add usage per pair over this many days, today included (1 to ${MAX_USAGE_DAYS}, e.g. 56 for an 8-week block).`,
+    ),
 });
 
 type ListGearInput = z.infer<typeof inputSchema>;
@@ -155,6 +179,8 @@ interface GearListResponse {
   count: number;
   units: { distance: "km" };
   gear: GearEntry[];
+  /** Set only with `usageDays`. */
+  usage?: GearUsage;
 }
 
 const EMPTY_TEXT =
@@ -226,6 +252,16 @@ export function formatGearListText(
   response: GearListResponse,
   retiredHiddenCount = 0,
 ): string {
+  const list = formatGearRows(response, retiredHiddenCount);
+  return response.usage
+    ? `${list}\n\n${formatGearUsage(response.usage)}`
+    : list;
+}
+
+function formatGearRows(
+  response: GearListResponse,
+  retiredHiddenCount: number,
+): string {
   if (response.count === 0) {
     return retiredHiddenCount > 0
       ? `No active gear (${retiredHiddenCount} retired hidden; pass includeRetired: true to show them).`
@@ -244,13 +280,26 @@ export const listGearTool = {
   annotations: READ_ONLY,
   outputSchema: GearListOutputSchema,
   execute: async (
-    { includeRetired }: ListGearInput,
+    { includeRetired, usageDays }: ListGearInput,
     apiKey: string,
     progress: ReportProgress = NO_PROGRESS,
   ) => {
     try {
       progress("Fetching gear");
-      const gear = await listGearClient(apiKey);
+      let gear = await listGearClient(apiKey);
+      let usage: GearUsage | undefined;
+      if (usageDays !== undefined) {
+        const newest = todayLocal(getTimeZone());
+        const range = { oldest: addDays(newest, 1 - usageDays), newest };
+        progress(`Fetching activities ${range.oldest} to ${range.newest}`);
+        const activities = await listActivitiesClient(apiKey, range, progress);
+        // Gear added since the list was cached: read the list once more.
+        const known = new Set(gear.map((g) => g.id));
+        if (activities.some((a) => a.gear?.id && !known.has(a.gear.id)))
+          gear = await listGearClient(apiKey, { skipCache: true });
+        usage = buildGearUsage(gear, activities, range);
+      }
+
       const filtered = includeRetired
         ? gear
         : gear.filter((g) => !isRetired(g));
@@ -261,6 +310,7 @@ export const listGearTool = {
         count: mapped.length,
         units: { distance: "km" },
         gear: mapped,
+        ...(usage && { usage }),
       };
 
       warnOnSchemaDrift(name, GearListOutputSchema, response);

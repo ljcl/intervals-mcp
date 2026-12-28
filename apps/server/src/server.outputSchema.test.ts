@@ -267,6 +267,7 @@ const CALLS: Array<[tool: string, args: Record<string, unknown>]> = [
   ["get-activity", { id: activitySwim.id, includeIntervals: true }],
   ["get-activity-streams", { id: activity.id }],
   ["list-gear", {}],
+  ["list-gear", { usageDays: 56 }],
   // The week of the recorded activity: one workout done, one not, one unplanned run.
   ["get-planned-workouts", { oldest: "2026-09-21", newest: "2026-09-27" }],
   [
@@ -278,6 +279,7 @@ const CALLS: Array<[tool: string, args: Record<string, unknown>]> = [
   ["get-wellness", {}],
   ["get-wellness", { oldest: wellness[0]!.id, newest: wellness.at(-1)!.id }],
   ["search-wellness-comments", { query: "CALF" }],
+  ["search-wellness-comments", { query: "CALF", episodes: true }],
   ["view-wellness", { oldest: wellness[0]!.id, newest: wellness.at(-1)!.id }],
   ["view-run-heatmap", {}],
   ["get-athlete-zones", {}],

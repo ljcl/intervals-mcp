@@ -401,6 +401,65 @@ const commentEveryDay = () =>
     })),
   );
 
+/** Every wellness day has every field, food and fluid included, all varied. */
+const intakeEveryDay = () =>
+  vi.mocked(client.getWellness).mockImplementation(async (_key, range) =>
+    wellnessIn(range).map((w, i) => ({
+      ...w,
+      hrv: 61.3 + (i % 11),
+      hrvSDNN: 48.7 + (i % 13),
+      restingHR: 50 + (i % 5),
+      sleepSecs: 26_000 + (i % 17) * 200,
+      weight: 70.5 + (i % 3) / 10,
+      vo2max: 52.4 + (i % 7) / 10,
+      steps: 12_345 + (i % 19) * 321,
+      readiness: 60 + (i % 9),
+      soreness: 1 + (i % 4),
+      fatigue: 1 + (i % 3),
+      stress: 1 + (i % 4),
+      mood: 1 + (i % 3),
+      motivation: 1 + (i % 4),
+      injury: 1 + (i % 3),
+      sleepQuality: 1 + (i % 4),
+      kcalConsumed: 2875 + (i % 23) * 10,
+      carbohydrates: 341.26 + (i % 29),
+      protein: 128.44 + (i % 7),
+      hydrationVolume: 2.345 + (i % 5) / 10,
+    })),
+  );
+
+/** Five episodes, each 20 days of 600-character comments, 30 days apart. */
+const fiveEpisodes = () =>
+  vi.mocked(client.getWellness).mockImplementation(async (_key, range) =>
+    wellnessIn(range).map((w) => ({
+      ...w,
+      injury: 3,
+      soreness: 3,
+      comments:
+        Math.floor(daysBetween("2020-01-01", w.id) % 50) < 20
+          ? "Left calf tight after the long run. ".repeat(17).slice(0, 600)
+          : null,
+    })),
+  );
+
+/** 30 pairs in the list, worn in turn, each with a reminder. */
+const manyPairs = () => {
+  const pairs = Array.from({ length: 30 }, (_, i) => ({
+    ...(gearFixture[0] as unknown as client.IntervalsGear),
+    id: String(80_000 + i),
+    reminders: [
+      { id: i, name: "Replace", distance: 700_000, distance_used: 210_400 },
+    ],
+  }));
+  vi.mocked(client.listGear).mockResolvedValue(pairs);
+  vi.mocked(client.listActivities).mockImplementation(async (_key, range) =>
+    activitiesIn(range).map((a, i) => ({
+      ...a,
+      gear: { id: pairs[i % pairs.length]!.id },
+    })),
+  );
+};
+
 /** The response kept the newest days, and names the range holding the rest. */
 const wellnessCut = (result: ToolResult) => {
   const { days, count } = result.structuredContent as {
@@ -851,7 +910,15 @@ const CASES: Record<string, SizeCase[]> = {
       setup: longRunStreams,
     },
   ],
-  "list-gear": [{ label: "with retired", args: { includeRetired: true } }],
+  "list-gear": [
+    { label: "with retired", args: { includeRetired: true } },
+    { label: "366 days of use", args: { usageDays: 366 } },
+    {
+      label: "366 days of use, 30 pairs",
+      args: { usageDays: 366 },
+      setup: manyPairs,
+    },
+  ],
   "update-wellness": [
     {
       label: "every field, comments replaced",
@@ -900,6 +967,27 @@ const CASES: Record<string, SizeCase[]> = {
       check: wellnessCut,
     },
     {
+      label: "90-day range, food and fluid every day",
+      args: { oldest: "2026-07-01", newest: "2026-09-28" },
+      setup: intakeEveryDay,
+      check: wellnessCut,
+    },
+    {
+      label: "366-day range, food and fluid every day",
+      args: { oldest: "2025-09-28", newest: "2026-09-28" },
+      setup: intakeEveryDay,
+      check: (result) => {
+        const { weeks = [] } = result.structuredContent as {
+          weeks?: { week_start: string }[];
+        };
+        expect(weeks.length).toBeGreaterThan(45);
+        expect(weeks.length).toBeLessThan(54);
+        expect(result.content[0]?.text).toContain(
+          `For the rest, call get-wellness with oldest 2025-09-28 and newest ${addDays(weeks.at(-1)?.week_start ?? "", -1)}.`,
+        );
+      },
+    },
+    {
       label: "366-day range, weekly rows",
       args: { oldest: "2025-09-28", newest: "2026-09-28" },
       setup: commentEveryDay,
@@ -928,6 +1016,26 @@ const CASES: Record<string, SizeCase[]> = {
         expect(sc.match_count).toBe(366);
         expect(sc.count).toBeLessThan(200);
         expect(sc.truncated).toBe(true);
+      },
+    },
+    {
+      label: "five episodes of 20 long comments",
+      args: { query: "calf", episodes: true },
+      setup: fiveEpisodes,
+      check: (result) => {
+        const sc = result.structuredContent as {
+          matches: unknown[];
+          episodes: {
+            episodes: { mentions: unknown[]; mentions_left_out: number }[];
+          };
+        };
+        expect(sc.matches).toEqual([]);
+        expect(sc.episodes.episodes).toHaveLength(5);
+        // The newest episode is short: the window cuts it.
+        const cut = sc.episodes.episodes.filter((e) => e.mentions_left_out > 0);
+        expect(cut.length).toBeGreaterThanOrEqual(3);
+        for (const e of cut)
+          expect(e.mentions.length).toBeGreaterThanOrEqual(2);
       },
     },
     {

@@ -1004,3 +1004,130 @@ describe("getWellnessTool.execute weekly averages past 90 days", () => {
     expect(result.structuredContent?.weeks).toEqual([]);
   });
 });
+
+describe("food and fluid totals", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-09-24T12:00:00Z") });
+    mockedGetWellness.mockReset();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const day = (
+    id: string,
+    extra: Partial<IntervalsWellness> = {},
+  ): IntervalsWellness =>
+    ({ id, ctl: 40, atl: 40, restingHR: 50, ...extra }) as IntervalsWellness;
+  const eaten = {
+    kcalConsumed: 2500,
+    carbohydrates: 350.4,
+    protein: 120.6,
+    hydrationVolume: 2.345,
+  };
+  const read = async (args: { oldest?: string; date?: string }) => {
+    const result = await getWellnessTool.execute(
+      args.date ? args : { ...args, newest: "2026-09-24" },
+      "key",
+    );
+    return {
+      text: result.content[0]?.text ?? "",
+      data: result.structuredContent,
+    };
+  };
+
+  it("maps each total and gives carbs per kg only with a weight that day", () => {
+    expect(mapWellnessDay(day("2026-09-20", eaten))).toMatchObject({
+      energy_eaten_kcal: 2500,
+      carbohydrates_g: 350,
+      protein_g: 121,
+      fluid_l: 2.35,
+    });
+    expect(mapWellnessDay(day("2026-09-20", eaten))).not.toHaveProperty(
+      "carbohydrates_g_per_kg",
+    );
+    expect(
+      mapWellnessDay(day("2026-09-20", { ...eaten, weight: 70 }))
+        .carbohydrates_g_per_kg,
+    ).toBe(5);
+  });
+
+  it("shows nothing, never 0, for a day with none", async () => {
+    mockedGetWellness.mockResolvedValue([
+      day("2026-09-20", { kcalConsumed: null, hydrationVolume: 0 }),
+    ]);
+    const { text, data } = await read({ date: "2026-09-20" });
+    expect(Object.keys(data?.days[0] ?? {})).not.toEqual(
+      expect.arrayContaining(["energy_eaten_kcal"]),
+    );
+    expect(data?.days[0]).not.toHaveProperty("fluid_l");
+    expect(data).not.toHaveProperty("intake_note");
+    expect(text).not.toMatch(/intake|Food/);
+  });
+
+  it("shows a day's totals with the incomplete-log note", async () => {
+    mockedGetWellness.mockResolvedValue([
+      day("2026-09-20", { ...eaten, weight: 70 }),
+    ]);
+    const { text } = await read({ date: "2026-09-20" });
+    expect(text).toContain(
+      "Logged intake: energy 2500 kcal, carbs 350 g (5 g/kg), protein 121 g, fluid 2.35 L",
+    );
+    expect(text).toContain("can be an incomplete log");
+    expect(text).not.toContain("Today's totals");
+  });
+
+  it("averages logged days only, with each count, and leaves today out", async () => {
+    mockedGetWellness.mockResolvedValue([
+      day("2026-09-21", eaten),
+      day("2026-09-22", { kcalConsumed: 1500 }),
+      day("2026-09-23"),
+      day("2026-09-24", { kcalConsumed: 100 }),
+    ]);
+    const { text, data } = await read({ oldest: "2026-09-21" });
+    expect(data?.intake_averages).toEqual({
+      energy_eaten_kcal: { avg: 2000, days: 2 },
+      carbohydrates_g: { avg: 350, days: 1 },
+      protein_g: { avg: 121, days: 1 },
+      fluid_l: { avg: 2.35, days: 1 },
+    });
+    expect(text).toContain("Logged intake averages: energy 2000 kcal (2 d)");
+    expect(text).toContain("averages leave today out");
+  });
+
+  it("averages the recorded values, not the rounded ones", async () => {
+    mockedGetWellness.mockResolvedValue([
+      day("2026-09-21", { carbohydrates: 100.5 }),
+      day("2026-09-22", { carbohydrates: 101.5 }),
+    ]);
+    const { data } = await read({ oldest: "2026-09-21" });
+    expect(data?.intake_averages?.carbohydrates_g).toEqual({
+      avg: 101,
+      days: 2,
+    });
+    expect(data?.days.map((d) => d.carbohydrates_g)).toEqual([102, 101]);
+  });
+
+  it("leaves out carbs per kg that round to 0", () => {
+    expect(
+      mapWellnessDay(day("2026-09-20", { carbohydrates: 3, weight: 70 })),
+    ).not.toHaveProperty("carbohydrates_g_per_kg");
+  });
+
+  it("puts the averages on weekly rows and leaves an unlogged week without", async () => {
+    mockedGetWellness.mockResolvedValue([
+      day("2026-09-08"),
+      day("2026-09-15", eaten),
+      day("2026-09-16", { kcalConsumed: 1500 }),
+      day("2026-09-24", eaten),
+    ]);
+    const { text, data } = await read({ oldest: "2026-01-01" });
+    const weeks = data?.weeks ?? [];
+    expect(weeks.map((w) => w.intake?.energy_eaten_kcal)).toEqual([
+      undefined, // this week has only today
+      { avg: 2000, days: 2 },
+      undefined,
+    ]);
+    expect(text).toContain("logged intake: energy 2000 kcal (2 d)");
+  });
+});

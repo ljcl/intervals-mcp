@@ -34,19 +34,19 @@
     "get-split-analysis": "4aa300b1bb51eceb",
     "get-training-load": "e6f9e53e83eb3050",
     "get-training-load-data": "72ff2617bce52435",
-    "get-wellness": "40301d21f874ea60",
+    "get-wellness": "ea8abdccd2c0e002",
     "get-wellness-trend-data": "0f9b065152c10bb5",
     "list-activities": "c252ef5c3f344133",
     "list-corridors": "8a90beeaca750fef",
-    "list-gear": "5e0547fa4d55675b",
+    "list-gear": "ffc8936e9586cbcb",
     "log-activity": "eb5a1df50d809055",
     "manage-corridors": "a30f91bfd24bc314",
-    "search-wellness-comments": "de79916ce2b62f44",
+    "search-wellness-comments": "3bf17bce711ea537",
     "stitch-route": "5e3a2a385bec2bae",
     "suggest-run-route": "fca2acdd53c0f531",
     "update-activity": "6c27bb1796ec14cb",
     "update-gear": "ab44fd4ec7630892",
-    "update-wellness": "ab7dbd81a88eae6c",
+    "update-wellness": "4c245ceae996b4be",
     "view-activity-chart": "41995aec27b31574",
     "view-activity-zones": "8ac2aae5ae2cc79d",
     "view-cadence-trends": "2a723ba07f2cfe97",
@@ -56,6 +56,6 @@
     "view-route-suggestions": "e97868b31c86c5b9",
     "view-run-heatmap": "b20db9a3d93065c1",
     "view-training-load": "60beef127ffa794a",
-    "view-wellness": "d5248403cc5c63f8"
+    "view-wellness": "3f43885a9dfa873b"
   }
 }

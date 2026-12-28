@@ -52,6 +52,7 @@ describe("weekly-review", () => {
     expect(t).toContain(
       "list-activities with oldest=2026-07-14, newest=2026-10-05",
     );
+    expect(t).toContain("list-gear with usageDays=84");
     expect(t).toContain("view-cadence-trends with days=84");
   });
 
@@ -213,6 +214,8 @@ describe("run-debrief", () => {
     expect(t).toContain("did the pace and HR zones stay as easy as planned?");
     expect(t).toContain("do not guess the intent");
     expect(t).toContain("get-wellness with date set to the run's date");
+    expect(t).toContain("set oldest to the day before");
+    expect(t).toContain("incomplete log");
   });
 
   it("finds the newest run when no id is given", () => {
@@ -258,8 +261,10 @@ describe("injury-check", () => {
       "get-wellness with oldest=2026-09-08, newest=2026-10-05",
     );
     expect(t).toContain("get-fitness-trend");
-    expect(t).toContain("list-gear");
+    expect(t).toContain("list-gear with usageDays=56");
     expect(t).toContain("percent_used");
+    expect(t).not.toContain("800 km");
+    expect(t).toContain("episodes=true");
     expect(t).toContain("not a diagnosis");
   });
 });

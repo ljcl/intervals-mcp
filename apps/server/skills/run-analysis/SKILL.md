@@ -25,7 +25,21 @@ accuracy score. When the run is not linked to a planned workout, say so and do
 not guess what it was meant to be.
 
 For other sports, use `get-activity`. The `run-debrief` prompt runs this
-sequence, and adds that day's wellness from `get-wellness`.
+sequence, and adds that day's wellness from `get-wellness` (the day before too,
+for a long run or a late fade).
+
+### Food and fluid before a long run
+
+For a long run, or a run that faded late, read `get-wellness` with `oldest` set
+to the day before and `newest` to the run's day. The day before matters too.
+
+- `energy_eaten_kcal`, `carbohydrates_g`, `protein_g` and `fluid_l` are what a
+  food app synced. They are absent on a day with none: say that nothing was
+  logged, not that nothing was eaten.
+- A low total can be an incomplete log. Ask before you link it to the run.
+- A day's total does not say when it was eaten: on the run's day, some of it can
+  be from after the run.
+- Give the numbers. Do not judge what was eaten, and give no weight-loss target.
 
 ## Per-activity detail
 

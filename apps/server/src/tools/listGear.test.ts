@@ -1,8 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import gearFixture from "../__fixtures__/intervals/gear.json";
 import {
+  type IntervalsActivity,
   type IntervalsGear,
   type IntervalsGearReminder,
+  listActivities,
   listGear,
 } from "../intervalsClient";
 import {
@@ -18,7 +20,11 @@ vi.mock("../intervalsClient", async () => {
     await vi.importActual<typeof import("../intervalsClient")>(
       "../intervalsClient",
     );
-  return { ...actual, listGear: vi.fn() };
+  return { ...actual, listGear: vi.fn(), listActivities: vi.fn() };
+});
+vi.mock("../config", async () => {
+  const actual = await vi.importActual<typeof import("../config")>("../config");
+  return { ...actual, getTimeZone: vi.fn(() => "UTC") };
 });
 
 const mockedListGear = vi.mocked(listGear);
@@ -346,5 +352,83 @@ describe("listGearTool.execute", () => {
     expect(result.structuredContent?.gear.map((g) => g.id)).toEqual(
       fixture.map((g) => g.id),
     );
+  });
+});
+
+describe("listGearTool.execute with usageDays", () => {
+  const mockedListActivities = vi.mocked(listActivities);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-09-24T12:00:00Z") });
+    mockedListGear.mockReset().mockResolvedValue(fixture);
+    mockedListActivities.mockReset().mockResolvedValue([
+      {
+        id: "i1",
+        type: "Run",
+        start_date_local: "2026-09-20T07:00:00",
+        distance: 10_000,
+        gear: { id: "71459" },
+      },
+    ] as IntervalsActivity[]);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("reads no activities and returns no usage without it", async () => {
+    const result = await listGearTool.execute({ includeRetired: false }, "key");
+    expect(mockedListActivities).not.toHaveBeenCalled();
+    expect(result.structuredContent).not.toHaveProperty("usage");
+    expect(result.content[0]?.text).not.toContain("Use from");
+  });
+
+  it("makes one listing over the window, today included", async () => {
+    const result = await listGearTool.execute(
+      { includeRetired: false, usageDays: 56 },
+      "key",
+    );
+    expect(mockedListActivities).toHaveBeenCalledTimes(1);
+    expect(mockedListActivities.mock.calls[0]?.[1]).toEqual({
+      oldest: "2026-07-31",
+      newest: "2026-09-24",
+    });
+    const text = result.content[0]?.text ?? "";
+    expect(text).toContain("Use from 2026-07-31 to 2026-09-24 (56 days, 1 run");
+    expect(text).toContain("last worn 2026-09-20");
+    expect(text).toContain("not worn in this window");
+    expect(text).not.toMatch(/never worn|worn out/);
+  });
+
+  it("reads the gear list again for an id the cached list does not have", async () => {
+    mockedListActivities.mockResolvedValue([
+      {
+        id: "i1",
+        type: "Run",
+        start_date_local: "2026-09-20T07:00:00",
+        distance: 10_000,
+        gear: { id: "new" },
+      },
+    ] as IntervalsActivity[]);
+    mockedListGear
+      .mockResolvedValueOnce(fixture)
+      .mockResolvedValueOnce([
+        ...fixture,
+        { id: "new", name: "New pair", type: "Shoes" } as IntervalsGear,
+      ]);
+    const result = await listGearTool.execute(
+      { includeRetired: false, usageDays: 56 },
+      "key",
+    );
+    expect(mockedListGear).toHaveBeenLastCalledWith("key", { skipCache: true });
+    expect(mockedListGear).toHaveBeenCalledTimes(2);
+    expect(result.content[0]?.text).toContain("New pair [new]: last worn");
+    expect(result.structuredContent?.count).toBe(fixture.length + 1);
+  });
+
+  it("caps the window at one listing's 366 days", () => {
+    const { inputSchema } = listGearTool;
+    expect(inputSchema.safeParse({ usageDays: 366 }).success).toBe(true);
+    expect(inputSchema.safeParse({ usageDays: 367 }).success).toBe(false);
+    expect(inputSchema.safeParse({ usageDays: 0 }).success).toBe(false);
   });
 });

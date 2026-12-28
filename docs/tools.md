@@ -101,9 +101,9 @@ descriptions.
 | `list-activities` | Compact, date-bounded activity list with units; the entry point for finding activity ids; swim pace per 100 m, speed for other sports, interval reps, achievement types; `textContains` finds text in names or descriptions in the window; filters by distance, race, gear and indoor, over past years with `allHistory`, newest or longest first |
 | `get-activity` | One activity in detail: metrics, load, HR zones, running dynamics, intervals, gear name, achievements, HR recovery; use after list-activities |
 | `get-activity-streams` | Time-series streams for one activity, downsampled to a bounded number of points, including running dynamics |
-| `list-gear` | The athlete's gear (shoes) with mileage, purchase date, notes, retirement status, reminders and auto-assign rules |
-| `get-wellness` | Daily wellness (HRV, resting HR, sleep, weight, VO2max, steps, CTL/ATL/TSB, how the athlete feels) for a date or range, with the 7-day average against the athlete's usual range; ranges past 90 days (max 366) return weekly averages that leave out CTL/ATL/TSB, ramp, sleep score, SpO2, respiration and comments (use `get-fitness-trend` for load) |
-| `search-wellness-comments` | Days whose wellness comments contain a word or phrase (case-insensitive), each with the full comment and that day's 1 to 4 scores; the 366 days to today by default, up to 20 years, or `allHistory`; `match_count` and `truncated` say when the list was cut |
+| `list-gear` | The athlete's gear (shoes) with mileage, purchase date, notes, retirement status, reminders and auto-assign rules; with `usageDays`, how each pair was used over that window |
+| `get-wellness` | Daily wellness (HRV, resting HR, sleep, weight, VO2max, steps, CTL/ATL/TSB, logged food and fluid, how the athlete feels) for a date or range, with the 7-day average against the athlete's usual range; ranges past 90 days (max 366) return weekly averages that leave out CTL/ATL/TSB, ramp, sleep score, SpO2, respiration and comments (use `get-fitness-trend` for load) |
+| `search-wellness-comments` | Days whose wellness comments contain a word or phrase (case-insensitive), each with the full comment and that day's 1 to 4 scores; the 366 days to today by default, up to 20 years, or `allHistory`; `match_count` and `truncated` say when the list was cut; `episodes` groups a niggle's mentions and shows the training before each start |
 | `get-activity-laps` | Laps of an activity, derived from its intervals, with sport-aware pace/speed, GAP, HR, power, cadence |
 | `get-running-summary` | get-activity's detail fields for a run plus cadence, HR zone, and running-dynamics assessments, a lap breakdown, the planned workout, the weather with humidity and dew point from the FIT file and modelled wind and rain, and decoupling and efficiency factor computed from the streams when intervals.icu has none |
 | `get-running-dynamics` | Ground contact time, vertical oscillation/ratio, step length, and cadence for a run, with VO/GCT target assessments and a per-WORK-interval breakdown |
@@ -730,6 +730,23 @@ reminder and any notes on their own indented lines. Retired gear is excluded
 by default (`includeRetired`, default false). An account with no gear returns `count: 0` and a message pointing to
 the intervals.icu Gear page.
 
+`usageDays` (1 to 366, today included) adds `usage` (#630, `gearUsage.ts`) from
+one activity listing; without it the tool reads no activities. A gear id that the
+cached list does not have makes one fresh read of the list. Per item:
+`last_worn` (null reads "not worn in this window"), `distance_km` over every
+activity with that gear (walks wear shoes too), `runs`, `share_pct` of the km on
+gear of the same `type` (null for an id missing from the list), `longest_run_km`, `rep_sessions` (`isRepSession`, so
+auto-laps do not count) and `km_per_week`. The rate runs from the purchase date
+when that is inside the window, and is null under 3 activities or 14 days. Each
+distance reminder has `km_left` (below 0 when past) and an `estimated_date` at
+that rate, null when it is more than 365 days away. Active items are always
+listed; a retired item, or an id missing from the gear list, only when it was
+worn, whatever `includeRetired` is. `runs_without_gear` has the count and
+the newest 10 ids. `notes` says when an auto-assigned pair has every run (3 or
+more), its rule can match a run, and another active pair of that type has none, as something to check, and
+how to correct a run. Strava stubs are counted apart. `usage` is not in
+`GearEntrySchema`, which `update-gear` returns.
+
 `get-wellness` returns daily wellness: HRV (both `hrv_rmssd_ms` and
 `hrv_sdnn_ms`), resting HR, sleep, weight, `vo2max` and `steps` (as synced
 from the device; the text leaves out any that are null), training load (`ctl`, `atl`,
@@ -776,9 +793,20 @@ rows, the baseline and `last_synced_day`: it starts at least 66 days before
 `newest`, with `fields=` set to the keys the rows use. A past date or range with
 no record has no `baseline`, and neither do weekly rows.
 
+Food and fluid (#631): `energy_eaten_kcal`, `carbohydrates_g`, `protein_g` and
+`fluid_l` are the day's totals from a food app, with `carbohydrates_g_per_kg` only
+when the same day has a weight. Each key is absent when nothing synced, never
+null or 0, so a range without them keeps as many days as before. A
+daily range has `intake_averages`, and each weekly row `intake`: the mean over the
+logged days with their count (`{ avg, days }` per field). Both leave today out,
+because its total can still grow. `intake_note` says that a low total can be an
+incomplete log. `update-wellness` returns the keys in its re-read day and never
+writes them: the food app owns them.
+
 A range of 90 days or fewer returns daily rows; 90 days with steps and
 VO2max synced measure about 43,600 characters, so the budget keeps the newest
-75 or so (with the baseline and the cut note). A longer one returns weekly means
+75 or so (with the baseline and the cut note), or 55 to 60 when most days also
+have food and fluid totals. A longer one returns weekly means
 instead: `granularity: "weekly"`, `days: []`, and `weeks` newest first, each
 with `week_start` (Monday, via `startOfWeekMonday`; the first and last week
 may be partial), `days` (days with a record), and the 1 dp means of
@@ -787,7 +815,9 @@ may be partial), `days` (days with a record), and the 1 dp means of
 1 to 4 scores. A field with no value that
 week is null. Weeks leave out CTL/ATL/TSB, `ramp_rate`, `sleep_score`, SpO2,
 respiration and comments; `get-fitness-trend` has the load series. `count` stays the number of daily records. A 366-day range
-measures about 20,400 characters (responseSize.test.ts).
+measures about 20,400 characters with no food or fluid. With every field set
+it is just over the budget, so it keeps the newest weeks that fit and the text
+names the call for the rest (responseSize.test.ts).
 
 `search-wellness-comments` finds the days whose wellness comments contain
 `query` (1 to 100 characters, trimmed). The match is a case-insensitive
@@ -814,6 +844,27 @@ returned, `truncated` is true when any were cut, and the text names the call
 (the same `query` and `oldest` or `allHistory`, with `newest` the day before
 the oldest match shown) for the older matches. With no match, the text says
 how many days with comments it read.
+
+`episodes: true` (#632, `niggleEpisodes.ts`) groups the mentions of a niggle. It
+makes the same wellness read, plus an activity listing from 42 days before the
+range. A mention is a matching comment, or a run whose description matches;
+activity names do not count, because a session name can hold the word. A run
+mention takes the scores of its day. 14 days
+in a row with no mention end an episode (`gap_days`). The newest 5 come back,
+with `episodes_left_out`. Each has its first and last mention, `days_mentioned`,
+`worst_injury`, and `before`: run km, run days, longest run, climb, rep
+sessions (`isRepSession`), strength sessions (`WeightTraining`) and
+`gear_first_used` for the 14 days before the first mention.
+`earlier_average` has the same figures as an average 14 days of the 4 weeks before
+those. There is no ratio and no threshold: the volume-spike rule stays in
+`computeWeekWarnings`. `may_start_earlier` marks an episode that starts within 14
+days of the first day searched. `since_last_mention` gives the days and run km
+to `newest`. `matches` is then empty and `limit` is not used: `mentions` holds the
+texts, newest first, each cut to about 600 characters around the match. The
+response budget cuts the mentions per episode, but keeps the first and the
+newest. The text says how many logged days it rests on, that a gap is not
+healing, that nothing here is a cause, and, with one episode, that there is no
+pattern.
 
 `get-activity-laps` takes the `id` from `list-activities` and returns laps
 (each with `moving_time_source: "lap"`: intervals.icu's own moving time for
@@ -2480,12 +2531,12 @@ Reusable multi-step workflows a host can offer as slash commands or starters.
 
 | Prompt | Arguments | What it does |
 | ------ | --------- | ------------ |
-| `weekly-review` | `weeks` (optional, 1-52, default 4) | Reviews recent training (load trend, key workouts across the whole window, cadence patterns), ending with focus points for next week |
+| `weekly-review` | `weeks` (optional, 1-52, default 4) | Reviews recent training (load trend, key workouts across the whole window, shoe use, cadence patterns), ending with focus points for next week |
 | `annotate-last-run` | `id` (optional, defaults to the newest Run, TrailRun or VirtualRun; `activity_id` still accepted) | Analyses a run and appends a short coaching note to its activity description. Confirms before writing |
 | `race-readiness` | `raceDate` (required, after today, at most 180 days ahead), `distance` (optional), `targetTsb` (optional, default 10) | Race-day form, the taper that lands on it and the form the calendar plan reaches, predicted time, last 7 days of recovery, recent load; ends with a ready / nearly / not-yet verdict |
-| `run-debrief` | `id` (optional, defaults to the newest run) | The run summary with its plan, then the one analysis that fits the session (intervals with `findSimilar`, splits, hills or aerobic), plus that day's wellness |
+| `run-debrief` | `id` (optional, defaults to the newest run) | The run summary with its plan, then the one analysis that fits the session (intervals with `findSimilar`, splits, hills or aerobic), plus that day's wellness (and the day before, with food and fluid, for a long run or a late fade) |
 | `recap` | `period` (optional: `month`, `year`, `YYYY-MM` or `YYYY`; default `year`) | The recap of that month or year, then the summary of at most 2 standout runs |
-| `injury-check` | none | Volume-spike warnings, the 4-week HRV and resting-HR trend, form flags and shoe mileage (the athlete's gear reminders first); ends with a risk read and what to change, not a diagnosis |
+| `injury-check` | none | Volume-spike warnings, the 4-week HRV and resting-HR trend, form flags, 56 days of shoe use (the athlete's gear reminders first) and, for a sore spot, its earlier episodes; ends with a risk read and what to change, not a diagnosis |
 
 In Claude Desktop and Claude Code these appear in the prompt picker once the
 server is connected. `annotate-last-run` uses a write tool (`update-activity`),

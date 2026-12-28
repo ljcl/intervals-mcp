@@ -276,17 +276,18 @@ function foldText(text: string): string {
  * around it with an ellipsis on each cut side, or null when it is absent.
  * Exported for direct testing.
  */
-export function textExcerpt(text: string, needle: string): string | null {
+export function textExcerpt(
+  text: string,
+  needle: string,
+  contextChars = EXCERPT_CONTEXT_CHARS,
+): string | null {
   const folded = foldText(text).trim();
   const at = folded.indexOf(needle);
   if (at < 0) return null;
   // Show the original case: fold only the whitespace for the shown text.
   const shown = text.replace(/\s+/g, " ").trim();
-  const start = Math.max(0, at - EXCERPT_CONTEXT_CHARS);
-  const end = Math.min(
-    shown.length,
-    at + needle.length + EXCERPT_CONTEXT_CHARS,
-  );
+  const start = Math.max(0, at - contextChars);
+  const end = Math.min(shown.length, at + needle.length + contextChars);
   return `${start > 0 ? "..." : ""}${shown.slice(start, end)}${end < shown.length ? "..." : ""}`;
 }
 

@@ -567,6 +567,12 @@ const IntervalsWellnessSchema = z
     spO2: z.number().nullable().optional(),
     respiration: z.number().nullable().optional(),
     comments: z.string().nullable().optional(),
+    /** Food and fluid totals a food app syncs: kcal, grams and litres; null,
+     * never 0, on a day with none (docs/api-notes.md). */
+    kcalConsumed: z.number().nullable().optional(),
+    carbohydrates: z.number().nullable().optional(),
+    protein: z.number().nullable().optional(),
+    hydrationVolume: z.number().nullable().optional(),
     /** Set in the web app's wellness dialog: it stops integrations and the
      * API from changing the day (docs/api-notes.md). Null when never set. */
     locked: z.boolean().nullable().optional(),

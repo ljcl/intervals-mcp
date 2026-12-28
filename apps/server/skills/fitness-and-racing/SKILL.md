@@ -20,6 +20,7 @@ description: Use for questions about whether to run hard today, a morning brief,
 | `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime` |
 | `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
 | `get-wellness` | HRV, resting HR, sleep, soreness and how I felt, for a day or a range. Is my HRV low, or normal for me? | `date`, or `oldest`/`newest` |
+| `search-wellness-comments` | My knee is back: what was I doing before it started last time? | `query`, `episodes: true` |
 
 For a chart of the same numbers, use `view-fitness-trend`,
 `view-training-load` or `view-wellness`.
@@ -161,7 +162,8 @@ For the weather of a finished run, use `get-running-summary`.
 2. `list-activities` to find the hardest efforts.
 3. `get-running-summary` on those runs (and `compare-activities` for two
    comparable runs).
-4. `view-cadence-trends` to explore cadence patterns.
+4. `list-gear` with `usageDays` for the same days: which shoes did the work.
+5. `view-cadence-trends` to explore cadence patterns.
 
 The `weekly-review` prompt runs this sequence.
 
@@ -202,10 +204,34 @@ The `race-readiness` prompt runs this sequence.
   not an injury measure).
 - The HRV and resting-HR trend from `get-wellness`, with its `baseline`.
 - `get-fitness-trend` flags.
-- Shoe mileage from `list-gear` (the athlete's own reminders first).
+- Shoe use from `list-gear` with `usageDays: 56` (the athlete's own reminders
+  first). `km_left` and `estimated_date` say when a reminder comes. Distance
+  alone does not show that a pair is worn out.
+- For a sore spot, `search-wellness-comments` with `episodes: true`: see below.
 
 This is training-load guidance, not a diagnosis. The `injury-check` prompt
 runs this sequence.
+
+### A niggle that came back
+
+`search-wellness-comments` with the body part as `query` and `episodes: true`
+groups the days and runs that mention it. Beside each start it gives the 14 days
+before, and an average 14 days of the 4 weeks before that.
+
+- Read the mentions first. One can say that the niggle is gone, and a word can
+  match something else.
+- Say how many episodes and logged days the answer rests on. With one episode,
+  claim no pattern. With more, say what the starts have in common, never what
+  caused them.
+- No mention means that nobody wrote about it, not that it healed.
+- `gear_first_used` holds gear ids: `list-gear` with `includeRetired: true` has
+  the names. "First" goes back only to `activities_oldest`.
+- `before` stops the day before the first mention. When a run on that day may
+  matter, look at it with `list-activities`.
+- Suggest one change at a time. The athlete makes a change to the plan in the
+  app that writes it, such as RunFun.
+- Pain that lasts, gets worse or changes the stride needs a professional. Say so,
+  and name no diagnosis.
 
 ### Race prediction
 
