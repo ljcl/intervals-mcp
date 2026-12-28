@@ -993,25 +993,31 @@ describe("updateActivityTool replace confirmation (#417)", () => {
     expect(result.inputRequired?.resultType).toBe("input_required");
   });
 
-  it("writes nothing on a decline and says so", async () => {
+  it.each([
+    ["decline", "came back declined"],
+    ["cancel", "was not answered"],
+  ])("writes nothing on a %s and says which", async (action, says) => {
     mockedGetActivity.mockResolvedValueOnce(
       activity({ description: "Coach notes" }),
     );
 
     const result = await execute({
-      inputResponses: { confirm_write: { action: "decline" } },
+      inputResponses: { confirm_write: { action } },
     });
 
     expect(mockedPut).not.toHaveBeenCalled();
     expect(result.isError).toBeUndefined();
     expect(result.content[0]?.text).toContain(
-      "Activity 555 was not updated: The athlete declined",
+      `Activity 555 was not updated: The confirmation ${says}`,
     );
     const structured = ActivityWriteOutputSchema.parse(
       result.structuredContent,
     );
     expect(structured.changes).toEqual([]);
     expect(structured.description).toBe("Coach notes");
+    if (action === "cancel") {
+      expect(JSON.stringify(result)).not.toContain("declined");
+    }
   });
 
   it("does not ask when nothing is dropped", async () => {

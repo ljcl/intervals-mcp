@@ -1602,7 +1602,8 @@ about a write the server would then refuse. With no answer it returns an
 `inputRequired()` result (protocol revision 2026-07-28, multi-round-trip):
 one form-mode elicitation under `confirm_write`, whose message quotes the
 current and new text and every other field the same PUT changes, with one
-required boolean `confirm`. The handler returns it as
+boolean `confirm` (not in `required`, which hosts treat differently; a missing
+value reads as no). The handler returns it as
 `{ content: [], inputRequired }`; the dispatcher logs outcome
 `input_required` and skips the ignored-argument note, and only the
 `tools/call` handler answers with it, as it adds `attachments` to
@@ -1611,9 +1612,11 @@ arguments plus `inputResponses` and the echoed `requestState`, which
 `tools/call` hands on as `DispatchOptions.input`. The retry reads the
 record fresh and rebuilds the change; only an accept with `confirm: true`
 whose `requestState` equals the SHA-256 of that change (tool, id or date,
-the text dropped, the patch) lets the PUT go out. A decline, a cancel or an
-unticked box writes nothing and answers with `changes: []` and a warning,
-not an error. An accept for another change (the stored text moved between
+the text dropped, the patch) lets the PUT go out. A decline, an
+unticked box or a cancel writes nothing and answers with `changes: []` and a
+warning, not an error. A decline and an unticked box are `declined`; a
+`cancel`, which is what a host sends when the form times out or is closed, is
+`unanswered`, and its text never says that the athlete declined (#611). An accept for another change (the stored text moved between
 rounds, or the arguments changed) asks again. The fingerprint is not a
 security control, because the client that echoes it also answers the
 form; it binds the yes to the text the athlete saw. A client without the
@@ -1625,8 +1628,8 @@ The same round covers two other writes the athlete cannot see before they
 happen (#530): `update-gear` with `retired: true` (bound to the gear id and
 the retirement date) and `manage-corridors` `delete` (bound to the corridor
 id and its version count, after a read that reports a missing corridor
-first). Every decline returns `DECLINED_WARNING` from `_confirm.ts`, the
-one text every such tool uses.
+first). Both outcomes carry their `warning` and `advice` from `_confirm.ts`,
+the one text every such tool uses.
 
 **`update-wellness` and `update-gear` follow the same pattern.**
 `update-wellness` (`tools/updateWellness.ts`) reads the day fresh, refuses

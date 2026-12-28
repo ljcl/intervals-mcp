@@ -485,12 +485,15 @@ describe("updateGearTool retire confirmation (#530)", () => {
     expect(result.inputRequired?.inputRequests?.confirm_write).toBeDefined();
   });
 
-  it("writes nothing on a decline and says so", async () => {
+  it.each([
+    ["decline", "came back declined"],
+    ["cancel", "was not answered"],
+  ])("writes nothing on a %s and says which", async (action, says) => {
     mockedList.mockResolvedValueOnce([shoe()]);
 
     const result = await execute(
       { gearId: "71459", retired: true },
-      { inputResponses: { confirm_write: { action: "decline" } } },
+      { inputResponses: { confirm_write: { action } } },
     );
 
     expect(mockedPut).not.toHaveBeenCalled();
@@ -499,7 +502,10 @@ describe("updateGearTool retire confirmation (#530)", () => {
     );
     const structured = GearWriteOutputSchema.parse(result.structuredContent);
     expect(structured.changes).toEqual([]);
-    expect(structured.warnings[0]).toContain("declined");
+    expect(structured.warnings[0]).toContain(says);
+    if (action === "cancel") {
+      expect(JSON.stringify(result)).not.toContain("declined");
+    }
   });
 
   it("does not ask to put gear back in use or to change a reminder", async () => {

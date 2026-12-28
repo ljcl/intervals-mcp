@@ -366,7 +366,7 @@ carries `from_run`. `recut` replaces a corridor's line from a new run range
 and keeps its id, name and one-way flag. `delete` reads the corridor first,
 so a missing id reports not-found; then a client with form-mode elicitation
 is asked to confirm, with the corridor's name, id and length, and a decline
-deletes nothing (`deleted: false` and a warning). The accept is bound to the
+or no answer deletes nothing (`deleted: false` and a warning that says which). The accept is bound to the
 corridor's version count, so a re-cut between the two rounds asks again
 (#530). The rules live in `corridors.ts`.
 
@@ -2282,7 +2282,7 @@ clock repeats: the form names it, and without a form the run is refused. A
 client with form-mode elicitation always asks the athlete first; the form shows
 the entry and says that intervals.icu can give the run the default shoe and add
 its distance to that shoe, can compute a load from the pace, and that a later
-sync of the same run can be a duplicate. A decline sends nothing and answers
+sync of the same run can be a duplicate. A decline or no answer sends nothing and answers
 with `logged: false` and `activity: null`. Then it sends one unretried `POST`,
 re-reads the activity and reports what was stored: the gear by name,
 `training_load` (null, with a warning, when there is none), and a warning for
@@ -2312,8 +2312,8 @@ full. When the client advertised form-mode elicitation, an explicit
 returns an `input_required` result whose form quotes the current and new
 description (up to 1,500 characters each) and any other field the write
 changes, and the PUT goes out only when the retried call carries an accept
-for that same change. A decline sends nothing and answers with "was not
-updated", `changes: []` and a warning (docs/architecture.md, "Confirming a
+for that same change. A decline or no answer sends nothing and answers with
+"was not updated", `changes: []` and a warning that says which (docs/architecture.md, "Confirming a
 replace through the host"). `gearId` is validated against `list-gear`: an unknown id fails
 and lists the available gear ids and names; a retired gear id is accepted
 with a warning. `gear_name` names the gear the re-read activity shows on
@@ -2368,7 +2368,7 @@ name and distance as an existing one is refused, so a repeated call adds no
 duplicate; retiring retired gear (or the reverse) reports "no change". A retirement,
 from a client with form-mode elicitation, first asks the host to confirm it,
 naming the item, its distance and activity count and the date; a decline
-sends nothing and answers with `changes: []` and a warning (#530). Putting
+or no answer sends nothing and answers with `changes: []` and a warning (#530). Putting
 gear back in use and the reminder changes never ask. Then
 it sends one unretried write (`PUT /gear/{gearId}` with `retired`,
 `POST /gear/{gearId}/reminder`, or `PUT .../reminder/{id}?reset=true`), re-reads

@@ -21,7 +21,6 @@ import {
 import { WRITE_DESTRUCTIVE } from "./_annotations";
 import {
   confirmWrite,
-  DECLINED_WARNING,
   quoteForConfirmation,
   type WriteConfirmContext,
 } from "./_confirm";
@@ -52,7 +51,7 @@ Notes:
   elapsed time, or that ends after now, is refused and nothing is sent. So is
   one whose overlap is in doubt, when the host cannot ask the athlete.
 - A host that supports elicitation asks the athlete to confirm the entry. A
-  decline writes nothing; do not resend unless the athlete asks.
+  decline or no answer writes nothing; the result says which.
 - A recording of the same run that syncs later can be a duplicate. This server
   cannot delete an activity.
 - It sends one request, never retried. If that times out, or anything fails
@@ -312,11 +311,11 @@ export const logActivityTool = {
             reply: { content: [], inputRequired: confirmation.result },
           };
         }
-        if (confirmation.status === "declined") {
+        if ("warning" in confirmation) {
           const structured = {
             logged: false,
             activity: null,
-            warnings: [DECLINED_WARNING],
+            warnings: [confirmation.warning],
           };
           warnOnSchemaDrift(name, LogActivityOutputSchema, structured);
           return {
@@ -324,7 +323,7 @@ export const logActivityTool = {
               content: [
                 {
                   type: "text" as const,
-                  text: `The run was not logged: ${DECLINED_WARNING} Do not send it again unless the athlete asks.`,
+                  text: `The run was not logged: ${confirmation.warning} ${confirmation.advice}`,
                 },
               ],
               structuredContent: structured,

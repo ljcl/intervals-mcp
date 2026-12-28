@@ -53,10 +53,13 @@ describe("confirmWrite", () => {
           properties: {
             confirm: { type: "boolean", title: "Replace the description" },
           },
-          required: ["confirm"],
         },
       },
     });
+    // Hosts treat a required boolean differently, so it is not required.
+    expect(JSON.stringify(outcome.result.inputRequests)).not.toContain(
+      '"required"',
+    );
     expect(outcome.result.requestState).toMatch(/^[0-9a-f]{64}$/);
   });
 
@@ -66,13 +69,25 @@ describe("confirmWrite", () => {
     });
   });
 
-  it("treats a decline, a cancel and an unticked accept as no", () => {
-    expect(answer({ action: "decline" })).toEqual({ status: "declined" });
-    expect(answer({ action: "cancel" })).toEqual({ status: "declined" });
-    expect(answer({ action: "accept", content: { confirm: false } })).toEqual({
+  it.each([
+    ["a decline", { action: "decline" }],
+    ["an unticked accept", { action: "accept", content: { confirm: false } }],
+    ["an accept with no value", { action: "accept" }],
+  ])("treats %s as a no", (_label, response) => {
+    expect(answer(response)).toMatchObject({
       status: "declined",
+      warning: expect.stringContaining("came back declined"),
     });
-    expect(answer({ action: "accept" })).toEqual({ status: "declined" });
+  });
+
+  it("treats a cancel as no answer, never as a refusal", () => {
+    const outcome = answer({ action: "cancel" });
+    expect(outcome).toMatchObject({
+      status: "unanswered",
+      warning: expect.stringContaining("was not answered"),
+      advice: expect.stringContaining("scheduled run"),
+    });
+    expect(JSON.stringify(outcome)).not.toContain("declined");
   });
 
   it("asks again when the accept was for a different change", () => {

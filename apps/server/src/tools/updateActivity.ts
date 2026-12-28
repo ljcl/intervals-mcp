@@ -25,7 +25,6 @@ import {
 import { WRITE_DESTRUCTIVE } from "./_annotations";
 import {
   confirmWrite,
-  DECLINED_WARNING,
   quoteForConfirmation,
   type WriteConfirmContext,
 } from "./_confirm";
@@ -64,7 +63,7 @@ Notes:
   (never retried), then re-reads and echoes before and after values.
 - With descriptionMode "replace", a host that supports elicitation asks the
   athlete to confirm the old and new text before any text is dropped. A
-  decline writes nothing; do not resend unless the athlete asks.
+  decline or no answer writes nothing; the result says which.
 - gearId is checked against the current gear list: an unknown id fails and
   lists the valid ones, a retired id is accepted with a warning. Gear can be
   switched but not cleared.
@@ -262,7 +261,6 @@ async function withGearNames(
   );
 }
 
-/** The warning a declined confirmation leaves (#417). */
 /** The other fields a confirmed replace also writes, one line each. */
 function otherChangeLines(
   before: IntervalsActivity,
@@ -468,11 +466,11 @@ export const updateActivityTool = {
         if (confirmation.status === "ask") {
           return { content: [], inputRequired: confirmation.result };
         }
-        if (confirmation.status === "declined") {
+        if ("warning" in confirmation) {
           const structured = toActivityWriteOutput(
             before,
             [],
-            [DECLINED_WARNING],
+            [confirmation.warning],
             await gearNameOf(apiKey, before, gearList),
           );
           warnOnSchemaDrift(name, ActivityWriteOutputSchema, structured);
@@ -480,7 +478,7 @@ export const updateActivityTool = {
             content: [
               {
                 type: "text" as const,
-                text: `Activity ${id} was not updated: ${DECLINED_WARNING} Do not send it again unless the athlete asks.`,
+                text: `Activity ${id} was not updated: ${confirmation.warning} ${confirmation.advice}`,
               },
             ],
             structuredContent: structured,

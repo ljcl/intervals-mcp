@@ -869,8 +869,14 @@ confirmation in the host: a `replace` that would drop existing text (it
 shows the current and the new text), retiring gear with `update-gear`
 (it names the item and its distance), and every `log-activity` (it shows the
 whole entry). Nothing is sent until the athlete
-accepts. If the athlete declines,
-nothing changed: say so, and do not send the call again unless they ask.
+accepts, and the reply says which of these happened:
+
+- **It came back declined.** Nothing changed: say so, and do not send the call
+  again unless they ask.
+- **It was not answered.** The form was closed or timed out, which is not a
+  no. Never say that the athlete declined. Say that nothing was sent, ask in
+  the chat, and send the call again only after a yes. In a scheduled run,
+  report it and stop.
 
 ### When a write may already have applied
 

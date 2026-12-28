@@ -307,11 +307,14 @@ describe("manage-corridors delete confirmation (#530)", () => {
     expect(await listCorridors()).toHaveLength(1);
   });
 
-  it("deletes nothing on a decline and says so", async () => {
+  it.each([
+    ["decline", "came back declined"],
+    ["cancel", "was not answered"],
+  ])("deletes nothing on a %s and says which", async (action, says) => {
     const id = idOf(await add("Bay Run"));
 
     const result = await remove(id, {
-      inputResponses: { confirm_write: { action: "decline" } },
+      inputResponses: { confirm_write: { action } },
     });
 
     expect(text(result as never)).toContain(`Corridor ${id} was not deleted`);
@@ -319,8 +322,11 @@ describe("manage-corridors delete confirmation (#530)", () => {
       (result as { structuredContent: unknown }).structuredContent,
     );
     expect(structured).toMatchObject({ deleted: false, created: false });
-    expect(structured.warnings[0]).toContain("declined");
+    expect(structured.warnings[0]).toContain(says);
     expect(await listCorridors()).toHaveLength(1);
+    if (action === "cancel") {
+      expect(JSON.stringify(result)).not.toContain("declined");
+    }
   });
 
   it("reports a missing corridor before it asks", async () => {

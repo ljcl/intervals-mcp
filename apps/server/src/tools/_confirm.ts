@@ -29,11 +29,25 @@ import {
 export const CONFIRM_INPUT_KEY = "confirm_write";
 
 /**
- * The warning every write tool returns when the athlete declined (or
- * dismissed) the host's confirmation. Nothing was sent.
+ * What every write tool says when the confirmation did not come back as a
+ * yes. Nothing was sent. A host that cannot show the form can send a decline
+ * at once, so the text names the confirmation and not the athlete. It sends
+ * `cancel` when nobody answered in time (about 90 seconds in Claude) or the
+ * form was closed, which is no refusal (#611).
  */
-export const DECLINED_WARNING =
-  "The athlete declined the change when the host asked to confirm it, so nothing was sent.";
+const STOPPED = {
+  declined: {
+    status: "declined",
+    warning: "The confirmation came back declined, so nothing was sent.",
+    advice: "Do not send it again unless the athlete asks.",
+  },
+  unanswered: {
+    status: "unanswered",
+    warning: "The confirmation was not answered, so nothing was sent.",
+    advice:
+      "That is not a no: ask the athlete in the chat, and send it again only after a yes. In a scheduled run, report it and stop.",
+  },
+} as const;
 
 /** Longest text the confirmation quotes for each side of a change. */
 const MAX_QUOTED_CHARS = 1500;
@@ -64,8 +78,8 @@ export type WriteConfirmOutcome =
   | { status: "ask"; result: InputRequiredResult }
   /** The athlete accepted exactly this change. */
   | { status: "accepted" }
-  /** The athlete declined or dismissed it: write nothing. */
-  | { status: "declined" };
+  /** No yes came back: write nothing, and say `warning` and `advice`. */
+  | (typeof STOPPED)[keyof typeof STOPPED];
 
 function fingerprint(change: unknown): string {
   return createHash("sha256").update(JSON.stringify(change)).digest("hex");
@@ -86,9 +100,9 @@ export function quoteForConfirmation(text: string | null | undefined): string {
 /**
  * Decides what a write that drops existing text does in this round: ask,
  * go ahead, or stop. Only an accept whose checkbox is ticked and whose
- * `requestState` matches this change counts as a yes. A decline, a
- * dismissal or an unticked accept is a no. An accept for a different
- * change asks again.
+ * `requestState` matches this change counts as a yes. A decline or an
+ * unticked accept is a no, and a cancel is no answer. An accept for a
+ * different change asks again.
  */
 export function confirmWrite(
   context: WriteConfirmContext | undefined,
@@ -98,8 +112,9 @@ export function confirmWrite(
   const state = fingerprint(request.change);
   const answer = inputResponse(context.inputResponses, CONFIRM_INPUT_KEY);
   if (answer.kind === "elicit") {
+    if (answer.action === "cancel") return STOPPED.unanswered;
     if (answer.action !== "accept" || answer.content?.confirm !== true) {
-      return { status: "declined" };
+      return STOPPED.declined;
     }
     if (context.requestState === state) return { status: "accepted" };
   }
@@ -111,6 +126,8 @@ export function confirmWrite(
           message: request.message,
           requestedSchema: {
             type: "object",
+            // Not in `required`: hosts treat a required boolean differently,
+            // and a missing value reads as no here.
             properties: {
               confirm: {
                 type: "boolean",
@@ -118,7 +135,6 @@ export function confirmWrite(
                 default: false,
               },
             },
-            required: ["confirm"],
           },
         }),
       },

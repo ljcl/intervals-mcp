@@ -299,7 +299,8 @@ breaking them has shipped bugs — do not work around them locally.
   change per call, so a call is one write. A replace that drops text, from
   a client with form-mode elicitation, first returns `input_required`
   through `confirmWrite` (`tools/_confirm.ts`) and writes only on an accept
-  bound to the same change by `requestState`; a decline sends nothing. The
+  bound to the same change by `requestState`; a decline sends nothing, and a
+  cancel is reported as not answered, never as a refusal. The
   same round guards an `update-gear` retirement and a `manage-corridors`
   delete.
 - **`log-activity` adds a completed run and nothing else.** One POST, never
