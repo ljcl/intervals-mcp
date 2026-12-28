@@ -400,11 +400,13 @@ function averageTemperature(
  * a change of source part-way would read as a change in the weather. Of the
  * sources with a run in each half, it takes the one with more runs in its
  * thinner half, the weather service on a tie. With none, each half keeps its
- * own temperature and nothing is compared.
+ * own temperature and nothing is compared. `part` is what the text calls a
+ * side: the halves of one window, or two blocks.
  */
 export function compareTemperatures(
   earlier: TemperatureReading[],
   later: TemperatureReading[],
+  part: "half" | "block" = "half",
 ): TemperatureComparison {
   const candidates = TEMPERATURE_SOURCES.map((source) => ({
     earlier: averageTemperature(earlier, source),
@@ -425,7 +427,7 @@ export function compareTemperatures(
       later: shared.later,
       changeC,
       notCompared: null,
-      note: temperatureNote(changeC),
+      note: temperatureNote(changeC, part),
     };
   }
 
@@ -445,20 +447,23 @@ export function compareTemperatures(
     ...own,
     changeC: null,
     notCompared: without
-      ? `The temperatures cannot be compared: no run in ${without} half has one.`
-      : "The temperatures cannot be compared: they come from a different source in each half.",
+      ? `The temperatures cannot be compared: no run in ${without} ${part} has one.`
+      : `The temperatures cannot be compared: they come from a different source in each ${part}.`,
     note: null,
   };
 }
 
 /** What a warmer or cooler later half does to a fitness comparison. */
-function temperatureNote(changeC: number): string | null {
+function temperatureNote(
+  changeC: number,
+  part: "half" | "block",
+): string | null {
   if (Math.abs(changeC) <= WEATHER_NOTE_THRESHOLD_C) return null;
   const effect =
     changeC > 0
       ? "warmer: heat raises heart rate at the same pace, so this can hide a gain in fitness"
       : "cooler: cooler air lowers heart rate at the same pace, so this can make fitness look better than it is";
-  return `The later half was ${Math.abs(changeC)} °C ${effect}. This is temperature only, without humidity.`;
+  return `The later ${part} was ${Math.abs(changeC)} °C ${effect}. This is temperature only, without humidity.`;
 }
 
 /** "18 °C from 3 of 4 runs (activity file)"; `total` counts the half's runs. */

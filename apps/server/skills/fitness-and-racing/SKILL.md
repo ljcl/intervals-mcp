@@ -16,6 +16,7 @@ description: Use for questions about whether to run hard today, a morning brief,
 | `get-training-load` | Weekly volume, volume-spike flags, long run, HR zone split, weekly load; am I faster at the same heart rate, or is it the weather? How did my long runs progress, and is my heart rate drift better? | `days`, `newest`, `runOnly`, `longRunDrift` |
 | `get-athlete-stats` | Run totals with the longest run, and totals for every sport (strength sessions, swim distance), for this week, month and year to date, last year to date, and any date range | `oldest`, `newest` (an optional range) |
 | `get-running-recap` | How was my year (or month) of running? Biggest month or week, streaks, longest and hilliest run, races, best times set in it | `period` (`month` or `year` so far), or `oldest`/`newest` (at most 366 days) |
+| `compare-training-blocks` | How does this build compare with my last one? Am I where I was at this point before my last race? | `earlierEnd`, `laterEnd` (default today; can be a race still ahead), `days` (length of each block, default 84) |
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
 | `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime`, `course` |
 | `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
@@ -208,6 +209,27 @@ The `weekly-review` prompt runs this sequence.
 - `all_time_best` marks a time that no other run beats, up to today.
 
 The `recap` prompt runs this sequence.
+
+### Two training blocks
+
+1. The two last days. For a race that is over, ask for the date or find it
+   with `list-activities`, `allHistory: true` and `minDistanceKm` (41 for a
+   marathon). Its `race` filter finds only runs marked as a race.
+2. `compare-training-blocks` with `earlierEnd` and `laterEnd`. For a build that
+   is still going on, `laterEnd` is the day of its race, not today: with today,
+   a taper and a race stand beside normal training. Do not subtract
+   two `get-training-load` answers: their weeks start on Mondays, so two races
+   on different weekdays do not line up.
+
+- `finished: false` means that the later race is still ahead. Both blocks are
+  then read for the same first days: say how many.
+- `load` and CTL are whole-body, `run_load` is the runs only. Name which one.
+- Give the temperature beside the efficiency change. With a `weather_note`,
+  do not call the change a gain or a loss of fitness.
+- A warning about HR zone limits means that the easy and hard shares are on
+  different scales. Do not compare them then.
+- More distance or load is a fact about the training. It does not say that
+  the race will go better.
 
 ### Race readiness
 

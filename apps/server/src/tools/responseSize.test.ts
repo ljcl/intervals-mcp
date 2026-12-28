@@ -562,6 +562,23 @@ const everyActivityType = () =>
  * coverage check below, so a new tool cannot skip the budget.
  */
 const CASES: Record<string, SizeCase[]> = {
+  "compare-training-blocks": [
+    {
+      label: "26 weeks, a race with a long name every day",
+      args: { earlierEnd: "2024-06-30", laterEnd: "2025-06-30", days: 182 },
+      setup: () => {
+        vi.mocked(client.listActivities).mockImplementation(
+          async (_key, range) =>
+            activitiesIn(range).map((a) => ({
+              ...a,
+              type: "Run",
+              race: true,
+              name: "Club handicap race, second lap of the series ".repeat(3),
+            })),
+        );
+      },
+    },
+  ],
   "get-running-recap": [
     {
       label: "leap year, a race with a long name every day",

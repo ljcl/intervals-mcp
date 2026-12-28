@@ -150,6 +150,7 @@ import {
   compareActivitiesTool,
   loadComparison,
 } from "./tools/compareActivities";
+import { compareTrainingBlocksTool } from "./tools/compareTrainingBlocks";
 import {
   exportRouteTool,
   isRouteExportUri,
@@ -695,6 +696,7 @@ interface ToolDef {
 const TOOLS = [
   getAthleteStatsTool,
   getRunningRecapTool,
+  compareTrainingBlocksTool,
   updateActivityTool,
   getActivityZonesTool,
   getActivityLapsTool,

@@ -118,6 +118,7 @@ descriptions.
 | `get-race-prediction` | Predicted race times from intervals.icu pace-curve points (Riegel) alongside intervals.icu's own critical-speed model, with confidence, source point, and km goal-pace splits |
 | `get-athlete-stats` | Run totals and totals for every sport (count, moving time, distance, whole-body load and calories per activity type) for this week, the last 4 weeks, this month and YTD, plus last year to date (totals only for all sports) and any `oldest`/`newest` range, each run set naming its longest run, aggregated from list-activities data |
 | `get-running-recap` | A month, a year or any range up to 366 days of running: totals against the period before, a row per calendar month, the biggest month and week, active days, streaks, the longest and hilliest run, races, and the best times set in the period |
+| `compare-training-blocks` | Two training blocks of the same length, lined up by the days before each last day (usually race day): run distance, time, climb, load, long runs, rep sessions, HR zone split, efficiency with its temperature, CTL at the start and end, the differences, and the weeks side by side. A later block that is not over is compared with the same first days of the earlier one |
 | `get-fitness-trend` | Fitness/fatigue/form (CTL/ATL/TSB), whole-body from intervals.icu wellness or run-only computed locally, with rest, planned-load or intervals.icu calendar projection and a solved taper to a target form on a target date; `newest` reads a past window, with no projection or taper |
 | `get-training-load` | Weekly running volume and volume-spike warnings, each week's long run with its pace, GAP, heart rate, efficiency and temperature, the earlier long runs against the later ones (with their heart rate drift when `longRunDrift` is set), the weekly HR zone split (easy/moderate/hard), weekly efficiency and its trend with the temperature behind it, weekly intervals.icu training load and the types it covers, plus current CTL/ATL/TSB; `newest` ends the weeks on a past date |
 | `get-planned-workouts` | Planned workouts from the intervals.icu calendar with their steps and targets, each done, to do or not done with the activity that completed it, the runs no planned workout covers, and run totals per week, planned against done; this week and the next 6 days by default |
@@ -2128,6 +2129,40 @@ warnings; the training-load card names the activities in the week's tooltip and
 gives the model the full warnings (`missingLoad` in its payload).
 `get-activity` and `get-running-summary` print "training load missing" first on
 the load line, by the same rule without the power load, which they do not read.
+
+`compare-training-blocks` (#696) sets two blocks of the same length side by
+side. `resolveBlocks` in `trainingBlocks.ts` finds the dates:
+
+- `days` is rounded up to whole weeks. Weeks count back from each block's last
+  day (`earlierEnd`, `laterEnd`), not from Monday, so the same week before each
+  race stands side by side when the races are on different weekdays.
+- `laterEnd` can be after today. Both blocks are then cut after the same number
+  of days (`days_compared`, `finished: false`), today included. A cut week has
+  `days` under 7 in both blocks.
+- Blocks that share a day, swapped ends, and a later block that has not
+  started are refused before any request.
+
+It has no rule of its own for a number: totals are `aggregateRunTotals`'s, so
+they agree with `get-athlete-stats` for the same dates; weeks, zones and
+efficiency come from `aggregateWeeks` (given the block's own week start), long
+runs from `longRunRows`, temperatures from
+`compareTemperatures`. `ctl_start` is the day before the block, so it is what
+the block started from. A CTL difference needs readings from the same day of each block, 2 days apart
+at most. A warning gives the tops of zones 2 and 3 when they were not the same
+in all runs, because they split easy, moderate and hard; another limit, such as
+max HR, does not change the shares. The average long run leaves out marked races
+and each block's last week: that week ends on race day, and an unmarked race
+would count as a long run. Rep sessions stay in it, unlike in `long_run_trend`:
+on a real block, the 28 to 30 km race-practice runs all read as rep sessions,
+and leaving them out gave an average from 1 week of 5. Strava stubs have no data, so
+they are left out of every number (as in `get-athlete-stats`) and counted in a
+warning. Each block lists its newest 10 races at
+most; `race_count` has them all. The tool gives differences and no verdict.
+
+Checked read-only against a real account on 2026-12-29, with two finished
+blocks and with one that ends in the future. A marathon there was not marked
+as a race, so the `race` filter of `list-activities` missed it: the tool
+description and the skill point at `minDistanceKm` instead.
 
 `get-training-load` reports weekly running volume (distance, time,
 elevation, run count) and volume-spike warnings (`computeWeekWarnings` in
