@@ -14,6 +14,7 @@ import {
 import { buildTrendA11y } from "./a11y";
 import { buildFitnessTrendContextSummary } from "./contextSummary";
 import {
+  askAboutMessage,
   BAND_COLORS,
   BAND_LABELS,
   buildBaseArgs,
@@ -511,5 +512,20 @@ describe("band presentation", () => {
 
   it("keeps fatigue and freshness visually distinct", () => {
     expect(BAND_COLORS["deep-fatigue"]).not.toBe(BAND_COLORS.fresh);
+  });
+});
+
+describe("askAboutMessage", () => {
+  it("looks back from a recorded day and forward from a planned one", () => {
+    const data = mockCalendarProjectionData;
+    const handover = handoverDate(data)!;
+    const planned = data.projection[0]!.date;
+    expect(askAboutMessage(data, handover, false)).toContain(
+      `the week up to ${handover}`,
+    );
+    const message = askAboutMessage(data, planned, false);
+    expect(message).toContain(`planned for ${planned}`);
+    expect(message).not.toContain("run load only");
+    expect(askAboutMessage(data, planned, true)).toContain("run load only");
   });
 });

@@ -13,6 +13,7 @@ import {
   Skeleton,
   SummaryBar,
   scopeOf,
+  useAskClaude,
   useModelContextSync,
   useServerToolFetcher,
   useViewTool,
@@ -185,6 +186,7 @@ export function App({
   const chosenIndex = rows.findIndex((r) => r.weekStarting === chosenWeek);
   const weekIndex = chosenIndex === -1 ? rows.length - 1 : chosenIndex;
   const panelWeek = isMobile ? (rows[weekIndex]?.weekStarting ?? null) : null;
+  const claude = useAskClaude(app, `${scope} ${panelWeek}`);
 
   useModelContextSync(
     app ?? undefined,
@@ -255,7 +257,12 @@ export function App({
             />
           </FillChart>
           {panelWeek && (
-            <WeekPanel rows={rows} index={weekIndex} onSelect={setChosenWeek} />
+            <WeekPanel
+              rows={rows}
+              index={weekIndex}
+              onSelect={setChosenWeek}
+              claude={claude}
+            />
           )}
         </>
       )}

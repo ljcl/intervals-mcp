@@ -1,6 +1,11 @@
-import { fitnessSourceLabel, lookbackLabel } from "@intervals-mcp/data";
+import {
+  fitnessSourceLabel,
+  formatShortDate,
+  lookbackLabel,
+} from "@intervals-mcp/data";
 import { getChartTokens } from "@intervals-mcp/design-system";
 import {
+  AskDay,
   CardHeader,
   ErrorState,
   FillChart,
@@ -13,6 +18,7 @@ import {
   Skeleton,
   SummaryBar,
   scopeOf,
+  useAskClaude,
   useModelContextSync,
   useServerToolFetcher,
   useViewTool,
@@ -23,11 +29,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import styles from "./App.module.css";
 import { buildFitnessTrendContextSummary } from "./contextSummary";
 import {
+  askAboutMessage,
   BAND_COLORS,
   BAND_LABELS,
+  buildChartRows,
   buildSummaryStats,
   buildTrendSubtitle,
   countBandKinds,
+  handoverDate,
+  hasRecordedLoad,
   isPlanned,
   planDays,
   projectionLabel,
@@ -194,6 +204,26 @@ export function App({
     [data, hiddenSeries],
   );
 
+  // The day the ask button names: the last recorded one until another is
+  // chosen. The planned days go with the plan.
+  const askDates = useMemo(() => {
+    if (!data || !hasRecordedLoad(data)) return [];
+    const handover = handoverDate(data);
+    return buildChartRows(data)
+      .map((row) => row.date)
+      .filter((date) => showPlan || !handover || date <= handover);
+  }, [data, showPlan]);
+  const [chosenDate, setChosenDate] = useState<string | null>(null);
+  const lastRecorded = data ? handoverDate(data) : null;
+  const askDate =
+    [chosenDate, lastRecorded].find((d) => d && askDates.includes(d)) ??
+    askDates.at(-1);
+  const claude = useAskClaude(app, `${scope} ${askDate}`);
+  // The hidden plan keeps its space on the axis, and a press there is no choice.
+  const chooseDate = (date: string) => {
+    if (askDates.includes(date)) setChosenDate(date);
+  };
+
   return (
     <div className={styles.container} data-compact={isMobile || undefined}>
       <FillTop>
@@ -261,8 +291,22 @@ export function App({
               showPlan={showPlan}
               hiddenBandKinds={hiddenBandKinds}
               mode={mode}
+              selectedDate={claude.available ? askDate : null}
+              onSelectDate={chooseDate}
             />
           </FillChart>
+          {askDate && (
+            <AskDay
+              claude={claude}
+              dates={askDates}
+              date={askDate}
+              label={`Ask Claude about ${formatShortDate(askDate)}`}
+              onSelect={setChosenDate}
+              message={(date) =>
+                askAboutMessage(data, date, scope === "runOnly")
+              }
+            />
+          )}
           {data.taper && showPlan && (
             <TaperPlanList plan={data.taper} compact={isMobile} />
           )}

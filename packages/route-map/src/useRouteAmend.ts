@@ -1,3 +1,4 @@
+import { type MessageApp, sendToChat } from "@intervals-mcp/ui";
 import { useRef, useState } from "react";
 import {
   type AmendOperation,
@@ -13,16 +14,11 @@ import { type RouteMapRoute } from "./types";
  * The part of the ext-apps `App` a route edit uses. Structural, so the real
  * App and a test double both fit.
  */
-export interface RouteEditApp {
+export interface RouteEditApp extends MessageApp {
   callServerTool(params: {
     name: string;
     arguments: Record<string, unknown>;
   }): Promise<AmendToolResult>;
-  sendMessage(params: {
-    role: "user";
-    content: Array<{ type: "text"; text: string }>;
-  }): Promise<{ isError?: boolean }>;
-  getHostCapabilities(): { message?: unknown } | undefined;
 }
 
 /** What the edit controls show under them after a call. */
@@ -66,29 +62,18 @@ export function useRouteAmend(
     op: AmendOperation,
   ): Promise<EditNotice> => {
     const cannot = "This host cannot change the route from the map.";
-    if (!host.getHostCapabilities()?.message) {
+    const outcome = await sendToChat(host, fallbackMessage(request));
+    if (outcome === "sent") {
       return {
-        tone: "error",
-        text: `${cannot} Ask in the chat: ${describeOperation(op)}.`,
+        tone: "info",
+        text: `${cannot} The change went to the chat, which will apply it. The map does not show it until then.`,
       };
     }
-    try {
-      const sent = await host.sendMessage({
-        role: "user",
-        content: [{ type: "text", text: fallbackMessage(request) }],
-      });
-      if (!sent.isError) {
-        return {
-          tone: "info",
-          text: `${cannot} The change went to the chat, which will apply it. The map does not show it until then.`,
-        };
-      }
-    } catch {
-      // Fall through to the note below.
-    }
+    const failed =
+      outcome === "unsupported" ? "" : " The message to the chat failed too.";
     return {
       tone: "error",
-      text: `${cannot} The message to the chat failed too. Ask in the chat: ${describeOperation(op)}.`,
+      text: `${cannot}${failed} Ask in the chat: ${describeOperation(op)}.`,
     };
   };
 

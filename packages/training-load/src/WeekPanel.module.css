@@ -62,6 +62,24 @@
   line-height: var(--line-height-relaxed);
 }
 
+button.run {
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+button.run:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 2px;
+}
+
 .day,
 .none {
   color: var(--color-text-secondary);
@@ -75,6 +93,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+button.run .name {
+  padding-bottom: var(--space-0-5); /* The clip would cut the line. */
+  text-decoration: underline;
+  text-decoration-color: var(--color-text-tertiary);
+  text-underline-offset: 2px;
 }
 
 .km {

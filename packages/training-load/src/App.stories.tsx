@@ -939,3 +939,78 @@ export const FullscreenPanel = meta.story({
     mode: "mobile",
   },
 });
+
+/** What the asking host was sent; each story clears it. */
+const asked: string[] = [];
+/** A host that takes messages, or with `refuses`, one that turns them down. */
+const askingApp = (refuses = false) =>
+  ({
+    getHostCapabilities: () => ({ message: {} }),
+    sendMessage: async (params: { content: Array<{ text: string }> }) => {
+      asked.push(params.content[0]!.text);
+      return refuses ? { isError: true } : {};
+    },
+  }) as unknown as ReturnType<typeof useApp>["app"];
+
+/** A tap on a run asks Claude to open it (#623), and the row stays usable. */
+export const AskAboutRunMobile = meta.story({
+  ...mobile,
+  args: {
+    app: askingApp(),
+    data: mockTrainingLoadData,
+    dataArgs: wholeBodyArgs,
+    mode: "mobile",
+  },
+  play: async ({ canvas, userEvent }) => {
+    asked.length = 0;
+    const run = mockTrainingLoadData.weeks.at(-1)!.runList![0]!;
+    const row = canvas.getByRole("button", {
+      name: new RegExp(`^Ask Claude to open ${run.name}`),
+    });
+    await userEvent.click(row);
+    await expect(
+      await canvas.findByText("Continue in the chat."),
+    ).toBeVisible();
+    await expect(asked).toHaveLength(1);
+    await expect(asked[0]).toContain(`(activity ${run.id})`);
+    await userEvent.click(row);
+    await waitFor(() => expect(asked).toHaveLength(2));
+  },
+});
+
+/** The host turned the message down: the card says that it did not go. */
+export const AskAboutRunRefusedMobile = meta.story({
+  ...mobile,
+  args: {
+    app: askingApp(true),
+    data: mockTrainingLoadData,
+    dataArgs: wholeBodyArgs,
+    mode: "mobile",
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getAllByRole("button", { name: /^Ask Claude to open/ })[0]!,
+    );
+    await expect(
+      await canvas.findByText(/did not go to the chat/),
+    ).toBeVisible();
+  },
+});
+
+/** A host without messages: the runs are plain rows, with no ask button. */
+export const NoMessagesMobile = meta.story({
+  ...mobile,
+  args: {
+    app: toggleApp,
+    data: mockTrainingLoadData,
+    dataArgs: wholeBodyArgs,
+    mode: "mobile",
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole("list", { name: "Runs" })).toBeVisible();
+    await expect(
+      canvas.queryByRole("button", { name: /Ask Claude/ }),
+    ).toBeNull();
+    await expect(canvas.queryByText(/Tap a run/)).toBeNull();
+  },
+});

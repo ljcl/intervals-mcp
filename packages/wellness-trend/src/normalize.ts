@@ -126,3 +126,9 @@ export function pointLabel(
 export function formatValue(spec: SeriesSpec, value: number): string {
   return `${value} ${spec.unit}`;
 }
+
+/** The message that asks Claude about one charted day, or one week. */
+export function askAboutMessage(date: string, weekly: boolean): string {
+  const when = weekly ? `in the week of ${date}` : `on ${date}`;
+  return `What stands out in my HRV, resting heart rate and sleep ${when}, and what training did I do ${weekly ? "that week" : "in the days before"}?`;
+}

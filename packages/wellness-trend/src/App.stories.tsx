@@ -1,5 +1,7 @@
+import { formatShortDate } from "@intervals-mcp/data";
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import { fullscreenStory, MobileCardShell } from "@intervals-mcp/ui";
+import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import { expect, waitFor } from "storybook/test";
 import {
   dailyData,
@@ -123,4 +125,120 @@ export const FullscreenLandscape = meta.story({
 export const FullscreenPanel = meta.story({
   ...fullscreenStory("panel"),
   args: { app: null, data: dailyData, mode: "mobile" },
+});
+
+/** What the asking host was sent; each story clears it. */
+const asked: string[] = [];
+/** A host that takes messages, or with `refuses`, one that turns them down. */
+const askingApp = (refuses = false) =>
+  ({
+    getHostCapabilities: () => ({ message: {} }),
+    sendMessage: async (params: { content: Array<{ text: string }> }) => {
+      asked.push(params.content[0]!.text);
+      return refuses ? { isError: true } : {};
+    },
+  }) as unknown as ReturnType<typeof useApp>["app"];
+
+/** The button asks about the marked day; the arrows and a press move it (#623). */
+export const AskAboutDayMobile = meta.story({
+  args: { app: askingApp(), data: dailyData, mode: "mobile" },
+  globals: { viewport: { value: "claudeIosCard" } },
+  parameters: { layout: "fullscreen" },
+  decorators: [
+    (StoryFn) => (
+      <MobileCardShell>
+        <StoryFn />
+      </MobileCardShell>
+    ),
+  ],
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    asked.length = 0;
+    const button = (name: string | RegExp) =>
+      canvas.getByRole("button", { name });
+    const day = () => button(/^Ask Claude about/).textContent;
+    const last = day();
+    await userEvent.click(button("Previous day"));
+    await expect(day()).not.toBe(last);
+    await userEvent.click(button("Next day"));
+    await expect(day()).toBe(last);
+
+    // A press at the plot's left edge chooses the first day.
+    await waitFor(() =>
+      expect(
+        canvasElement.querySelector(".recharts-cartesian-grid"),
+      ).not.toBeNull(),
+    );
+    const plot = canvasElement
+      .querySelector(".recharts-cartesian-grid")!
+      .getBoundingClientRect();
+    await userEvent.pointer({
+      keys: "[MouseLeft]",
+      target: canvasElement.querySelector(".recharts-surface")!,
+      coords: { clientX: plot.left + 1, clientY: plot.top + 20 },
+    });
+    await waitFor(() =>
+      expect(day()).toBe(
+        `Ask Claude about ${formatShortDate(dailyData.points[0]!.date)}`,
+      ),
+    );
+    await expect(button("Previous day")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+
+    await userEvent.click(button(/^Ask Claude about/));
+    await expect(
+      await canvas.findByText("Continue in the chat."),
+    ).toBeVisible();
+    await expect(asked).toHaveLength(1);
+    await expect(asked[0]).toContain(dailyData.points[0]!.date);
+  },
+});
+
+/** Weekly averages: the button and the arrows name a week. */
+export const AskAboutWeekMobile = meta.story({
+  args: { app: askingApp(), data: weeklyData, mode: "mobile" },
+  globals: { viewport: { value: "claudeIosCard" } },
+  parameters: { layout: "fullscreen" },
+  decorators: [
+    (StoryFn) => (
+      <MobileCardShell>
+        <StoryFn />
+      </MobileCardShell>
+    ),
+  ],
+  play: async ({ canvas, userEvent }) => {
+    asked.length = 0;
+    await expect(
+      canvas.getByRole("button", { name: "Previous week" }),
+    ).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("button", { name: /^Ask Claude: week of/ }),
+    );
+    await waitFor(() => expect(asked[0]).toContain("in the week of"));
+  },
+});
+
+/** With the ask row, a fullscreen card on a phone still fits its three plots. */
+export const FullscreenAsk = meta.story({
+  ...fullscreenStory("portrait"),
+  args: { app: askingApp(), data: dailyData, mode: "mobile" },
+});
+
+/** The same on its side, where the row must not push the plots off. */
+export const FullscreenAskLandscape = meta.story({
+  ...fullscreenStory("landscape"),
+  args: { app: askingApp(), data: dailyData, mode: "mobile" },
+});
+
+/** The narrowest card: the week's date stays readable between the arrows. */
+export const FullscreenAskPanel = meta.story({
+  ...fullscreenStory("panel"),
+  args: { app: askingApp(), data: weeklyData, mode: "mobile" },
+  play: async ({ canvas }) => {
+    const label = canvas
+      .getByRole("button", { name: /^Ask Claude: week of/ })
+      .querySelector("span")!;
+    await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+  },
 });
