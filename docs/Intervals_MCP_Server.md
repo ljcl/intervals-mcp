@@ -23,7 +23,7 @@ for the write tools. The full per-tool schemas are in [tools.md](tools.md).
 - **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about whether to run hard today, a morning brief, today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the briefing before a workout, the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
 - **Planning and changing routes** (skill `route-planning`): Use to plan where the athlete should run, or to build, change, save, map or export a route. Covers route suggestions from past runs and generated routes, stitched routes, amending a stored route by version, saved running corridors, route maps and GPX or GeoJSON files.
 - **Changing the athlete's intervals.icu data** (skill `activity-writes`): Use before you change the athlete's intervals.icu data with log-activity, update-activity, update-wellness or update-gear. Covers adding a run the watch missed, renaming or annotating a run, setting its gear, RPE or feel, marking it as a race, tagging it, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Has the after-run check-in, which logs effort, feel and soreness with one yes. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
-- **Scheduled messages** (skill `scheduled-messages`): Use when the athlete wants a message about their training without asking for it each time, such as "send me a short note each morning about today's run", "debrief my run every evening" or "review my week on Sunday night". Holds three tested task texts (morning brief, after-run debrief, Sunday review) and how to set up the scheduled task so that it only reads.
+- **Scheduled messages** (skill `scheduled-messages`): Use when the athlete wants a message about their training without asking for it each time, such as "send me a short note each morning about today's run", "debrief my run every evening" or "review my week on Sunday night". Holds three task texts (morning brief, after-run debrief, Sunday review) and how to set up the scheduled task so that it only reads.
 
 ## Reading intervals.icu data
 
@@ -916,11 +916,15 @@ logged run can take a minute to show in `list-activities`, so check twice.
 
 "That was a 7 out of 10, felt strong, legs a bit sore" is two writes on one yes.
 
-1. `list-activities` with `type: "runs"` and `limit: 1` for the newest run. **If
-   it is not from today, never put the effort on it** unless the athlete named
-   that run. Say that today's run has not synced, and log only the day's scores.
-2. `get-activity` for the RPE and feel it has now, and `get-wellness` for that
-   day's scores and comments. `get-running-summary` has no RPE or feel.
+1. Find the run with `list-activities` and `type: "runs"`. When the athlete
+   named one ("yesterday's long run"), look for that run by date or name. If
+   not, take the newest (`limit: 1`), and **only when it is from today: never put
+   the effort on an older run**. If it is older, say that today's run has not
+   synced, and log only the day's scores.
+2. The day to log is the run's date, or today when today's run has not synced.
+   Call `get-wellness` for that day's scores and comments, and, with a run,
+   `get-activity` for the RPE and feel it has now. `get-running-summary` has no
+   RPE or feel.
 3. Turn the words into values with
    Wellness scores (below), which also has RPE and
    feel. Leave out what was not said. Ask at most one question, and only when a
@@ -929,7 +933,7 @@ logged run can take a minute to show in `list-activities`, so check twice.
    each value that it replaces. For example: "Tuesday's Easy Run: effort 7, feel
    strong, soreness 2, which replaces soreness 1. Log it?"
 5. On one yes, call `update-activity` (`rpe`, `feel`) and `update-wellness`
-   (scores, and a niggle in `comments` with `commentsMode: "append"`). Skip a
+   (the same day as `date`, the scores, and a niggle in `comments` with `commentsMode: "append"`). Skip a
    write that has nothing in it.
 
 If one write fails or cannot be confirmed, say which one landed, and follow the
@@ -1103,7 +1107,8 @@ a tool. So everything it needs goes in its own text.
 3. **Turn this server's write tools off first**, in the conversation that
    creates the task: a scheduled task cannot use a tool that is turned off
    there. The write tools are `log-activity`, `update-activity`,
-   `update-wellness`, `update-gear` and `manage-corridors`. You cannot turn a
+   `update-wellness`, `update-gear`, `manage-corridors`, `stitch-route` and
+   `amend-route`. You cannot turn a
    tool off yourself: ask the athlete to do it in the connector's tool settings.
 4. Ask the athlete to check that the read tools the text names are not set to
    always ask. A tool that waits for an approval stops the message.
@@ -1182,8 +1187,10 @@ Write at most 150 words, in plain sentences, with no table:
 1. The week in one sentence, then distance, long run and the split.
 2. Planned against done. Call a session that is not paired with a run "not
    done", never "missed" or "failed": it can have been moved.
-3. Any warning that the tools gave. A volume spike is a sharp rise, not an
-   injury.
+3. A warning only if it is about a volume spike or an activity with no training
+   load. A volume spike is a sharp rise, not an injury. Leave out the notes on
+   how the numbers are made, and the one that this week is in progress: today is
+   its last day.
 4. One focus for next week that fits the sessions on the calendar. If the
    calendar stops before next Sunday, name its last planned day. Do not call
    the days after it rest.

@@ -1,6 +1,6 @@
 ---
 name: scheduled-messages
-description: Use when the athlete wants a message about their training without asking for it each time, such as "send me a short note each morning about today's run", "debrief my run every evening" or "review my week on Sunday night". Holds three tested task texts (morning brief, after-run debrief, Sunday review) and how to set up the scheduled task so that it only reads.
+description: Use when the athlete wants a message about their training without asking for it each time, such as "send me a short note each morning about today's run", "debrief my run every evening" or "review my week on Sunday night". Holds three task texts (morning brief, after-run debrief, Sunday review) and how to set up the scheduled task so that it only reads.
 ---
 
 # Scheduled messages
@@ -18,7 +18,8 @@ a tool. So everything it needs goes in its own text.
 3. **Turn this server's write tools off first**, in the conversation that
    creates the task: a scheduled task cannot use a tool that is turned off
    there. The write tools are `log-activity`, `update-activity`,
-   `update-wellness`, `update-gear` and `manage-corridors`. You cannot turn a
+   `update-wellness`, `update-gear`, `manage-corridors`, `stitch-route` and
+   `amend-route`. You cannot turn a
    tool off yourself: ask the athlete to do it in the connector's tool settings.
 4. Ask the athlete to check that the read tools the text names are not set to
    always ask. A tool that waits for an approval stops the message.
@@ -97,8 +98,10 @@ Write at most 150 words, in plain sentences, with no table:
 1. The week in one sentence, then distance, long run and the split.
 2. Planned against done. Call a session that is not paired with a run "not
    done", never "missed" or "failed": it can have been moved.
-3. Any warning that the tools gave. A volume spike is a sharp rise, not an
-   injury.
+3. A warning only if it is about a volume spike or an activity with no training
+   load. A volume spike is a sharp rise, not an injury. Leave out the notes on
+   how the numbers are made, and the one that this week is in progress: today is
+   its last day.
 4. One focus for next week that fits the sessions on the calendar. If the
    calendar stops before next Sunday, name its last planned day. Do not call
    the days after it rest.

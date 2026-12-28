@@ -136,7 +136,19 @@ describe("after-run-check-in", () => {
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(t).toContain('commentsMode: "append"');
-    expect(t).toContain("If it is not from today, do not write");
+    expect(t).toContain("only if it is from today");
+  });
+
+  it("reads and writes the scores of one day, today when no run has synced", () => {
+    const t = text("after-run-check-in");
+    expect(t).toContain(
+      `The day to log is the run's date, or ${TODAY} when today's run has not synced`,
+    );
+    expect(t).toContain("update-wellness with date set to the same day");
+  });
+
+  it("looks for a run that the athlete named", () => {
+    expect(text("after-run-check-in")).toContain("If I named one");
   });
 
   it("asks once when nothing was said", () => {

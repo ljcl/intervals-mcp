@@ -1488,6 +1488,26 @@ describe("skills over MCP (#527)", () => {
     }
   });
 
+  it("tells a scheduled task to turn off every tool that writes (#608)", async () => {
+    const client = await connectTestClient();
+    const tools = (await client.send("tools/list")).result?.tools as Array<{
+      name: string;
+      annotations?: { readOnlyHint?: boolean };
+    }>;
+    const read = await client.send("resources/read", {
+      uri: "skill://scheduled-messages/SKILL.md",
+    });
+    const [content] = (read.result?.contents ?? []) as Array<{ text: string }>;
+    const step = /The write tools are ([^.]*)\./.exec(content!.text)?.[1] ?? "";
+
+    expect([...step.matchAll(/`([^`]+)`/g)].map((m) => m[1]).sort()).toEqual(
+      tools
+        .filter((tool) => tool.annotations?.readOnlyHint !== true)
+        .map((tool) => tool.name)
+        .sort(),
+    );
+  });
+
   it("returns one entry from skills/get and refuses an unknown uri with -32602", async () => {
     const client = await connectTestClient();
     const [first] = (await listSkills(client)).skills;

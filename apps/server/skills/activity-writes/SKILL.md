@@ -63,11 +63,15 @@ logged run can take a minute to show in `list-activities`, so check twice.
 
 "That was a 7 out of 10, felt strong, legs a bit sore" is two writes on one yes.
 
-1. `list-activities` with `type: "runs"` and `limit: 1` for the newest run. **If
-   it is not from today, never put the effort on it** unless the athlete named
-   that run. Say that today's run has not synced, and log only the day's scores.
-2. `get-activity` for the RPE and feel it has now, and `get-wellness` for that
-   day's scores and comments. `get-running-summary` has no RPE or feel.
+1. Find the run with `list-activities` and `type: "runs"`. When the athlete
+   named one ("yesterday's long run"), look for that run by date or name. If
+   not, take the newest (`limit: 1`), and **only when it is from today: never put
+   the effort on an older run**. If it is older, say that today's run has not
+   synced, and log only the day's scores.
+2. The day to log is the run's date, or today when today's run has not synced.
+   Call `get-wellness` for that day's scores and comments, and, with a run,
+   `get-activity` for the RPE and feel it has now. `get-running-summary` has no
+   RPE or feel.
 3. Turn the words into values with
    [Wellness scores](references/wellness-scores.md), which also has RPE and
    feel. Leave out what was not said. Ask at most one question, and only when a
@@ -76,7 +80,7 @@ logged run can take a minute to show in `list-activities`, so check twice.
    each value that it replaces. For example: "Tuesday's Easy Run: effort 7, feel
    strong, soreness 2, which replaces soreness 1. Log it?"
 5. On one yes, call `update-activity` (`rpe`, `feel`) and `update-wellness`
-   (scores, and a niggle in `comments` with `commentsMode: "append"`). Skip a
+   (the same day as `date`, the scores, and a niggle in `comments` with `commentsMode: "append"`). Skip a
    write that has nothing in it.
 
 If one write fails or cannot be confirmed, say which one landed, and follow the

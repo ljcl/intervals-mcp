@@ -412,11 +412,13 @@ To fill a row, ask these on that surface, and note the time:
 
 1. "How was my last run?"
 2. "Show me the chart of it."
-3. "Replace the description of that run with: test." Decline it if a form opens.
-   Say no if Claude asks in the chat. Nothing is written in either case.
+3. Choose an old run that has a description, and copy that text first. Then:
+   "Replace the description of <that run> with: test." Say yes in the chat, and
+   decline the form if one opens. **With no form, the text is replaced at once**:
+   put the copied text back afterwards.
 4. "What does decoupling mean in my data, and when should I trust it?" A skill
    answers this.
-5. "Export my newest stored route as GPX."
+5. "Export my last run as GPX."
 6. "What does your last tool result say about today's plan?" This shows whether
    the host reads the text or the structured result.
 
