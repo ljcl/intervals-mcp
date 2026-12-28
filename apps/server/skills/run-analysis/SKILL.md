@@ -124,8 +124,9 @@ when it does not: map data invents climbs beside water and on bridges.
 `elevation_source` and `elevation_note` say which and why. The GAP and climb of
 `get-activity`, `get-activity-laps`, `get-running-summary`,
 `get-interval-analysis` and `compare-activities` (outside its per-km table) are
-intervals.icu's own, which always follow the corrected elevation. When the two disagree on a run,
-prefer the GAP and climb of `get-split-analysis`.
+intervals.icu's own, which follow the corrected elevation when the activity has
+correction on. When the two disagree on a run, prefer the GAP and climb of
+`get-split-analysis`.
 
 ### How far back a route's history goes
 

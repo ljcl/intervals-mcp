@@ -302,7 +302,7 @@ export const getCorridorEffortsTool = {
         }
         if (mixesGapModels(directions.flatMap((d) => d.efforts)))
           warnings.push(
-            `On ${route.name}, GAP comes from two models (gap_model): intervals.icu's own, and Minetti for a run read on its recorded altitude. Compare time, pace and heart rate across them, not GAP or efficiency.`,
+            `On ${route.name}, GAP comes from two models (gap_model): intervals.icu's own, and Minetti where that is missing or follows another elevation than the run was read on. Compare time, pace and heart rate across them, not GAP or efficiency.`,
           );
         covered.push({
           route_id: route.route_id,

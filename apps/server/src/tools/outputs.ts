@@ -3329,7 +3329,7 @@ const CorridorEffortSchema = z.object({
     .nullable()
     .describe("Grade-adjusted pace; null without elevation data"),
   gap_model: GapModelSchema.nullable().describe(
-    "The model behind this effort's GAP, and so its efficiency on the gap basis: strava is intervals.icu's own; minetti is computed here, for a run read on its recorded altitude. Two models are not like for like",
+    "The model behind this effort's GAP, and so its efficiency on the gap basis: strava is intervals.icu's own; minetti is computed here, when that is missing or follows another elevation than the run was read on. Two models are not like for like",
   ),
   average_hr: z.number().nullable(),
   efficiency: z
