@@ -294,6 +294,31 @@ prose with `advertisedViewTools` and `viewToolFields`. A field missing
 `.nullish()` or an object missing `.strict()` otherwise fails only when a host
 calls the tool.
 
+## Entry points (cards opened with no question)
+
+Claude can list a connector's card on its Artifacts page, where the athlete
+opens it with no question (#628;
+<https://claude.com/docs/connectors/building/mcp-apps/entry-points>, read
+2026-12-28). The tool's `_meta` asks for it:
+
+```json
+{ "openai/ui": { "entrypoints": [{ "type": "global" }] } }
+```
+
+`GLOBAL_ENTRY_POINT` in `server.ts` holds the key. `view-training-load`,
+`view-fitness-trend` and `view-wellness` carry it, and an integration test names
+them. Do not add it to a tool that needs an argument: the host opens the card
+with none. `_meta` is inside `tool-surface.lock.json`, so a new mark costs the
+athlete one more approval of that tool.
+
+From the docs: custom connectors qualify, a change can take about two hours to
+show (**Refresh tools list** is faster), and Claude can ask for approval before
+the card opens. They name the web page only.
+
+Not checked yet, so record it here after a release: whether Claude iOS lists the
+cards, whether it asks for approval first, and whether a pin works there. If iOS
+does not list them, remove the key in the next change of the lock.
+
 ---
 
 ## Per-app notes

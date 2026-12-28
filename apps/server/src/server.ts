@@ -661,6 +661,16 @@ function appResourceMeta(resource: AppResource): Record<string, unknown> {
   return { ui: { prefersBorder: false, ...resource.ui } };
 }
 
+/**
+ * Marks a view tool for the host's own list of apps, which Claude shows on its
+ * Artifacts page: the athlete opens the card there, with no question (#628).
+ * The host sends no arguments, so every input must be optional. `_meta` is
+ * inside tool-surface.lock.json.
+ */
+const GLOBAL_ENTRY_POINT = {
+  "openai/ui": { entrypoints: [{ type: "global" }] },
+};
+
 interface ToolDef {
   name: string;
   /**
@@ -928,6 +938,7 @@ function buildToolDefs(): ToolDef[] {
     annotations: READ_ONLY,
     _meta: {
       ui: { resourceUri: "ui://training-load/app.html" },
+      ...GLOBAL_ENTRY_POINT,
     },
   });
 
@@ -961,6 +972,7 @@ function buildToolDefs(): ToolDef[] {
     annotations: READ_ONLY,
     _meta: {
       ui: { resourceUri: "ui://fitness-trend/app.html" },
+      ...GLOBAL_ENTRY_POINT,
     },
   });
 
@@ -1059,6 +1071,7 @@ function buildToolDefs(): ToolDef[] {
     annotations: READ_ONLY,
     _meta: {
       ui: { resourceUri: "ui://wellness-trend/app.html" },
+      ...GLOBAL_ENTRY_POINT,
     },
   });
 
