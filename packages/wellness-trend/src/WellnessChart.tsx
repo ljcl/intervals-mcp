@@ -1,5 +1,6 @@
 import { formatShortDate } from "@intervals-mcp/data";
 import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
+import { pressedPoint } from "@intervals-mcp/ui";
 import { useMemo } from "react";
 import {
   CartesianGrid,
@@ -7,6 +8,7 @@ import {
   LineChart,
   Tooltip as RechartsTooltip,
   ReferenceArea,
+  ReferenceLine,
   ResponsiveContainer,
   XAxis,
   YAxis,
@@ -20,6 +22,9 @@ import { WellnessTooltip } from "./WellnessTooltip";
 interface WellnessChartProps {
   data: WellnessTrendData;
   mode?: "mobile" | "desktop";
+  /** The day or week the ask button names, marked on every panel. */
+  selectedDate?: string | null;
+  onSelectDate?: (date: string) => void;
 }
 
 /**
@@ -30,7 +35,12 @@ interface WellnessChartProps {
  * On a daily chart each panel shades the athlete's usual range, and its
  * caption gives get-wellness's own words for the 7-day average against it.
  */
-export function WellnessChart({ data, mode = "desktop" }: WellnessChartProps) {
+export function WellnessChart({
+  data,
+  mode = "desktop",
+  selectedDate = null,
+  onSelectDate,
+}: WellnessChartProps) {
   const series = useMemo(() => chartedSeries(data), [data]);
   return (
     <div className={styles.panels}>
@@ -41,6 +51,8 @@ export function WellnessChart({ data, mode = "desktop" }: WellnessChartProps) {
           spec={spec}
           showDates={i === series.length - 1}
           mode={mode}
+          selectedDate={selectedDate}
+          onSelectDate={onSelectDate}
         />
       ))}
     </div>
@@ -52,9 +64,18 @@ interface SeriesPanelProps {
   spec: SeriesSpec;
   showDates: boolean;
   mode: "mobile" | "desktop";
+  selectedDate: string | null;
+  onSelectDate?: (date: string) => void;
 }
 
-function SeriesPanel({ data, spec, showDates, mode }: SeriesPanelProps) {
+function SeriesPanel({
+  data,
+  spec,
+  showDates,
+  mode,
+  selectedDate,
+  onSelectDate,
+}: SeriesPanelProps) {
   const isMobile = mode === "mobile";
   const tokens = getChartTokens(mode);
   const a11y = useMemo(() => buildSeriesA11y(data, spec), [data, spec]);
@@ -92,6 +113,10 @@ function SeriesPanel({ data, spec, showDates, mode }: SeriesPanelProps) {
             desc={a11y.desc}
             data={data.points}
             syncId="wellness"
+            onClick={(_, event) => {
+              const point = pressedPoint(event, data.points);
+              if (point) onSelectDate?.(point.date);
+            }}
             // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
             // Room for the last date tick at the right, and for the half of
             // the lowest y tick that hangs below the plot.
@@ -132,6 +157,12 @@ function SeriesPanel({ data, spec, showDates, mode }: SeriesPanelProps) {
                 fill={spec.color}
                 fillOpacity={0.14}
                 ifOverflow="extendDomain"
+              />
+            )}
+            {selectedDate && (
+              <ReferenceLine
+                x={selectedDate}
+                stroke="var(--color-border-primary)"
               />
             )}
             <RechartsTooltip

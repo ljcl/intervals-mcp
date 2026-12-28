@@ -1,0 +1,65 @@
+.row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  max-width: 340px;
+  font-family: var(--font-sans);
+}
+
+/* The arrows stay in place when the label's width changes. */
+.ask {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.step {
+  width: 44px;
+  height: 44px;
+  font: inherit;
+  font-size: var(--font-text-md-size);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: var(--border-radius-md);
+}
+
+.step[aria-disabled="true"] {
+  color: var(--color-text-tertiary);
+  cursor: default;
+  opacity: 0.4;
+}
+
+.step:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: -2px;
+}
+
+.note {
+  min-height: 1.5em;
+  margin: 0;
+  font-size: var(--font-text-xs-size);
+  color: var(--color-text-secondary);
+}
+
+.row .note {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
+/* Fullscreen: the legend stays with the chart. A low card has no height for a
+ * line of its own under the button. */
+[data-fill] .row {
+  order: 1;
+}
+
+[data-fill="wide"] .row {
+  grid-template-columns: 44px auto 44px minmax(0, 1fr);
+  max-width: none;
+}
+
+[data-fill="wide"] .row .note {
+  grid-column: auto;
+  text-align: left;
+}

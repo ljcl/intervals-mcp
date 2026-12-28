@@ -165,7 +165,7 @@ what the rest leaves (#625). `FillLayout.tsx` in `packages/ui` holds the rules:
   squeeze the plot: give the plot a minimum (`OverlayView`, the wellness panels).
 - `FillChart` sets `--chart-height: 100%`. A chart that sizes itself by
   `chartAspect` reads `useFill()` and takes `height="100%"` instead.
-- A list under the chart (the week panel, the taper plan) gets `order: 1`, so
+- What is under the chart (the week panel, the ask row, the taper plan) gets `order: 1`, so
   that the legend stays with the chart, and the card scrolls.
 - The tree is the same in both modes, so zoom and pill choices survive.
 
@@ -293,6 +293,28 @@ unknown key is rejected. The same test pins the tool's field names, bounds and
 prose with `advertisedViewTools` and `viewToolFields`. A field missing
 `.nullish()` or an object missing `.strict()` otherwise fails only when a host
 calls the tool.
+
+## Asking Claude from a card
+
+One shared action puts a message in the chat as the athlete's own:
+`useAskClaude` and `sendToChat` (`packages/ui/src/askClaude.ts`, #623). A card
+never calls `sendMessage` itself.
+
+- `available` is false when the host does not advertise `message`. Then the
+  card shows no ask button, and plain rows where a row would ask.
+- The message is a request that the athlete could have typed, and it names the
+  activity id or the date, so the model does not guess.
+- After a tap the card says "Continue in the chat." It never says that the
+  request was done: a host can send the text or only fill the message box. A
+  refusal shows that the message did not go. After a timeout or a lost
+  connection it can still arrive, so the note says to look in the chat. The
+  note goes when another day, week or scope is chosen. The button stays
+  usable, but a second tap before the host answers sends nothing.
+- `AskDay` is the row for a chart of days or weeks (fitness, wellness): the
+  arrows and a press on the chart choose the day (`pressedPoint`), and a line
+  on the chart marks it. The training load card asks from the week panel's runs.
+- Not checked yet on a phone: whether Claude iOS advertises `message`, and
+  whether it sends the text or only fills the message box.
 
 ## Entry points (cards opened with no question)
 
@@ -519,7 +541,7 @@ grid fallback (no Recharts). Calls `get-route-map-data` (app-only) with
   and on `isError` its text. amend-route is a write, so the server refuses
   it from a 2025-revision client, which is how claude.ai loads apps
   (docs/architecture.md). On that refusal, or a failed call, the app sends
-  the operations to the chat with `sendMessage` (when the host takes
+  the operations to the chat with `sendToChat` (when the host takes
   messages) so the chat model makes the call. The note then says the chat
   will apply it, never that it is done.
 - Geometry always comes from the `latlng` stream: intervals.icu has no

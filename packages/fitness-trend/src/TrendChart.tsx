@@ -1,6 +1,6 @@
 import { formatShortDate } from "@intervals-mcp/data";
 import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
-import { EmptyState } from "@intervals-mcp/ui";
+import { EmptyState, pressedPoint } from "@intervals-mcp/ui";
 import { useMemo } from "react";
 import {
   Area,
@@ -51,6 +51,9 @@ export interface TrendChartProps {
    */
   hiddenBandKinds?: TrendBand["kind"][];
   mode?: "mobile" | "desktop";
+  /** The day the ask button names, marked on the chart. */
+  selectedDate?: string | null;
+  onSelectDate?: (date: string) => void;
 }
 
 export function TrendChart({
@@ -61,6 +64,8 @@ export function TrendChart({
   showPlan,
   hiddenBandKinds = [],
   mode = "desktop",
+  selectedDate = null,
+  onSelectDate,
 }: TrendChartProps) {
   const isMobile = mode === "mobile";
   const tokens = {
@@ -130,6 +135,10 @@ export function TrendChart({
           title={a11y.title}
           desc={a11y.desc}
           data={rows}
+          onClick={(_, event) => {
+            const row = pressedPoint(event, rows);
+            if (row) onSelectDate?.(row.date);
+          }}
           margin={{
             top: tokens.marginTop,
             right: tokens.marginRight,
@@ -254,6 +263,14 @@ export function TrendChart({
                 dy: loadsAfter ? 12 : 0,
                 style: { fontSize: 10, fill: "var(--color-text-tertiary)" },
               }}
+            />
+          )}
+
+          {selectedDate && (
+            <ReferenceLine
+              yAxisId="load"
+              x={selectedDate}
+              stroke="var(--color-border-primary)"
             />
           )}
 

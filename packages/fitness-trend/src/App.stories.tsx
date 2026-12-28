@@ -1,3 +1,4 @@
+import { formatShortDate } from "@intervals-mcp/data";
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import {
   fullscreenStory,
@@ -1035,6 +1036,123 @@ export const FullscreenPastWindow = meta.story({
       canvasElement.querySelector<HTMLElement>("[data-fill-chart]")!;
     await waitFor(() =>
       expect(chart.offsetHeight).toBeGreaterThan(window.innerHeight * 0.55),
+    );
+  },
+});
+
+/** What the asking host was sent; each story clears it. */
+const asked: string[] = [];
+/** A host that takes messages, or with `refuses`, one that turns them down. */
+const askingApp = (refuses = false) =>
+  ({
+    getHostCapabilities: () => ({ message: {} }),
+    sendMessage: async (params: { content: Array<{ text: string }> }) => {
+      asked.push(params.content[0]!.text);
+      return refuses ? { isError: true } : {};
+    },
+  }) as unknown as ReturnType<typeof useApp>["app"];
+
+/** The button asks about the marked day; the arrows and a press move it (#623). */
+export const AskAboutDayMobile = meta.story({
+  args: {
+    app: askingApp(),
+    data: mockFitnessTrendData,
+    baseArgs: mockBaseArgs,
+    initialRunOnly: false,
+    mode: "mobile",
+  },
+  globals: { viewport: { value: "claudeIosCard" } },
+  parameters: { layout: "fullscreen" },
+  decorators: [
+    (StoryFn) => (
+      <MobileCardShell>
+        <StoryFn />
+      </MobileCardShell>
+    ),
+  ],
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    asked.length = 0;
+    const button = (name: string | RegExp) =>
+      canvas.getByRole("button", { name });
+    const day = () => button(/^Ask Claude about/).textContent;
+    const last = day();
+    await userEvent.click(button("Previous day"));
+    await expect(day()).not.toBe(last);
+    await userEvent.click(button("Next day"));
+    await expect(day()).toBe(last);
+
+    // A press at the plot's left edge chooses the first day.
+    await waitFor(() =>
+      expect(
+        canvasElement.querySelector(".recharts-cartesian-grid"),
+      ).not.toBeNull(),
+    );
+    const plot = canvasElement
+      .querySelector(".recharts-cartesian-grid")!
+      .getBoundingClientRect();
+    await userEvent.pointer({
+      keys: "[MouseLeft]",
+      target: canvasElement.querySelector(".recharts-surface")!,
+      coords: { clientX: plot.left + 1, clientY: plot.top + 20 },
+    });
+    await waitFor(() =>
+      expect(day()).toBe(
+        `Ask Claude about ${formatShortDate(mockFitnessTrendData.series[0]!.date)}`,
+      ),
+    );
+    await expect(button("Previous day")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+
+    await userEvent.click(button(/^Ask Claude about/));
+    await expect(
+      await canvas.findByText("Continue in the chat."),
+    ).toBeVisible();
+    await expect(asked).toHaveLength(1);
+    await expect(asked[0]).toContain(mockFitnessTrendData.series[0]!.date);
+    // The note belongs to the day it was sent for.
+    await userEvent.click(button("Next day"));
+    await expect(canvas.queryByText("Continue in the chat.")).toBeNull();
+  },
+});
+
+/** With the plan hidden, a press on its empty space keeps the chosen day. */
+export const AskWithPlanHiddenMobile = AskAboutDayMobile.extend({
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Toggle Taper plan" }),
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Previous day" }));
+    const day = () =>
+      canvas.getByRole("button", { name: /^Ask Claude about/ }).textContent;
+    const chosen = day();
+    const plot = canvasElement
+      .querySelector(".recharts-cartesian-grid")!
+      .getBoundingClientRect();
+    await userEvent.pointer({
+      keys: "[MouseLeft]",
+      target: canvasElement.querySelector(".recharts-surface")!,
+      coords: { clientX: plot.right - 2, clientY: plot.top + 20 },
+    });
+    await expect(day()).toBe(chosen);
+  },
+});
+
+/** On its side, the ask row is under the legend, which stays on screen. */
+export const FullscreenAskLandscape = meta.story({
+  ...fullscreenStory("landscape", { scrolls: true }),
+  args: {
+    app: askingApp(),
+    data: mockFitnessTrendData,
+    baseArgs: mockBaseArgs,
+    initialRunOnly: false,
+    mode: "mobile",
+  },
+  play: async ({ canvas }) => {
+    const legend = canvas.getByRole("button", { name: "Toggle Form" });
+    await expect(legend.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      window.innerHeight,
     );
   },
 });

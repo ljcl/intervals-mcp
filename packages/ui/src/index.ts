@@ -8,6 +8,14 @@ export {
   type ConnectedHostRoot,
   type DisplayModeApp,
 } from "./AppShell";
+export { AskDay, type AskDayProps, AskNote } from "./AskDay";
+export {
+  type AskClaude,
+  canMessage,
+  type MessageApp,
+  sendToChat,
+  useAskClaude,
+} from "./askClaude";
 export { CardHeader, type CardHeaderProps } from "./CardHeader";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { ErrorState, type ErrorStateProps } from "./ErrorState";
@@ -34,6 +42,7 @@ export { Legend, LegendItem } from "./Legend";
 export { LoadingState, type LoadingStateProps } from "./LoadingState";
 export { fullscreenStory, MobileCardShell } from "./MobileCardShell";
 export { Pill, PillButton, PillGroup } from "./Pill";
+export { pressedPoint } from "./pressedPoint";
 export { RampLegend, type RampLegendProps } from "./RampLegend";
 export { Skeleton } from "./Skeleton";
 export {

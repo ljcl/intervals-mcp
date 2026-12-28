@@ -383,3 +383,20 @@ export function formatTaperWeek(week: TaperPlan["weeks"][number]): string {
     week.pctOfRecent === null ? "" : `, ${week.pctOfRecent}% of recent`;
   return `${week.dailyLoad}/day${recent}`;
 }
+
+/**
+ * The message that asks Claude about one charted day. The days after the
+ * handover are a plan or a projection, with no training to look back on. It
+ * names the run-only scope, because the text tool reads whole-body load.
+ */
+export function askAboutMessage(
+  data: FitnessTrendData,
+  date: string,
+  runOnly: boolean,
+): string {
+  const handover = handoverDate(data);
+  const scope = runOnly ? " Count run load only." : "";
+  return handover && date > handover
+    ? `What is planned for ${date}, and what form does my fitness trend show for that day?${scope}`
+    : `What training did I do in the week up to ${date}, and how did it change my fitness, fatigue and form?${scope}`;
+}

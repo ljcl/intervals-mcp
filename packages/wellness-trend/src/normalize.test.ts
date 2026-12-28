@@ -6,6 +6,7 @@ import {
   weeklyData,
 } from "./__fixtures__/wellness";
 import {
+  askAboutMessage,
   buildSubtitle,
   chartedSeries,
   pointLabel,
@@ -87,5 +88,14 @@ describe("labels", () => {
       "Week of 11 May 2026 (7 days)",
     );
     expect(pointLabel(dailyData, dailyData.points[0]!)).toBe("1 Oct 2026");
+  });
+});
+
+describe("askAboutMessage", () => {
+  it("names a day or a week", () => {
+    expect(askAboutMessage("2026-10-05", false)).toContain("on 2026-10-05");
+    expect(askAboutMessage("2026-10-05", true)).toContain(
+      "in the week of 2026-10-05",
+    );
   });
 });

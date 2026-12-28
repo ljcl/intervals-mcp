@@ -1,13 +1,22 @@
+import { formatShortDate } from "@intervals-mcp/data";
 import {
+  AskDay,
   CardHeader,
   EmptyState,
   FillChart,
+  useAskClaude,
   useModelContextSync,
 } from "@intervals-mcp/ui";
 import { type useApp } from "@modelcontextprotocol/ext-apps/react";
+import { useState } from "react";
 import styles from "./App.module.css";
 import { buildWellnessContextSummary } from "./contextSummary";
-import { buildSubtitle, chartedSeries } from "./normalize";
+import {
+  askAboutMessage,
+  buildSubtitle,
+  chartedSeries,
+  isWeekly,
+} from "./normalize";
 import { type WellnessTrendData } from "./types";
 import { WellnessChart } from "./WellnessChart";
 
@@ -19,6 +28,10 @@ interface AppProps {
 
 export function App({ app, data, mode = "desktop" }: AppProps) {
   const isMobile = mode === "mobile";
+  const dates = data.points.map((point) => point.date);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const date = chosen ?? dates.at(-1) ?? "";
+  const claude = useAskClaude(app, date);
 
   useModelContextSync(
     app ?? undefined,
@@ -38,9 +51,25 @@ export function App({ app, data, mode = "desktop" }: AppProps) {
           No HRV, resting heart rate or sleep recorded in this range.
         </EmptyState>
       ) : (
-        <FillChart className={styles.viewContainer}>
-          <WellnessChart data={data} mode={mode} />
-        </FillChart>
+        <>
+          <FillChart className={styles.viewContainer}>
+            <WellnessChart
+              data={data}
+              mode={mode}
+              selectedDate={claude.available ? date : null}
+              onSelectDate={setChosen}
+            />
+          </FillChart>
+          <AskDay
+            claude={claude}
+            dates={dates}
+            date={date}
+            onSelect={setChosen}
+            message={(day) => askAboutMessage(day, isWeekly(data))}
+            label={`Ask Claude${isWeekly(data) ? ": week of" : " about"} ${formatShortDate(date)}`}
+            unit={isWeekly(data) ? "week" : "day"}
+          />
+        </>
       )}
     </div>
   );
