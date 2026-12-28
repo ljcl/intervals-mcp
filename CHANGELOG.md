@@ -1,5 +1,23 @@
 # Changelog
 
+## [3.8.0](https://github.com/ljcl/intervals-mcp/compare/v3.7.1...v3.8.0) (2026-12-28)
+
+
+### Features
+
+* answer shoe use, niggle and fuelling questions from synced data ([#679](https://github.com/ljcl/intervals-mcp/issues/679)) ([df73193](https://github.com/ljcl/intervals-mcp/commit/df7319303141a7d4dc2cd2efdc6c122d3a1ce669))
+* ask Claude about a run, a day or a week from a chart card ([#689](https://github.com/ljcl/intervals-mcp/issues/689)) ([c50164d](https://github.com/ljcl/intervals-mcp/commit/c50164db6017ee74292206ee7f29e79f37a3b9e8))
+* chart cards fill the screen in fullscreen ([#687](https://github.com/ljcl/intervals-mcp/issues/687)) ([4e09d07](https://github.com/ljcl/intervals-mcp/commit/4e09d07dfa8e5930b6c037f68432b6d2d42deb6c))
+* open the training load, fitness and wellness cards without asking ([#688](https://github.com/ljcl/intervals-mcp/issues/688)) ([b184f48](https://github.com/ljcl/intervals-mcp/commit/b184f48efc5fe8c0d75bfbee7ebacadcd3782d49))
+* plan race day by the course and the plan, and mark a run as a race ([#684](https://github.com/ljcl/intervals-mcp/issues/684)) ([74d701f](https://github.com/ljcl/intervals-mcp/commit/74d701f126aba522e19bd24d203cbb9b8a67d04a))
+* scheduled messages, an after-run check-in and a workout briefing ([#685](https://github.com/ljcl/intervals-mcp/issues/685)) ([660f9cf](https://github.com/ljcl/intervals-mcp/commit/660f9cfcb1c1233b436d4087768998cddca231bf))
+* splits, reps and a week panel in the chart cards on a phone ([#681](https://github.com/ljcl/intervals-mcp/issues/681)) ([5a001f7](https://github.com/ljcl/intervals-mcp/commit/5a001f7c62b736e272e9dd95e6aafdc503ca9d72))
+
+
+### Bug Fixes
+
+* match climb, GAP and swim interval pace to what happened on the ground ([#686](https://github.com/ljcl/intervals-mcp/issues/686)) ([226d42a](https://github.com/ljcl/intervals-mcp/commit/226d42a29303532bd79c4169d9c0aa3a8ca34e3d))
+
 ## [3.7.1](https://github.com/ljcl/intervals-mcp/compare/v3.7.0...v3.7.1) (2026-12-27)
 
 
