@@ -53,6 +53,10 @@ export interface ActivityStreamData {
     step_length?: (number | null)[];
   };
   laps?: Lap[];
+  /** Km splits of a run, get-split-analysis's own. Absent for other sports. */
+  splits?: ChartSplits;
+  /** Set when get-interval-analysis calls the run an interval session. */
+  isIntervals?: true;
   /**
    * `true` when intervals.icu recorded no streams for the activity (a manual
    * entry, a deleted recording): the server then sends `streams: { time: [] }`
@@ -60,6 +64,78 @@ export interface ActivityStreamData {
    */
   noStreams?: boolean;
 }
+
+/** One row of the Splits view: a km, or a 5 km group. Mirrors the server's
+ * `ChartSplitRow` (`apps/server/src/activityChartSplits.ts`). */
+export interface ChartSplitRow {
+  startM: number;
+  endM: number;
+  distanceM: number;
+  /** True for a last row shorter than the others. */
+  partial: boolean;
+  movingTimeS: number;
+  paceSecPerKm: number | null;
+  /** Null when the run has no elevation or GAP data. */
+  gapPaceSecPerKm: number | null;
+  elevationChangeM: number | null;
+  avgHr: number | null;
+}
+
+export interface ChartSplits {
+  verdict: string | null;
+  rows: ChartSplitRow[];
+  groups: ChartSplitRow[];
+  /** 1-based km of the fastest and the slowest full km. */
+  fastest: number | null;
+  slowest: number | null;
+}
+
+/** The typical reps of one session, as get-interval-analysis reports them. */
+interface RepStructure {
+  rep_count: number;
+  rep_distance_m: number;
+  pace_sec_per_km: number | null;
+  avg_hr: number | null;
+}
+
+export interface SimilarSessions {
+  status:
+    | "found"
+    | "none_found"
+    | "not_intervals"
+    | "mixed_reps"
+    | "unavailable";
+  /** Why `sessions` is empty; null when `status` is "found". */
+  reason: string | null;
+  this_session: RepStructure | null;
+  /** Newest first. */
+  sessions: (RepStructure & {
+    activity_id: string;
+    name: string;
+    date: string;
+    /** Positive = slower than this session. */
+    pace_delta_sec_per_km: number | null;
+  })[];
+}
+
+/** What the Reps view reads from the server's get-activity-reps-data tool. */
+export interface RepsData {
+  date: string;
+  reps: {
+    index: number;
+    distance_m: number;
+    pace_sec_per_km: number | null;
+    avg_hr: number | null;
+  }[];
+  average_pace_sec_per_km: number | null;
+  fade: { summary: string } | null;
+  /** Present only when the call asked for the search. */
+  similar?: SimilarSessions;
+}
+
+/** The views a run can have; other activities have the streams alone. */
+export const CHART_VIEWS = ["streams", "splits", "reps"] as const;
+export type ChartView = (typeof CHART_VIEWS)[number];
 
 /** Running-dynamics metric keys (ground contact time, vertical oscillation,
  * vertical ratio, step length): narrated as averages, not ranges, since a

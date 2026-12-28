@@ -1,5 +1,6 @@
 import { type ViewToolDefinition } from "@intervals-mcp/ui";
 import { z } from "zod";
+import { CHART_VIEWS } from "./types";
 
 /**
  * Tools this view exposes to the host and model. Declared at module
@@ -8,10 +9,21 @@ import { z } from "zod";
  */
 export const VIEW_TOOLS: ViewToolDefinition[] = [
   {
+    name: "show-chart-view",
+    title: "Switch the view",
+    description:
+      "Switch the activity chart between its views: streams (the overlay chart), splits (one bar per km of a run, with its grade-adjusted pace) and reps (the reps of an interval session, beside earlier sessions like it). Splits exists for runs only, and reps for interval sessions only.",
+    inputSchema: z
+      .object({
+        view: z.enum(CHART_VIEWS).nullish().describe("The view to show."),
+      })
+      .strict(),
+  },
+  {
     name: "set-brush-window",
     title: "Zoom the chart",
     description:
-      "Zoom the activity chart's x-axis to one window of the activity, given either in kilometres from the start or in seconds of elapsed time. Use it to put the part of the run being discussed on screen — a surge, a climb, an interval — rather than describing where to look. Pass reset to show the whole activity again.",
+      "Zoom the activity chart's x-axis to one window of the activity (it switches to the streams view), given either in kilometres from the start or in seconds of elapsed time. Use it to put the part of the run being discussed on screen — a surge, a climb, an interval — rather than describing where to look. Pass reset to show the whole activity again.",
     inputSchema: z
       .object({
         fromKm: z

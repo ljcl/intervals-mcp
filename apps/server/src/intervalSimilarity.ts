@@ -154,10 +154,19 @@ export interface RepStructure {
   hrDriftBpm: number | null;
 }
 
+/** Total moving time over total distance, rounded s/km; null at distance 0. */
+export function averageRepPace(
+  reps: ReadonlyArray<Pick<WorkRep, "distanceM" | "movingTimeS">>,
+): number | null {
+  const totalTime = reps.reduce((sum, rep) => sum + rep.movingTimeS, 0);
+  const totalDistance = reps.reduce((sum, rep) => sum + rep.distanceM, 0);
+  return totalDistance > 0
+    ? Math.round((totalTime / totalDistance) * 1000)
+    : null;
+}
+
 /** Summary of typical reps (2 or more). */
 export function summariseTypicalReps(typical: WorkRep[]): RepStructure {
-  const totalTime = typical.reduce((sum, rep) => sum + rep.movingTimeS, 0);
-  const totalDistance = typical.reduce((sum, rep) => sum + rep.distanceM, 0);
   const avgHr = timeWeightedMean(typical, (rep) => rep.avgHr);
   const intensity = timeWeightedMean(typical, (rep) => rep.intensityPct);
   const fade = computeFade(typical);
@@ -165,8 +174,7 @@ export function summariseTypicalReps(typical: WorkRep[]): RepStructure {
     repCount: typical.length,
     repTimeS: Math.round(median(typical.map((rep) => rep.movingTimeS))),
     repDistanceM: Math.round(median(typical.map((rep) => rep.distanceM))),
-    paceSecPerKm:
-      totalDistance > 0 ? Math.round((totalTime / totalDistance) * 1000) : null,
+    paceSecPerKm: averageRepPace(typical),
     avgHr: avgHr != null ? Math.round(avgHr) : null,
     intensityPct: intensity != null ? Math.round(intensity) : null,
     paceDriftPct: fade?.paceDriftPct ?? null,

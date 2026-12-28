@@ -105,6 +105,7 @@ beforeEach(() => {
 const APP_TOOL_CALLS: Array<[string, Record<string, unknown>]> = [
   ["view-activity-chart", { id: "123" }],
   ["get-activity-streams-raw", { id: "123" }],
+  ["get-activity-reps-data", { id: "123" }],
   ["view-cadence-trends", {}],
   ["get-cadence-trend-data", {}],
   ["view-route-map", { id: "123" }],

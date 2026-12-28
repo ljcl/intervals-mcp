@@ -90,6 +90,7 @@ const EXPECTED_CLASS: Record<string, "read" | "destroy" | "store"> = {
   // Reads — MCP App view tools and their app-only data feeds.
   "view-activity-chart": "read",
   "get-activity-streams-raw": "read",
+  "get-activity-reps-data": "read",
   "view-cadence-trends": "read",
   "get-cadence-trend-data": "read",
   "view-route-map": "read",
@@ -166,7 +167,7 @@ describe("tool annotations exhaustiveness", () => {
   it("every read tool spells out both hints a permission bucket reads", () => {
     const reads = TOOL_DEFS.filter((t) => EXPECTED_CLASS[t.name] === "read");
     // Guards the table itself: an empty filter would make this vacuous.
-    expect(reads.length).toBe(49);
+    expect(reads.length).toBe(50);
     for (const tool of reads) {
       expect(tool.annotations?.readOnlyHint, tool.name).toBe(true);
       expect(tool.annotations?.destructiveHint, tool.name).toBe(false);
@@ -222,7 +223,7 @@ describe("annotations on the wire", () => {
     const reads = tools.filter(
       (t) => EXPECTED_CLASS[t.name as string] === "read",
     );
-    expect(reads.length).toBe(49);
+    expect(reads.length).toBe(50);
     for (const tool of reads) {
       const annotations = tool.annotations as Record<string, unknown>;
       // `in` rather than a truthiness check: the failure mode being guarded

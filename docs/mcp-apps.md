@@ -292,6 +292,21 @@ altitude overlays; cadence and grade where recorded).
   swim's axis is distance; mixing km and seconds in one call is refused. The
   reply describes the window on the axis it was asked in, the context summary
   on the brush's own axis.
+- A run also has a Splits view (#622) and an interval session a Reps view
+  (#624), chosen with the View pills, the `view` input or `show-chart-view`. A
+  view the activity does not have opens on the streams. Both draw rows of one
+  grid (`PaceRows.module.css`) with a bar for the pace; `paceScale`
+  (`paceRows.ts`) sets the lengths, and every number is the server's.
+- Splits: one row per km with a mark for the grade-adjusted pace. A press on a
+  row zooms the streams to that km. More than 12 km (`MAX_INLINE_SPLITS`) opens
+  in the server's 5 km groups, because Claude clips a tall card. A column with
+  no data (no altitude, no heart rate) is left out, never 0.
+- Reps: `get-activity-reps-data` is called twice, keyed `reps` and `similar`,
+  when the view first opens. The bars show at once; the similar sessions have
+  their own loading line, reason and error below them. No recovery is drawn: a
+  jog recovery is not in the result.
+- The model context describes the view on screen (`splitsSummary`,
+  `repsSummary`), not the hidden streams chart.
 
 ### Cadence Trends
 

@@ -182,7 +182,9 @@ breaking them has shipped bugs — do not work around them locally.
   and never call `/activity/{id}/map?weather=true`: that GET re-analyses the
   activity and stores the result (docs/api-notes.md). Two runs' per-km
   difference and its drift verdict: `compareKmSplits` in `kmComparison.ts`, on the splits of
-  `loadSplitAnalysis` (`get-split-analysis`). Stream decoupling/EF:
+  `loadSplitAnalysis` (`get-split-analysis`). The activity chart's splits are the same
+  (`analyseSplits`, mapped by `activityChartSplits.ts`), and its Reps view is
+  `get-interval-analysis`'s own result. Stream decoupling/EF:
   `streamAerobicAnalysis` (`get-aerobic-analysis`, `get-running-summary`,
   the long runs of `get-training-load` through `tools/_longRunDrift.ts`).
   Gear use over a window, a reminder's estimated date and the auto-assign check:
