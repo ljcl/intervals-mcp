@@ -407,7 +407,7 @@ flagged (`is_strava_stub`). Do not expect streams or laps for it.
 | `get-athlete-stats` | Run totals with the longest run, and totals for every sport (strength sessions, swim distance), for this week, month and year to date, last year to date, and any date range | `oldest`, `newest` (an optional range) |
 | `get-running-recap` | How was my year (or month) of running? Biggest month or week, streaks, longest and hilliest run, races, best times set in it | `period` (`month` or `year` so far), or `oldest`/`newest` (at most 366 days) |
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
-| `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime` |
+| `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime`, `course` |
 | `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
 | `get-wellness` | HRV, resting HR, sleep, soreness and how I felt, for a day or a range. Is my HRV low, or normal for me? | `date`, or `oldest`/`newest` |
 | `search-wellness-comments` | My knee is back: what was I doing before it started last time? | `query`, `episodes: true` |
@@ -582,7 +582,8 @@ The `recap` prompt runs this sequence.
   and the taper, plus `calendarPlan` for where form lands if the athlete
   follows the workouts planned on the intervals.icu calendar. The calendar
   often stops before race day: see the rule under fitness and taper planning.
-- `get-race-prediction` for the time.
+- `get-race-prediction` for the time, with `course` when the athlete has the
+  course as a stored route or a past run.
 - `get-wellness` for the last 7 days.
 - `get-training-load` for recent load.
 
@@ -629,6 +630,22 @@ Call `get-race-prediction` alone. Pass `raceDistance` for a km split table,
 or `goalTime` to pace the splits to a target instead of a prediction. It
 uses one pace-curve point per run, and it counts runs marked as races in
 intervals.icu twice.
+
+For a hilly race, also pass `course`: a `route_id` or the id of a past run on
+the course. `target.course` then has the splits to race by, at an even effort
+over the hills, and the main climbs.
+
+- A prediction knows no course. `cost_seconds` is what the hills are estimated
+  to add: give it with the prediction.
+- A goal is read as the time on that course. `flat_equivalent_seconds` is the
+  flat time of the same effort: compare that with the prediction to judge the
+  goal.
+- The splits are an estimate from grade. They hold no wind, heat, surface or
+  crowd, and the athlete runs the climbs by effort, not by the clock.
+- With no course at hand, find a past run there with `list-activities`, or
+  build the route with `stitch-route`.
+
+It leaves out some inputs, and says so:
 
 - It leaves out runs that look easy beside the best effort of the last 90
   days, and names them in `warnings`. A race is never left out. If the athlete

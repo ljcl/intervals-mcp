@@ -420,8 +420,14 @@ describe("tools/list", () => {
         ),
         `${tool}.${field} must use intervalsActivityIdInput`,
       ).toBe(true);
+      // A race course is an activity id or a stored route's id.
+      const course = tool === "get-race-prediction" && field === "course";
       expect(prop.pattern, `${tool}.${field} pattern`).toBe(
-        noLatest ? "^i?\\d+$" : "^(?:i?\\d+|latest)$",
+        noLatest
+          ? "^i?\\d+$"
+          : course
+            ? "^(?:i?\\d+|latest|[rs][a-z2-7]{10})$"
+            : "^(?:i?\\d+|latest)$",
       );
     }
   });

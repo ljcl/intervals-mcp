@@ -241,6 +241,33 @@ export function gapFactor(gradeFraction: number): number {
 }
 
 /**
+ * intervals.icu's own grade-adjustment factor against grade (%), measured on
+ * its `ga_velocity` stream (docs/api-notes.md#gap-model): one step each 3
+ * points of grade, from -18% to 18%.
+ */
+const MEASURED_FACTORS = [
+  1.02, 0.95, 0.9, 0.88, 0.88, 0.92, 0.99, 1.09, 1.23, 1.4, 1.61, 1.85, 2.1,
+];
+const MEASURED_STEP_PCT = 3;
+const MEASURED_FLAT = 0.99;
+
+/**
+ * Time a metre at this grade (%) takes at an even effort, against a flat
+ * metre: the one factor for a plan on a course that is not run yet. It is
+ * intervals.icu's (Strava) curve, not {@link gapFactor}: a plan made with it
+ * is nearer to the athlete's own GAP numbers, most of all on a descent,
+ * where Minetti gives back far too much time (docs/api-notes.md). Linear
+ * between the measured points and past them; pass grade from
+ * {@link gapGrades}, which stops at {@link GAP_MAX_GRADE_PCT}.
+ */
+export function planningFactor(gradePct: number): number {
+  const at = gradePct / MEASURED_STEP_PCT + (MEASURED_FACTORS.length - 1) / 2;
+  const i = Math.max(0, Math.min(MEASURED_FACTORS.length - 2, Math.floor(at)));
+  const low = MEASURED_FACTORS[i]!;
+  return (low + (MEASURED_FACTORS[i + 1]! - low) * (at - i)) / MEASURED_FLAT;
+}
+
+/**
  * Linearly interpolates null samples in a stream that index-based math below
  * depends on staying fully populated (distance, altitude, grade): a null run
  * bounded by two known samples gets the straight-line value between them; a

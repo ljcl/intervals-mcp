@@ -1003,6 +1003,14 @@ not wanted.
   two models differ most on a descent.
 - `distance` times `ga_velocity / velocity_smooth` does not give `activity.gap`: it was 4 to
   7 s/km slow on the three runs, because the two speed streams are smoothed differently.
+- As a plan for race splits (2026-12-28, #617, live read-only): on the ten hilliest
+  runs over 9 km since March 2026, each km's share of the effort from the table above
+  and the 100 m grade was compared with its share from `ga_velocity / velocity_smooth`,
+  both scaled to a mean of 300 s/km. RMS difference in km pace with `fixed_altitude`: 3 to
+  10 s/km (worst km 34), against 5 to 17 with Minetti (worst km 62) and 7 to 33 for even
+  splits. The whole-run cost was 1% to 3% lower than intervals.icu's. With the recorded
+  `altitude` the table was 2 to 29 s/km off, so a course on corrected elevation is the better
+  one. Noise around the 100 m grade was 1.4 to 2.8 points (RMS), under the warning limit of 3.
 - What the server does (`resolveGapModel`, `gapBasis` in `hillAnalysis.ts`): when the activity
   has `gap_model: "STRAVA_RUN"` and a `ga_velocity` stream, and the analysis reads the
   elevation intervals.icu used, every grade-adjusted pace is the moving-time mean of

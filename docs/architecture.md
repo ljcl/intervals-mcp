@@ -394,6 +394,17 @@ that `get-activity` and `get-activity-laps` print for the same run, 10 to
 `strava`, else `model`). The aerobic gap basis reads the same choice through
 `gradeAdjustedSpeeds`, which returns `ga_velocity` itself.
 
+**A plan on a course uses intervals.icu's measured curve (#617).**
+`planningFactor` (`hillAnalysis.ts`) is the factor of `ga_velocity` against grade
+from docs/api-notes.md, as a table, with the flat at 1. `raceCourse.ts` is the one
+home of the race splits built on it: it joins the course's sections into one
+track (each section moved to start at the height the last one ended on, because
+two altitude sources can disagree by metres where they meet), takes the grade
+from `computeGrades` and `gapGrades` as every GAP does, and gives each metre a
+share of the target time. On ten hilly runs of one athlete, each km's planned
+pace was 3 to 10 s/km (RMS) from a plan made with intervals.icu's own samples;
+the Minetti curve was 5 to 17, and an even split 7 to 33 (docs/api-notes.md).
+
 Minetti is the model for an activity without that stream, and for a route
 that is not an activity. Its parts are `gapFactor`
 (Minetti), `computeGrades` (an altitude window, else intervals.icu's

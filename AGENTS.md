@@ -81,8 +81,12 @@ breaking them has shipped bugs — do not work around them locally.
   (`resolveGapModel` picks intervals.icu's own `ga_velocity` or Minetti,
   and `gapBasis` is the metres and seconds every GAP number sums;
   `gapFactor`, `computeGrades`, and `gapGrades`, the 100 m averaged grade,
-  are the Minetti parts; `gradeAdjustedSpeeds` for a GAP stream);
+  are the Minetti parts; `gradeAdjustedSpeeds` for a GAP stream; the factor for a
+  plan on a course not run yet: `planningFactor`, never Minetti);
   `splitAnalysis.ts` and `get-aerobic-analysis` import, never re-derive.
+  Race splits over a course's hills, its main climbs and what they cost:
+  `raceCourse.ts`, read by `loadRaceCourse.ts`; climbs and descents of an altitude
+  track: `climbLegs` in `splitAnalysis.ts`.
   Best-effort stretches inside one activity: `bestEffortWindows` in
   `activityBestEfforts.ts` (the pace-curve rule).
   CTL/ATL/TSB and any projection/taper math: `fitnessTrend.ts` (TSB from

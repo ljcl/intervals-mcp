@@ -1826,7 +1826,24 @@ for instance, is still returned and flagged rather than hidden. `raceDistance`
 `50km`, "5K" style still accepted) adds a km split table (even and negative-split) for that race, and
 `goalTime` paces it to a goal instead of the prediction; a two-part time is
 M:SS unless that is faster than 2:30 /km, then H:MM ("1:45" for a half marathon),
-and the result warns when it made that reading. Output is km only, no
+and the result warns when it made that reading.
+
+`course` (#617; needs `raceDistance`) is a stored route's id (its latest version)
+or a past activity's id, and adds `target.course`: km splits at an even effort
+over the hills, with the climb and descent of each km, the main climbs (10 m of
+gain or more, the eight highest) with the seconds to allow for each, and
+`cost_seconds`, what the hills add against a flat course. The table ends on the
+goal or predicted time. A prediction knows no course, so the text gives the cost
+as an estimate to add; a goal is read as a time for this course, so the result
+gives `flat_equivalent_seconds`, the flat time of the same effort. The even and
+negative tables stay as they are, so a flat course gives the even table twice.
+The course is scaled to the official distance: the text states the difference,
+past 5% a warning does too, and past 25% the call is refused before the pace
+curves are read. A section with no altitude is paced flat, with a warning.
+The result names the elevation source and the grade model
+(docs/architecture.md). Weather is not in it.
+
+Output is km only, no
 mile paces or splits. Pace is a flat `pace_sec_per_km`/`pace_min_per_km` pair
 (bare `m:ss`), matching every other tool, wherever a prediction, the goal
 target, or a split row reports one; `units.distance` is `"m"`, matching the

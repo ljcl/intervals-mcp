@@ -1,9 +1,16 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { handledNotFound } from "../__fixtures__/errors";
 import paceCurvesFixture from "../__fixtures__/intervals/pace-curves.json";
 import {
+  getActivity,
+  getActivityStreams,
   getAthletePaceCurves,
   type IntervalsAthletePaceCurves,
 } from "../intervalsClient";
+import { createRoute, makeRouteId, type StoredSegment } from "../routeStore";
 import { getRacePredictionTool } from "./getRacePrediction";
 
 vi.mock("../intervalsClient", async () => {
@@ -11,7 +18,12 @@ vi.mock("../intervalsClient", async () => {
     await vi.importActual<typeof import("../intervalsClient")>(
       "../intervalsClient",
     );
-  return { ...actual, getAthletePaceCurves: vi.fn() };
+  return {
+    ...actual,
+    getActivity: vi.fn(),
+    getActivityStreams: vi.fn(),
+    getAthletePaceCurves: vi.fn(),
+  };
 });
 
 const mockedAthleteCurves = vi.mocked(getAthletePaceCurves);
@@ -688,6 +700,240 @@ describe("getRacePredictionTool.execute", () => {
       );
       // The largest call: two 43-row split tables.
       expect(size(await runFixture("marathon")).total).toBeLessThan(40_000);
+    });
+  });
+});
+
+describe("get-race-prediction with a course (#617)", () => {
+  /** 10 km: flat, but for one climb of 60 m from km 4 to 5 and back down. */
+  const distance = Array.from({ length: 1001 }, (_, i) => i * 10);
+  const altitude = distance.map((d) =>
+    d < 4000 || d > 6000 ? 20 : 20 + 0.06 * (d < 5000 ? d - 4000 : 6000 - d),
+  );
+
+  const serveActivity = (
+    streams: Record<string, (number | null)[]>,
+    activity: Record<string, unknown> = {},
+  ) => {
+    vi.mocked(getActivity).mockResolvedValue({
+      id: "i77",
+      name: "Hilly loop",
+      type: "Run",
+      use_elevation_correction: true,
+      ...activity,
+    } as never);
+    vi.mocked(getActivityStreams).mockResolvedValue(
+      Object.entries({
+        time: distance.map((_, i) => i * 3),
+        ...streams,
+      }).map(([type, data]) => ({ type, data })) as never,
+    );
+  };
+  const hilly = () => serveActivity({ distance, fixed_altitude: altitude });
+  const curves = () =>
+    mockedAthleteCurves.mockResolvedValue(curvesWithPoint(10_000, 2700));
+  const courseOf = (result: RunResult) => {
+    const course = payload(result).target?.course;
+    if (!course) throw new Error("expected a course");
+    return course;
+  };
+
+  beforeEach(curves);
+  afterEach(() => vi.resetAllMocks());
+
+  it("follows the hills and ends on the goal", async () => {
+    hilly();
+    const result = await run({
+      raceDistance: "10km",
+      goalTime: "45:00",
+      course: "i77",
+    });
+    const course = courseOf(result);
+    expect(course).toMatchObject({
+      type: "activity",
+      id: "i77",
+      version: null,
+      distance_m: 10_000,
+      distance_difference_m: 0,
+      climb_m: 60,
+      descent_m: 60,
+      elevation_source: "corrected",
+    });
+    expect(course.splits.at(-1)!.cumulative_seconds).toBe(2700);
+    expect(course.splits[4]).toMatchObject({ climb_m: 60, descent_m: 0 });
+    expect(course.splits[4]!.pace_sec_per_km).toBeGreaterThan(
+      course.splits[0]!.pace_sec_per_km + 40,
+    );
+    expect(course.climbs).toHaveLength(1);
+    expect(course.flat_equivalent_seconds! + course.cost_seconds).toBe(2700);
+    const text = result.content[0]!.text;
+    expect(text).toContain("Your goal here takes the effort of a flat");
+    expect(text).toContain("corrected elevation");
+    expect(text).toContain("intervals.icu (Strava) grade factor");
+    expect(text).toContain("Main climbs");
+    // The even and negative tables do not change.
+    expect(payload(result).target!.splits.map((s) => s.strategy)).toEqual([
+      "even",
+      "negative",
+    ]);
+  });
+
+  it("says that a prediction does not know the course, and its cost", async () => {
+    hilly();
+    const result = await run({ raceDistance: "10km", course: "i77" });
+    const course = courseOf(result);
+    expect(course.flat_equivalent_seconds).toBeNull();
+    expect(course.cost_seconds).toBeGreaterThan(0);
+    expect(result.content[0]!.text).toContain(
+      "The prediction does not know the course",
+    );
+  });
+
+  it("gives the even table on a flat course with no altitude, and warns", async () => {
+    serveActivity({ distance });
+    const result = await run({ raceDistance: "10km", course: "i77" });
+    const course = courseOf(result);
+    const even = payload(result).target!.splits[0]!.splits;
+    expect(course.splits.map((s) => s.split_seconds)).toEqual(
+      even.map((s) => s.split_seconds),
+    );
+    expect(course.elevation_source).toBeNull();
+    expect(course.climbs).toEqual([]);
+    expect(payload(result).warnings).toContainEqual(
+      expect.stringContaining("has no altitude from km 0 to 10"),
+    );
+  });
+
+  it("scales a longer course and warns past 5%", async () => {
+    const long = distance.map((d) => d * 1.1);
+    serveActivity(
+      { distance: long, altitude },
+      { use_elevation_correction: false },
+    );
+    const result = await run({ raceDistance: "10km", course: "i77" });
+    const course = courseOf(result);
+    expect(course.distance_difference_m).toBe(1000);
+    expect(course.elevation_source).toBe("barometric");
+    expect(course.splits.at(-1)!.cumulative_m).toBe(10_000);
+    expect(result.content[0]!.text).toContain("1000 m longer");
+    const warnings = payload(result).warnings.join("\n");
+    expect(warnings).toContain("10% longer");
+    expect(warnings).toContain("Elevation correction is off");
+  });
+
+  it("refuses a course of another race distance, before the pace curves", async () => {
+    hilly();
+    const result = await run({ raceDistance: "marathon", course: "i77" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toMatch(/^❌ The course is 10 km/);
+    expect(mockedAthleteCurves).not.toHaveBeenCalled();
+  });
+
+  it("names an activity that is not there or has no streams", async () => {
+    vi.mocked(getActivity).mockRejectedValue(handledNotFound("getActivity"));
+    const missing = await run({ raceDistance: "10km", course: "i9" });
+    expect(missing.isError).toBe(true);
+    expect(missing.content[0]!.text).toContain("No activity i9");
+
+    serveActivity({});
+    const noDistance = await run({ raceDistance: "10km", course: "i77" });
+    expect(noDistance.content[0]!.text).toContain("no distance stream");
+    vi.mocked(getActivityStreams).mockResolvedValue([]);
+    const noStreams = await run({ raceDistance: "10km", course: "i77" });
+    expect(noStreams.content[0]!.text).toContain("no recorded streams");
+  });
+
+  it("says that the course is not used when there is nothing to predict from", async () => {
+    hilly();
+    mockedAthleteCurves.mockResolvedValue({
+      list: [],
+      activities: {},
+    } as never);
+    const result = await run({ raceDistance: "10km", course: "i77" });
+    expect(payload(result).target).toBeNull();
+    expect(payload(result).warnings.at(-1)).toContain("course is not used");
+  });
+
+  it("needs raceDistance, and takes an activity or a route id only", () => {
+    const ok = (args: unknown) =>
+      getRacePredictionTool.inputSchema.safeParse(args).success;
+    expect(ok({ course: "i77" })).toBe(false);
+    expect(ok({ course: "i77", raceDistance: "10km" })).toBe(true);
+    expect(ok({ course: 77, raceDistance: "10km" })).toBe(true);
+    expect(ok({ course: makeRouteId("draft"), raceDistance: "10km" })).toBe(
+      true,
+    );
+    expect(ok({ course: makeRouteId("corridor"), raceDistance: "10km" })).toBe(
+      false,
+    );
+  });
+
+  describe("on a stored route", () => {
+    let dir: string;
+    beforeEach(async () => {
+      dir = await mkdtemp(join(tmpdir(), "race-course-"));
+      vi.stubEnv("DATA_DIR", dir);
+    });
+    afterEach(async () => {
+      vi.unstubAllEnvs();
+      await rm(dir, { recursive: true, force: true });
+    });
+
+    /** 5 km north from `lat`; `base` is where its altitude starts. */
+    const leg = (id: string, lat: number, base: number): StoredSegment => ({
+      id,
+      kind: "generated",
+      label: id,
+      source: { type: "ors", purpose: "route" },
+      track: {
+        coordinates: Array.from({ length: 101 }, (_, i) => [
+          lat + (i * 50) / 111_195,
+          151,
+        ]),
+        distance: Array.from({ length: 101 }, (_, i) => i * 50),
+        altitude: Array.from({ length: 101 }, () => base),
+      },
+      climb_m: 0,
+      climb_source: base > 100 ? "recorded" : "elevation_model",
+      path_share: null,
+      vias: [],
+      flexible: false,
+      notes: [],
+    });
+
+    it("reads its latest version, and no wall where two sources meet", async () => {
+      const route_id = makeRouteId("draft");
+      await createRoute({
+        route_id,
+        name: "Race loop",
+        kind: "draft",
+        next_id: 3,
+        segments: [leg("a", -33, 10), leg("b", -33 + 5000 / 111_195, 140)],
+        change: "Stitched",
+        warnings: [],
+      });
+      const course = courseOf(
+        await run({ raceDistance: "10km", course: route_id }),
+      );
+      expect(course).toMatchObject({
+        type: "route",
+        id: route_id,
+        version: 1,
+        name: "Race loop",
+        climb_m: 0,
+        cost_seconds: 0,
+        elevation_source: "elevation_model+recorded",
+      });
+      expect(getActivity).not.toHaveBeenCalled();
+    });
+
+    it("says when the route is not there", async () => {
+      const result = await run({
+        raceDistance: "10km",
+        course: makeRouteId("draft"),
+      });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toMatch(/^❌/);
     });
   });
 });

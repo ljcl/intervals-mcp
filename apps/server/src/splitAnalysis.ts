@@ -405,40 +405,55 @@ function elevationChange(bin: Bin): number | null {
 }
 
 /**
- * Total ascent from the altitude samples. A climb or descent only counts as
- * turned once the altitude has moved {@link ASCENT_HYSTERESIS_M} back from
- * its extreme, and each confirmed climb adds its full valley-to-peak height.
- * Noise smaller than the hysteresis adds nothing; a climb that also descends
- * inside one split still counts, which summing each split's net change did
- * not.
+ * The climbs in an altitude track, as sample index pairs from valley to
+ * peak. A climb or descent only counts as turned once the altitude has moved
+ * {@link ASCENT_HYSTERESIS_M} back from its extreme, so noise smaller than
+ * that is no climb. Negate the altitude for the descents.
+ */
+export function climbLegs(
+  altitude: number[],
+): { start: number; end: number }[] {
+  const legs: { start: number; end: number }[] = [];
+  let climbing = true;
+  let low = 0;
+  let high = 0;
+  // A leg clears the hysteresis, except the opening stretch and a climb
+  // still open at the end.
+  const close = () => {
+    if (altitude[high]! - altitude[low]! >= ASCENT_HYSTERESIS_M)
+      legs.push({ start: low, end: high });
+  };
+  altitude.forEach((a, i) => {
+    if (climbing) {
+      if (a > altitude[high]!) high = i;
+      else if (altitude[high]! - a >= ASCENT_HYSTERESIS_M) {
+        close();
+        climbing = false;
+        low = i;
+      } else if (a < altitude[low]!) {
+        low = i;
+      }
+    } else if (a < altitude[low]!) {
+      low = i;
+    } else if (a - altitude[low]! >= ASCENT_HYSTERESIS_M) {
+      climbing = true;
+      high = i;
+    }
+  });
+  if (climbing && altitude.length > 0) close();
+  return legs;
+}
+
+/**
+ * Total ascent from the altitude samples: each climb of {@link climbLegs}
+ * adds its full valley-to-peak height, so a climb that also descends inside
+ * one split still counts, which summing each split's net change did not.
  */
 export function ascentFromAltitude(altitude: number[]): number {
-  if (altitude.length === 0) return 0;
-  let climbing = true;
-  let low = altitude[0]!;
-  let high = altitude[0]!;
-  let gain = 0;
-  for (const a of altitude) {
-    if (climbing) {
-      if (a > high) high = a;
-      else if (high - a >= ASCENT_HYSTERESIS_M) {
-        // Only the opening stretch can turn before clearing the hysteresis.
-        if (high - low >= ASCENT_HYSTERESIS_M) gain += high - low;
-        climbing = false;
-        low = a;
-      } else if (a < low) {
-        low = a;
-      }
-    } else if (a < low) {
-      low = a;
-    } else if (a - low >= ASCENT_HYSTERESIS_M) {
-      climbing = true;
-      high = a;
-    }
-  }
-  // A climb still open at the end counts once it clears the hysteresis.
-  if (climbing && high - low >= ASCENT_HYSTERESIS_M) gain += high - low;
-  return gain;
+  return climbLegs(altitude).reduce(
+    (gain, { start, end }) => gain + altitude[end]! - altitude[start]!,
+    0,
+  );
 }
 
 /** One row per bin; `fullM` is the length below which a row is partial. */

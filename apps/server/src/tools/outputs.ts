@@ -3721,6 +3721,60 @@ const SplitPlanSchema = z.object({
   total_formatted: z.string(),
   splits: z.array(SplitRowSchema),
 });
+const RaceCourseSchema = z.object({
+  type: z.enum(["activity", "route"]),
+  id: z.string(),
+  version: z.number().int().nullable().describe("The route's version"),
+  name: z.string(),
+  distance_m: z.number().describe("The course's own length"),
+  distance_difference_m: z
+    .number()
+    .describe("Course length minus race distance; the table is scaled for it"),
+  climb_m: z.number().int(),
+  descent_m: z.number().int(),
+  elevation_source: z
+    .string()
+    .nullable()
+    .describe(
+      "corrected or barometric (an activity); recorded, elevation_model or both joined by + (a route); null with no altitude",
+    ),
+  grade_model: z
+    .string()
+    .describe("The model that turns grade into time at an even effort"),
+  cost_seconds: z
+    .number()
+    .int()
+    .describe(
+      "Estimated seconds the hills add against a flat course at the same effort; negative when the course is faster than flat. A goal time already includes them, a prediction does not",
+    ),
+  flat_equivalent_seconds: z
+    .number()
+    .int()
+    .nullable()
+    .describe("With a goal: the flat time that takes the same effort"),
+  splits: z
+    .array(
+      SplitRowSchema.extend({
+        climb_m: z.number().int(),
+        descent_m: z.number().int(),
+      }),
+    )
+    .describe("Splits at an even effort; they end on target.total_seconds"),
+  climbs: z
+    .array(
+      z.object({
+        from_km: z.number().describe("Race km"),
+        to_km: z.number(),
+        gain_m: z.number().int(),
+        avg_grade_pct: z.number(),
+        extra_seconds: z
+          .number()
+          .int()
+          .describe("Seconds to allow over flat ground at the same effort"),
+      }),
+    )
+    .describe("The main climbs, in course order"),
+});
 export const RacePredictionOutputSchema = z.object({
   predictions: z.array(RacePredictionEntrySchema),
   target: z
@@ -3737,6 +3791,9 @@ export const RacePredictionOutputSchema = z.object({
       goal_vs_predicted_seconds: z.number().int().nullable(),
       goal_assessment: z.string().nullable(),
       splits: z.array(SplitPlanSchema),
+      course: RaceCourseSchema.nullable().describe(
+        "Splits for the course's hills; null when no course was given",
+      ),
     })
     .nullable()
     .describe("Set only when raceDistance was supplied"),

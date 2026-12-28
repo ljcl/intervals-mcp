@@ -212,7 +212,7 @@ const PROMPTS: PromptDefinition[] = [
         "Work through it in this order:",
         `1. Call get-fitness-trend with targetDate=${raceDate}, targetTsb=${tsb}, calendarPlan=true and projectDays=${Math.min(daysOut, 60)}: current form, the taper plan that lands on it, whether rest alone can reach it, and where form lands if the planned workouts on the intervals.icu calendar are followed. If a warning says that those workouts stop before race day, the later days are assumed rest: give form on the last planned day, name that day, and do not present later form as where the plan leads.`,
         distance
-          ? `2. Call get-race-prediction with raceDistance="${distance}" for the predicted time and km splits.`
+          ? `2. Call get-race-prediction with raceDistance="${distance}" for the predicted time and km splits. If I named the course and it is a stored route or a past run of mine, pass its id as course: the splits then follow the hills, and the result gives their cost in seconds. The prediction itself does not know the course.`
           : "2. Call get-race-prediction with no raceDistance, for predicted times across distances.",
         `3. Call get-wellness with oldest=${addDays(today, -6)}, newest=${today} for sleep, HRV, resting HR and soreness over the last 7 days.`,
         "4. Call get-training-load with days=28 for recent volume and any volume-spike warnings (a sharp rise on the recent average, not an injury measure).",
