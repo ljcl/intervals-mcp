@@ -26,6 +26,7 @@ const SKILL_ORDER = [
   "fitness-and-racing",
   "route-planning",
   "activity-writes",
+  "scheduled-messages",
 ];
 
 const HEADER = `# Intervals MCP Server: capability reference

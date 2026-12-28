@@ -210,6 +210,59 @@ describe("dispatch telemetry", () => {
     ]);
   });
 
+  it("records the era and the declared extensions over the wire (#607)", async () => {
+    const client = await connectTestClient("some-host");
+    const params = { name: "no-such-tool", arguments: {} };
+    await client.send("tools/call", {
+      ...params,
+      _meta: {
+        [CLIENT_CAPABILITIES_META_KEY]: { extensions: { "a/b": {} } },
+      },
+    });
+    await client.sendLegacy("tools/call", params);
+
+    const [modern, legacy] = loggedRecords();
+    expect(modern).toMatchObject({ era: "modern", client_extensions: ["a/b"] });
+    expect(legacy).toMatchObject({ era: "legacy" });
+    expect(legacy).not.toHaveProperty("client_extensions");
+  });
+
+  it("writes one line for each served skill, prompt and resource read (#607)", async () => {
+    const reads = () =>
+      vi
+        .mocked(console.error)
+        .mock.calls.map(([line]) => String(line))
+        .filter((line) => line.includes('"event":"mcp_read"'))
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+    const client = await connectTestClient("reader");
+    const uri = "skill://run-analysis/SKILL.md";
+    await client.send("skills/get", { uri });
+    await client.send("resources/read", { uri });
+    await client.send("prompts/get", {
+      name: "after-run-check-in",
+      arguments: { said: "private words" },
+    });
+    await client.sendLegacy("prompts/get", { name: "recap" });
+    // Refused reads write no line.
+    await client.send("prompts/get", { name: "no-such-prompt" });
+    await client.send("skills/get", { uri: "skill://nope/SKILL.md" });
+
+    expect(
+      reads().map(({ method, name, era, client_name }) => [
+        method,
+        name,
+        era,
+        client_name,
+      ]),
+    ).toEqual([
+      ["skills/get", uri, "modern", "reader"],
+      ["resources/read", uri, "modern", "reader"],
+      ["prompts/get", "after-run-check-in", "modern", "reader"],
+      ["prompts/get", "recap", "legacy", undefined],
+    ]);
+    expect(JSON.stringify(reads())).not.toContain("private words");
+  });
+
   it("records whether the client advertised form elicitation (#417)", async () => {
     const eliciting = await connectTestClient("eliciting-host");
     await eliciting.send("tools/call", {

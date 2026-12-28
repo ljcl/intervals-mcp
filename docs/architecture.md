@@ -936,8 +936,8 @@ sections. A section's own share stays as stored.
 `dispatchToolCall` is timed end to end and emits one structured JSON line per
 call via `telemetry.ts`: the finish time (`ts`), tool name, duration, outcome,
 the failure (`error_class`, `http_status`), the rate-limit snapshot, which
-client made the call (`client_apps`, `client_elicitation`, `client_name`,
-`client_version`) and the
+client made the call (`era`, `client_apps`, `client_elicitation`,
+`client_extensions`, `client_name`, `client_version`) and the
 W3C trace ids (`trace_id`, `parent_id`). The timer starts **before token
 resolution**, so a not-connected call is recorded too — it cost the caller a round trip. A
 handler returning `isError` counts as an error alongside a throw, or the
@@ -1021,6 +1021,16 @@ the 2026-07-28 revision deprecates it (SEP-2577), and a record holds nothing
 the caller does not already know (#72). A request that carries the
 `io.modelcontextprotocol/logLevel` envelope key gets its normal response and
 no `notifications/message`.
+
+**Reads and clients (#607).** `recordSurfaceRead` writes one `mcp_read` line for
+each served `skills/get`, `prompts/get` and `resources/read`, after the answer is
+built, so a refused read writes none. The whole of it is guarded: a logging fault
+never fails the read. `name` is always the server's own text (a skill URI from
+the catalog, a prompt or app name, or the fixed `route-export`), and a prompt's
+arguments are never passed to it. `requestClient` in `server.ts` is the one
+reader of the envelope for both lines. `recordToolCall` and `recordSurfaceRead`
+also count per client for the authed half of `/health` (`clientStats`): 20 names
+at most, then `other`, because the client controls the name.
 
 ### Rejected requests
 

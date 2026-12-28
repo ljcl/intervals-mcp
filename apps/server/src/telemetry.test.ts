@@ -4,8 +4,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { intervalsApi } from "./fetchClient";
 import {
+  clientStats,
   parseTraceparent,
   recordRejectedRequest,
+  recordSurfaceRead,
   recordToolCall,
   resetToolCallStats,
   toolCallStats,
@@ -422,6 +424,105 @@ describe("toolCallStats", () => {
     expect(toolCallStats()).toEqual({});
     recordToolCall({ tool: "get-best-efforts", duration_ms: 1, outcome: "ok" });
     expect(Object.keys(toolCallStats())).toEqual(["get-best-efforts"]);
+  });
+});
+
+describe("era, extensions and per-client counts (#607)", () => {
+  const call = (extra: object = {}) =>
+    recordToolCall({
+      tool: "get-activity",
+      duration_ms: 1,
+      outcome: "ok",
+      ...extra,
+    });
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    resetToolCallStats();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("logs the era and the bounded extension names", () => {
+    const line = call({
+      era: "legacy",
+      client_extensions: [
+        "io.modelcontextprotocol/ui",
+        "bad\u202Ename",
+        " ",
+        ...Array.from({ length: 20 }, () => "x".repeat(200)),
+      ],
+    });
+    expect(line.era).toBe("legacy");
+    expect(line.client_extensions).toHaveLength(7);
+    expect(line.client_extensions?.slice(0, 2)).toEqual([
+      "io.modelcontextprotocol/ui",
+      "badname",
+    ]);
+    expect(line.client_extensions?.[2]).toHaveLength(64);
+    expect(call()).not.toHaveProperty("client_extensions");
+  });
+
+  it("writes one line for a read and counts it for the client", () => {
+    call({ client_name: "claude-ai" });
+    recordSurfaceRead({
+      method: "skills/get",
+      name: "skill://run-analysis/SKILL.md",
+      era: "modern",
+      client_name: "claude-ai",
+      client_version: "2",
+    });
+    recordSurfaceRead({
+      method: "resources/read",
+      name: "app",
+      era: "legacy",
+    });
+
+    expect(
+      JSON.parse(String(vi.mocked(console.error).mock.calls[1]![0])),
+    ).toEqual({
+      event: "mcp_read",
+      ts: expect.any(String),
+      method: "skills/get",
+      name: "skill://run-analysis/SKILL.md",
+      era: "modern",
+      client_name: "claude-ai",
+      client_version: "2",
+    });
+    expect(clientStats()).toEqual({
+      "claude-ai": expect.objectContaining({
+        tool_calls: 1,
+        skill_reads: 1,
+        legacy_requests: 0,
+      }),
+      unnamed: expect.objectContaining({
+        resource_reads: 1,
+        legacy_requests: 1,
+      }),
+    });
+  });
+
+  it("shares one key between the clients past the first 20", () => {
+    for (let i = 0; i < 30; i++) call({ client_name: `client-${i}` });
+    call({ client_name: "client-3" });
+    const stats = clientStats();
+    expect(Object.keys(stats)).toHaveLength(21);
+    expect(stats.other?.tool_calls).toBe(10);
+    expect(stats["client-3"]?.tool_calls).toBe(2);
+  });
+
+  it("never fails the read when the log fails", () => {
+    vi.mocked(console.error).mockImplementation(() => {
+      throw new Error("stderr closed");
+    });
+    expect(() =>
+      recordSurfaceRead({
+        method: "prompts/get",
+        name: "recap",
+        era: "modern",
+      }),
+    ).not.toThrow();
   });
 });
 

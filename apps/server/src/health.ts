@@ -11,7 +11,7 @@ import {
   type UpstreamHealth,
 } from "./fetchClient";
 import { authTokenConfigured, requestHasValidSecret } from "./mcpAuth";
-import { toolCallStats } from "./telemetry";
+import { clientStats, toolCallStats } from "./telemetry";
 import { SERVER_COMMIT, SERVER_VERSION } from "./version";
 
 /** One upstream's last success and failure, as /health shows them. */
@@ -89,5 +89,7 @@ export function handleHealth(req: Request): Response {
     // used, how slow they are, and how often they fail. Behind the same secret
     // as the rate-limit detail, since it describes the athlete's usage.
     tools: toolCallStats(),
+    // Which hosts call this server, and what each one uses (#607).
+    clients: clientStats(),
   });
 }

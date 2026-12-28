@@ -20,9 +20,10 @@ for the write tools. The full per-tool schemas are in [tools.md](tools.md).
 
 - **Reading intervals.icu data** (skill `reading-intervals-data`): Use for the basics behind any answer from this intervals.icu server. Covers finding an activity id, the input names, which unit a number is in, which view tool opens a chart and how to change a chart that is open, why a chart has gaps, and why a change made on intervals.icu does not show here yet.
 - **Analysing a run** (skill `run-analysis`): Use to analyse one activity or to compare two. Covers the run summary, laps, splits, hills, intervals, aerobic decoupling, running dynamics, time in zones, raw streams, weather and times on a saved corridor, which tool to call first and which analysis fits which session, and how to read moving time, zone bounds, other sports and similar sessions.
-- **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about whether to run hard today, a morning brief, today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
+- **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about whether to run hard today, a morning brief, today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the briefing before a workout, the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
 - **Planning and changing routes** (skill `route-planning`): Use to plan where the athlete should run, or to build, change, save, map or export a route. Covers route suggestions from past runs and generated routes, stitched routes, amending a stored route by version, saved running corridors, route maps and GPX or GeoJSON files.
-- **Changing the athlete's intervals.icu data** (skill `activity-writes`): Use before you change the athlete's intervals.icu data with log-activity, update-activity, update-wellness or update-gear. Covers adding a run the watch missed, renaming or annotating a run, setting its gear, RPE or feel, marking it as a race, tagging it, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
+- **Changing the athlete's intervals.icu data** (skill `activity-writes`): Use before you change the athlete's intervals.icu data with log-activity, update-activity, update-wellness or update-gear. Covers adding a run the watch missed, renaming or annotating a run, setting its gear, RPE or feel, marking it as a race, tagging it, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Has the after-run check-in, which logs effort, feel and soreness with one yes. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
+- **Scheduled messages** (skill `scheduled-messages`): Use when the athlete wants a message about their training without asking for it each time, such as "send me a short note each morning about today's run", "debrief my run every evening" or "review my week on Sunday night". Holds three tested task texts (morning brief, after-run debrief, Sunday review) and how to set up the scheduled task so that it only reads.
 
 ## Reading intervals.icu data
 
@@ -545,6 +546,26 @@ For the weather of a finished run, use `get-running-summary`.
 
 ### Workflows
 
+#### Briefing before a workout
+
+1. `get-daily-brief` for today's session with its steps, recovery, form and the
+   best time to run. For a later day, `get-planned-workouts` and
+   `get-run-conditions` for that day too.
+2. Only for a session with reps: `list-activities` for the last session with the
+   same reps, then `get-interval-analysis` on it for the paces that were run.
+
+- Keep it to a few sentences: the session, its targets, how the athlete comes
+  into it, one caution and one cue. For example: "6 x 1 km at threshold, 2
+  minutes easy between. Form is a little low, so start the first rep at the slow
+  end."
+- With no session planned, say so and do not invent one.
+- When a target is only in the text of the workout, quote it.
+- Name recovery that has not synced as missing. Leave out weather with no
+  forecast.
+- Suggest a route only when asked: route planning uses a daily quota.
+
+The `workout-briefing` prompt runs this sequence.
+
 #### Weekly review
 
 1. `get-training-load` for volume, trend, warnings, the weekly
@@ -553,7 +574,10 @@ For the weather of a finished run, use `get-running-summary`.
 3. `get-running-summary` on those runs (and `compare-activities` for two
    comparable runs).
 4. `list-gear` with `usageDays` for the same days: which shoes did the work.
-5. `view-cadence-trends` to explore cadence patterns.
+5. `get-planned-workouts` from the start of the review (at most 42 days in one
+   call) to 7 days after today: planned against done, and next week's sessions.
+   The focus points must fit those sessions.
+6. `view-cadence-trends` to explore cadence patterns.
 
 The `weekly-review` prompt runs this sequence.
 
@@ -888,6 +912,31 @@ after `log-activity`, tell the athlete
 what the data shows now, and write again only if the change is not there. A
 logged run can take a minute to show in `list-activities`, so check twice.
 
+### After-run check-in
+
+"That was a 7 out of 10, felt strong, legs a bit sore" is two writes on one yes.
+
+1. `list-activities` with `type: "runs"` and `limit: 1` for the newest run. **If
+   it is not from today, never put the effort on it** unless the athlete named
+   that run. Say that today's run has not synced, and log only the day's scores.
+2. `get-activity` for the RPE and feel it has now, and `get-wellness` for that
+   day's scores and comments. `get-running-summary` has no RPE or feel.
+3. Turn the words into values with
+   Wellness scores (below), which also has RPE and
+   feel. Leave out what was not said. Ask at most one question, and only when a
+   word fits two values.
+4. Read everything back in one sentence: the run's name and day, each value, and
+   each value that it replaces. For example: "Tuesday's Easy Run: effort 7, feel
+   strong, soreness 2, which replaces soreness 1. Log it?"
+5. On one yes, call `update-activity` (`rpe`, `feel`) and `update-wellness`
+   (scores, and a niggle in `comments` with `commentsMode: "append"`). Skip a
+   write that has nothing in it.
+
+If one write fails or cannot be confirmed, say which one landed, and follow the
+rule above before you send anything again.
+
+The `after-run-check-in` prompt runs this sequence.
+
 ### log-activity
 
 - **Look first.** Check `list-activities` for that day. If the run is there,
@@ -1009,7 +1058,145 @@ Every score is an integer from 1 to 4. On every scale, 1 is the best state.
 When a word fits two scores, ask; do not guess. Show the scores and any
 comment text before you send them.
 
+#### Effort and feel of a run, for update-activity
+
+These two are on other scales, and `feel` runs the other way from `rpe`: a low
+number is good.
+
+| The athlete says | `rpe`, 1 (easiest) to 10 (hardest) |
+| --- | --- |
+| "7 out of 10" | 7: always use a number they give |
+| "very easy", "a jog" | 2 |
+| "easy", "comfortable" | 3 |
+| "steady", "moderate" | 5 |
+| "hard" | 7 or 8: ask which |
+| "all out", "nothing left" | 10 |
+
+| The athlete says | `feel`, 1 (strongest) to 5 (weakest) |
+| --- | --- |
+| "strong", "great" | 1 |
+| "good" | 2 |
+| "OK", "normal" | 3 |
+| "flat", "heavy" | 4 |
+| "awful", "nothing there" | 5 |
+
+How hard a run was and how the athlete felt are two facts. A hard race can feel
+strong. Do not work one out from the other.
+
 #### After logging
 
 `search-wellness-comments` with `episodes: true` shows when a niggle started
 and the training before it. It finds only the days that were logged.
+
+## Scheduled messages
+
+A scheduled task starts fresh each time. It has none of this conversation, it
+may not load this skill, and nobody is there to answer a question or to approve
+a tool. So everything it needs goes in its own text.
+
+### Set one up
+
+1. Ask which message, at what time, and in which time zone. Offer the three
+   below. Do not create one that the athlete did not ask for.
+2. Copy the task text whole. Replace each `<...>` with the athlete's own value.
+   Keep the rules at the end of the text.
+3. **Turn this server's write tools off first**, in the conversation that
+   creates the task: a scheduled task cannot use a tool that is turned off
+   there. The write tools are `log-activity`, `update-activity`,
+   `update-wellness`, `update-gear` and `manage-corridors`. You cannot turn a
+   tool off yourself: ask the athlete to do it in the connector's tool settings.
+4. Ask the athlete to check that the read tools the text names are not set to
+   always ask. A tool that waits for an approval stops the message.
+5. Show the athlete the final text and the time, and create the task after a
+   yes. Then suggest one run now, to see the message.
+
+Pick a time when the data is there. HRV and sleep come after the watch has
+synced in the morning, and a run comes some minutes after it ends.
+
+### Morning brief
+
+```text
+Write my short training note for this morning. Nobody is here to answer you.
+
+Use my intervals.icu connector (Intervals Extra). Call get-daily-brief once,
+with no inputs. Call nothing else.
+
+Write at most 80 words, in plain sentences, with no table:
+1. Today's session and its target. If sessions_today is empty, say that no
+   workout is on the calendar. If it is null, say that the plan could not be
+   read.
+2. How recovered I am: HRV, resting heart rate and sleep against my usual range.
+   If recovery.synced_today is false, say that last night has not synced yet.
+   Do not give an older day's values as last night's.
+3. Form, in a few words, and one caution if the brief has one.
+
+End with one thing that I can reply to later, such as how my legs feel.
+
+Rules: only read. Never call a tool that logs, updates, creates or deletes
+anything, and never call a tool whose name starts with view-. Use only numbers
+that the tool returned. If the tool fails, say so in one sentence and stop.
+```
+
+### After-run debrief
+
+```text
+Write a short debrief of today's run. Nobody is here to answer you. My time
+zone is <time zone, for example Europe/London>.
+
+Use my intervals.icu connector (Intervals Extra). Call get-running-summary with
+id "latest". Look at the run's date. If it is not today in my time zone, write
+only "No new run today." and stop.
+
+If it is today's run, call at most one more tool, with the activity id from the
+summary:
+- a session with reps: get-interval-analysis
+- any other run: get-split-analysis
+
+Write at most 100 words, in plain sentences, with no table:
+1. The verdict in one sentence, against the planned workout when the summary
+   has one. With no planned workout, do not guess what the run was for.
+2. At most three numbers behind it.
+3. One thing to carry into the next run.
+
+End by asking how hard it felt from 1 to 10, so that I can reply later.
+
+Rules: only read. Never call a tool that logs, updates, creates or deletes
+anything, and never call a tool whose name starts with view-. Use only numbers
+that the tools returned. If a tool fails, say so in one sentence and stop.
+```
+
+### Sunday review
+
+```text
+Write my training review for the week that ends today, Sunday. Nobody is here
+to answer you. My time zone is <time zone, for example Europe/London>.
+
+Use my intervals.icu connector (Intervals Extra). Make these calls and no
+others:
+1. get-training-load with days 35: this week's distance against the weeks
+   before it, the long run, the easy, moderate and hard split, and the warnings.
+2. get-planned-workouts with oldest set to this week's Monday and newest set to
+   next Sunday: what was planned and done, and next week's sessions.
+
+Write at most 150 words, in plain sentences, with no table:
+1. The week in one sentence, then distance, long run and the split.
+2. Planned against done. Call a session that is not paired with a run "not
+   done", never "missed" or "failed": it can have been moved.
+3. Any warning that the tools gave. A volume spike is a sharp rise, not an
+   injury.
+4. One focus for next week that fits the sessions on the calendar. If the
+   calendar stops before next Sunday, name its last planned day. Do not call
+   the days after it rest.
+
+End with one thing that I can reply to later.
+
+Rules: only read. Never call a tool that logs, updates, creates or deletes
+anything, and never call a tool whose name starts with view-. Use only numbers
+that the tools returned. If a tool fails, say what is missing and give the rest.
+```
+
+### When the athlete replies
+
+A reply is a normal conversation: the write tools can be used again, with the
+exact change shown and a yes first. For how a run felt, follow the after-run
+check-in in the activity-writes skill.

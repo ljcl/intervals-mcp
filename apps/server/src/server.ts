@@ -42,6 +42,7 @@ import {
 import { CALENDAR_UNREAD_NOTE, calendarPlanEndNote } from "./calendarPlan";
 import { type CallFailure, type CallScope, runInCallScope } from "./callScope";
 import {
+  clientExtensionNames,
   clientSupportsFormElicitation,
   clientSupportsMcpApps,
   MCP_APP_MIME_TYPE,
@@ -122,6 +123,9 @@ import { SECTION_COLOUR_NAMES } from "./staticMap";
 import {
   ERROR_RESULT_CLASS,
   parseTraceparent,
+  type ReadMethod,
+  type RequestEra,
+  recordSurfaceRead,
   recordToolCall,
   type ToolOutcome,
   type TraceIds,
@@ -2579,6 +2583,10 @@ export interface DispatchOptions {
      * can ask the host to confirm a replace that drops text.
      */
     elicitation?: boolean;
+    /** The protocol era the request came in on. */
+    era?: RequestEra;
+    /** The names of the extensions the client declared. */
+    extensions?: readonly string[];
     /** `clientInfo.name`, when the client sent one. */
     name?: string;
     /** `clientInfo.version`, when the client sent one. */
@@ -2662,9 +2670,11 @@ async function runToolCall(
         error_class: failure?.error_class,
         http_status: failure?.http_status,
         upstream_requests: scope.upstreamRequests ?? 0,
+        era: client?.era,
         client_apps: context.clientRendersApps,
         client_elicitation: context.clientElicitation,
-        // recordToolCall bounds both before they reach the log.
+        // recordToolCall bounds the client's own text before it is logged.
+        client_extensions: client?.extensions,
         client_name: client?.name,
         client_version: client?.version,
         trace_id: trace?.trace_id,
@@ -2831,6 +2841,27 @@ async function runToolCall(
  */
 const STATIC_SURFACE_TTL_MS = 5 * 60 * 1000;
 
+/** What a request's envelope says about its client. A 2025-era one has none. */
+function requestClient(
+  rawEnvelope: unknown,
+  era: RequestEra,
+): NonNullable<DispatchOptions["client"]> & { era: RequestEra } {
+  // The shipped envelope type is `{}`, so the reserved keys are read by name.
+  const envelope = rawEnvelope as Record<string, unknown> | undefined;
+  const capabilities = envelope?.[CLIENT_CAPABILITIES_META_KEY];
+  const info = envelope?.[CLIENT_INFO_META_KEY] as
+    | { name?: unknown; version?: unknown }
+    | undefined;
+  return {
+    era,
+    rendersApps: clientSupportsMcpApps(capabilities),
+    elicitation: clientSupportsFormElicitation(capabilities),
+    extensions: clientExtensionNames(capabilities),
+    name: typeof info?.name === "string" ? info.name : undefined,
+    version: typeof info?.version === "string" ? info.version : undefined,
+  };
+}
+
 /**
  * The server for one request. `era` is the SDK's name for the request's
  * protocol era: `legacy` for a 2025-era request, which the endpoint serves
@@ -2841,9 +2872,19 @@ const STATIC_SURFACE_TTL_MS = 5 * 60 * 1000;
 export function createServer({
   era = "modern",
 }: {
-  era?: "legacy" | "modern";
+  era?: RequestEra;
 } = {}): Server {
   const legacy = era === "legacy";
+  const noteRead = (method: ReadMethod, name: string, envelope: unknown) => {
+    const client = requestClient(envelope, era);
+    recordSurfaceRead({
+      method,
+      name,
+      era,
+      client_name: client.name,
+      client_version: client.version,
+    });
+  };
   const server = new Server(SERVER_INFO, {
     // Built here rather than as a constant: the text names the configured
     // time zone, which is read at serve time like every other tool's.
@@ -2873,10 +2914,11 @@ export function createServer({
   // Skills over MCP (#527) need the 2026-07-28 revision, so a 2025-era
   // request gets neither the extension nor its methods.
   if (!legacy) {
-    registerSkills(server, {
-      ttlMs: STATIC_SURFACE_TTL_MS,
-      cacheScope: "private",
-    });
+    registerSkills(
+      server,
+      { ttlMs: STATIC_SURFACE_TTL_MS, cacheScope: "private" },
+      (uri, envelope) => noteRead("skills/get", uri, envelope),
+    );
   }
 
   // The SDK's result types spell out every reserved `_meta` envelope key,
@@ -2893,9 +2935,12 @@ export function createServer({
     prompts: listPrompts(),
   }));
 
-  server.setRequestHandler("prompts/get", async (request) =>
-    getPrompt(request.params.name, request.params.arguments),
-  );
+  server.setRequestHandler("prompts/get", async (request, ctx) => {
+    const { name, arguments: args } = request.params;
+    const prompt = getPrompt(name, args);
+    noteRead("prompts/get", name, ctx.mcpReq.envelope);
+    return prompt;
+  });
 
   server.setRequestHandler("completion/complete", async (request) => {
     const { ref, argument } = request.params;
@@ -2908,11 +2953,6 @@ export function createServer({
 
   server.setRequestHandler("tools/call", async (request, ctx) => {
     const { name, arguments: args } = request.params;
-    // The shipped envelope type is `{}`, so the reserved keys are read by name.
-    const envelope = ctx.mcpReq.envelope as Record<string, unknown> | undefined;
-    const clientInfo = envelope?.[CLIENT_INFO_META_KEY] as
-      | { name?: unknown; version?: unknown }
-      | undefined;
     const result = await dispatchToolCall(name, args, {
       signal: ctx.mcpReq.signal,
       readOnly: legacy,
@@ -2923,20 +2963,7 @@ export function createServer({
         ctx.mcpReq._meta?.progressToken,
         (notification) => ctx.mcpReq.notify(notification),
       ),
-      client: {
-        rendersApps: clientSupportsMcpApps(
-          envelope?.[CLIENT_CAPABILITIES_META_KEY],
-        ),
-        elicitation: clientSupportsFormElicitation(
-          envelope?.[CLIENT_CAPABILITIES_META_KEY],
-        ),
-        name:
-          typeof clientInfo?.name === "string" ? clientInfo.name : undefined,
-        version:
-          typeof clientInfo?.version === "string"
-            ? clientInfo.version
-            : undefined,
-      },
+      client: requestClient(ctx.mcpReq.envelope, era),
       trace: parseTraceparent(
         (ctx.mcpReq._meta as Record<string, unknown> | undefined)?.[
           TRACEPARENT_META_KEY
@@ -2976,15 +3003,20 @@ export function createServer({
     })) as unknown as ListResourcesResult["resources"],
   }));
 
-  server.setRequestHandler("resources/read", async (request) => {
+  server.setRequestHandler("resources/read", async (request, ctx) => {
     const { uri } = request.params;
+    const noteServed = (name: string) =>
+      noteRead("resources/read", name, ctx.mcpReq.envelope);
     const skillFile = await readSkillFile(uri, legacy);
     if (skillFile) {
+      noteServed(skillFile.uri);
       return { contents: [skillFile] } as unknown as ReadResourceResult;
     }
     if (isRouteExportUri(uri)) {
       const file = await readRouteExport(uri, getIntervalsApiKey());
       if (!file) throw new ResourceNotFoundError(uri);
+      // Not the uri, which holds the route's id.
+      noteServed("route-export");
       return { contents: [file] } as unknown as ReadResourceResult;
     }
     const resource = APP_RESOURCES.find((r) => r.uri === uri);
@@ -2994,6 +3026,7 @@ export function createServer({
       throw new ResourceNotFoundError(uri);
     }
     const html = await fs.readFile(resource.htmlPath, "utf-8");
+    noteServed(resource.name);
     return {
       contents: [
         {

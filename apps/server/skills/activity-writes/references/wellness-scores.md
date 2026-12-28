@@ -26,6 +26,31 @@ Every score is an integer from 1 to 4. On every scale, 1 is the best state.
 When a word fits two scores, ask; do not guess. Show the scores and any
 comment text before you send them.
 
+## Effort and feel of a run, for update-activity
+
+These two are on other scales, and `feel` runs the other way from `rpe`: a low
+number is good.
+
+| The athlete says | `rpe`, 1 (easiest) to 10 (hardest) |
+| --- | --- |
+| "7 out of 10" | 7: always use a number they give |
+| "very easy", "a jog" | 2 |
+| "easy", "comfortable" | 3 |
+| "steady", "moderate" | 5 |
+| "hard" | 7 or 8: ask which |
+| "all out", "nothing left" | 10 |
+
+| The athlete says | `feel`, 1 (strongest) to 5 (weakest) |
+| --- | --- |
+| "strong", "great" | 1 |
+| "good" | 2 |
+| "OK", "normal" | 3 |
+| "flat", "heavy" | 4 |
+| "awful", "nothing there" | 5 |
+
+How hard a run was and how the athlete felt are two facts. A hard race can feel
+strong. Do not work one out from the other.
+
 ## After logging
 
 `search-wellness-comments` with `episodes: true` shows when a niggle started

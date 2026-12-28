@@ -49,6 +49,18 @@ export function clientSupportsFormElicitation(capabilities: unknown): boolean {
   return modes.form !== undefined || modes.url === undefined;
 }
 
+/** The names of the extensions the client declared, as sent. */
+export function clientExtensionNames(capabilities: unknown): string[] {
+  const extensions = (
+    capabilities as { extensions?: unknown } | null | undefined
+  )?.extensions;
+  return typeof extensions === "object" &&
+    extensions !== null &&
+    !Array.isArray(extensions)
+    ? Object.keys(extensions)
+    : [];
+}
+
 /**
  * The first line of every view-* text. A chart is claimed as shown only to
  * a client that advertised MCP Apps. Any other client gets a line that is

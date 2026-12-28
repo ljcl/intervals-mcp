@@ -28,6 +28,18 @@ export const ERROR_RESULT_CLASS = "ToolErrorResult";
 /** Longest `tool`, `client_name` or `client_version` the log line keeps. */
 const MAX_FIELD_CHARS = 64;
 
+/** Most extension names a line keeps. */
+const MAX_EXTENSIONS = 8;
+
+/** Most clients the `/health` counters name. The rest share {@link OTHER_CLIENT}. */
+const MAX_CLIENTS = 20;
+
+/** The counter key for a client past {@link MAX_CLIENTS}. */
+const OTHER_CLIENT = "other";
+
+/** The counter key for a client that sent no name, as a 2025-era one does. */
+const UNNAMED_CLIENT = "unnamed";
+
 /** Longest `reason` an `mcp_rejected` line keeps. */
 const MAX_REASON_CHARS = 200;
 
@@ -68,6 +80,23 @@ function boundedLogField(
     ? cleaned
     : `${chars.slice(0, max - 1).join("")}\u2026`;
 }
+
+/**
+ * The extension names a client declared, made safe for one log line: at most
+ * {@link MAX_EXTENSIONS}, each bounded like the other client strings.
+ */
+function boundedExtensions(names: readonly string[]): string[] {
+  return names
+    .slice(0, MAX_EXTENSIONS)
+    .map((name) => boundedLogField(name))
+    .filter((name) => name !== undefined);
+}
+
+/**
+ * The protocol era a request came in on: `legacy` is the 2025 path, which has
+ * no write tools and no skills.
+ */
+export type RequestEra = "modern" | "legacy";
 
 /** The W3C trace context ids a client sent. */
 export interface TraceIds {
@@ -121,6 +150,8 @@ export interface ToolCallRecord {
   /** intervals.icu quota as of the most recent response that carried it.
    * Null until intervals.icu sends rate-limit headers (it sends none). */
   rate_limit?: RateLimitSnapshot | null;
+  /** The protocol era the call came in on (#607). */
+  era?: RequestEra;
   /** Whether the request's client advertised MCP Apps (#77). */
   client_apps?: boolean;
   /**
@@ -128,6 +159,8 @@ export interface ToolCallRecord {
    * whether hosts could confirm a replace-mode write themselves.
    */
   client_elicitation?: boolean;
+  /** Names of the extensions the client declared. Bounded when logged. */
+  client_extensions?: readonly string[];
   /** clientInfo.name from the request envelope, when sent. Bounded when logged. */
   client_name?: string;
   /** clientInfo.version from the request envelope, when sent. Bounded when logged. */
@@ -136,6 +169,36 @@ export interface ToolCallRecord {
   trace_id?: string;
   /** The `traceparent`'s parent-id. */
   parent_id?: string;
+}
+
+/** The methods that hand a host something to read, one line for each served. */
+export type ReadMethod = "skills/get" | "prompts/get" | "resources/read";
+
+/**
+ * One served skill, prompt or resource read (#607): which hosts use them.
+ * Never the arguments of a prompt.
+ */
+export interface SurfaceReadRecord {
+  event: "mcp_read";
+  /** When the read was served, as an ISO timestamp. */
+  ts: string;
+  method: ReadMethod;
+  /** The skill file's URI, or the prompt's or app's name: always the server's own text. */
+  name: string;
+  era: RequestEra;
+  client_name?: string;
+  client_version?: string;
+}
+
+/** What one client did since the process started, as `/health` shows it. */
+export interface ClientCounters {
+  tool_calls: number;
+  skill_reads: number;
+  prompt_reads: number;
+  resource_reads: number;
+  /** How many of the above came in on the 2025 path. */
+  legacy_requests: number;
+  last_seen_at: string;
 }
 
 /** One refused /mcp request. */
@@ -183,6 +246,35 @@ export interface ToolCounters {
  */
 const counters = new Map<string, ToolCounters>();
 
+/**
+ * Per-client counters. The key is the client's own text, so it is bounded and
+ * only the first {@link MAX_CLIENTS} names get one.
+ */
+const clients = new Map<string, ClientCounters>();
+
+function countClient(
+  clientName: string | undefined,
+  field: "tool_calls" | "skill_reads" | "prompt_reads" | "resource_reads",
+  era: RequestEra | undefined,
+  ts: string,
+): void {
+  const name = clientName ?? UNNAMED_CLIENT;
+  const key =
+    clients.has(name) || clients.size < MAX_CLIENTS ? name : OTHER_CLIENT;
+  const stats = clients.get(key) ?? {
+    tool_calls: 0,
+    skill_reads: 0,
+    prompt_reads: 0,
+    resource_reads: 0,
+    legacy_requests: 0,
+    last_seen_at: "",
+  };
+  stats[field] += 1;
+  if (era === "legacy") stats.legacy_requests += 1;
+  stats.last_seen_at = ts;
+  clients.set(key, stats);
+}
+
 /** The quota as of the last intervals.icu response, or null if it cannot be
  * read. */
 function rateLimitSnapshot(): RateLimitSnapshot | null {
@@ -204,6 +296,7 @@ function buildLine(
 ): ToolCallRecord {
   const clientName = boundedLogField(record.client_name);
   const clientVersion = boundedLogField(record.client_version);
+  const extensions = boundedExtensions(record.client_extensions ?? []);
   return {
     event: "tool_call",
     ts,
@@ -216,12 +309,14 @@ function buildLine(
       : {}),
     upstream_requests: record.upstream_requests ?? 0,
     rate_limit: record.rate_limit ?? rateLimitSnapshot(),
+    ...(record.era ? { era: record.era } : {}),
     ...(record.client_apps !== undefined
       ? { client_apps: record.client_apps }
       : {}),
     ...(record.client_elicitation !== undefined
       ? { client_elicitation: record.client_elicitation }
       : {}),
+    ...(extensions.length > 0 ? { client_extensions: extensions } : {}),
     ...(clientName ? { client_name: clientName } : {}),
     ...(clientVersion ? { client_version: clientVersion } : {}),
     ...(record.trace_id ? { trace_id: record.trace_id } : {}),
@@ -274,8 +369,42 @@ export function recordToolCall(
       existing.upstream_requests + (record.upstream_requests ?? 0),
     last_called_at: ts,
   });
+  countClient(line.client_name, "tool_calls", record.era, ts);
 
   return line;
+}
+
+const READ_COUNTERS = {
+  "skills/get": "skill_reads",
+  "prompts/get": "prompt_reads",
+  "resources/read": "resource_reads",
+} as const satisfies Record<ReadMethod, keyof ClientCounters>;
+
+/**
+ * Emit one `mcp_read` line for a served skill, prompt or resource read, and
+ * count it for its client. It never fails the read it describes.
+ */
+export function recordSurfaceRead(
+  record: Omit<SurfaceReadRecord, "event" | "ts">,
+): void {
+  try {
+    const ts = new Date().toISOString();
+    const clientName = boundedLogField(record.client_name);
+    const clientVersion = boundedLogField(record.client_version);
+    countClient(clientName, READ_COUNTERS[record.method], record.era, ts);
+    const line: SurfaceReadRecord = {
+      event: "mcp_read",
+      ts,
+      method: record.method,
+      name: record.name,
+      era: record.era,
+      ...(clientName ? { client_name: clientName } : {}),
+      ...(clientVersion ? { client_version: clientVersion } : {}),
+    };
+    console.error(JSON.stringify(line));
+  } catch {
+    // The read is worth more than its log line.
+  }
 }
 
 /**
@@ -350,7 +479,17 @@ export function toolCallStats(): Record<
   return Object.fromEntries(entries);
 }
 
+/** Snapshot of the per-client counters, last seen first, for `/health`. */
+export function clientStats(): Record<string, ClientCounters> {
+  return Object.fromEntries(
+    [...clients.entries()]
+      .sort((a, b) => b[1].last_seen_at.localeCompare(a[1].last_seen_at))
+      .map(([name, stats]) => [name, { ...stats }]),
+  );
+}
+
 /** Test seam: forget every counter. */
 export function resetToolCallStats(): void {
   counters.clear();
+  clients.clear();
 }

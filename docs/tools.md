@@ -2586,7 +2586,9 @@ Reusable multi-step workflows a host can offer as slash commands or starters.
 
 | Prompt | Arguments | What it does |
 | ------ | --------- | ------------ |
-| `weekly-review` | `weeks` (optional, 1-52, default 4) | Reviews recent training (load trend, key workouts across the whole window, shoe use, cadence patterns), ending with focus points for next week |
+| `weekly-review` | `weeks` (optional, 1-52, default 4) | Reviews recent training (load trend, key workouts across the whole window, shoe use, planned against done over at most the last 4 weeks, cadence patterns), ending with focus points that fit the next 7 days' sessions |
+| `workout-briefing` | `date` (optional, today to 13 days ahead, default today) | Before a run: the planned session with its targets, recovery, form, the last session with the same reps, one caution and one cue. Reads only |
+| `after-run-check-in` | `said` (optional, how it felt in the athlete's words) | Finds the newest run, turns the words into RPE, feel and wellness scores, reads them back in one sentence and makes both writes on one yes. Never writes to a run that is not from today unless the athlete names it |
 | `annotate-last-run` | `id` (optional, defaults to the newest Run, TrailRun or VirtualRun; `activity_id` still accepted) | Analyses a run and appends a short coaching note to its activity description. Confirms before writing |
 | `race-readiness` | `raceDate` (required, after today, at most 180 days ahead), `distance` (optional), `targetTsb` (optional, default 10) | Race-day form, the taper that lands on it and the form the calendar plan reaches, predicted time, last 7 days of recovery, recent load; ends with a ready / nearly / not-yet verdict |
 | `run-debrief` | `id` (optional, defaults to the newest run) | The run summary with its plan, then the one analysis that fits the session (intervals with `findSimilar`, splits, hills or aerobic), plus that day's wellness (and the day before, with food and fluid, for a long run or a late fade) |
@@ -2594,8 +2596,9 @@ Reusable multi-step workflows a host can offer as slash commands or starters.
 | `injury-check` | none | Volume-spike warnings, the 4-week HRV and resting-HR trend, form flags, 56 days of shoe use (the athlete's gear reminders first) and, for a sore spot, its earlier episodes; ends with a risk read and what to change, not a diagnosis |
 
 In Claude Desktop and Claude Code these appear in the prompt picker once the
-server is connected. `annotate-last-run` uses a write tool (`update-activity`),
-so a client needs to grant it before the prompt can write the note.
+server is connected. `annotate-last-run` and `after-run-check-in` use write tools
+(`update-activity`, and `update-wellness` for the check-in), so a client needs to
+grant them before the prompt can write.
 
 A bad argument (`weeks: 100`, a past `raceDate`, an unknown distance) is
 rejected with Invalid Params (-32602) naming the fix, rather than rendering a
@@ -2618,9 +2621,10 @@ links to relatively.
 | ----- | ------------ | ----- |
 | `reading-intervals-data` | The basics behind any answer: activity ids, input names, units, which view tool opens a chart and how to change an open one, gaps in charts, pacing and cache delays | `SKILL.md`, `references/units.md`, `references/caching.md` |
 | `run-analysis` | One activity or two compared: which tool first, which analysis fits the session, moving time, zone bounds, other sports, weather, similar sessions, efforts on a saved corridor | `SKILL.md` |
-| `fitness-and-racing` | Fitness, fatigue and form, training load, totals, a recap of a month or a year, best efforts, race predictions, tapers, zones and thresholds, recovery, whether to run hard today, the best time to run from the forecast; the weekly review, race readiness and injury check; whole-body versus run-only | `SKILL.md` |
+| `fitness-and-racing` | Fitness, fatigue and form, training load, totals, a recap of a month or a year, best efforts, race predictions, tapers, zones and thresholds, recovery, whether to run hard today, the best time to run from the forecast; the briefing before a workout, the weekly review, race readiness and injury check; whole-body versus run-only | `SKILL.md` |
 | `route-planning` | Where to run, and building, changing, saving, mapping or exporting a route | `SKILL.md` |
-| `activity-writes` | Before `log-activity`, `update-activity`, `update-wellness` or `update-gear`: adding a missed run, confirming a change, keeping existing text, retrying after an ambiguous write | `SKILL.md`, `references/wellness-scores.md` |
+| `activity-writes` | Before `log-activity`, `update-activity`, `update-wellness` or `update-gear`: adding a missed run, the after-run check-in, confirming a change, keeping existing text, retrying after an ambiguous write | `SKILL.md`, `references/wellness-scores.md` |
+| `scheduled-messages` | A message without asking each time: three task texts (morning brief, after-run debrief, Sunday review) that work with no skill loaded, and how to set the task up so that it only reads | `SKILL.md` |
 
 The skills are the one home of the long-form guide (#528).
 docs/Intervals_MCP_Server.md, for clients without skills, is generated from

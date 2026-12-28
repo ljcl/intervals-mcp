@@ -1,6 +1,6 @@
 ---
 name: activity-writes
-description: Use before you change the athlete's intervals.icu data with log-activity, update-activity, update-wellness or update-gear. Covers adding a run the watch missed, renaming or annotating a run, setting its gear, RPE or feel, marking it as a race, tagging it, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
+description: Use before you change the athlete's intervals.icu data with log-activity, update-activity, update-wellness or update-gear. Covers adding a run the watch missed, renaming or annotating a run, setting its gear, RPE or feel, marking it as a race, tagging it, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Has the after-run check-in, which logs effort, feel and soreness with one yes. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
 ---
 
 # Changing the athlete's intervals.icu data
@@ -58,6 +58,31 @@ Re-read with `get-activity`, `get-wellness`, `list-gear`, or `list-activities`
 after `log-activity`, tell the athlete
 what the data shows now, and write again only if the change is not there. A
 logged run can take a minute to show in `list-activities`, so check twice.
+
+## After-run check-in
+
+"That was a 7 out of 10, felt strong, legs a bit sore" is two writes on one yes.
+
+1. `list-activities` with `type: "runs"` and `limit: 1` for the newest run. **If
+   it is not from today, never put the effort on it** unless the athlete named
+   that run. Say that today's run has not synced, and log only the day's scores.
+2. `get-activity` for the RPE and feel it has now, and `get-wellness` for that
+   day's scores and comments. `get-running-summary` has no RPE or feel.
+3. Turn the words into values with
+   [Wellness scores](references/wellness-scores.md), which also has RPE and
+   feel. Leave out what was not said. Ask at most one question, and only when a
+   word fits two values.
+4. Read everything back in one sentence: the run's name and day, each value, and
+   each value that it replaces. For example: "Tuesday's Easy Run: effort 7, feel
+   strong, soreness 2, which replaces soreness 1. Log it?"
+5. On one yes, call `update-activity` (`rpe`, `feel`) and `update-wellness`
+   (scores, and a niggle in `comments` with `commentsMode: "append"`). Skip a
+   write that has nothing in it.
+
+If one write fails or cannot be confirmed, say which one landed, and follow the
+rule above before you send anything again.
+
+The `after-run-check-in` prompt runs this sequence.
 
 ## log-activity
 
