@@ -191,7 +191,7 @@ The `recap` prompt runs this sequence.
 - `get-fitness-trend` with `targetDate` and `targetTsb` for race-day form
   and the taper, plus `calendarPlan` for where form lands if the athlete
   follows the workouts planned on the intervals.icu calendar. The calendar
-  often stops before race day: see the rule under fitness and taper planning.
+  often stops before race day: add `plannedLoads` for the later days, see the rule under fitness and taper planning.
 - `get-race-prediction` for the time, with `course` when the athlete has the
   course as a stored route or a past run.
 - `get-wellness` for the last 7 days.
@@ -278,6 +278,15 @@ It leaves out some inputs, and says so:
   names that day: later days are assumed rest, not the plan. Give form on that
   day as where the plan leads. `tsb_positive_date` is then null unless the
   plan itself reaches it; the warning has the later date, which takes rest.
+- When the synced workouts stop before race day, pass `calendarPlan: true` and
+  `plannedLoads` for the days after the last one, race day included. Ask for the
+  rest of the plan, or read it from the app that holds it, such as RunFun. A
+  planned run has no load yet: estimate one from recent runs of the same kind
+  and length in `list-activities` (`training_load` for each km or hour, times
+  the planned length). Tell the athlete that those loads are your estimate, and
+  list them. `projection_parts` says which days have their load from the
+  calendar and which from `plannedLoads`, and `tsb_positive_source` says which part form turns
+  positive in.
 - `view-fitness-trend` shows the same thing as a chart, with a Whole body /
   Runs only toggle.
 

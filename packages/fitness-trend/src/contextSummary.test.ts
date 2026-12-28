@@ -4,6 +4,7 @@ import {
   mockEmptyCalendarData,
   mockFitnessTrendData,
   mockPastFitnessTrendData,
+  mockPlanThenLoadsData,
   mockPlanThenRestData,
   mockRestProjectionData,
   mockRunOnlyFitnessTrendData,
@@ -11,6 +12,19 @@ import {
 import { buildFitnessTrendContextSummary } from "./contextSummary";
 
 describe("buildFitnessTrendContextSummary", () => {
+  it("says which part of the projection form turns positive in (#618)", () => {
+    const summary = (source: "calendar" | "plannedLoads" | "rest") =>
+      buildFitnessTrendContextSummary({
+        ...mockPlanThenLoadsData,
+        tsbPositiveSource: source,
+      })!;
+    expect(summary("plannedLoads")).toContain(
+      "Calendar plan projection to 2026-07-03, at form -9, then the planned loads (an estimate) to 2026-07-12; form turns positive on 2026-07-07, in the planned loads part.",
+    );
+    expect(summary("calendar")).toContain("2026-07-07, in the calendar plan.");
+    expect(summary("rest")).toContain("by resting after the last planned load");
+  });
+
   it("states the window, today's values, and the plan", () => {
     const summary = buildFitnessTrendContextSummary(mockFitnessTrendData)!;
     const current = mockFitnessTrendData.current!;

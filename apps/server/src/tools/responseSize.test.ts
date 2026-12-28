@@ -31,8 +31,9 @@ import streamsMultilapFixture from "../__fixtures__/intervals/streams-multilap.j
 import wellnessFixture from "../__fixtures__/intervals/wellness.json";
 import { pathStreams } from "../__fixtures__/pathRun";
 import { routeSuggestionsFixture } from "../__fixtures__/routeSuggestions";
+import { getTimeZone } from "../config";
 import * as client from "../intervalsClient";
-import { addDays, daysBetween } from "../utils/localDate";
+import { addDays, daysBetween, todayLocal } from "../utils/localDate";
 import { RESPONSE_BUDGET_CHARS, responseSize } from "./_responseBudget";
 
 vi.mock("../intervalsClient", async (importOriginal) => {
@@ -478,6 +479,21 @@ const wellnessCut = (result: ToolResult) => {
 const longRunStreams = () =>
   vi.mocked(client.getActivityStreams).mockResolvedValue(LONG_RUN);
 
+/** The next 12 days are on the calendar; `wellnessIn` goes on after them with no load. */
+const calendarThenRest = () => {
+  const today = todayLocal(getTimeZone());
+  const last = addDays(today, 12);
+  vi.mocked(client.getWellness).mockImplementation(async (_key, range) =>
+    wellnessIn(range).map((w) =>
+      w.id > last ? { ...w, ctlLoad: 0, atlLoad: 0 } : w,
+    ),
+  );
+  vi.mocked(client.listPlannedWorkouts).mockImplementation(
+    async (_key, range) =>
+      plannedIn(range).filter((w) => w.start_date_local.slice(0, 10) <= last),
+  );
+};
+
 /** A 5 x 1 km session whose search finds 5 earlier sessions with the same reps. */
 const similarSessions = () => {
   vi.mocked(client.getActivity).mockImplementation(async (_key, id) => ({
@@ -735,6 +751,20 @@ const CASES: Record<string, SizeCase[]> = {
     {
       label: "365 days, 60-day projection",
       args: { days: 365, projectDays: 60 },
+    },
+    {
+      // Two parts, with entries on the calendar's days and past the end.
+      label: "365 days, the calendar and then 60 plannedLoads",
+      args: {
+        days: 365,
+        projectDays: 60,
+        calendarPlan: true,
+        plannedLoads: Array.from({ length: 60 }, (_, i) => ({
+          date: addDays(todayLocal(getTimeZone()), i + 10),
+          load: 87.5,
+        })),
+      },
+      setup: calendarThenRest,
     },
   ],
   "compare-activities": [

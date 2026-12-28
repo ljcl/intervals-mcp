@@ -62,6 +62,8 @@ export interface WellnessFitnessSeries {
    * with no row is left out. Empty when no future was asked for.
    */
   planned: FitnessTrendDay[];
+  /** Raw (unrounded) `ctl`/`atl` of each `planned` row by date, to project on from one. */
+  plannedSeeds: Map<string, { ctl: number; atl: number }>;
 }
 
 /**
@@ -115,10 +117,13 @@ export async function loadWellnessFitnessSeries(
   }
 
   const planned: FitnessTrendDay[] = [];
+  const plannedSeeds = new Map<string, { ctl: number; atl: number }>();
   for (let i = 1; i <= (options.futureDays ?? 0); i++) {
     const date = addDays(range.newest, i);
     const w = byDate.get(date);
-    if (w) planned.push(dayOf(date, w));
+    if (!w) continue;
+    planned.push(dayOf(date, w));
+    plannedSeeds.set(date, { ctl: w.ctl!, atl: w.atl! });
   }
 
   const lastDate = series[series.length - 1]?.date ?? null;
@@ -131,5 +136,6 @@ export async function loadWellnessFitnessSeries(
     gapDates,
     lookback,
     planned,
+    plannedSeeds,
   };
 }

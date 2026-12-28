@@ -1976,7 +1976,7 @@ per this athlete's intervals.icu settings. `projectDays` (default 0; 14 with
 given and this is omitted, the days out to its latest date, capped at 60) projects TSB forward assuming rest, or `plannedLoads`
 (`[{ date: YYYY-MM-DD, load }]`, dates after today; two entries on one date
 add up; unlisted dates in the projection count as rest; an entry on or before
-today, or beyond the projection, is ignored and named in a warning) projects
+today, or beyond the projection, is ignored and counted in a warning) projects
 with a specific plan instead. `calendarPlan: true` (whole-body, window
 ending today) projects from the workouts planned on the athlete's intervals.icu
 calendar: one wellness read extended to today plus `projectDays`, and its
@@ -1996,14 +1996,30 @@ a first workout more than 2 days away does not make it a plan. `tsb_positive_dat
 reaches TSB 0, and the warning and text give the later date as one that takes
 rest. Another warning names planned days with no load, which count as rest.
 If the calendar read fails, the projection stays and the last day with a load
-stands in, worded as less certain, and a warning always says so. It overrides `plannedLoads` (warning),
+stands in, worded as less certain, and a warning always says so. 
+
+With `calendarPlan` and `plannedLoads` together (#618), the projection follows
+the calendar up to its last planned day and `plannedLoads` after it, for the
+usual case that only the next weeks are synced. The calendar part is the same
+rows as without `plannedLoads`; the later part runs the recurrence from the
+unrounded values of the last row. `planned_loads_after` is that day (null when
+there is no hand-over), `projection_parts` gives the source of each day as date ranges (`calendar`,
+`plannedLoads`, or `rest` after the last entry), and `tsb_positive_source` says
+which part form turns positive in. An entry on a day that the calendar covers
+is ignored, and a warning names it; a load that the calendar holds after a gap
+of more than 14 days stays. With no synced workouts the result is the plain
+`plannedLoads` projection. A warning says that the later part reads each load as
+running load: an ATL-only load, such as strength, would raise fitness too much.
+Without `projectDays` it runs to the latest `plannedLoads` date, at most 60 days.
+
+`calendarPlan`
 is ignored with a warning under `runOnly` or a past `newest` (and then sets
 no 14-day default), makes no projection with an explicit `projectDays: 0`, and
 leaves a `targetDate` taper rest-based. When wellness has not synced, the gap
 warning says the calendar projection is intervals.icu's own rather than
-assuming rest for the unsynced days. The app pair takes `calendarPlan` too
-(`projectionSource`, `calendarPlanEnd` and `restPositiveDate` in its
-payload). The `race-readiness` prompt asks for it alongside the taper.
+assuming rest for the unsynced days. The app pair takes `calendarPlan` and
+`plannedLoads` too (`projectionSource`, `calendarPlanEnd`, `restPositiveDate`,
+`plannedLoadsAfter` and `tsbPositiveSource` in its payload). The `race-readiness` prompt asks for it alongside the taper.
 `tsb_positive_date` (only with a projection) is today when TSB is already ≥ 0
 today, and the text says "already positive today"; otherwise it is the first projected date TSB reaches 0 (on a calendar projection, only up to
 the last planned day), or null. `targetDate`/`targetTsb`

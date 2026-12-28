@@ -811,7 +811,9 @@ card's subtitle is `lookbackLabel` (`packages/data`): "Last 90 days", or
   own name (`projectionDayLabel`), a later planned day ends the rest
   (`restUntilDate`), and the narration and context summary the
   form on that day. The tile then says "Fresh if resting"
-  (`restPositiveDate`). `TaperPlanList.tsx` prints weeks under the
+  (`restPositiveDate`). With `plannedLoads` after the plan (#618) the second line
+  says "planned loads" (`loadsAfterDate`), each day's name comes from its
+  `loadSource`, and a fresh date in that part reads "Fresh on (est.)". `TaperPlanList.tsx` prints weeks under the
   chart, hides with the plan toggle.
 - One legend toggle **per band kind present** (`countBandKinds`): a window
   routinely carries fatigue and ramp bands at once and reads as one smear

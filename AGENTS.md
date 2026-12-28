@@ -94,7 +94,8 @@ breaking them has shipped bugs — do not work around them locally.
   payload; form as a percentage of fitness: `formPercent`, and the band
   limits for each `FormDisplay` in `trendBands`; the athlete's setting is
   read by `loadFormDisplay` in `formDisplay.ts`, kept for an hour). Where a
-  calendar projection's plan ends, and its warnings: `calendarPlan.ts`. A planned
+  calendar projection's plan ends, and its warnings: `calendarPlan.ts`. How far a
+  projection runs, and `plannedLoads` after the calendar plan: `plannedLoads.ts`. A planned
   workout's steps, their text and whether any has a target: `workoutSteps.ts`;
   planned against done, and a planned name that disagrees with its stored
   distance: `plannedWorkouts.ts`; planned steps against the laps that ran them:

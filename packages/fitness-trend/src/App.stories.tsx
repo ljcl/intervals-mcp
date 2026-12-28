@@ -14,6 +14,8 @@ import {
   mockFitnessTrendData,
   mockNoLoadData,
   mockPastFitnessTrendData,
+  mockPlannedLoadsData,
+  mockPlanThenLoadsData,
   mockPlanThenRestData,
   mockRestProjectionData,
   mockRunOnlyFitnessTrendData,
@@ -702,6 +704,63 @@ export const CalendarPlanEndsEarlyMobile = CalendarPlanEndsEarly.extend({
       </MobileCardShell>
     ),
   ],
+});
+
+/** The calendar plan ends on day 5; the athlete's own loads carry on (#618). */
+export const CalendarPlanThenPlannedLoads = meta.story({
+  args: {
+    app: null,
+    data: mockPlanThenLoadsData,
+    baseArgs: { ...mockBaseArgs, calendarPlan: true },
+    initialRunOnly: false,
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("button", {
+        name: "Toggle Calendar plan, then planned loads",
+      }),
+    ).toBeVisible();
+    await expect(canvas.getByText("Fresh on (est.)")).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.getByText("calendar plan")).toBeInTheDocument(),
+    );
+    await expect(canvas.getByText("planned loads")).toBeInTheDocument();
+    await expect(canvas.queryByText("rest")).toBeNull();
+  },
+});
+
+export const CalendarPlanThenPlannedLoadsMobile =
+  CalendarPlanThenPlannedLoads.extend({
+    args: { mode: "mobile" },
+    globals: {
+      viewport: { value: "claudeIosCard" },
+    },
+    parameters: { layout: "fullscreen" },
+    decorators: [
+      (StoryFn) => (
+        <MobileCardShell>
+          <StoryFn />
+        </MobileCardShell>
+      ),
+    ],
+  });
+
+/** The athlete's own loads only, with no calendar plan. */
+export const PlannedLoadsProjection = meta.story({
+  args: {
+    app: null,
+    data: mockPlannedLoadsData,
+    baseArgs: mockBaseArgs,
+    initialRunOnly: false,
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("button", { name: "Toggle Planned loads projection" }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(canvas.getByText("planned loads")).toBeInTheDocument(),
+    );
+  },
 });
 
 /** An empty calendar: the whole projection is rest, and the note says why. */

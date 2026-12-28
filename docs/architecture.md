@@ -707,6 +707,14 @@ plan's result, and the warning carries the later date. A failed calendar read
 degrades to the last day with a load (`certain: false`); a cancelled call
 still stops.
 
+**The athlete's loads after the calendar (#618).** `plannedLoads.ts` holds the
+rules for `plannedLoads`: how far the projection runs, the entries outside it,
+and `continueWithPlannedLoads`. That function keeps intervals.icu's rows up to
+the plan's end and runs `projectLoads` on from there. Its seed is the raw row
+(`plannedSeeds`), because the displayed rows are rounded to 0.1 and a rounded
+seed moves later days. `calendarPlanEnd` is then null, so no surface calls the
+later days rest; `plannedLoadsAfter` marks the hand-over.
+
 **Past windows (#80).** `get-training-load`, `get-fitness-trend` and their
 app pairs take an optional `newest`, and `days` counts back from it: a
 look-back that ends on a past date, which fits the naming scheme (Input

@@ -6,6 +6,8 @@ import {
   mockFitnessTrendData,
   mockNoLoadData,
   mockPastFitnessTrendData,
+  mockPlannedLoadsData,
+  mockPlanThenLoadsData,
   mockPlanThenRestData,
   mockRestProjectionData,
 } from "./__fixtures__/trend";
@@ -24,6 +26,7 @@ import {
   hasRecordedLoad,
   isPastWindow,
   isPlanned,
+  loadsAfterDate,
   planDays,
   projectionDayLabel,
   projectionLabel,
@@ -63,6 +66,20 @@ describe("buildBaseArgs", () => {
     expect(buildBaseArgs({ calendarPlan: false })).not.toHaveProperty(
       "calendarPlan",
     );
+  });
+
+  it("leaves the length out when plannedLoads say how far to go (#618)", () => {
+    const plannedLoads = [{ date: "2026-07-20", load: 40 }];
+    expect(buildBaseArgs({ calendarPlan: true, plannedLoads })).toEqual({
+      days: 90,
+      calendarPlan: true,
+      plannedLoads,
+    });
+    expect(buildBaseArgs({ projectDays: 7, plannedLoads }).projectDays).toBe(7);
+    expect(buildBaseArgs({ plannedLoads: [] })).toEqual({
+      days: 90,
+      projectDays: 14,
+    });
   });
 
   it("carries newest, so both scopes chart the same past window (#80)", () => {
@@ -172,6 +189,50 @@ describe("a calendar projection past the end of the plan (#579)", () => {
     expect(
       restAfterDate({
         ...mockPlanThenRestData,
+        taper: mockFitnessTrendData.taper,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("planned loads in the projection (#618)", () => {
+  it("names both parts, and each day's own part", () => {
+    expect(loadsAfterDate(mockPlanThenLoadsData)).toBe("2026-07-03");
+    expect(restAfterDate(mockPlanThenLoadsData)).toBeNull();
+    expect(projectionLabel(mockPlanThenLoadsData)).toBe(
+      "Calendar plan, then planned loads",
+    );
+    expect(projectionDayLabel(mockPlanThenLoadsData, "2026-07-03")).toBe(
+      "Calendar plan projection",
+    );
+    expect(projectionDayLabel(mockPlanThenLoadsData, "2026-07-04")).toBe(
+      "Planned loads projection",
+    );
+  });
+
+  it("names a projection of planned loads only, and the rest after them", () => {
+    expect(loadsAfterDate(mockPlannedLoadsData)).toBeNull();
+    expect(projectionLabel(mockPlannedLoadsData)).toBe(
+      "Planned loads projection",
+    );
+    expect(projectionDayLabel(mockPlannedLoadsData, "2026-07-12")).toBe(
+      "Rest projection",
+    );
+  });
+
+  it("marks a fresh date in the planned loads part as an estimate", () => {
+    const label = (data: typeof mockPlanThenLoadsData) =>
+      buildSummaryStats(data).at(-1)!.label;
+    expect(label(mockPlanThenLoadsData)).toBe("Fresh on (est.)");
+    expect(
+      label({ ...mockPlanThenLoadsData, tsbPositiveSource: "calendar" }),
+    ).toBe("Fresh on");
+  });
+
+  it("draws a taper instead when there is one", () => {
+    expect(
+      loadsAfterDate({
+        ...mockPlanThenLoadsData,
         taper: mockFitnessTrendData.taper,
       }),
     ).toBeNull();

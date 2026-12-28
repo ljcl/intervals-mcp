@@ -1143,7 +1143,24 @@ export const FitnessTrendOutputSchema = z.object({
   projection: z
     .array(FitnessTrendDaySchema)
     .describe(
-      "Projection past end_date: decay under planned loads (zero by default), or intervals.icu's own calendar plan when projection_source is set; empty if none",
+      "Projection past end_date: decay under planned loads (zero by default), or intervals.icu's own calendar plan when projection_source is set, up to planned_loads_after when that is set too; empty if none",
+    ),
+  projection_parts: z
+    .array(
+      z.object({
+        source: z.string(),
+        from: z.string(),
+        to: z.string(),
+      }),
+    )
+    .describe(
+      "Where each projected day's load is from, as date ranges in order: calendar (the intervals.icu plan), plannedLoads, or rest (no load known)",
+    ),
+  planned_loads_after: z
+    .string()
+    .nullable()
+    .describe(
+      "Last day of the calendar plan when plannedLoads carry on after it; else null",
     ),
   projection_source: z
     .string()
@@ -1155,7 +1172,13 @@ export const FitnessTrendOutputSchema = z.object({
     .string()
     .nullable()
     .describe(
-      "If projected: end_date when TSB is already ≥ 0 today, else the first projected date TSB reaches 0; null if it does not, or if it does only after the calendar plan ends",
+      "If projected: end_date when TSB is already ≥ 0 today, else the first projected date TSB reaches 0; null if it does not, or if it does only by resting after the calendar plan ends",
+    ),
+  tsb_positive_source: z
+    .string()
+    .nullable()
+    .describe(
+      "The part of the projection tsb_positive_date is in: calendar, plannedLoads or rest; null for today or no date",
     ),
   taper: TaperPlanSchema.nullable().describe(
     "Solved load taper to the requested target date, or null if none was requested",

@@ -48,7 +48,7 @@ import {
   viewHeader,
 } from "./clientCapabilities";
 import { getIntervalsApiKey, getTimeZone } from "./config";
-import { taperTargetDateError } from "./fitnessTrend";
+import { type PlannedLoad, taperTargetDateError } from "./fitnessTrend";
 import {
   type FitnessTrendAppData,
   mapFitnessTrendApp,
@@ -82,6 +82,11 @@ import {
   renderHeatmapPicture,
   renderRoutePicture,
 } from "./mapTiles";
+import {
+  DEFAULT_CALENDAR_PROJECT_DAYS,
+  type LoadSource,
+  resolveProjectDays,
+} from "./plannedLoads";
 import {
   createProgressReporter,
   NO_PROGRESS,
@@ -355,10 +360,11 @@ const fitnessTrendInput = z.object({
     .int()
     .min(0)
     .max(60)
-    .default(14)
+    .optional()
     .describe(
-      "Days to project past today, assuming rest or following the intervals.icu calendar plan with calendarPlan (default 14; the chart shows the taper instead when targetDate is set)",
+      "Days to project past today, assuming rest or following the intervals.icu calendar plan with calendarPlan (default 14, or with plannedLoads the days out to its latest date, at most 60; the chart shows the taper instead when targetDate is set)",
     ),
+  plannedLoads: getFitnessTrendTool.inputSchema.shape.plannedLoads,
   calendarPlan: getFitnessTrendTool.inputSchema.shape.calendarPlan,
   targetDate: dateInputSchema
     .optional()
@@ -944,7 +950,7 @@ function buildToolDefs(): ToolDef[] {
     title: "Fitness trend chart",
     description:
       "Open an interactive fitness/fatigue/form chart (the performance-management chart): fitness (CTL) and fatigue (ATL) over the lookback window with form (TSB) on its own axis, deep-fatigue, freshness, and steep-ramp periods shaded, and a dashed continuation past today. " +
-      "Pass targetDate to chart a solved taper landing on targetTsb on that day, week by week; omit it for a projection past today: rest, or intervals.icu's planned workouts with calendarPlan: true. " +
+      "Pass targetDate to chart a solved taper landing on targetTsb on that day, week by week; omit it for a projection past today: rest, intervals.icu's planned workouts with calendarPlan: true, your own plannedLoads, or the calendar and then plannedLoads. " +
       "Pass newest to chart a past block instead; it has no projection or taper. " +
       "Prefer this over the text-only get-fitness-trend when the user wants to see whether they are peaking or digging a hole.",
     inputSchema: toInputSchema(APP_TOOL_INPUT_SCHEMAS["view-fitness-trend"]!),
@@ -1655,7 +1661,8 @@ async function loadFitnessTrendAppData(
 ): Promise<FitnessTrendAppData> {
   const days = args.days as number;
   const runOnly = args.runOnly as boolean;
-  const projectDays = args.projectDays as number;
+  const plannedLoads = args.plannedLoads as PlannedLoad[] | undefined;
+  const projectDays = fitnessTrendProjectDays(args, end);
   const targetDate =
     typeof args.targetDate === "string" ? args.targetDate : undefined;
   const targetTsb = args.targetTsb as number;
@@ -1670,6 +1677,7 @@ async function loadFitnessTrendAppData(
       end,
       runOnly,
       projectDays,
+      plannedLoads,
       calendarPlan,
       taper: targetDate ? { targetDate, targetTsb } : undefined,
     },
@@ -1694,6 +1702,8 @@ async function loadFitnessTrendAppData(
       projectionSource: loaded.projectionSource,
       calendarPlanEnd: loaded.calendarPlanEnd,
       restPositiveDate: loaded.restPositiveDate,
+      plannedLoadsAfter: loaded.plannedLoadsAfter,
+      tsbPositiveSource: loaded.tsbPositiveSource,
       activitiesIncluded: loaded.activitiesIncluded,
       activitiesMissingLoad: loaded.activitiesMissingLoad,
       source: loaded.source,
@@ -1701,6 +1711,19 @@ async function loadFitnessTrendAppData(
       activityTypesIncluded: loaded.activityTypesIncluded,
       warnings: loaded.warnings,
     },
+  );
+}
+
+/** The card's `projectDays`: a fortnight, unless `plannedLoads` say how far. */
+function fitnessTrendProjectDays(
+  args: Record<string, unknown>,
+  end: WindowEnd,
+): number {
+  return resolveProjectDays(
+    args.projectDays as number | undefined,
+    args.plannedLoads as PlannedLoad[] | undefined,
+    end.endDate,
+    DEFAULT_CALENDAR_PROJECT_DAYS,
   );
 }
 
@@ -1782,16 +1805,23 @@ async function handleViewFitnessTrend(
       kind: "fitness trend chart",
       // runOnly carries over: never mix whole-body and run-only numbers.
       footer: "get-fitness-trend with the same arguments",
-      // The view's projectDays default (14) reaches the twin, whose own is 0,
-      // so the text projects as far as the chart does.
       twin: getFitnessTrendTool.name,
     },
-    args,
+    // The view's own default for projectDays reaches the twin, whose default
+    // is 0, so the text projects as far as the chart does.
+    { ...args, projectDays: fitnessTrendProjectDays(args, resolved.end) },
     token,
     progress,
     context,
   );
 }
+
+/** What form turning positive rests on, by the part of the projection it is in. */
+const FORM_TURNS: Record<LoadSource, string> = {
+  calendar: "Following the intervals.icu calendar plan",
+  plannedLoads: "Following the planned loads",
+  rest: "Resting from here",
+};
 
 /** The fitness-trend view's own text, when its twin fails. */
 function fitnessTrendViewLines(data: FitnessTrendAppData): string[] {
@@ -1824,7 +1854,7 @@ function fitnessTrendViewLines(data: FitnessTrendAppData): string[] {
     lines.push(`Form is already positive today (${data.tsbPositiveDate})`);
   } else if (data.tsbPositiveDate) {
     lines.push(
-      `${data.projectionSource ? "Following the intervals.icu calendar plan" : "Resting from here"}, form turns positive on ${data.tsbPositiveDate}`,
+      `${FORM_TURNS[data.tsbPositiveSource ?? "rest"]}, form turns positive on ${data.tsbPositiveDate}`,
     );
   }
   const lastProjected = data.projection.at(-1);
@@ -1835,6 +1865,10 @@ function fitnessTrendViewLines(data: FitnessTrendAppData): string[] {
         lastProjected.date,
         data.restPositiveDate ?? null,
       ),
+    );
+  } else if (!data.taper && data.plannedLoadsAfter && lastProjected) {
+    lines.push(
+      `Projection: the calendar plan to ${data.plannedLoadsAfter}, then plannedLoads to ${lastProjected.date}`,
     );
   } else if (!data.taper && data.warnings?.includes(CALENDAR_UNREAD_NOTE)) {
     lines.push(CALENDAR_UNREAD_NOTE);

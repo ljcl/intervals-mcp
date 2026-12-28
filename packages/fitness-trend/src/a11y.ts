@@ -4,6 +4,7 @@ import {
   finalRestAfter,
   isPastWindow,
   isPlanned,
+  loadsAfterDate,
   planDays,
   planEndDoubt,
   projectionLabel,
@@ -105,12 +106,15 @@ export function buildTrendA11y(
     const restUntil = restUntilDate(data);
     const finalRest = finalRestAfter(data);
     const planEnd = plan.find((day) => day.date === restAfter);
+    const loadsAfter = plan.find((day) => day.date === loadsAfterDate(data));
     parts.push(
-      planEnd
-        ? `A dashed ${plan.length}-day projection continues the curves to ${fullDate(landing.date)}: the calendar plan to ${fullDate(planEnd.date)}${planEndDoubt(data)}, at form ${formatSignedTsb(planEnd.tsb)}, then rest${restUntil ? ` until ${fullDate(restUntil)}` : ""}${finalRest ? ` and again after ${fullDate(finalRest)}` : ""}, reaching form ${formatSignedTsb(landing.tsb)}.`
-        : isPlanned(data)
-          ? `A dashed ${plan.length}-day taper plan continues the curves to ${fullDate(landing.date)}, landing on form ${formatSignedTsb(landing.tsb)}.`
-          : `A dashed ${plan.length}-day ${projectionLabel(data).toLowerCase()} continues the curves to ${fullDate(landing.date)}, reaching form ${formatSignedTsb(landing.tsb)}.`,
+      loadsAfter
+        ? `A dashed ${plan.length}-day projection continues the curves to ${fullDate(landing.date)}: the calendar plan to ${fullDate(loadsAfter.date)}, at form ${formatSignedTsb(loadsAfter.tsb)}, then the planned loads, reaching form ${formatSignedTsb(landing.tsb)}.`
+        : planEnd
+          ? `A dashed ${plan.length}-day projection continues the curves to ${fullDate(landing.date)}: the calendar plan to ${fullDate(planEnd.date)}${planEndDoubt(data)}, at form ${formatSignedTsb(planEnd.tsb)}, then rest${restUntil ? ` until ${fullDate(restUntil)}` : ""}${finalRest ? ` and again after ${fullDate(finalRest)}` : ""}, reaching form ${formatSignedTsb(landing.tsb)}.`
+          : isPlanned(data)
+            ? `A dashed ${plan.length}-day taper plan continues the curves to ${fullDate(landing.date)}, landing on form ${formatSignedTsb(landing.tsb)}.`
+            : `A dashed ${plan.length}-day ${projectionLabel(data).toLowerCase()} continues the curves to ${fullDate(landing.date)}, reaching form ${formatSignedTsb(landing.tsb)}.`,
     );
   }
 
