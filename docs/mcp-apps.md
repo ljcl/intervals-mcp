@@ -307,8 +307,9 @@ opens it with no question (#628;
 
 `GLOBAL_ENTRY_POINT` in `server.ts` holds the key. `view-training-load`,
 `view-fitness-trend` and `view-wellness` carry it, and an integration test names
-them. Do not add it to a tool that needs an argument: the host opens the card
-with none. `_meta` is inside `tool-surface.lock.json`, so a new mark costs the
+them. Do not add it to a tool that needs an argument: the athlete gives none, so
+`{}` must give a useful card. Claude can still choose a value for an optional
+input. `_meta` is inside `tool-surface.lock.json`, so a new mark costs the
 athlete one more approval of that tool.
 
 From the docs: custom connectors qualify, a change can take about two hours to

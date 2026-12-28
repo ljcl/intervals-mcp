@@ -664,7 +664,7 @@ function appResourceMeta(resource: AppResource): Record<string, unknown> {
 /**
  * Marks a view tool for the host's own list of apps, which Claude shows on its
  * Artifacts page: the athlete opens the card there, with no question (#628).
- * The host sends no arguments, so every input must be optional. `_meta` is
+ * The athlete gives no arguments, so every input must be optional. `_meta` is
  * inside tool-surface.lock.json.
  */
 const GLOBAL_ENTRY_POINT = {

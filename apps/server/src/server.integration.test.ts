@@ -146,11 +146,6 @@ describe("server/discover", () => {
       websiteUrl: "https://github.com/ljcl/intervals-mcp#readme",
       icons: [
         {
-          src: expect.stringMatching(/^data:image\/svg\+xml;base64,/),
-          mimeType: "image/svg+xml",
-          sizes: ["any"],
-        },
-        {
           src: expect.stringMatching(/^data:image\/png;base64,/),
           mimeType: "image/png",
           sizes: ["64x64"],
@@ -1238,9 +1233,9 @@ describe("entry points: cards the host opens with no question (#628)", () => {
   const ENTRY_POINT = { entrypoints: [{ type: "global" }] };
   /** Each marked tool, with a line of its card's text for the days below. */
   const MARKED = {
-    "view-fitness-trend": /Fitness/,
+    "view-fitness-trend": /Fitness \(CTL\): 42/,
     "view-training-load": /10(\.0+)? ?km/,
-    "view-wellness": /HRV/,
+    "view-wellness": /61/,
   };
 
   it("marks these three tools and no other", async () => {
@@ -1296,8 +1291,8 @@ describe("entry points: cards the host opens with no question (#628)", () => {
 
       expect(error).toBeUndefined();
       expect(result?.isError).toBeFalsy();
-      const [content] = result?.content as Array<{ text: string }>;
-      expect(content?.text).toMatch(expected);
+      const content = (result?.content ?? []) as Array<{ text: string }>;
+      expect(content[0]?.text).toMatch(expected);
       vi.mocked(getWellness).mockReset().mockResolvedValue([]);
     },
   );

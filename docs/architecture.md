@@ -1762,12 +1762,11 @@ text names exists.
 **Server icon and website.** `SERVER_INFO` (`serverInfo.ts`) is what
 `createServer` passes as the implementation info (#416). Besides the name,
 title and version it has `websiteUrl` (the README, the same as
-`server.json`) and one icon in two forms, an SVG and a 64 px PNG, each a
-`data:` URI, so a host that draws connector icons shows it in place of a
-placeholder. Claude removes an inline SVG and takes only a PNG or JPEG of 64 to
-128 px (#628). The icon is inline because the server often has no public
-address. Every result's `_meta` repeats the server info, so `serverInfo.test.ts`
-keeps each form under 600 characters.
+`server.json`) and one icon, a 64 px PNG as a `data:` URI, so a host that draws
+connector icons shows it in place of a placeholder. Claude asks for one inline
+PNG or JPEG of 64 to 128 px, and removes an SVG (#628). It is inline because the
+server often has no public address. Every result's `_meta` repeats the server
+info, so `serverInfo.test.ts` keeps the icon under 600 characters.
 None of this is inside the tool-surface lock.
 
 ## Protocol-surface testing
