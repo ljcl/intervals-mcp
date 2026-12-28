@@ -666,7 +666,11 @@ export function CompareActivities({
                   active={key === metric}
                   onClick={() => setMetric(key)}
                 >
-                  {metricLabel(key, display)}
+                  {/* Short in fullscreen, so that a phone shows one row. The
+                      row this saves is spare room for the tiles. */}
+                  {fills && key === "heartrate"
+                    ? "HR"
+                    : metricLabel(key, display)}
                 </Pill>
               ))}
             </PillGroup>

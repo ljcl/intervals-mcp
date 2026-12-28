@@ -425,6 +425,11 @@ export const MobileCompare = meta.story({
 export const Fullscreen = meta.story({
   ...fullscreenStory("portrait"),
   args: { a: baselineRun, b: raceRun, compare: compareData, mode: "mobile" },
+  play: async ({ canvas }) => {
+    // One row: a second one leaves no room for a font that wraps the tiles.
+    const group = canvas.getByRole("radiogroup", { name: "Metric" });
+    await expect(group.offsetHeight).toBeLessThan(44);
+  },
 });
 
 export const FullscreenLandscape = meta.story({
