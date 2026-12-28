@@ -11,7 +11,9 @@ import {
 import {
   decouplingSensitivity,
   ELEVATION_SOURCE_CHOICES,
+  type ElevationChoice,
   type ElevationSource,
+  elevationChoice,
   elevationGainLine,
   elevationLines,
   type ResolvedElevation,
@@ -63,10 +65,9 @@ Notes:
   current capacity for the duration; negative means the second half was
   more efficient. A rep session or a time trial gets no band.
 - The gap basis corrects speed for grade, from corrected elevation when
-  the activity has it, so an out-uphill, back-downhill course is not drift.
-  With no elevation data it uses raw pace and warns. The elevation source
-  can swing decoupling a lot: elevationSource "both" adds
-  elevation_comparison and warns when the sources disagree.
+  it roughly agrees with the recorded altitude, so an out-uphill,
+  back-downhill course is not drift. With no elevation data it uses raw pace and warns. elevationSource "both"
+  adds elevation_comparison and warns when the sources disagree.
 - Without basis, includeBreakdown or elevationSource, intervals.icu's own
   decoupling and efficiency factor are reported when the activity has
   both, and basis is null: it does not say which basis it used. Otherwise
@@ -115,7 +116,7 @@ const inputSchema = z.object({
     .enum(ELEVATION_SOURCE_CHOICES)
     .optional()
     .describe(
-      'Gap basis only: the altitude grade comes from. "corrected" (default) is intervals.icu\'s corrected elevation when the activity has elevation correction on, else the recorded altitude; "barometric" the recorded altitude; "both" each source\'s result side by side, or the barometric result with a note when there is no corrected stream. Setting it computes from streams.',
+      'Gap basis only: the altitude grade comes from. Leave it out for intervals.icu\'s corrected elevation when the activity has it and it roughly agrees with the recorded altitude, else the recorded altitude. "corrected" forces the corrected one; "barometric" the recorded altitude; "both" each source\'s result side by side, or the barometric result with a note when there is no corrected stream. Setting it computes from streams.',
     ),
   includeBreakdown: z
     .boolean()
@@ -182,7 +183,7 @@ export interface StreamAerobicResult {
   /** The elevation stream the gap basis read; null on any other basis, and
    * when grade came from intervals.icu's grade stream (no altitude). */
   elevationSource: ElevationSource | null;
-  /** Why a request for corrected elevation got the recorded one; else null. */
+  /** From `resolveElevation`: why the recorded altitude was read; else null. */
   elevationNote: string | null;
   /** The model behind the gap basis's speeds; null on any other basis. */
   gapModel: GapModel | null;
@@ -196,8 +197,7 @@ export interface StreamAerobicResult {
  * activity's `icu_warmup_time`, then `sportSettings`' `warmup_time`, then 5
  * minutes) unless `excludeWarmupSeconds` is set; the cool-down the
  * same way from `icu_cooldown_time` and `cooldown_time` (#296). The gap basis
- * reads corrected elevation when the activity has it, unless
- * `useCorrectedElevation` is false (`resolveElevation`), and intervals.icu's
+ * reads the elevation `elevationChoice` picks (`resolveElevation`), and intervals.icu's
  * own grade-adjusted speed when the activity has it (`resolveGapModel`). The one home of the
  * stream path, shared with get-running-summary, which fills intervals.icu's
  * missing values from it on the gap basis. Throws
@@ -214,7 +214,7 @@ export async function streamAerobicAnalysis(
     excludeWarmupSeconds?: number;
     excludeCooldownSeconds?: number;
     thresholdPower?: number | null;
-    useCorrectedElevation?: boolean;
+    elevationChoice?: ElevationChoice;
   },
 ): Promise<StreamAerobicResult> {
   let basis = options.basis;
@@ -235,7 +235,7 @@ export async function streamAerobicAnalysis(
     const elevation = resolveElevation(
       activity,
       streams,
-      options.useCorrectedElevation ?? true,
+      options.elevationChoice,
     );
     const resolved = resolveGapModel(activity, streams, elevation.source);
     const gap = gradeAdjustedSpeeds({
@@ -337,7 +337,7 @@ async function aerobicComparison(
         ? primary
         : await streamAerobicAnalysis(apiKey, id, activity, sportSettings, {
             ...options,
-            useCorrectedElevation: source === "corrected",
+            elevationChoice: source,
           });
     // Grade from intervals.icu's grade stream has no source to compare.
     if (result.basis !== "gap" || result.elevationSource !== source) {
@@ -472,7 +472,7 @@ export const getAerobicAnalysisTool = {
               ? excludeCooldownMinutes * 60
               : undefined,
           thresholdPower: resolvedThresholdPower,
-          useCorrectedElevation: elevationSource !== "barometric",
+          elevationChoice: elevationChoice(elevationSource),
         };
         let result: StreamAerobicResult;
         try {

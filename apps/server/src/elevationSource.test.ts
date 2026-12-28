@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   activityGainSource,
   climbGainSensitivity,
+  correctedGapWarning,
   decouplingSensitivity,
   ELEVATION_SENSITIVITY,
+  elevationChoice,
   elevationGainLine,
   elevationLines,
   elevationSourcePhrase,
@@ -35,7 +37,7 @@ describe("resolveElevation", () => {
     const result = resolveElevation(
       { use_elevation_correction: true },
       { altitude, fixed_altitude: fixed },
-      false,
+      "barometric",
     );
     expect(result).toEqual({ altitude, source: "barometric", note: null });
   });
@@ -78,29 +80,124 @@ describe("resolveElevation", () => {
   });
 });
 
+/** Up and down `heightM` every km, on 1 m samples. */
+const hills = (heightM: number, km = 6) =>
+  Array.from({ length: km * 1000 + 1 }, (_, m) => {
+    const at = m % 1000;
+    return 20 + (heightM * (at < 500 ? at : 1000 - at)) / 500;
+  });
+
+describe("resolveElevation on auto (#682)", () => {
+  const on = { use_elevation_correction: true };
+  const { autoGainRatio, autoGainMinM } = ELEVATION_SENSITIVITY;
+
+  it("reads the recorded altitude, with both gains, when the corrected one climbs far more", () => {
+    const streams = { altitude: hills(5), fixed_altitude: hills(20) };
+    const result = resolveElevation(on, streams);
+    expect(result.altitude).toBe(streams.altitude);
+    expect(result.source).toBe("barometric");
+    expect(result.note).toBe(
+      "The corrected elevation climbs 120 m and the recorded altitude 30 m, too far apart to trust the correction, so this uses the recorded altitude stream.",
+    );
+  });
+
+  it("does the same when the recorded altitude climbs far more", () => {
+    const streams = { altitude: hills(20), fixed_altitude: hills(5) };
+    expect(resolveElevation(on, streams).source).toBe("barometric");
+  });
+
+  it("keeps the corrected stream when a caller names it", () => {
+    const streams = { altitude: hills(5), fixed_altitude: hills(20) };
+    expect(resolveElevation(on, streams, "corrected")).toEqual({
+      altitude: streams.fixed_altitude,
+      source: "corrected",
+      note: null,
+    });
+  });
+
+  it("needs both the ratio and the metres", () => {
+    // 6 climbs of 20 m each are 120 m.
+    const atRatio = { altitude: hills(20), fixed_altitude: hills(30) };
+    expect(streamGainM(atRatio.fixed_altitude)).toBe(120 * autoGainRatio);
+    expect(resolveElevation(on, atRatio).source).toBe("corrected");
+    const past = { altitude: hills(20), fixed_altitude: hills(31) };
+    expect(resolveElevation(on, past).source).toBe("barometric");
+    // One climb: 4 m against autoGainMinM more, then a metre less.
+    const few = (extra: number) => ({
+      altitude: hills(4, 1),
+      fixed_altitude: hills(4 + extra, 1),
+    });
+    expect(resolveElevation(on, few(autoGainMinM)).source).toBe("barometric");
+    expect(resolveElevation(on, few(autoGainMinM - 1)).source).toBe(
+      "corrected",
+    );
+  });
+
+  it.each([
+    ["frozen", hills(0)],
+    ["missing for over a tenth", hills(5).map((v, i) => (i < 700 ? null : v))],
+    ["absent", undefined],
+  ])("keeps the corrected stream when the recorded one is %s", (_, stream) => {
+    const streams = { altitude: stream, fixed_altitude: hills(20) };
+    expect(resolveElevation(on, streams).source).toBe("corrected");
+  });
+
+  it("warns about intervals.icu's own GAP on the same runs only", () => {
+    const apart = { altitude: hills(5), fixed_altitude: hills(20) };
+    expect(correctedGapWarning(on, apart)).toContain(
+      "climbs 120 m and the recorded altitude 30 m, too far apart to trust this GAP",
+    );
+    expect(
+      correctedGapWarning(on, { ...apart, altitude: hills(20) }),
+    ).toBeNull();
+    expect(correctedGapWarning({}, apart)).toBeNull();
+    expect(correctedGapWarning(on, { altitude: hills(5) })).toBeNull();
+  });
+
+  it("maps the tools' input to a choice", () => {
+    expect(elevationChoice(undefined)).toBe("auto");
+    expect(elevationChoice("both")).toBe("auto");
+    expect(elevationChoice("corrected")).toBe("corrected");
+    expect(elevationChoice("barometric")).toBe("barometric");
+  });
+});
+
 describe("recordedGainFor", () => {
+  const corrected = { fixed_altitude: fixed };
   const activity = {
     use_elevation_correction: true,
     total_elevation_gain: 120,
   };
 
   it("keeps the activity's total for a corrected-elevation request", () => {
-    expect(recordedGainFor(activity, true)).toBe(120);
+    expect(recordedGainFor(activity, corrected, "corrected")).toBe(120);
   });
 
   it("drops the total, which follows corrected elevation, for a recorded-altitude request", () => {
-    expect(recordedGainFor(activity, false)).toBeNull();
+    expect(recordedGainFor(activity, corrected, "barometric")).toBeNull();
   });
 
   it("keeps the total when the activity has correction off", () => {
     expect(
-      recordedGainFor({ ...activity, use_elevation_correction: false }, false),
+      recordedGainFor(
+        { ...activity, use_elevation_correction: false },
+        corrected,
+        "barometric",
+      ),
     ).toBe(120);
+  });
+
+  it("keeps the total when there is no corrected stream for it to follow", () => {
+    expect(recordedGainFor(activity, {}, "barometric")).toBe(120);
   });
 
   it("is null without a total", () => {
     expect(
-      recordedGainFor({ use_elevation_correction: false }, true),
+      recordedGainFor(
+        { use_elevation_correction: false },
+        corrected,
+        "corrected",
+      ),
     ).toBeNull();
   });
 });

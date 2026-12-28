@@ -4,13 +4,13 @@ import {
   cadenceLabel,
   cadenceUnit,
   formatLapLine,
-  LAP_MOVING_TIME_NOTE,
+  intervalTimeNotes,
   type LapEntry,
   mapIntervalsToLaps,
-  SWIM_INTERVAL_PACE_NOTE,
 } from "../intervalLaps";
 import { getActivity as getActivityClient } from "../intervalsClient";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
+import { withSwimIntervalTimes } from "../swimIntervals";
 import { READ_ONLY } from "./_annotations";
 import { toolErrorText } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
@@ -38,6 +38,9 @@ Notes:
   were edited in intervals.icu; the text says so.
 - Cadence is steps per minute for Run, TrailRun, VirtualRun, Walk and Hike,
   strokes per minute for swims, rpm otherwise (units.cadence_label).
+- A swim lap's time and pace leave out rests and turns; when its streams
+  cannot be read, they include them and the text says so. elapsed_time_s is
+  always the full time.
 - An activity with no intervals gives a valid payload with lap_count: 0.
 - Very long lap lists (about 80+) keep the first laps that fit the response
   size limit; lap_count stays the full count and the text names the fromLap
@@ -92,8 +95,9 @@ export function formatActivityLapsText(response: ActivityLapsResponse): string {
     return lines.join("\n");
   }
 
+  const [timeNote, ...notes] = intervalTimeNotes(response.laps);
   lines.push(
-    `${response.lap_count} laps from ${response.lap_source} (usually the device's own laps); ${LAP_MOVING_TIME_NOTE}`,
+    `${response.lap_count} laps from ${response.lap_source} (usually the device's own laps); ${timeNote}`,
   );
 
   const flags: string[] = [];
@@ -107,8 +111,7 @@ export function formatActivityLapsText(response: ActivityLapsResponse): string {
       `the device recorded ${response.device_lap_count} laps, not ${response.lap_count}`,
     );
   }
-  if (response.laps.some((lap) => lap.pace_min_per_100m != null))
-    flags.push(SWIM_INTERVAL_PACE_NOTE);
+  flags.push(...notes);
   if (flags.length > 0) lines.push(`Note: ${flags.join("; ")}.`);
 
   for (const lap of response.laps)
@@ -144,7 +147,10 @@ export const getActivityLapsTool = {
   ) => {
     try {
       progress(`Fetching laps for activity ${id}`);
-      const activity = await getActivityClient(apiKey, id);
+      const activity = await withSwimIntervalTimes(
+        apiKey,
+        await getActivityClient(apiKey, id),
+      );
 
       const sportType = activity.type ?? "Workout";
       const intervals = activity.icu_intervals ?? [];

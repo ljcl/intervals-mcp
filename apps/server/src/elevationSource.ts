@@ -5,7 +5,8 @@
  * corrected one from map data (`fixed_altitude`). Its own
  * `total_elevation_gain` and `grade_smooth` follow the corrected stream
  * (docs/api-notes.md), so hill, split and aerobic analysis read it too,
- * unless the caller asks for the recorded one.
+ * unless the caller asks for the recorded one, or the two streams' gains are
+ * too far apart: then the recorded one is nearer the ground (#682).
  */
 import { formatSigned } from "./formatters";
 import { hasRealSample } from "./hillAnalysis";
@@ -25,6 +26,19 @@ export const ELEVATION_SOURCE_CHOICES = [
 ] as const;
 
 /**
+ * What a caller wants from {@link resolveElevation}: one source, or `auto`,
+ * which is the corrected one unless it is too far from the recorded one.
+ */
+export type ElevationChoice = ElevationSource | "auto";
+
+/** The choice behind a tool's headline: `both` and no input are `auto`. */
+export function elevationChoice(
+  input: (typeof ELEVATION_SOURCE_CHOICES)[number] | undefined,
+): ElevationChoice {
+  return input === undefined || input === "both" ? "auto" : input;
+}
+
+/**
  * When a `both` call says the two sources disagree too much to trust the
  * result: the one place to tune the sensitivity warning. Each tool compares
  * the number its headline rests on.
@@ -38,31 +52,90 @@ export const ELEVATION_SENSITIVITY = {
   climbGainPct: 25,
   /** ...and metres, so a few metres on a flat run do not warn. */
   climbGainMinM: 10,
+  /** `auto` reads the recorded altitude when one stream's gain is more than
+   * this many times the other's... */
+  autoGainRatio: 1.5,
+  /** ...and they are at least this many metres apart (docs/api-notes.md). */
+  autoGainMinM: 20,
 } as const;
+
+/** The least share of the corrected samples the recorded altitude must cover
+ * before a gain summed from it can overrule the corrected one. */
+const RECORDED_COVERAGE_MIN = 0.9;
 
 export interface ResolvedElevation {
   /** The stream to analyse; undefined when the activity has no altitude. */
   altitude: (number | null)[] | undefined;
   /** Null when `altitude` is undefined or has no recorded sample. */
   source: ElevationSource | null;
-  /** Why a request for corrected elevation got the recorded one; else null. */
+  /** Why the recorded stream was read when the caller did not ask for it by
+   * name; else null. */
   note: string | null;
+}
+
+/**
+ * True when the recorded altitude can overrule the corrected one: it covers
+ * the run and it moves. A dead or missing sensor gives no gain, which says
+ * nothing about the ground.
+ */
+function recordedIsUsable(
+  streams: Pick<IntervalsStreams, "altitude" | "fixed_altitude">,
+): boolean {
+  const real = (values: (number | null)[] | undefined) =>
+    (values ?? []).filter((v) => v != null);
+  const recorded = real(streams.altitude);
+  return (
+    recorded.length >=
+      real(streams.fixed_altitude).length * RECORDED_COVERAGE_MIN &&
+    recorded.some((v) => v !== recorded[0])
+  );
+}
+
+/**
+ * Both streams' gains when they are too far apart for the corrected one to
+ * be trusted (`ELEVATION_SENSITIVITY.autoGainRatio` and `autoGainMinM`);
+ * null when they roughly agree or the recorded altitude is not usable.
+ */
+function gainsFarApart(
+  streams: Pick<IntervalsStreams, "altitude" | "fixed_altitude">,
+): { corrected: number; recorded: number } | null {
+  if (!recordedIsUsable(streams)) return null;
+  const corrected = streamGainM(streams.fixed_altitude);
+  const recorded = streamGainM(streams.altitude);
+  if (corrected == null || recorded == null) return null;
+  const { autoGainRatio, autoGainMinM } = ELEVATION_SENSITIVITY;
+  const larger = Math.max(corrected, recorded);
+  const smaller = Math.min(corrected, recorded);
+  return larger > smaller * autoGainRatio && larger - smaller >= autoGainMinM
+    ? { corrected, recorded }
+    : null;
 }
 
 /**
  * Picks the elevation stream. Corrected elevation needs all three: the
  * caller wants it, the activity has correction on, and `fixed_altitude` has
- * a recorded sample. Otherwise the recorded `altitude` is used, with a note
- * when the caller wanted corrected elevation and did not get it.
+ * a recorded sample. On `auto` it also needs the two streams' gains to
+ * roughly agree, because map data invents climbs beside water and on bridges
+ * (docs/api-notes.md). Otherwise the recorded `altitude` is used, with a note
+ * unless the caller asked for it by name.
  */
 export function resolveElevation(
   activity: Pick<IntervalsActivity, "use_elevation_correction">,
   streams: Pick<IntervalsStreams, "altitude" | "fixed_altitude">,
-  useCorrected = true,
+  choice: ElevationChoice = "auto",
 ): ResolvedElevation {
+  const useCorrected = choice !== "barometric";
   const correctionOn = activity.use_elevation_correction === true;
   const hasCorrected = hasRealSample(streams.fixed_altitude);
   if (useCorrected && correctionOn && hasCorrected) {
+    const apart = choice === "auto" ? gainsFarApart(streams) : null;
+    if (apart) {
+      return {
+        altitude: streams.altitude,
+        source: "barometric",
+        note: `The corrected elevation climbs ${apart.corrected} m and the recorded altitude ${apart.recorded} m, too far apart to trust the correction, so this uses the recorded altitude stream.`,
+      };
+    }
     return {
       altitude: streams.fixed_altitude,
       source: "corrected",
@@ -84,19 +157,45 @@ export function resolveElevation(
 }
 
 /**
+ * The warning for a tool that prints intervals.icu's own GAP and has the
+ * streams at hand: that GAP follows the corrected elevation, so it cannot
+ * change with the source. Null when `auto` keeps the corrected stream.
+ */
+export function correctedGapWarning(
+  activity: Pick<IntervalsActivity, "use_elevation_correction">,
+  streams: Pick<IntervalsStreams, "altitude" | "fixed_altitude">,
+): string | null {
+  if (
+    activity.use_elevation_correction !== true ||
+    !hasRealSample(streams.fixed_altitude)
+  )
+    return null;
+  const apart = gainsFarApart(streams);
+  return apart
+    ? `GAP here is intervals.icu's own, from the corrected elevation. That climbs ${apart.corrected} m and the recorded altitude ${apart.recorded} m, too far apart to trust this GAP. get-split-analysis gives GAP from the recorded altitude.`
+    : null;
+}
+
+/**
  * The activity's own total ascent, or null when it does not describe the
- * stream the caller asked for: with correction on, intervals.icu's total
- * follows the corrected stream, so a caller that asked for the recorded
- * altitude gets a total summed from that stream.
+ * stream the analysis read: with correction on, intervals.icu's total
+ * follows the corrected stream when there is one, so an analysis of the
+ * recorded altitude gets a total summed from that stream.
  */
 export function recordedGainFor(
   activity: Pick<
     IntervalsActivity,
     "use_elevation_correction" | "total_elevation_gain"
   >,
-  useCorrected: boolean,
+  streams: Pick<IntervalsStreams, "fixed_altitude">,
+  source: ElevationSource | null,
 ): number | null {
-  if (!useCorrected && activity.use_elevation_correction === true) return null;
+  if (
+    source === "barometric" &&
+    activity.use_elevation_correction === true &&
+    hasRealSample(streams.fixed_altitude)
+  )
+    return null;
   return activity.total_elevation_gain ?? null;
 }
 
@@ -172,8 +271,8 @@ export function resolveBothElevations(
   activity: Pick<IntervalsActivity, "use_elevation_correction">,
   streams: Pick<IntervalsStreams, "altitude" | "fixed_altitude">,
 ): BothElevations {
-  const wanted = resolveElevation(activity, streams, true);
-  const recorded = resolveElevation(activity, streams, false);
+  const wanted = resolveElevation(activity, streams, "corrected");
+  const recorded = resolveElevation(activity, streams, "barometric");
   const corrected = wanted.source === "corrected" ? wanted : null;
   const barometric = recorded.source === "barometric" ? recorded : null;
   let note: string | null = null;

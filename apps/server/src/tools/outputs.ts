@@ -554,6 +554,16 @@ const movingTimeSourceField = <T extends "intervals.icu" | "streams" | "lap">(
   source: T,
 ) => z.literal(source).describe(MOVING_TIME_SOURCE_TEXT);
 
+// A lap's `moving_time_source` can only ever be "lap": a host can validate
+// against a schema it cached before a deploy (docs/architecture.md, "Output
+// schemas outlive a deploy"), so the rule a lap follows has its own field.
+const movingTimeBasisField = () =>
+  z
+    .enum(["lap", "streams"])
+    .describe(
+      "How this moving time was counted. lap: intervals.icu's own for the lap; streams: a swim's, counted from the streams without rests and turns. moving_time_source stays lap for older hosts",
+    );
+
 // ---------- weather (activityWeather.ts) ----------
 const ActivityWindSchema = z.object({
   wind_speed_kmh: z
@@ -623,14 +633,13 @@ const swimPaceField = () =>
     .describe(
       "m:ss per 100 m, from distance over moving time; Swim and OpenWaterSwim only",
     );
-// An interval's (and so a lap's) swim pace: intervals.icu counts the rests
-// at the wall inside a swim interval as moving time (docs/api-notes.md).
+// An interval's (and so a lap's) swim pace (`swimIntervals.ts`).
 const swimIntervalPaceField = () =>
   z
     .string()
     .nullable()
     .describe(
-      "m:ss per 100 m, from distance over the interval's moving time; Swim and OpenWaterSwim only. intervals.icu counts the rests inside a swim interval as moving time, so this pace includes them and can be slower than the activity's own pace_min_per_100m, which leaves them out",
+      "m:ss per 100 m, from distance over this interval's moving time; Swim and OpenWaterSwim only. It leaves out rests and turns when moving_time_basis is streams; when it is lap, it includes them and can be slower than the activity's own pace_min_per_100m",
     );
 const speedKmhField = () =>
   z
@@ -661,7 +670,7 @@ const ElevationNoteSchema = z
   .string()
   .nullable()
   .describe(
-    "Why corrected elevation was wanted but the recorded altitude was used (correction off, or no corrected stream); null otherwise",
+    "Why the recorded altitude was used when elevationSource did not ask for it (correction off, no corrected stream, or the two gains too far apart); null otherwise",
   );
 /** `hillAnalysis.ts`'s `resolveGapModel`, shared by the same three tools. */
 const GapModelSchema = z.enum(["strava", "minetti"]);
@@ -961,7 +970,7 @@ const SourceGainField = z
     "Total ascent of this source's altitude stream in whole metres, summed by the same rule for both sources",
   );
 const comparisonDescription = (scope: string) =>
-  `Set only when elevationSource is both${scope}: each source's result side by side, null for a source the activity does not have. The other fields are the corrected source's result, else the barometric one's. Null otherwise`;
+  `Set only when elevationSource is both${scope}: each source's result side by side, null for a source the activity does not have. The other fields are the result a call without elevationSource gives. Null otherwise`;
 
 const AerobicElevationResultSchema = z.object({
   elevation_gain_m: SourceGainField,
@@ -1444,7 +1453,9 @@ export const ActivityWriteOutputSchema = z.object({
 export const LogActivityOutputSchema = z.object({
   logged: z
     .boolean()
-    .describe("False when the athlete declined, so nothing was sent"),
+    .describe(
+      "False when the confirmation was declined or not answered, so nothing was sent",
+    ),
   activity: z
     .object({
       activity_id: z.string(),
@@ -2213,6 +2224,7 @@ const ActivityIntervalEntrySchema = z.object({
   distance_km: z.number().nullable(),
   moving_time_s: z.number().int().nullable(),
   moving_time_source: movingTimeSourceField("lap"),
+  moving_time_basis: movingTimeBasisField(),
   pace_min_per_km: z.string().nullable().describe("Set for runs only"),
   pace_min_per_100m: swimIntervalPaceField(),
   speed_kmh: speedKmhField(),
@@ -3872,6 +3884,7 @@ const IntervalsLapEntrySchema = z.object({
   moving_time_s: z.number().int().nullable(),
   moving_time: z.string().describe("h:mm:ss, or mm:ss under an hour"),
   moving_time_source: movingTimeSourceField("lap"),
+  moving_time_basis: movingTimeBasisField(),
   elapsed_time_s: z.number().int().nullable(),
   pace_min_per_km: z
     .string()

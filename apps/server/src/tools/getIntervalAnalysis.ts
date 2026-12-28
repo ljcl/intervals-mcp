@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ignoreWarnings } from "../activityIgnore";
 import { CallCancelledError } from "../callScope";
+import { correctedGapWarning } from "../elevationSource";
 import {
   activityDisplayName,
   formatDuration,
@@ -136,6 +137,9 @@ const STREAM_TYPES = [
   "velocity_smooth",
   "cadence",
   "watts",
+  // Read only for the warning on intervals.icu's own GAP (#682).
+  "altitude",
+  "fixed_altitude",
 ] as const;
 
 /** Bare `m:ss`, no unit suffix; the structured field name (`*_min_per_km`)
@@ -814,6 +818,14 @@ export const getIntervalAnalysisTool = {
         ? await followTarget(apiKey, activity, plan, progress)
         : undefined;
 
+      // Only the planned steps and the target sessions print a GAP, and it is
+      // intervals.icu's own.
+      const gapWarning =
+        planned.steps.some((step) => step.gap_min_per_km) ||
+        sameTargetSessions?.this_session?.work_gap_sec_per_km != null
+          ? correctedGapWarning(activity, streams)
+          : null;
+
       const build = (shownSteps: number) => {
         const structured = {
           activity_id: id,
@@ -872,6 +884,7 @@ export const getIntervalAnalysisTool = {
           warnings: [
             ...analysis.warnings,
             ...ignoreWarnings(activity, { hr: true, pace: true }),
+            ...(gapWarning ? [gapWarning] : []),
           ],
           ...(similar ? { similar } : {}),
           ...(sameTargetSessions ? { same_target: sameTargetSessions } : {}),

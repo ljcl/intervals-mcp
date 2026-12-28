@@ -23,14 +23,37 @@ import {
 } from "./utils/running";
 
 /**
- * The text note for swim intervals and laps. intervals.icu counts the rests
+ * An interval with its moving time from the streams, when a caller counted
+ * it (`swimIntervals.ts`: swims only).
+ */
+export type TimedInterval = IntervalsInterval & { stream_moving_time?: number };
+
+/** Which rule an interval's moving time follows. */
+export type MovingTimeBasis = "lap" | "streams";
+
+/** The moving time every interval and lap pace uses, and its rule. */
+export function intervalMovingTime(interval: TimedInterval): {
+  seconds: number | null;
+  basis: MovingTimeBasis;
+} {
+  return interval.stream_moving_time != null
+    ? { seconds: interval.stream_moving_time, basis: "streams" }
+    : { seconds: interval.moving_time ?? null, basis: "lap" };
+}
+
+/** The text note for a swim whose intervals were timed from the streams. */
+const SWIM_STREAM_PACE_NOTE =
+  "swim times and paces leave out rests and turns; a RECOVERY is its full time";
+
+/**
+ * The text note for a swim whose streams could not time its intervals.
+ * intervals.icu counts the rests
  * at the wall inside a swim interval as moving time (its `moving_time`
  * equals its `elapsed_time`), while the activity's `moving_time` leaves them
  * out. So an interval's pace per 100 m can be slower than every pace the
- * activity line shows (docs/api-notes.md). Shared by get-activity and
- * get-activity-laps.
+ * activity line shows (docs/api-notes.md).
  */
-export const SWIM_INTERVAL_PACE_NOTE =
+const SWIM_INTERVAL_PACE_NOTE =
   "swim paces include the rests inside each interval";
 
 /**
@@ -43,6 +66,21 @@ export const SWIM_INTERVAL_PACE_NOTE =
 export const LAP_MOVING_TIME_NOTE =
   "lap moving times are intervals.icu's own per lap and can differ from the activity's";
 
+/** The notes on the times of a lap or interval list, for its header line.
+ * Shared by get-activity and get-activity-laps. */
+export function intervalTimeNotes(
+  entries: {
+    moving_time_basis: MovingTimeBasis;
+    pace_min_per_100m: string | null;
+  }[],
+): string[] {
+  if (entries.some((e) => e.moving_time_basis === "streams"))
+    return [SWIM_STREAM_PACE_NOTE];
+  return entries.some((e) => e.pace_min_per_100m != null)
+    ? [LAP_MOVING_TIME_NOTE, SWIM_INTERVAL_PACE_NOTE]
+    : [LAP_MOVING_TIME_NOTE];
+}
+
 export interface LapEntry {
   /** 1-based position in `icu_intervals`; intervals carry no lap number of their own. */
   lap_index: number;
@@ -52,8 +90,10 @@ export interface LapEntry {
   distance_km: number | null;
   moving_time_s: number | null;
   moving_time: string;
-  /** intervals.icu's own moving time for this lap, not the activity's. */
+  /** Always "lap", for a host with an older schema; read the basis. */
   moving_time_source: "lap";
+  /** `streams` on a swim timed by `swimIntervals.ts`, else `lap`. */
+  moving_time_basis: MovingTimeBasis;
   elapsed_time_s: number | null;
   /** Set for Run/TrailRun/VirtualRun only. */
   pace_min_per_km: string | null;
@@ -76,7 +116,7 @@ export interface LapEntry {
 }
 
 function mapOneInterval(
-  interval: IntervalsInterval,
+  interval: TimedInterval,
   lapIndex: number,
   type: string,
 ): LapEntry {
@@ -85,19 +125,21 @@ function mapOneInterval(
   // Distance over moving time, as get-activity's intervals, so a lap and the
   // same interval there always agree. intervals.icu's interval
   // `average_speed` equals it (docs/api-notes.md).
-  const speed = sportSpeed(type, interval.distance, interval.moving_time);
+  const moving = intervalMovingTime(interval);
+  const speed = sportSpeed(type, interval.distance, moving.seconds);
   return {
     lap_index: lapIndex,
     type: interval.type ?? null,
     label: interval.label ?? null,
     distance_km:
       interval.distance != null ? round(interval.distance / 1000, 2) : null,
-    moving_time_s: interval.moving_time ?? null,
-    moving_time: formatDuration(interval.moving_time),
+    moving_time_s: moving.seconds,
+    moving_time: formatDuration(moving.seconds),
     moving_time_source: "lap",
+    moving_time_basis: moving.basis,
     elapsed_time_s: interval.elapsed_time ?? null,
     pace_min_per_km: isPace
-      ? paceFromDistanceTime(interval.distance, interval.moving_time)
+      ? paceFromDistanceTime(interval.distance, moving.seconds)
       : null,
     gap_min_per_km: gapPace(interval.gap, type),
     gap_source: "intervals.icu",

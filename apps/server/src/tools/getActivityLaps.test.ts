@@ -16,7 +16,12 @@ vi.mock("../intervalsClient", async () => {
     await vi.importActual<typeof import("../intervalsClient")>(
       "../intervalsClient",
     );
-  return { ...actual, getActivity: vi.fn() };
+  return {
+    ...actual,
+    getActivity: vi.fn(),
+    // The swim's streams (src/swimIntervals.test.ts reads them).
+    getActivityStreams: vi.fn().mockResolvedValue([]),
+  };
 });
 
 const mockedGetActivity = vi.mocked(getActivity);
@@ -161,7 +166,7 @@ describe("getActivityLapsTool.execute", () => {
     expect(text).not.toContain("Note:");
   });
 
-  it("notes that swim lap paces include the rests inside each lap", async () => {
+  it("notes that swim lap paces include the rests when there are no streams to leave them out", async () => {
     mockedGetActivity.mockResolvedValueOnce({
       ...activitySwimFixture,
       icu_intervals: activitySwimIntervalsFixture.icu_intervals,

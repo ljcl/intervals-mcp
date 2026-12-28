@@ -1422,6 +1422,9 @@ because the files are a full location history (docs/operations.md).
   changed against the full track in the probe; at 10 m some did
   (docs/api-notes.md). A backward step in the recorded distance becomes a
   running maximum, because `indexAtDistance` assumes there is none.
+- A stored track keeps the altitude and GAP of the elevation it was built
+  with. When that choice changes, `FORMAT` goes up, so the fill reads every
+  run again and one corridor never mixes the two rules (3: #682).
 - `index.json` lists every known run with its list row's `analyzed` and
   elevation correction, and the values its track was read with. So the file is
   also the list of work left, and a restart carries on from it. An index that

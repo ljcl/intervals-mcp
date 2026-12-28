@@ -683,10 +683,17 @@ use the same rule, so a walk or a hike is km/h in the charts too. Ground
 contact time, vertical oscillation and step length show only for Run,
 TrailRun, VirtualRun, Walk and Hike, on intervals too: on a swim,
 intervals.icu's step length is about half a stroke, not a step
-(docs/api-notes.md). A swim interval's moving time includes its rests at
-the wall, while the activity's leaves them out, so an interval's
-`pace_min_per_100m` can be slower than the activity's; the interval header
-in the text says so. The text response truncates
+(docs/api-notes.md). A swim's intervals are timed from its streams
+(`swimIntervals.ts`, #683): `moving_time_s` and `pace_min_per_100m` leave out
+the rests and turns, as the activity's own do, and `moving_time_basis` is
+`streams`. A RECOVERY interval keeps its full time. intervals.icu's own
+interval time includes the rests, so one long pause in a WORK interval made
+that set look slow. The tool keeps intervals.icu's time (`lap`), and the text
+says that it includes the rests, when the stream read fails, when there is no
+speed stream, or when the streams' moving time for the whole swim is more than
+2% from the activity's (an open-water swim with a poor track). This costs one
+stream read, on swims with intervals only. `moving_time_source` stays `lap`,
+because a host can hold the older output schema. The text response truncates
 `description` to 200 characters with a "..." marker;
 `structuredContent.description` is always the full text. The text prints
 `feel` with its scale, for example "feel 2 (1 strongest to 5 weakest)": on
@@ -879,8 +886,9 @@ field, the number the hill and split analysis follow when the activity has
 intervals.icu's GAP stream, #508); swims
 report `pace_min_per_100m` and other distance sports `speed_kmh`, both from
 `sportSpeed` (distance over moving time), so they match `get-activity`'s
-intervals. A swim lap's moving time includes its rests at the wall, so the
-text adds a note that swim paces include them. Cadence is spm
+intervals. A swim lap's time and pace come from the streams, without rests and
+turns, exactly as in `get-activity` (`moving_time_basis`, #683);
+`elapsed_time_s` is always the full time. Cadence is spm
 (doubled from strides) for Run/TrailRun/VirtualRun/Walk/Hike, strokes per
 minute for swims, rpm otherwise, with the unit named in
 `units.cadence_label` (`spm`, `strokes/min` or `rpm`). `units.cadence` stays
@@ -1433,14 +1441,24 @@ verdict is not corrected for wind.
 `resolveElevation` (`elevationSource.ts`). When the activity has "Use
 elevation correction" on (`use_elevation_correction`) and a `fixed_altitude`
 stream with real samples, they read that stream, as intervals.icu's own
-gain, grade and GAP do; otherwise they read the recorded `altitude`.
+gain, grade and GAP do; otherwise they read the recorded `altitude`. They
+also read the recorded one when the two streams' gains are too far apart: one
+is more than 1.5 times the other and they differ by at least 20 m
+(`autoGainRatio`, `autoGainMinM` in `ELEVATION_SENSITIVITY`, #682). Map data
+invents climbs beside water and on bridges, and GAP follows them. The recorded
+altitude must cover at least 90% of the run and must not be frozen. The GAP
+model is then Minetti, because intervals.icu's GAP follows the corrected
+elevation. `get-interval-analysis` prints only intervals.icu's GAP, so on such
+a run it adds a warning; `get-activity` and `get-activity-laps` read no
+altitude and cannot say it.
 `elevation_source` in the response is `corrected` or `barometric` (null
 when grade did not come from altitude), and `elevation_note` says why a
-call that wanted corrected elevation got the recorded one (correction off,
-or no corrected stream). The `elevationSource` input picks the source:
-`corrected` (the default, with the fallback above), `barometric` (the
-recorded altitude), or `both`. With `barometric` on an activity that has
-correction on, `get-split-analysis` sums `totals.elevation_gain_m` from the
+call that did not ask for the recorded altitude got it (correction off, no
+corrected stream, or gains too far apart, with both gains). The
+`elevationSource` input picks the source: left out, the rule above;
+`corrected` (always the corrected stream when there is one), `barometric` (the
+recorded altitude), or `both`. When it reads the recorded altitude of an
+activity that has a corrected stream, `get-split-analysis` sums `totals.elevation_gain_m` from the
 recorded altitude (`computed`), because the activity's own total follows
 the corrected stream. compare-activities' per-km table and get-running-summary's computed decoupling take the default,
 and say what they read (#509). get-running-summary has `elevation_source`,
@@ -1466,8 +1484,8 @@ route keeps the altitude it was built with.
 
 **Both sources.** The source can swing a result a lot: on one flat 6 km run,
 decoupling was +1.7% on the barometric altitude and −8.2% on the corrected
-one. `elevationSource: "both"` keeps the usual response (on the corrected
-source, else the barometric) and adds `elevation_comparison`, with one
+one. `elevationSource: "both"` keeps the usual response (what a call without
+`elevationSource` gives) and adds `elevation_comparison`, with one
 result per source (`corrected`, `barometric`; null for a source the
 activity does not have) and each source's `elevation_gain_m`, summed from
 its own stream by the split totals' 3 m hysteresis rule so the two compare
