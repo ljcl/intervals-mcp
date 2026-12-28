@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { decodePng } from "./pngDecode";
 import { SERVER_ICON_SRC, SERVER_INFO, SERVER_WEBSITE_URL } from "./serverInfo";
 import { SERVER_VERSION } from "./version";
 
@@ -28,22 +29,17 @@ describe("SERVER_INFO (#416)", () => {
     expect(SERVER_WEBSITE_URL).toBe(serverJson.websiteUrl);
   });
 
-  it("carries one inline SVG icon that decodes and stays small", () => {
+  it("carries one inline 64 px PNG icon, the kind Claude takes (#628)", () => {
     expect(SERVER_INFO.icons).toEqual([
-      { src: SERVER_ICON_SRC, mimeType: "image/svg+xml", sizes: ["any"] },
+      { src: SERVER_ICON_SRC, mimeType: "image/png", sizes: ["64x64"] },
     ]);
-    const prefix = "data:image/svg+xml;base64,";
+    const prefix = "data:image/png;base64,";
     expect(SERVER_ICON_SRC.startsWith(prefix)).toBe(true);
     expect(SERVER_ICON_SRC.length).toBeLessThanOrEqual(MAX_ICON_SRC_CHARS);
 
-    const svg = Buffer.from(
-      SERVER_ICON_SRC.slice(prefix.length),
-      "base64",
-    ).toString("utf8");
-    expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
-    expect(svg).toContain('viewBox="0 0 64 64"');
-    expect(svg.endsWith("</svg>")).toBe(true);
-    // Nothing that runs or loads: a host renders it as an image.
-    expect(svg).not.toMatch(/<script|href=|on\w+=/i);
+    const png = decodePng(
+      Buffer.from(SERVER_ICON_SRC.slice(prefix.length), "base64"),
+    );
+    expect(png).toMatchObject({ width: 64, height: 64 });
   });
 });

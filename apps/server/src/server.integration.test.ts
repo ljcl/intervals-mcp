@@ -24,6 +24,7 @@ import {
   getActivity,
   getActivityStreams,
   getAthletePaceCurves,
+  getWellness,
   getWellnessDay,
   listActivities,
   listGear,
@@ -53,6 +54,11 @@ vi.mock("./intervalsClient", async (importOriginal) => {
     // Never reached: the 2025-era write guard refuses the writes first.
     updateActivity: vi.fn(),
     getWellnessDay: vi.fn(),
+    // The fitness and wellness cards read these. Nothing recorded unless a
+    // test serves a day.
+    getWellness: vi.fn(async () => []),
+    getAthleteFormAsPercent: vi.fn(async () => false),
+    listPlannedWorkouts: vi.fn(async () => []),
     updateWellness: vi.fn(),
     listGear: vi.fn(),
     updateGear: vi.fn(),
@@ -140,9 +146,9 @@ describe("server/discover", () => {
       websiteUrl: "https://github.com/ljcl/intervals-mcp#readme",
       icons: [
         {
-          src: expect.stringMatching(/^data:image\/svg\+xml;base64,/),
-          mimeType: "image/svg+xml",
-          sizes: ["any"],
+          src: expect.stringMatching(/^data:image\/png;base64,/),
+          mimeType: "image/png",
+          sizes: ["64x64"],
         },
       ],
     });
@@ -1221,6 +1227,75 @@ describe("tools/call id latest", () => {
       '❌ No run in the last 366 days to use for "latest"; pass an id from list-activities.',
     );
   });
+});
+
+describe("entry points: cards the host opens with no question (#628)", () => {
+  const ENTRY_POINT = { entrypoints: [{ type: "global" }] };
+  /** Each marked tool, with a line of its card's text for the days below. */
+  const MARKED = {
+    "view-fitness-trend": /Fitness \(CTL\): 42/,
+    "view-training-load": /10(\.0+)? ?km/,
+    "view-wellness": /61/,
+  };
+
+  it("marks these three tools and no other", async () => {
+    const client = await connectTestClient();
+    const { result } = await client.send("tools/list");
+    const tools = result?.tools as Array<{
+      name: string;
+      title?: string;
+      inputSchema: { required?: string[] };
+      _meta?: Record<string, Record<string, unknown>>;
+    }>;
+    const marked = tools.filter((tool) => tool._meta?.["openai/ui"]);
+
+    expect(marked.map((tool) => tool.name).sort()).toEqual(
+      Object.keys(MARKED).sort(),
+    );
+    for (const tool of marked) {
+      expect(tool._meta?.["openai/ui"]).toEqual(ENTRY_POINT);
+      // What Claude needs before it lists an app: a view, a tool the model
+      // can call, no required input, and a title of 60 characters or fewer.
+      expect(tool._meta?.ui?.resourceUri).toMatch(/^ui:\/\//);
+      expect(tool._meta?.ui?.visibility).toBeUndefined();
+      expect(tool.inputSchema.required ?? []).toEqual([]);
+      expect(tool.title).toMatch(/^.{1,60}$/);
+    }
+  });
+
+  it.each(Object.entries(MARKED))(
+    "%s gives a useful card for empty arguments",
+    async (name, expected) => {
+      const day = new Intl.DateTimeFormat("en-CA", {
+        timeZone: getTimeZone(),
+      }).format(new Date());
+      vi.mocked(getWellness).mockResolvedValue([
+        { id: day, ctl: 42, atl: 50, hrv: 61, restingHR: 48, sleepSecs: 27000 },
+      ]);
+      vi.mocked(listActivities).mockResolvedValue([
+        {
+          id: "i1",
+          name: "Easy run",
+          type: "Run",
+          start_date_local: `${day}T00:01:00`,
+          distance: 10000,
+          moving_time: 3000,
+        },
+      ]);
+      const client = await connectTestClient();
+
+      const { result, error } = await client.send("tools/call", {
+        name,
+        arguments: {},
+      });
+
+      expect(error).toBeUndefined();
+      expect(result?.isError).toBeFalsy();
+      const content = (result?.content ?? []) as Array<{ text: string }>;
+      expect(content[0]?.text).toMatch(expected);
+      vi.mocked(getWellness).mockReset().mockResolvedValue([]);
+    },
+  );
 });
 
 /** The one app whose resource carries per-app `_meta.ui` extras (its CSP). */
