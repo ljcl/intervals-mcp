@@ -150,14 +150,19 @@ what the rest leaves (#625). `FillLayout.tsx` in `packages/ui` holds the rules:
 
 - The app passes `fill` to `AppShell`. The route map does not: it scrolls.
 - The size decides, not the mode alone, because Claude reports `fullscreen` for
-  the desktop side panel too. The height is `containerDimensions.height` when
-  the host sends it, else `window.innerHeight`. `maxHeight` is not used: it says
-  how far an inline card may grow. Under 280 px the inline layout stays.
+  the desktop side panel too. The size is the
+  live window. `containerDimensions` is not used: a host can change the mode and
+  not send it again, so it can describe the inline card. Under 280 px high the
+  inline layout stays.
+- A host report of a display mode replaces the toggle's own state, also when it
+  names the same mode as before (`displayModeReports`, counted in `useHostRoot`).
 - `AppShell` puts `data-fill` on the card: `tall`, or `wide` for a box under
   500 px high and at least 560 px wide, as a phone on its side.
 - `FillTop` holds what is above the chart. In a `wide` card its parts share a
   row. `FillChart` is the chart's box, and has at least half of a `tall` card.
   Inline, both change nothing.
+  The chart box grows with its content, so notes and a legend inside it must not
+  squeeze the plot: give the plot a minimum (`OverlayView`, the wellness panels).
 - `FillChart` sets `--chart-height: 100%`. A chart that sizes itself by
   `chartAspect` reads `useFill()` and takes `height="100%"` instead.
 - A list under the chart (the week panel, the taper plan) gets `order: 1`, so

@@ -24,7 +24,9 @@
 [data-fill] .chart {
   --chart-height: 100%;
   flex: 1 0 calc(var(--fill-height) * var(--fill-share, 0.5));
-  min-height: 0;
+
+  /* More than its share when its own notes or legend need it. */
+  min-height: min-content;
 }
 
 /* The controls need more of a low card. */

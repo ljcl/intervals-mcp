@@ -42,7 +42,7 @@
 }
 
 /* Its own row in a wide fullscreen card, where the parts above share one. */
-.warnings {
+[data-fill="wide"] .warnings {
   flex-basis: 100%;
 }
 

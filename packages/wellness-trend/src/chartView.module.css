@@ -51,23 +51,41 @@
   height: calc(var(--panel-height, 96px) + 20px);
 }
 
-/* Fullscreen: the panels share the chart's box. */
+/* Fullscreen: the panels share the chart's box, and the plots have a floor. */
 [data-fill] .panels {
   height: 100%;
 }
 
 [data-fill] .panel {
-  flex: 1;
-  min-height: 0;
-}
-
-/* The date ticks take 20px of the last one. */
-[data-fill] .panel[data-dates] {
-  flex-basis: 20px;
+  flex: 1 0 auto;
 }
 
 [data-fill] .panel .chart {
-  flex: 1;
+  --plot-min: 72px;
+  flex: 1 0 var(--plot-min);
   height: auto;
-  min-height: 0;
+}
+
+/* The date ticks take the rest, so that the three plots are equal. */
+[data-fill] .panel[data-dates] .chart {
+  flex-basis: calc(var(--plot-min) + 46px);
+}
+
+/* A phone on its side: the captions are beside the plots. */
+[data-fill="wide"] .panel {
+  display: grid;
+  flex-basis: 0;
+  grid-template-rows: auto 1fr;
+  grid-template-columns: 180px minmax(0, 1fr);
+  column-gap: var(--space-2);
+}
+
+[data-fill="wide"] .panel[data-dates] {
+  flex-basis: 46px;
+}
+
+[data-fill="wide"] .panel .chart {
+  grid-row: 1 / -1;
+  grid-column: 2;
+  min-height: 60px;
 }

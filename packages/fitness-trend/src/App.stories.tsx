@@ -1019,3 +1019,22 @@ export const FullscreenPanel = meta.story({
     mode: "mobile",
   },
 });
+
+/** The warning line keeps its own height in a tall card (#625). */
+export const FullscreenPastWindow = meta.story({
+  ...fullscreenStory("portrait"),
+  args: {
+    app: null,
+    data: mockPastFitnessTrendData,
+    baseArgs: mockBaseArgs,
+    initialRunOnly: false,
+    mode: "mobile",
+  },
+  play: async ({ canvasElement }) => {
+    const chart =
+      canvasElement.querySelector<HTMLElement>("[data-fill-chart]")!;
+    await waitFor(() =>
+      expect(chart.offsetHeight).toBeGreaterThan(window.innerHeight * 0.55),
+    );
+  },
+});

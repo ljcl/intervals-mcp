@@ -396,3 +396,67 @@ export const FullscreenPanel = meta.story({
   ...fullscreenStory("panel"),
   args: { app: null, data: mockData, mode: "mobile" },
 });
+
+const overlayApp = (callServerTool: McpApp["callServerTool"]) =>
+  ({ getHostCapabilities: () => ({}), callServerTool }) as unknown as McpApp;
+
+/** The four newest runs, on the chips under the chart. */
+async function pickFourRuns(
+  canvasElement: HTMLElement,
+  userEvent: { click: (element: Element) => Promise<void> },
+) {
+  const chips = canvasElement.querySelectorAll("button[title$=' spm']");
+  for (const chip of [...chips].slice(0, 4)) await userEvent.click(chip);
+}
+
+let failingRun: string | undefined;
+
+/** Four runs, one of which fails: the plot stays as high as inline (#625). */
+export const FullscreenOverlay = meta.story({
+  ...fullscreenStory("panel", { scrolls: true }),
+  args: {
+    app: overlayApp(async ({ arguments: args }) => {
+      const id = String(args?.id);
+      failingRun ??= id;
+      if (id === failingRun) throw new Error("offline");
+      return {
+        content: [
+          { type: "text", text: JSON.stringify(rawStreamsPayload(id)) },
+        ],
+      };
+    }),
+    data: mockData,
+    mode: "mobile",
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await pickFourRuns(canvasElement, userEvent);
+    await userEvent.click(canvas.getByRole("radio", { name: "Overlay" }));
+    await canvas.findByRole("button", { name: "Try again" });
+    await waitFor(() =>
+      expect(
+        canvasElement
+          .querySelector(".recharts-surface")!
+          .getBoundingClientRect().height,
+      ).toBeGreaterThan(250),
+    );
+  },
+});
+
+/** While the runs load, the placeholder stays inside the chart's box. */
+export const FullscreenOverlayLoading = meta.story({
+  ...fullscreenStory("landscape", { scrolls: true }),
+  args: {
+    app: overlayApp(() => new Promise(() => {})),
+    data: mockData,
+    mode: "mobile",
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await pickFourRuns(canvasElement, userEvent);
+    await userEvent.click(canvas.getByRole("radio", { name: "Overlay" }));
+    const box = canvasElement.querySelector<HTMLElement>("[data-fill-chart]")!;
+    await waitFor(() =>
+      expect(box.querySelector("[role='status']")).not.toBeNull(),
+    );
+    await expect(box.scrollHeight).toBeLessThanOrEqual(box.clientHeight + 1);
+  },
+});

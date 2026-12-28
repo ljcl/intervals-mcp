@@ -21,7 +21,14 @@ export type HostCtx = Pick<
   | "userAgent"
   | "displayMode"
   | "availableDisplayModes"
->;
+> & {
+  /**
+   * How many times the host named a display mode after connect, the same one
+   * included. `useHostRoot` counts them, so that `AppShell` can tell a new
+   * report from an old one.
+   */
+  displayModeReports?: number;
+};
 
 /**
  * Extract a width hint (in px) from host-reported container dimensions.
@@ -36,18 +43,6 @@ export function widthFromHost(
   if ("maxWidth" in dims && typeof dims.maxWidth === "number")
     return dims.maxWidth;
   return undefined;
-}
-
-/**
- * The fixed height (in px) the host gives the container. `maxHeight` is not
- * one: it says how far an inline card may grow.
- */
-export function heightFromHost(
-  dims: McpUiHostContext["containerDimensions"],
-): number | undefined {
-  return dims && "height" in dims && typeof dims.height === "number"
-    ? dims.height
-    : undefined;
 }
 
 const onResize = (notify: () => void) => {

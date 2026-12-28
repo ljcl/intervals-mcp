@@ -1,12 +1,6 @@
 import { type ComponentPropsWithRef, createContext, useContext } from "react";
 import styles from "./FillLayout.module.css";
-import {
-  type HostCtx,
-  heightFromHost,
-  useViewportHeight,
-  useViewportWidth,
-  widthFromHost,
-} from "./useMobileMode";
+import { useViewportHeight, useViewportWidth } from "./useMobileMode";
 
 /**
  * How a fullscreen card shares its height out. `tall`: one column. `wide`:
@@ -33,17 +27,13 @@ export function fillFor(width: number, height: number): Fill | null {
     : "tall";
 }
 
-/** The box a card has: what the host says, else the window. */
-export function useCardBox(hostCtx: HostCtx): {
-  width: number;
-  height: number;
-} {
-  const width = useViewportWidth();
-  const height = useViewportHeight();
-  return {
-    width: widthFromHost(hostCtx.containerDimensions) ?? width,
-    height: heightFromHost(hostCtx.containerDimensions) ?? height,
-  };
+/**
+ * The box a card has: the window, which is the host's iframe. The host's
+ * `containerDimensions` can still describe the inline card, because a host may
+ * change the display mode and not send them again.
+ */
+export function useCardBox(): { width: number; height: number } {
+  return { width: useViewportWidth(), height: useViewportHeight() };
 }
 
 export const FillContext = createContext<Fill | null>(null);

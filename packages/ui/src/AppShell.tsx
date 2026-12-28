@@ -77,18 +77,19 @@ const COMPRESS_PATH = "M13 5H9V1M9 5l4.5-4.5M1 9h4v4M5 9L.5 13.5";
 /**
  * The display mode: the one the host reports, or after a request the one that
  * `requestDisplayMode` returned (`echo`). This covers hosts that grant a
- * request without re-sending context. The next mode that the host reports
- * replaces the echo.
+ * request without re-sending context. The next report from the host replaces
+ * the echo, also when it names the mode that the host named before.
  */
 function useDisplayMode(
   hostCtx: HostCtx,
 ): [McpUiDisplayMode, (echo: McpUiDisplayMode) => void] {
   const [localMode, setLocalMode] = useState<McpUiDisplayMode | null>(null);
-  // Drop the echo when the host reports a new mode. Doing this during render,
+  // Drop the echo when the host reports a mode. Doing this during render,
   // not in an effect, keeps a stale echo off the screen.
-  const [lastHostMode, setLastHostMode] = useState(hostCtx.displayMode);
-  if (hostCtx.displayMode !== lastHostMode) {
-    setLastHostMode(hostCtx.displayMode);
+  const report = `${hostCtx.displayMode} ${hostCtx.displayModeReports ?? 0}`;
+  const [lastReport, setLastReport] = useState(report);
+  if (report !== lastReport) {
+    setLastReport(report);
     setLocalMode(null);
   }
   return [localMode ?? hostCtx.displayMode ?? "inline", setLocalMode];
@@ -173,7 +174,7 @@ export function AppShell({
 }: AppShellProps) {
   const [displayMode, setEcho] = useDisplayMode(hostCtx);
   const isFullscreen = displayMode === "fullscreen";
-  const { width, height } = useCardBox(hostCtx);
+  const { width, height } = useCardBox();
   const fill = canFill && isFullscreen ? fillFor(width, height) : null;
   const canFullscreen =
     app != null &&
