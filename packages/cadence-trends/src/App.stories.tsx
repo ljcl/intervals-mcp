@@ -1,5 +1,9 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { MobileCardShell, ViewToolRegistry } from "@intervals-mcp/ui";
+import {
+  fullscreenStory,
+  MobileCardShell,
+  ViewToolRegistry,
+} from "@intervals-mcp/ui";
 import { type App as McpApp } from "@modelcontextprotocol/ext-apps";
 import { useState } from "react";
 import { expect, waitFor, within } from "storybook/test";
@@ -375,4 +379,20 @@ export const Mobile = meta.story({
       </MobileCardShell>
     ),
   ],
+});
+
+/** The chart takes the height that the rest of the card leaves (#625). */
+export const Fullscreen = meta.story({
+  ...fullscreenStory("portrait"),
+  args: { app: null, data: mockData, mode: "mobile" },
+});
+
+export const FullscreenLandscape = meta.story({
+  ...fullscreenStory("landscape"),
+  args: { app: null, data: mockData, mode: "mobile" },
+});
+
+export const FullscreenPanel = meta.story({
+  ...fullscreenStory("panel"),
+  args: { app: null, data: mockData, mode: "mobile" },
 });

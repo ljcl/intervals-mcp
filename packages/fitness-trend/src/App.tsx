@@ -3,6 +3,8 @@ import { getChartTokens } from "@intervals-mcp/design-system";
 import {
   CardHeader,
   ErrorState,
+  FillChart,
+  FillTop,
   Legend,
   LegendItem,
   LoadingState,
@@ -194,40 +196,47 @@ export function App({
 
   return (
     <div className={styles.container} data-compact={isMobile || undefined}>
-      <CardHeader
-        title="Fitness trend"
-        subtitle={
-          data
-            ? buildTrendSubtitle(data)
-            : lookbackLabel(baseArgs.days, baseArgs.newest)
-        }
-        compact={isMobile}
-      />
-      <div className={styles.scopeRow}>
-        <PillGroup label="Load scope">
-          <Pill
-            active={scope === "wholeBody"}
-            onClick={() => setScope("wholeBody")}
-          >
-            Whole body
-          </Pill>
-          <Pill
-            active={scope === "runOnly"}
-            onClick={() => setScope("runOnly")}
-          >
-            Runs only
-          </Pill>
-        </PillGroup>
-        {data && (
-          <span className={styles.sourceNote}>
-            {fitnessSourceLabel(data.source)}
-            {data.current ? ` · as of ${data.current.date}` : ""}
+      <FillTop>
+        <CardHeader
+          title="Fitness trend"
+          subtitle={
+            data
+              ? buildTrendSubtitle(data)
+              : lookbackLabel(baseArgs.days, baseArgs.newest)
+          }
+          compact={isMobile}
+        />
+        <div className={styles.scopeRow}>
+          <PillGroup label="Load scope">
+            <Pill
+              active={scope === "wholeBody"}
+              onClick={() => setScope("wholeBody")}
+            >
+              Whole body
+            </Pill>
+            <Pill
+              active={scope === "runOnly"}
+              onClick={() => setScope("runOnly")}
+            >
+              Runs only
+            </Pill>
+          </PillGroup>
+          {data && (
+            <span className={styles.sourceNote}>
+              {fitnessSourceLabel(data.source)}
+              {data.current ? ` · as of ${data.current.date}` : ""}
+            </span>
+          )}
+        </div>
+        {data?.warnings && data.warnings.length > 0 && (
+          <span className={`${styles.sourceNote} ${styles.warnings}`}>
+            {data.warnings.join(" ")}
           </span>
         )}
-      </div>
-      {data?.warnings && data.warnings.length > 0 && (
-        <span className={styles.sourceNote}>{data.warnings.join(" ")}</span>
-      )}
+        {data && !otherLoading && !otherError && (
+          <SummaryBar compact={isMobile} stats={summaryStats} />
+        )}
+      </FillTop>
       {otherLoading ? (
         <LoadingState
           label="Loading fitness trend"
@@ -243,8 +252,7 @@ export function App({
         />
       ) : (
         <>
-          <SummaryBar compact={isMobile} stats={summaryStats} />
-          <div className={styles.viewContainer}>
+          <FillChart className={styles.viewContainer}>
             <TrendChart
               data={data}
               showCtl={showCtl}
@@ -254,7 +262,7 @@ export function App({
               hiddenBandKinds={hiddenBandKinds}
               mode={mode}
             />
-          </div>
+          </FillChart>
           {data.taper && showPlan && (
             <TaperPlanList plan={data.taper} compact={isMobile} />
           )}

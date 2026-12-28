@@ -12,6 +12,12 @@ export { CardHeader, type CardHeaderProps } from "./CardHeader";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { ErrorState, type ErrorStateProps } from "./ErrorState";
 export {
+  type Fill,
+  FillChart,
+  FillTop,
+  useFill,
+} from "./FillLayout";
+export {
   type AppMode,
   classifyToolInput,
   type HostRoot,
@@ -26,7 +32,7 @@ export {
 } from "./keyedFetchStore";
 export { Legend, LegendItem } from "./Legend";
 export { LoadingState, type LoadingStateProps } from "./LoadingState";
-export { MobileCardShell } from "./MobileCardShell";
+export { fullscreenStory, MobileCardShell } from "./MobileCardShell";
 export { Pill, PillButton, PillGroup } from "./Pill";
 export { RampLegend, type RampLegendProps } from "./RampLegend";
 export { Skeleton } from "./Skeleton";

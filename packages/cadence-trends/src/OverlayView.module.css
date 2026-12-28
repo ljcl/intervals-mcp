@@ -27,3 +27,16 @@
   padding: 0 var(--space-2);
   margin-top: var(--space-2);
 }
+
+/* Fullscreen: the chart takes what its notes and footer leave. */
+[data-fill] .view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+[data-fill] .view .container {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}

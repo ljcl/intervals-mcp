@@ -276,7 +276,7 @@ export function OverlayView({
   }
 
   return (
-    <div>
+    <div className={styles.view}>
       {isLoading && (
         <LoadingState label="Loading stream data" progress={progress}>
           {/* Visible echo of the status label; the region announces once. */}

@@ -1,6 +1,7 @@
 import { formatTime } from "@intervals-mcp/data";
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import {
+  fullscreenStory,
   MobileCardShell,
   type ModelContextApp,
   ViewToolRegistry,
@@ -749,5 +750,63 @@ export const EmptyChartZoomRefused = meta.story({
     out.click("call-reset");
     await waitFor(() => expect(out.isError()).toBe(true));
     await expect(out.said()).toBe(noStreams);
+  },
+});
+
+/** The chart takes the height that the rest of the card leaves (#625). */
+export const Fullscreen = meta.story({
+  ...fullscreenStory("portrait"),
+  args: {
+    data: toChartData(dynamicsRun),
+    meta: extractMeta(dynamicsRun),
+    laps: toLapData(dynamicsRun),
+    mode: "mobile",
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    // The preset and the zoom survive leaving fullscreen and coming back.
+    const filled = () => canvasElement.querySelector("[data-fill]");
+    const handle = () =>
+      canvasElement.querySelector<HTMLElement>(".recharts-brush-traveller")!;
+    await waitFor(() => expect(handle()).not.toBeNull());
+    await userEvent.click(canvas.getByRole("radio", { name: "Form" }));
+    // The first time on the axis: where the zoom starts.
+    const from = () =>
+      canvasElement.querySelector(".recharts-xAxis-tick-labels text")
+        ?.textContent;
+    const start = from();
+    handle().focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+    await waitFor(() => expect(from()).not.toBe(start));
+    const zoomed = from();
+
+    for (const [button, fills] of [
+      ["Exit fullscreen", false],
+      ["Enter fullscreen", true],
+    ] as const) {
+      await userEvent.click(canvas.getByRole("button", { name: button }));
+      await waitFor(() => expect(filled() !== null).toBe(fills));
+      await waitFor(() => expect(from()).toBe(zoomed));
+      await expect(canvas.getByRole("radio", { name: "Form" })).toBeChecked();
+    }
+  },
+});
+
+export const FullscreenLandscape = meta.story({
+  ...fullscreenStory("landscape"),
+  args: {
+    data: toChartData(dynamicsRun),
+    meta: extractMeta(dynamicsRun),
+    laps: toLapData(dynamicsRun),
+    mode: "mobile",
+  },
+});
+
+export const FullscreenPanel = meta.story({
+  ...fullscreenStory("panel"),
+  args: {
+    data: toChartData(dynamicsRun),
+    meta: extractMeta(dynamicsRun),
+    laps: toLapData(dynamicsRun),
+    mode: "mobile",
   },
 });

@@ -1,5 +1,6 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import {
+  fullscreenStory,
   MobileCardShell,
   ViewToolRegistry,
   type ViewToolResult,
@@ -983,4 +984,38 @@ export const Mobile = meta.story({
       </MobileCardShell>
     ),
   ],
+});
+
+/** The chart has half of the height, and the list under it scrolls (#625). */
+export const Fullscreen = meta.story({
+  ...fullscreenStory("portrait", { scrolls: true }),
+  args: {
+    app: null,
+    data: mockFitnessTrendData,
+    baseArgs: mockBaseArgs,
+    initialRunOnly: false,
+    mode: "mobile",
+  },
+});
+
+export const FullscreenLandscape = meta.story({
+  ...fullscreenStory("landscape", { scrolls: true }),
+  args: {
+    app: null,
+    data: mockFitnessTrendData,
+    baseArgs: mockBaseArgs,
+    initialRunOnly: false,
+    mode: "mobile",
+  },
+});
+
+export const FullscreenPanel = meta.story({
+  ...fullscreenStory("panel", { scrolls: true }),
+  args: {
+    app: null,
+    data: mockFitnessTrendData,
+    baseArgs: mockBaseArgs,
+    initialRunOnly: false,
+    mode: "mobile",
+  },
 });

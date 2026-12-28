@@ -50,3 +50,24 @@
 .panel[data-dates] .chart {
   height: calc(var(--panel-height, 96px) + 20px);
 }
+
+/* Fullscreen: the panels share the chart's box. */
+[data-fill] .panels {
+  height: 100%;
+}
+
+[data-fill] .panel {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The date ticks take 20px of the last one. */
+[data-fill] .panel[data-dates] {
+  flex-basis: 20px;
+}
+
+[data-fill] .panel .chart {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}

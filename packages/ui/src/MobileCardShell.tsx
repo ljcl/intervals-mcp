@@ -20,3 +20,51 @@ export function MobileCardShell({ children }: { children: ReactNode }) {
     </AppShell>
   );
 }
+
+/**
+ * The same for a fullscreen story: the card fills the story's viewport, and
+ * the toggle leaves fullscreen and enters it again.
+ */
+function FullscreenCardShell({ children }: { children: ReactNode }) {
+  return (
+    <AppShell
+      hostCtx={{
+        displayMode: "fullscreen",
+        availableDisplayModes: ["inline", "fullscreen"],
+      }}
+      mode="mobile"
+      app={{ requestDisplayMode: ({ mode }) => Promise.resolve({ mode }) }}
+      fill
+    >
+      {children}
+    </AppShell>
+  );
+}
+
+const FULLSCREEN_VIEWPORTS = {
+  portrait: "fullscreenPortrait",
+  landscape: "fullscreenLandscape",
+  panel: "fullscreenPanel",
+} as const;
+
+/**
+ * Story settings for a card in fullscreen at one size: spread them into the
+ * story. `checkFill` (design-system) then measures the card. `scrolls`: a list
+ * under the chart may not fit.
+ */
+export function fullscreenStory(
+  size: keyof typeof FULLSCREEN_VIEWPORTS,
+  { scrolls = false }: { scrolls?: boolean } = {},
+) {
+  return {
+    globals: { viewport: { value: FULLSCREEN_VIEWPORTS[size] } },
+    parameters: { layout: "fullscreen" as const, fillScrolls: scrolls },
+    decorators: [
+      (StoryFn: () => ReactNode) => (
+        <FullscreenCardShell>
+          <StoryFn />
+        </FullscreenCardShell>
+      ),
+    ],
+  };
+}

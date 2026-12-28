@@ -47,7 +47,7 @@ function AppContent({
     });
 
   return (
-    <AppShell hostCtx={hostCtx} mode={mode} app={app}>
+    <AppShell hostCtx={hostCtx} mode={mode} app={app} fill>
       {loading ? (
         <LoadingSkeleton progress={progress} />
       ) : error || !data ? (

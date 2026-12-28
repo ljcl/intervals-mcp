@@ -40,3 +40,14 @@
   align-items: stretch;
   padding: var(--space-1) 0 0;
 }
+
+/* Its own row in a wide fullscreen card, where the parts above share one. */
+.warnings {
+  flex-basis: 100%;
+}
+
+/* The list under the chart scrolls, so the chart and its legend take the
+ * first screen. */
+[data-fill="wide"] .container {
+  --fill-share: 0.55;
+}

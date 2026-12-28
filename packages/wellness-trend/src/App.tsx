@@ -1,4 +1,9 @@
-import { CardHeader, EmptyState, useModelContextSync } from "@intervals-mcp/ui";
+import {
+  CardHeader,
+  EmptyState,
+  FillChart,
+  useModelContextSync,
+} from "@intervals-mcp/ui";
 import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import styles from "./App.module.css";
 import { buildWellnessContextSummary } from "./contextSummary";
@@ -33,9 +38,9 @@ export function App({ app, data, mode = "desktop" }: AppProps) {
           No HRV, resting heart rate or sleep recorded in this range.
         </EmptyState>
       ) : (
-        <div className={styles.viewContainer}>
+        <FillChart className={styles.viewContainer}>
           <WellnessChart data={data} mode={mode} />
-        </div>
+        </FillChart>
       )}
     </div>
   );

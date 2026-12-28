@@ -1,5 +1,6 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import {
+  fullscreenStory,
   MobileCardShell,
   type ModelContextApp,
   ViewToolRegistry,
@@ -418,4 +419,21 @@ export const MobileCompare = meta.story({
       </MobileCardShell>
     ),
   ],
+});
+
+/** The chart takes the height that the rest of the card leaves (#625). */
+export const Fullscreen = meta.story({
+  ...fullscreenStory("portrait"),
+  args: { a: baselineRun, b: raceRun, compare: compareData, mode: "mobile" },
+});
+
+export const FullscreenLandscape = meta.story({
+  ...fullscreenStory("landscape"),
+  args: { a: baselineRun, b: raceRun, compare: compareData, mode: "mobile" },
+});
+
+/** Seven tiles and seven pills at 320 px: the chart keeps half, so the card scrolls. */
+export const FullscreenPanel = meta.story({
+  ...fullscreenStory("panel", { scrolls: true }),
+  args: { a: baselineRun, b: raceRun, compare: compareData, mode: "mobile" },
 });

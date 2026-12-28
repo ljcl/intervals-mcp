@@ -82,7 +82,7 @@ function AppContent({
   }, [repsOpen, hasReps, request]);
 
   return (
-    <AppShell hostCtx={hostCtx} mode={mode} app={app}>
+    <AppShell hostCtx={hostCtx} mode={mode} app={app} fill>
       {loading ? (
         <LoadingSkeleton />
       ) : error || !derived ? (

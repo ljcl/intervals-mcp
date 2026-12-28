@@ -143,6 +143,35 @@ Storybook mobile previews use `globals: { viewport: { value: "claudeIosCard" } }
 `parameters: { layout: "fullscreen" }`, and a `MobileCardShell` decorator —
 what renders inside the host iframe, not Storybook's padded canvas.
 
+## Fullscreen layout
+
+In fullscreen, a chart card has the height of its container, and the chart takes
+what the rest leaves (#625). `FillLayout.tsx` in `packages/ui` holds the rules:
+
+- The app passes `fill` to `AppShell`. The route map does not: it scrolls.
+- The size decides, not the mode alone, because Claude reports `fullscreen` for
+  the desktop side panel too. The height is `containerDimensions.height` when
+  the host sends it, else `window.innerHeight`. `maxHeight` is not used: it says
+  how far an inline card may grow. Under 280 px the inline layout stays.
+- `AppShell` puts `data-fill` on the card: `tall`, or `wide` for a box under
+  500 px high and at least 560 px wide, as a phone on its side.
+- `FillTop` holds what is above the chart. In a `wide` card its parts share a
+  row. `FillChart` is the chart's box, and has at least half of a `tall` card.
+  Inline, both change nothing.
+- `FillChart` sets `--chart-height: 100%`. A chart that sizes itself by
+  `chartAspect` reads `useFill()` and takes `height="100%"` instead.
+- A list under the chart (the week panel, the taper plan) gets `order: 1`, so
+  that the legend stays with the chart, and the card scrolls.
+- The tree is the same in both modes, so zoom and pill choices survive.
+
+Each chart card has three stories made with `fullscreenStory`: 390 x 844,
+844 x 390 and a 320 px side panel. After each one, `checkFill` fails a page that
+is too high, a card that overflows (unless the story says `scrolls`), and a
+chart under half of a tall card.
+
+Not checked on a real iPhone yet: the size that Claude iOS reports in
+fullscreen, whether the app rotates, and the bottom inset.
+
 ## Card chrome and theming
 
 MCP Apps own their outer chrome, not the host:
@@ -163,6 +192,8 @@ MCP Apps own their outer chrome, not the host:
    returned. Some hosts grant a request and do not send new context, so this
    echo keeps the toggle correct. The next mode that the host reports
    replaces the echo.
+   The layout of the card follows from the same mode: see
+   [Fullscreen layout](#fullscreen-layout).
 5. Width constraint keeps children from forcing the card wider than the iframe:
    `boxSizing: "border-box"`, `width: calc(100% - ${outerMargin * 2}px)`,
    `overflow: hidden`. Without it a too-wide footer forces horizontal scroll

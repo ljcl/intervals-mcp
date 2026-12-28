@@ -80,3 +80,8 @@
 .km {
   font-variant-numeric: tabular-nums;
 }
+
+/* Fullscreen: the legend stays with the chart, and this list scrolls. */
+[data-fill] .panel {
+  order: 1;
+}

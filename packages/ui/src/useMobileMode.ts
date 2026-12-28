@@ -39,6 +39,32 @@ export function widthFromHost(
 }
 
 /**
+ * The fixed height (in px) the host gives the container. `maxHeight` is not
+ * one: it says how far an inline card may grow.
+ */
+export function heightFromHost(
+  dims: McpUiHostContext["containerDimensions"],
+): number | undefined {
+  return dims && "height" in dims && typeof dims.height === "number"
+    ? dims.height
+    : undefined;
+}
+
+const onResize = (notify: () => void) => {
+  window.addEventListener("resize", notify);
+  return () => window.removeEventListener("resize", notify);
+};
+
+/** Live window.innerHeight. */
+export function useViewportHeight(): number {
+  return useSyncExternalStore(
+    onResize,
+    () => window.innerHeight,
+    () => 0,
+  );
+}
+
+/**
  * Subscribe to window.innerWidth so we re-render when the iframe is
  * resized. This is our most reliable mobile signal when the host doesn't
  * populate `platform` or `containerDimensions` (e.g. current Claude iOS
@@ -46,10 +72,7 @@ export function widthFromHost(
  */
 export function useViewportWidth(): number {
   return useSyncExternalStore(
-    (notify) => {
-      window.addEventListener("resize", notify);
-      return () => window.removeEventListener("resize", notify);
-    },
+    onResize,
     () => window.innerWidth,
     () => MOBILE_BREAKPOINT_PX + 1,
   );

@@ -5,6 +5,7 @@ import { expect } from "storybook/test";
 import { AppShell, type DisplayModeApp } from "./AppShell";
 import { CardHeader } from "./CardHeader";
 import { EmptyState } from "./EmptyState";
+import { FillChart, FillTop } from "./FillLayout";
 import { type HostCtx } from "./useMobileMode";
 
 const meta = preview.meta({
@@ -196,5 +197,45 @@ export const HostLeavesFullscreen = meta.story({
       canvas.getByRole("button", { name: "Host leaves fullscreen" }),
     );
     await canvas.findByRole("button", { name: "Enter fullscreen" });
+  },
+});
+
+const fullscreenHost: HostCtx = {
+  displayMode: "fullscreen",
+  availableDisplayModes: ["inline", "fullscreen"],
+  containerDimensions: { width: 360, height: 600 },
+};
+
+/** The height that the host gives wins over the window's (#625). */
+export const FillsTheHostHeight = meta.story({
+  render: () => (
+    <AppShell hostCtx={fullscreenHost} mode="mobile" fill>
+      <div>
+        <FillTop>
+          <CardHeader title="Morning Run" subtitle="Run · 10.2 km" compact />
+        </FillTop>
+        <FillChart>Chart</FillChart>
+      </div>
+    </AppShell>
+  ),
+  play: async ({ canvasElement }) => {
+    const card = canvasElement.querySelector<HTMLElement>("[data-fill]")!;
+    await expect(card.dataset.fill).toBe("tall");
+    await expect(card.offsetHeight).toBe(600);
+    await expect(
+      card.querySelector<HTMLElement>("[data-fill-chart]")!.offsetHeight,
+    ).toBeGreaterThan(480);
+  },
+});
+
+/** A card with no chart to fill (the route map) keeps its own height. */
+export const FullscreenWithoutFill = meta.story({
+  render: () => (
+    <AppShell hostCtx={fullscreenHost} mode="mobile">
+      {content}
+    </AppShell>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector("[data-fill]")).toBeNull();
   },
 });

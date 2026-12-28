@@ -1,0 +1,34 @@
+/* `AppShell` puts `data-fill` on the card in fullscreen, on a card of a fixed
+ * height that is a flex column. Without it these classes change nothing. */
+
+.top {
+  display: contents;
+}
+
+[data-fill="wide"] .top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  align-items: center;
+
+  /* Clear of the fullscreen toggle. */
+  padding-right: var(--space-6);
+}
+
+[data-fill="wide"] .top > * {
+  padding-block: 0;
+  margin-block: 0;
+  border: none;
+}
+
+[data-fill] .chart {
+  --chart-height: 100%;
+  flex: 1 0 calc(var(--fill-height) * var(--fill-share, 0.5));
+  min-height: 0;
+}
+
+/* The controls need more of a low card. */
+[data-fill="wide"] .chart {
+  flex-basis: calc(var(--fill-height) * var(--fill-share, 0.44));
+  padding-top: var(--space-1);
+}

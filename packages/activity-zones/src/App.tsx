@@ -2,6 +2,8 @@ import { paceBasisNote } from "@intervals-mcp/data";
 import {
   CardHeader,
   EmptyState,
+  FillChart,
+  FillTop,
   Pill,
   PillGroup,
   SummaryBar,
@@ -81,20 +83,22 @@ export function App({
 
   return (
     <div className={styles.container} data-compact={isMobile || undefined}>
-      <CardHeader
-        title={data.name}
-        subtitle={buildZonesSubtitle(data, activeSet)}
-        compact={isMobile}
-      />
-      <SummaryBar compact={isMobile} stats={stats} />
-      <div className={styles.viewContainer}>
+      <FillTop>
+        <CardHeader
+          title={data.name}
+          subtitle={buildZonesSubtitle(data, activeSet)}
+          compact={isMobile}
+        />
+        <SummaryBar compact={isMobile} stats={stats} />
+      </FillTop>
+      <FillChart className={styles.viewContainer}>
         <ZoneChart
           set={activeSet}
           activityName={data.name}
           activityType={data.type}
           mode={mode}
         />
-      </div>
+      </FillChart>
       <div className={styles.footer}>
         {data.zoneSets.length > 1 && (
           <PillGroup label="Zone set">
