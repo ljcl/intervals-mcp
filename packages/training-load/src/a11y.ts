@@ -52,6 +52,7 @@ const ALL_VISIBLE: LoadVisibility = {
 export function buildLoadA11y(
   data: TrainingLoadData,
   visibility: LoadVisibility = ALL_VISIBLE,
+  selectedWeek: string | null = null,
 ): ChartA11y {
   const { weeks } = data;
   const title = "Weekly training volume and load";
@@ -126,6 +127,12 @@ export function buildLoadA11y(
     } else {
       parts.push("No weeks are flagged as a volume spike.");
     }
+  }
+
+  if (selectedWeek) {
+    parts.push(
+      `The week of ${fullDate(selectedWeek)} is selected; its details are below the chart.`,
+    );
   }
 
   return { title, desc: parts.join(" ") };

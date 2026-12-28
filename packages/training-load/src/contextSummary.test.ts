@@ -173,3 +173,32 @@ describe("buildTrainingLoadContextSummary", () => {
     );
   });
 });
+
+describe("the week open in the mobile panel (#623)", () => {
+  const weeks = [
+    week("2026-06-01"),
+    week("2026-06-08", {
+      runList: [
+        { id: "i1", name: "Hills", date: "2026-06-09T06:00:00", km: 12 },
+        { id: null, name: "Run", date: "2026-06-11T06:00:00", km: 18 },
+      ],
+    }),
+  ];
+
+  it("names the week and its runs", () => {
+    expect(
+      buildTrainingLoadContextSummary(data(weeks), [], "2026-06-08"),
+    ).toContain(
+      "Selected week: 2026-06-08, 30 km, load 150; runs: Hills (i1) on 2026-06-09, 12 km; Run on 2026-06-11, 18 km.",
+    );
+  });
+
+  it("is silent with no week open, and lists no runs from an older feed", () => {
+    expect(buildTrainingLoadContextSummary(data(weeks))).not.toContain(
+      "Selected week",
+    );
+    expect(
+      buildTrainingLoadContextSummary(data(weeks), [], "2026-06-01"),
+    ).toContain("Selected week: 2026-06-01, 30 km, load 150.");
+  });
+});

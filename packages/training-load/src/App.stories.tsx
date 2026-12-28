@@ -6,7 +6,7 @@ import {
 } from "@intervals-mcp/ui";
 import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import { useState } from "react";
-import { expect, waitFor } from "storybook/test";
+import { expect, waitFor, within } from "storybook/test";
 import {
   mockPastTrainingLoadData,
   mockRunOnlyTrainingLoadData,
@@ -288,9 +288,33 @@ export const IntensityAndLongRun = meta.story({
   },
 });
 
-export const IntensityAndLongRunMobile = IntensityAndLongRun.extend({
-  args: { mode: "mobile" },
+/** The same values on a phone, in the panel, reached with its arrows. */
+export const IntensityAndLongRunMobile = meta.story({
   ...mobile,
+  args: {
+    app: null,
+    data: mockTrainingLoadData,
+    dataArgs: wholeBodyArgs,
+    mode: "mobile",
+  },
+  play: async ({ canvas, userEvent }) => {
+    const panel = canvas.getByRole("region", { name: "Selected week" });
+    const back = canvas.getByRole("button", { name: "Previous week" });
+    const stepTo = async (heading: string) => {
+      while (!panel.textContent?.includes(heading)) await userEvent.click(back);
+    };
+    const spike = mockTrainingLoadData.weeks[8]!;
+    await stepTo("Week of 25 May");
+    await expect(panel).toHaveTextContent(
+      `${spike.intensity!.easyPct}/${spike.intensity!.moderatePct}/${spike.intensity!.hardPct}% easy/mod/hard`,
+    );
+    await expect(panel).toHaveTextContent("21.1 km long run (39.4% of week)");
+
+    // The week of 6 Apr ran with no HR strap: no split row at all.
+    await stepTo("Week of 6 Apr");
+    await expect(panel).not.toHaveTextContent("easy/mod/hard");
+    await expect(panel).toHaveTextContent("11.5 km long run");
+  },
 });
 
 export const SwitchingMobile = Switching.extend({
@@ -805,4 +829,64 @@ export const MobileRunOnly = meta.story({
     mode: "mobile",
   },
   ...mobile,
+});
+
+/** The week panel opens on the newest week, and a press on a column moves it. */
+export const WeekPanelMobile = meta.story({
+  ...mobile,
+  args: {
+    app: null,
+    data: mockTrainingLoadData,
+    dataArgs: wholeBodyArgs,
+    mode: "mobile",
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const panel = within(canvas.getByRole("region", { name: "Selected week" }));
+    await expect(panel.getByRole("heading")).toHaveTextContent(
+      "Week of 22 Jun (in progress)",
+    );
+    const bars = () => canvasElement.querySelectorAll(".recharts-rectangle");
+    await waitFor(() => expect(bars().length).toBeGreaterThan(8));
+
+    // The volume spike: its reason and its runs stay on screen.
+    const spike = mockTrainingLoadData.weeks.find((w) => w.warning)!;
+    const box = canvasElement
+      .querySelector('.recharts-rectangle[fill="var(--chart-heartrate)"]')!
+      .getBoundingClientRect();
+    const surface = canvasElement.querySelector(".recharts-surface")!;
+    const plot = surface.getBoundingClientRect();
+    await userEvent.pointer({
+      keys: "[MouseLeft]",
+      target: surface,
+      // Mid-plot: the bar itself is still growing.
+      coords: {
+        clientX: box.x + box.width / 2,
+        clientY: plot.y + plot.height / 2,
+      },
+    });
+    await expect(
+      await panel.findByText(spike.warningReasons[0]!, { exact: false }),
+    ).toBeVisible();
+    await expect(panel.getAllByRole("listitem")).toHaveLength(spike.runs);
+  },
+});
+
+/** A week with no run says so; the arrows reach it from the keyboard. */
+export const WeekPanelNoRunsMobile = meta.story({
+  ...mobile,
+  args: {
+    app: null,
+    data: {
+      ...mockTrainingLoadData,
+      weeks: mockTrainingLoadData.weeks.slice(0, 6),
+    },
+    dataArgs: wholeBodyArgs,
+    mode: "mobile",
+  },
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("button", { name: "Previous week" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText("No runs this week.")).toBeVisible();
+    await expect(canvas.queryByRole("list", { name: "Runs" })).toBeNull();
+  },
 });

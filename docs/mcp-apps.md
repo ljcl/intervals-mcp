@@ -618,6 +618,11 @@ CTL/ATL/TSB follow `runOnly`.
   first), runs, time, elevation, warnings. Footer `Legend` toggles trend line,
   load line (the right axis hides with it) and warning highlighting; mobile
   drops the axis titles.
+- On mobile there is no tooltip: a press on a week's column opens it in a panel
+  under the chart (`WeekPanel`, #623), which stays. It shows the tooltip's own rows
+  (`WeekDetails`) and the week's runs (`runList` in the feed, the rows `runs` and
+  `distanceKm` count). The newest week is open at first, and the arrows step
+  through the weeks. The narration and the model context name the week.
 - The week in progress holds only the days so far, so `buildLoadRows` keeps its
   load off the solid line (the way `trendKm` is null for it) and the chart
   draws it as a hollow point of its own beside the dashed partial bar. On the

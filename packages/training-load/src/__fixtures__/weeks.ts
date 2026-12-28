@@ -1,10 +1,14 @@
 import { intensitySplit } from "@intervals-mcp/data";
-import { type TrainingLoadData, type WeekSummary } from "../types";
+import {
+  type TrainingLoadData,
+  type WeekRun,
+  type WeekSummary,
+} from "../types";
 
 /** A week's run volume, before any load, HR split or long run is attached to it. */
 type VolumeWeek = Omit<
   WeekSummary,
-  "load" | "loadByType" | "intensity" | "longRun"
+  "load" | "loadByType" | "intensity" | "longRun" | "runList"
 >;
 
 /**
@@ -193,14 +197,44 @@ const LONG_RUN_KM = [
   10.2, 11.5, 12.4, 12.8, 0, 13.6, 14.1, 15.2, 21.1, 16.4, 12, 14.5, 8.1,
 ];
 
+const RUN_NAMES = [
+  "Easy loop",
+  "Threshold 3 x 10 min",
+  "Recovery jog",
+  "Hills",
+];
+
+/** A week's runs that add up to its count and distance, the long run last. */
+function runListOf(week: VolumeWeek, longKm: number, i: number): WeekRun[] {
+  const others = week.runs - 1;
+  const each = Math.floor(((week.distanceKm - longKm) / others) * 10) / 10;
+  return Array.from({ length: week.runs }, (_, n) => {
+    const last = n === others;
+    const day = new Date(`${week.weekStarting}T00:00:00Z`);
+    day.setUTCDate(day.getUTCDate() + (last ? 6 : n));
+    return {
+      id: last ? `i10000${i + 10}` : `i2000${i + 10}${n}`,
+      name: last ? "Sunday long run" : RUN_NAMES[n % RUN_NAMES.length]!,
+      date: `${day.toISOString().slice(0, 10)}T06:15:00`,
+      km: last
+        ? longKm
+        : n === 0
+          ? Math.round((week.distanceKm - longKm - each * (others - 1)) * 100) /
+            100
+          : each,
+    };
+  });
+}
+
 /** A week's split and long run, from the arrays above, as the server sends them. */
 const effortFields = (
   week: VolumeWeek,
   i: number,
-): Pick<WeekSummary, "intensity" | "longRun"> => {
+): Pick<WeekSummary, "intensity" | "longRun" | "runList"> => {
   const zones = HR_ZONE_S[i];
   const km = LONG_RUN_KM[i]!;
   return {
+    runList: runListOf(week, km, i),
     intensity: zones ? intensitySplit(zones) : null,
     longRun:
       km > 0
