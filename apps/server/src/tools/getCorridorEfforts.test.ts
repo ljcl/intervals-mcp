@@ -171,6 +171,37 @@ describe("get-corridor-efforts", () => {
     });
   });
 
+  it("names each effort's GAP model, and warns when one corridor has two (#682)", async () => {
+    const warning = "On River path, GAP comes from two models";
+    expect((await call({ corridor: "River path" })).text).not.toContain(
+      warning,
+    );
+    vi.mocked(listActivities).mockImplementation(async () =>
+      ["i5", "i3"].map((id) => ({ ...row(id), gap_model: "STRAVA_RUN" })),
+    );
+    // Only i5 has intervals.icu's own grade-adjusted speed.
+    vi.mocked(getActivityStreams).mockImplementation(async (_key, id) => {
+      const streams = pathStreams(RUNS[id]![1], RUNS[id]![2]);
+      const { data } = streams.find((s) => s.type === "time")!;
+      return id === "i5"
+        ? [...streams, { type: "ga_velocity", data: data.map(() => 4) }]
+        : streams;
+    });
+
+    const { text, out } = await call({ corridor: "River path" });
+    expect(
+      out.corridors[0]!.directions[0]!.efforts.map((e) => [
+        e.activity_id,
+        e.gap_model,
+      ]),
+    ).toEqual([
+      ["i5", "strava"],
+      ["i3", "minetti"],
+    ]);
+    expect(out.warnings.join()).toContain(warning);
+    expect(text).toMatch(/GAP \d:\d\d \/km \(Minetti\)/);
+  });
+
   it("reads the whole history from the track index, with no stream request", async () => {
     vi.stubEnv("TRACK_INDEX", "on");
     const runs = await Promise.all(

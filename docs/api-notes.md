@@ -155,7 +155,30 @@ at `apps/server/src/__fixtures__/intervals/`.
   (and `get-aerobic-analysis`'s GAP basis) derive grade from one altitude stream, the stream
   their reported grade and elevation change read, and use `grade_smooth` only without
   altitude (#297). That stream is `fixed_altitude` when the activity has correction on, else
-  `altitude` (`resolveElevation` in `elevationSource.ts`).
+  `altitude` (`resolveElevation` in `elevationSource.ts`), except when the two are too far
+  apart (next entry).
+- The recorded `altitude` is nearer the ground than `fixed_altitude` when the two disagree
+  (2026-12-28, #682, live read-only: the 60 newest outdoor runs with correction on, Apple Watch,
+  4 to 43 km).
+  - The summed gain (`streamGainM`) of the corrected stream was more than 1.25 times the
+    recorded one on 52 runs, and up to 11.6 times. The median was 1.8 times. The recorded gain was the larger on 3.
+  - The one run with a published climb is a hilly road marathon: 313 m by the organiser. The
+    recorded altitude gives 268 m, the corrected 728 m, and `total_elevation_gain` is 693 m.
+  - On ground that several runs share (cells of about 22 m, each run's constant weather offset
+    removed), one run's recorded altitude is 0.5 to 2.6 m (RMS) from the median of the other
+    runs', except 4.4 m on the marathon. The corrected one is 3 to 7.5 m from it. Not
+    verified: an error that every recorded track shares.
+  - On a road bridge the recorded altitude stays at 45 to 70 m, and the corrected one reads -4
+    to 0 m, the water. On a level path beside water the corrected one goes from 0 to 31 m and
+    back.
+  - GAP from the corrected stream was faster than the pace by 5 to 36 s/km on average on every
+    run; from the recorded one, the average was within 5 s/km on all but one.
+  - The recorded altitude never stayed on one value for more than 5.3% of a run, level runs
+    included, so a longer stretch is a stuck sensor.
+  - The limit (more than 1.5 times and at least 20 m apart) moves 45 of the 60 runs to the
+    recorded altitude; 1.25 times would move 49, and 2 times 24. All three runs of the issue
+    pass it. It has no exception for hilly runs, because the recorded altitude was nearer there
+    too.
 - `fixed_altitude` is the "Use elevation correction" stream, and the activity field
   `use_elevation_correction` (boolean, in `docs/intervals-openapi.json`) says whether
   correction is on (2026-11-19, read-only, 40 activities from 2026-10-01): all 24 with
@@ -726,10 +749,16 @@ activities came back in 86 KB.
   `moving_time`. The first WORK interval holds 499 s of movement in its
   520 s. So each interval's pace per 100 m is slower than the activity's,
   and the activity pace can be faster than every rep. A run interval's
-  `moving_time` does leave stops out (one fixture lap: 237 s of 311 s). The
-  tools keep both figures (the activity's matches intervals.icu's own
-  `pace`), and the interval and lap texts say that swim paces include the
-  rests.
+  `moving_time` does leave stops out (one fixture lap: 237 s of 311 s).
+- The streams give a swim interval's real moving time (2026-12-28, #683, live
+  read-only, the 13 pool swims since March 2026). The seconds that `moving`
+  counts (`deriveMoving` with `velocity_smooth`) between an interval's
+  `start_index` and `end_index`, summed over the WORK intervals, are within 1 s
+  of the activity's `moving_time` on all 13, against 121 to 505 s too many
+  from the intervals' own `moving_time`. Without `velocity_smooth` the turns
+  stay in, 54 to 111 s too many. On the one open-water swim (its track had
+  129 m) the streams gave 1,109 s of a 2,500 s `moving_time`, so
+  `swimIntervals.ts` uses the streams only when the whole swim agrees within 2%.
 - Open-water swims: `lengths`, `pool_length` and `average_step_length` are
   null. `average_cadence` and `average_stride` are set from a summary rate
   (there is no `cadence` stream). Their intervals were 100 m auto-laps with
@@ -1027,8 +1056,8 @@ not wanted.
   both scaled to a mean of 300 s/km. RMS difference in km pace with `fixed_altitude`: 3 to
   10 s/km (worst km 34), against 5 to 17 with Minetti (worst km 62) and 7 to 33 for even
   splits. The whole-run cost was 1% to 3% lower than intervals.icu's. With the recorded
-  `altitude` the table was 2 to 29 s/km off, so a course on corrected elevation is the better
-  one. Noise around the 100 m grade was 1.4 to 2.8 points (RMS), under the warning limit of 3.
+  `altitude` the table was 2 to 29 s/km off. That is no evidence for the corrected elevation,
+  because `ga_velocity` is made from it (#682). Noise around the 100 m grade was 1.4 to 2.8 points (RMS), under the warning limit of 3.
 - What the server does (`resolveGapModel`, `gapBasis` in `hillAnalysis.ts`): when the activity
   has `gap_model: "STRAVA_RUN"` and a `ga_velocity` stream, and the analysis reads the
   elevation intervals.icu used, every grade-adjusted pace is the moving-time mean of

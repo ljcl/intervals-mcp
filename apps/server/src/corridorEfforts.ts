@@ -4,9 +4,11 @@
  * ranked and of when two are too close to separate (docs/api-notes.md,
  * "Corridor timing"). `corridorPasses` (corridors.ts) finds the passes. Pure.
  */
+
 import { speedEfficiencyFactor } from "./aerobicAnalysis";
 import { type CorridorPass, corridorPasses } from "./corridors";
 import { round } from "./formatters";
+import { type GapModel } from "./hillAnalysis";
 import { median } from "./intervalSimilarity";
 import { indexAtDistance, type RouteTrack } from "./mapAnchors";
 import { trackLength } from "./routeGeometry";
@@ -39,6 +41,8 @@ export interface Effort {
   /** From the run's own recorded distance and moving time, as get-split-analysis. */
   pace_min_per_km: string | null;
   gap_min_per_km: string | null;
+  /** The model behind the GAP: it follows the run's elevation source. */
+  gap_model: GapModel | null;
   average_hr: number | null;
   /** m/min per beat, from GAP when there is one. */
   efficiency: number | null;
@@ -185,6 +189,7 @@ function timeEffort(
     moving_s: Math.round(moving),
     pace_min_per_km: pace(speed),
     gap_min_per_km: pace(gap),
+    gap_model: gap === null ? null : (track.gap?.model ?? null),
     average_hr: hr === null ? null : Math.round(hr),
     efficiency: basis && hr ? round(speedEfficiencyFactor(basis, hr), 3) : null,
     efficiency_basis: basis && hr ? (gap ? "gap" : "pace") : null,
@@ -194,6 +199,12 @@ function timeEffort(
     unranked: unrankedReason(pass, length_m),
     previous: null,
   };
+}
+
+/** Whether the efforts' GAP comes from two models, so that it and the
+ * efficiency made from it are not like for like. */
+export function mixesGapModels(efforts: Effort[]): boolean {
+  return new Set(efforts.flatMap((e) => e.gap_model ?? [])).size > 1;
 }
 
 /** A run's efforts on a corridor's line, in the run's order. None for a run without a clock. */

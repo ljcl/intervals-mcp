@@ -399,6 +399,7 @@ describe("get-split-analysis", () => {
       elevation_note: string | null;
       splits: Array<{
         elevation_change_m: number | null;
+        pace_min_per_km: string | null;
         gap_pace_min_per_km: string | null;
       }>;
       verdict: { gap_delta_pct: number | null } | null;
@@ -432,6 +433,10 @@ describe("get-split-analysis", () => {
       );
       return { structured, text: result.content[0]?.text ?? "" };
     };
+    const secondsOf = (pace: string | null) => {
+      const [m, s] = (pace ?? "").split(":").map(Number);
+      return m! * 60 + s!;
+    };
     const firstChange = (s: Structured) => s.splits[0]?.elevation_change_m ?? 0;
 
     it("reads the corrected stream by default and keeps intervals.icu's gain", async () => {
@@ -453,6 +458,43 @@ describe("get-split-analysis", () => {
       );
     });
 
+    it("gives a flat run its own pace as GAP when the corrected altitude invents hills (#682)", async () => {
+      // 3 m/s on a level path with a metre of sensor noise; the corrected
+      // stream adds a 15 m bump to every km, and intervals.icu's GAP with it.
+      const metres = Array.from({ length: 2001 }, (_, i) => i * 3);
+      const streams: IntervalsStream[] = [
+        { type: "time", data: metres.map((_, i) => i) },
+        { type: "distance", data: metres },
+        { type: "velocity_smooth", data: metres.map(() => 3) },
+        { type: "altitude", data: metres.map((_, i) => 5 + (i % 40) / 40) },
+        {
+          type: "fixed_altitude",
+          data: metres.map((m) => 5 + 15 * Math.sin((Math.PI * m) / 500) ** 2),
+        },
+      ];
+      const { structured, text } = await run(withGaVelocity(streams, 3.3));
+
+      expect(structured.elevation_source).toBe("barometric");
+      expect(structured.elevation_note).toContain("too far apart");
+      expect(text).toContain("too far apart to trust the correction");
+      expect(structured.totals.elevation_gain_source).toBe("computed");
+      const full = structured.splits.slice(0, 5);
+      for (const split of full)
+        expect(
+          Math.abs(
+            secondsOf(split.gap_pace_min_per_km) -
+              secondsOf(split.pace_min_per_km),
+          ),
+        ).toBeLessThanOrEqual(3);
+
+      const forced = await run(withGaVelocity(streams, 3.3), {
+        elevationSource: "corrected",
+      });
+      expect(forced.structured.elevation_source).toBe("corrected");
+      expect(forced.structured.elevation_note).toBeNull();
+      expect(forced.structured.splits[0]?.gap_pace_min_per_km).toBe("5:03");
+    });
+
     it("sums the gain from the recorded altitude when asked for it on a corrected activity", async () => {
       const { structured } = await run(withCorrectedAltitude(hillyStreams), {
         elevationSource: "barometric",
@@ -468,6 +510,9 @@ describe("get-split-analysis", () => {
         withCorrectedAltitude(hillyStreams, 4),
         { elevationSource: "both" },
       );
+      const correctedOnly = await run(withCorrectedAltitude(hillyStreams, 4), {
+        elevationSource: "corrected",
+      });
       const barometricOnly = await run(withCorrectedAltitude(hillyStreams, 4), {
         elevationSource: "barometric",
       });
@@ -475,14 +520,14 @@ describe("get-split-analysis", () => {
       const corrected = comparison?.corrected;
       const barometric = comparison?.barometric;
 
-      // The headline is the corrected source's; the barometric column is
-      // what a barometric call reports.
-      expect(structured.elevation_source).toBe("corrected");
+      // The headline is what a call without elevationSource gives; each
+      // column is what a call for that source reports.
+      expect(structured.elevation_source).toBe("barometric");
       expect(corrected?.verdict?.gap_delta_pct).toBe(
-        structured.verdict?.gap_delta_pct,
+        correctedOnly.structured.verdict?.gap_delta_pct,
       );
       expect(corrected?.splits.map((s) => s.elevation_change_m)).toEqual(
-        structured.splits.map((s) => s.elevation_change_m),
+        correctedOnly.structured.splits.map((s) => s.elevation_change_m),
       );
       expect(barometric?.verdict?.gap_delta_pct).toBe(
         barometricOnly.structured.verdict?.gap_delta_pct,

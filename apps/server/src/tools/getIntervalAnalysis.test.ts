@@ -7,7 +7,11 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { handledNotFound, handledRateLimit } from "../__fixtures__";
+import {
+  handledNotFound,
+  handledRateLimit,
+  withCorrectedAltitude,
+} from "../__fixtures__";
 import activitiesSimilar from "../__fixtures__/intervals/activities-similar.json";
 import activityMultilap from "../__fixtures__/intervals/activity-multilap.json";
 import activityMultilapIntervals from "../__fixtures__/intervals/activity-multilap-intervals.json";
@@ -1020,9 +1024,13 @@ describe("get-interval-analysis findSimilar (#84)", () => {
 });
 
 describe("the planned workout (#586)", () => {
-  const run = async (paired_event_id: number | null) => {
+  const run = async (
+    paired_event_id: number | null,
+    streams = multilapStreams,
+  ) => {
     mockedGetActivity.mockResolvedValue({
       ...multilapActivity,
+      use_elevation_correction: true,
       paired_event_id,
       icu_intervals: [
         {
@@ -1035,7 +1043,7 @@ describe("the planned workout (#586)", () => {
         },
       ],
     } as IntervalsActivity);
-    mockedGetActivityStreams.mockResolvedValue(multilapStreams);
+    mockedGetActivityStreams.mockResolvedValue(streams);
     const result = await getIntervalAnalysisTool.execute(
       { id: "i189757183", findSimilar: false },
       "key",
@@ -1043,6 +1051,7 @@ describe("the planned workout (#586)", () => {
     return {
       text: result.content[0]!.text,
       planned: result.structuredContent?.planned,
+      warnings: result.structuredContent?.warnings,
       isError: result.isError,
     };
   };
@@ -1052,6 +1061,20 @@ describe("the planned workout (#586)", () => {
     name: "Tempo 5 km",
     description: "Hold it",
     workout_doc: { steps },
+  });
+
+  it("warns that a step's GAP follows a corrected elevation too far from the recorded one (#682)", async () => {
+    const step = { distance: 5000, intensity: "active" };
+    mockedEvents.mockResolvedValue([workout(1, []), workout(2, [step])]);
+    const far = withCorrectedAltitude(multilapStreams, 4);
+
+    expect((await run(2, far)).warnings).toContainEqual(
+      expect.stringContaining("too far apart to trust this GAP"),
+    );
+    // No planned step, so no GAP is printed; then two streams that agree.
+    expect((await run(null, far)).warnings?.join()).not.toContain("this GAP");
+    const near = withCorrectedAltitude(multilapStreams, 1);
+    expect((await run(2, near)).warnings?.join()).not.toContain("this GAP");
   });
 
   it("sets the paired workout's steps beside the laps", async () => {

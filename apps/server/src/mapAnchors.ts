@@ -20,6 +20,9 @@ export interface RouteTrack {
   coordinates: LatLng[];
   distance: number[];
   altitude: (number | null)[];
+  /** A run's gain on this altitude, when its own total follows another
+   * stream (`resolveElevation`'s `apart`); absent when the total holds. */
+  climb_m?: number;
 }
 
 const LAT_LNG_RE = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;

@@ -17,16 +17,21 @@ import {
   round,
   STRAVA_STUB_NOTE,
 } from "../formatters";
-import { LAP_MOVING_TIME_NOTE, SWIM_INTERVAL_PACE_NOTE } from "../intervalLaps";
+import {
+  intervalMovingTime,
+  intervalTimeNotes,
+  type MovingTimeBasis,
+  type TimedInterval,
+} from "../intervalLaps";
 import {
   getActivity as getActivityClient,
   getSportSettings,
   type IntervalsActivity,
-  type IntervalsInterval,
   type IntervalsSportSettings,
   listGear,
 } from "../intervalsClient";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
+import { withSwimIntervalTimes } from "../swimIntervals";
 import { isLoadMissing } from "../trainingLoad";
 import { findGear } from "../utils/activityWrite";
 import {
@@ -68,8 +73,8 @@ Notes:
 - Running dynamics (ground contact time, vertical oscillation, step length)
   show for runs, walks and hikes only. A swim's stroke data is not a step,
   so it is left out.
-- A swim interval's pace includes the rests inside it, so it can be slower
-  than the activity's pace.
+- A swim interval's time and pace leave out rests and turns; when they
+  cannot, the text says so.
 - Swims also get SWOLF (seconds plus strokes per 25 m) and distance per
   stroke; other sports never do.
 - achievements lists only what intervals.icu marked on this activity. Only
@@ -124,8 +129,10 @@ interface ActivityIntervalEntry {
   label: string | null;
   distance_km: number | null;
   moving_time_s: number | null;
-  /** intervals.icu's own moving time for this interval, not the activity's. */
+  /** Always "lap", for a host with an older schema; read the basis. */
   moving_time_source: "lap";
+  /** `streams` on a swim timed by `swimIntervals.ts`, else `lap`. */
+  moving_time_basis: MovingTimeBasis;
   pace_min_per_km: string | null;
   pace_min_per_100m: string | null;
   speed_kmh: number | null;
@@ -233,10 +240,11 @@ function buildHrZones(
 }
 
 function mapInterval(
-  interval: IntervalsInterval,
+  interval: TimedInterval,
   type: string,
 ): ActivityIntervalEntry {
-  const speed = sportSpeed(type, interval.distance, interval.moving_time);
+  const moving = intervalMovingTime(interval);
+  const speed = sportSpeed(type, interval.distance, moving.seconds);
   // A swim's step length is not a step (docs/api-notes.md): step-based
   // fields only for a step-cadence type, as buildRunningDynamics does for
   // the whole activity.
@@ -246,10 +254,11 @@ function mapInterval(
     label: interval.label ?? null,
     distance_km:
       interval.distance != null ? round(interval.distance / 1000, 2) : null,
-    moving_time_s: interval.moving_time ?? null,
+    moving_time_s: moving.seconds,
     moving_time_source: "lap",
+    moving_time_basis: moving.basis,
     pace_min_per_km: isPaceActivity(type)
-      ? paceFromDistanceTime(interval.distance, interval.moving_time)
+      ? paceFromDistanceTime(interval.distance, moving.seconds)
       : null,
     pace_min_per_100m: speed.pace_min_per_100m,
     speed_kmh: speed.speed_kmh,
@@ -632,10 +641,7 @@ export function formatActivityDetailText(
   }
 
   if (d.intervals && d.intervals.length > 0) {
-    const notes = [LAP_MOVING_TIME_NOTE];
-    if (d.intervals.some((iv) => iv.pace_min_per_100m != null))
-      notes.push(SWIM_INTERVAL_PACE_NOTE);
-    lines.push(`Intervals (${notes.join("; ")}):`);
+    lines.push(`Intervals (${intervalTimeNotes(d.intervals).join("; ")}):`);
     const shown = d.intervals.slice(0, MAX_INTERVAL_LINES);
     for (const [i, entry] of shown.entries())
       lines.push(formatIntervalLine(entry, i));
@@ -693,7 +699,9 @@ export const getActivityTool = {
       // The read always carries the intervals; includeIntervals decides
       // whether they are shown.
       const detail = mapActivityDetail(
-        includeIntervals ? activity : { ...activity, icu_intervals: undefined },
+        includeIntervals
+          ? await withSwimIntervalTimes(apiKey, activity)
+          : { ...activity, icu_intervals: undefined },
         sportSettings,
         gearName,
       );

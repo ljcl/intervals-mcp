@@ -750,8 +750,17 @@ describe("get-aerobic-analysis", () => {
       return { structured, text: result.content[0]?.text ?? "" };
     };
 
-    it("reads the corrected stream by default", async () => {
+    it("reads the recorded altitude by default when the corrected one is far off (#682)", async () => {
       const { structured, text } = await run({});
+
+      expect(structured.elevation_source).toBe("barometric");
+      expect(structured.elevation_note).toContain("too far apart");
+      expect(Math.abs(structured.decoupling_pct)).toBeLessThan(1);
+      expect(text).toContain("too far apart to trust the correction");
+    });
+
+    it("reads the corrected stream when asked for it", async () => {
+      const { structured, text } = await run({ elevationSource: "corrected" });
 
       expect(structured.elevation_source).toBe("corrected");
       expect(structured.elevation_note).toBeNull();
@@ -782,15 +791,17 @@ describe("get-aerobic-analysis", () => {
     it("puts both sources side by side and warns when decoupling differs a lot", async () => {
       const { structured, text } = await run({ elevationSource: "both" });
       const barometricOnly = await run({ elevationSource: "barometric" });
+      const correctedOnly = await run({ elevationSource: "corrected" });
       const comparison = structured.elevation_comparison;
 
-      expect(structured.elevation_source).toBe("corrected");
+      // The headline is what a call without elevationSource gives.
+      expect(structured.elevation_source).toBe("barometric");
       expect(comparison?.corrected).toEqual({
         elevation_gain_m: 0,
-        decoupling_pct: structured.decoupling_pct,
+        decoupling_pct: correctedOnly.structured.decoupling_pct,
         first_half_gap_pace_min_per_km: expect.stringMatching(/^\d+:\d\d$/),
         second_half_gap_pace_min_per_km: expect.stringMatching(/^\d+:\d\d$/),
-        efficiency_factor: structured.efficiency_factor,
+        efficiency_factor: correctedOnly.structured.efficiency_factor,
       });
       expect(comparison?.barometric?.decoupling_pct).toBe(
         barometricOnly.structured.decoupling_pct,
@@ -880,6 +891,7 @@ describe("get-aerobic-analysis GAP model (#508)", () => {
   const steady = () =>
     withCorrectedAltitude(
       syntheticStreams([{ metres: 8000, speed: 3.2, gradePct: 2, hr: 150 }]),
+      1.2,
     );
   const run = async (args: Record<string, unknown> = {}) => {
     const result = await getAerobicAnalysisTool.execute(

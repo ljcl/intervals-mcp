@@ -70,7 +70,8 @@ breaking them has shipped bugs — do not work around them locally.
   monotonic clock, TTLs on the wall clock.
 - **Intervals stream reads go through `loadIntervalsStreams` in
   `intervalsStreams.ts`**; only a genuine 404 or empty result throws
-  `IntervalsStreamsUnavailableError`, the one error a caller may degrade on.
+  `IntervalsStreamsUnavailableError`, the one error a caller may degrade on
+  (but `swimIntervals.ts` keeps intervals.icu's time on any failure).
   It maps a `heartrate` sample of 0 or below (a sensor dropout, which
   intervals.icu sends as 0) to `null`, once, for every caller; `watts` and
   `cadence` zeros stay 0. It derives `moving` too: a time gap is a stop only
@@ -115,7 +116,9 @@ breaking them has shipped bugs — do not work around them locally.
   `packages/data` (`activity-types.ts`; `intervalLaps.ts` re-exports it for
   the text tools, the apps import it); `cadenceUnit` in `intervalLaps.ts` is
   the legacy `units.cadence` value. Swim SWOLF and distance
-  per stroke: `swimStrokeMetrics` in `utils/running.ts`.
+  per stroke: `swimStrokeMetrics` in `utils/running.ts`. A swim interval's moving time,
+  from the streams: `swimIntervals.ts`, read through `intervalMovingTime` in
+  `intervalLaps.ts`.
   Interval reps from laps: `selectCleanWorkLaps`/`repsFromLaps` in
   `intervalAnalysis.ts`, `activityReps` there for a whole activity, and
   `unsteadyRunKind` there for the run whose decoupling gets no band (a rep session or one hard effort); similar-session rules, and which planned
@@ -165,7 +168,8 @@ breaking them has shipped bugs — do not work around them locally.
   lines: `lineFollowers` in `routeScore.ts`.
   Which altitude stream an analysis reads (corrected `fixed_altitude` or the
   recorded `altitude`), `elevation_source` and its note: `resolveElevation`
-  in `elevationSource.ts` (the route tools' past-run tracks use it too; the
+  in `elevationSource.ts`, which reads the recorded one when the two gains are
+  too far apart (`autoGainRatio`, `autoGainMinM`) and no caller named a source (the route tools' past-run tracks use it too; the
   source of an activity's own total: `activityGainSource` there); for
   `elevationSource: "both"`, each source
   (`resolveBothElevations`), its summed gain (`streamGainM`) and the

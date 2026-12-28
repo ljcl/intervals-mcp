@@ -4,6 +4,7 @@ import {
   type BothElevations,
   climbGainSensitivity,
   ELEVATION_SOURCE_CHOICES,
+  elevationChoice,
   elevationGainLine,
   elevationLines,
   type ResolvedElevation,
@@ -64,12 +65,12 @@ Notes:
   model on grade averaged over 100 m, where a noisy elevation track adds a
   warning.
 - The altitude is intervals.icu's corrected elevation when the activity has
-  elevation correction on, else the recorded (barometric) altitude;
-  elevation_source says which, and elevation_note says why a fallback
-  happened. elevationSource "both" adds elevation_comparison, each source's
+  elevation correction on, else the recorded (barometric) altitude. It is
+  also the recorded one when the two gains are far apart; elevation_source
+  and elevation_note say which and why. elevationSource "both" adds elevation_comparison, each source's
   climbs, and warns when the sources disagree.
-- With no elevation data (no grade and no real altitude samples), it
-  returns an error rather than treating the run as flat.
+- With no elevation data (no grade, no real altitude samples), it returns
+  an error, not a flat run.
 - Works without power, and without HR (the drift then uses grade-adjusted
   pace only).
 - Stopped time is excluded from segment pace.
@@ -84,7 +85,7 @@ const inputSchema = z.object({
     .enum(ELEVATION_SOURCE_CHOICES)
     .optional()
     .describe(
-      'Altitude to find climbs on. "corrected" (default) is intervals.icu\'s corrected elevation when the activity has elevation correction on, else the recorded altitude; "barometric" the recorded altitude; "both" each source\'s climbs side by side, or the barometric result with a note when there is no corrected stream.',
+      'Altitude to find climbs on. Leave it out for intervals.icu\'s corrected elevation when the activity has it and it roughly agrees with the recorded altitude, else the recorded altitude. "corrected" forces the corrected one; "barometric" the recorded altitude; "both" each source\'s climbs side by side, or the barometric result with a note when there is no corrected stream.',
     ),
 });
 
@@ -251,7 +252,7 @@ export const getHillAnalysisTool = {
   annotations: READ_ONLY,
   outputSchema: HillAnalysisOutputSchema,
   execute: async (
-    { id, elevationSource = "corrected" }: GetHillAnalysisInput,
+    { id, elevationSource }: GetHillAnalysisInput,
     apiKey: string,
     progress: ReportProgress = NO_PROGRESS,
   ) => {
@@ -299,7 +300,7 @@ export const getHillAnalysisTool = {
       const elevation = resolveElevation(
         activity,
         streams,
-        elevationSource !== "barometric",
+        elevationChoice(elevationSource),
       );
       const gapModel = resolveGapModel(activity, streams, elevation.source);
       const analysis = computeHillAnalysis(

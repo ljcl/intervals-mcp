@@ -258,7 +258,7 @@ to the day before and `newest` to the run's day. The day before matters too.
 
 | Tool | Answers | Key inputs |
 | ---- | ------- | ---------- |
-| `get-hill-analysis` | How did the climbs go, and did I fade on them late? | `id`, `elevationSource` (`corrected` by default, `barometric`, or `both` for each source's climbs side by side) |
+| `get-hill-analysis` | How did the climbs go, and did I fade on them late? | `id`, `elevationSource` (leave it out; `corrected` or `barometric` forces one source, `both` shows each source's climbs side by side) |
 | `get-split-analysis` | Did I positive-split, or was that the hills? Which half was into the wind? | `id`, `elevationSource` |
 | `get-aerobic-analysis` | Did I decouple? What is my efficiency factor? | `id`, `basis` (`gap`, `pace` or `power`; `gap` corrects for hills), `elevationSource` (`both` shows decoupling on each elevation source and warns when they disagree) |
 | `get-interval-analysis` | Pace and HR per rep, and did the reps fade? Did I hit my target paces? Am I faster than the last times I did this workout? Are my threshold sessions getting better? | `id`, `findSimilar`, `similarBy` |
@@ -275,7 +275,8 @@ stops left out (`get-split-analysis` and the other stream tools; it matches
 the watch's own timer), and intervals.icu's moving time per lap can differ by
 tens of seconds on one run. So the paces differ by a few seconds per km.
 Each pace's `moving_time_source` says which one it is (`intervals.icu`,
-`streams` or `lap`). Quote the one that fits the question, and say which.
+`streams` or `lap`; on an interval or lap, `moving_time_basis` is the one to
+read, because a swim's are counted from the streams). Quote the one that fits the question, and say which.
 
 #### Two sources of zone bounds
 
@@ -310,11 +311,25 @@ description, and do not work out a pace.
   Run, TrailRun and VirtualRun. A Walk or Hike gets cadence and `speed_kmh`
   but no pace, and the charts show it in km/h too.
 - A swim gets `pace_min_per_100m` and no running dynamics. `get-activity`
-  adds SWOLF and distance per stroke for a swim. Other sports with a
+  adds SWOLF and distance per stroke for a swim. The interval and lap times
+  of a swim leave out rests and turns (`moving_time_basis: "streams"`). With
+  `"lap"` they include them, so do not read one slow set as a fade. Other sports with a
   distance get `speed_kmh`.
 - Cadence is doubled to steps/min for Run, TrailRun, VirtualRun, Walk and
   Hike. A swim gives its stroke rate in strokes/min, and other sports give
   the raw rate in rpm (`units.cadence_label`).
+
+#### Which altitude a run's climb and GAP come from
+
+The hill, split and aerobic tools read intervals.icu's corrected elevation
+when it roughly agrees with the watch's recorded altitude, and the recorded one
+when it does not: map data invents climbs beside water and on bridges.
+`elevation_source` and `elevation_note` say which and why. The GAP and climb of
+`get-activity`, `get-activity-laps`, `get-running-summary`,
+`get-interval-analysis` and `compare-activities` (outside its per-km table) are
+intervals.icu's own, which follow the corrected elevation when the activity has
+correction on. When the two disagree on a run, prefer the GAP and climb of
+`get-split-analysis`.
 
 #### How far back a route's history goes
 

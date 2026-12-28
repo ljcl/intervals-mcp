@@ -3,7 +3,10 @@ import { ignoreWarnings } from "../activityIgnore";
 import { loadWindByHalf, windByHalfLines } from "../activityWeather";
 import {
   ELEVATION_SOURCE_CHOICES,
+  type ElevationChoice,
+  type ElevationGains,
   type ElevationSource,
+  elevationChoice,
   elevationGainLine,
   elevationLines,
   gapDeltaSensitivity,
@@ -66,11 +69,12 @@ Notes:
   gap_note why. With neither, grade-adjusted figures are null and the
   verdict is on the clock.
 - The altitude is intervals.icu's corrected elevation when the activity has
-  elevation correction on, else the recorded (barometric) one;
-  elevation_source says which and elevation_note why. elevationSource
-  "both" adds elevation_comparison and warns when the sources disagree.
+  elevation correction on, else the recorded (barometric) one. It is also
+  the recorded one when the two gains are far apart; elevation_source says
+  which and elevation_note why. elevationSource "both" adds
+  elevation_comparison and warns when the sources disagree.
 - Elevation gain is intervals.icu's own total, else summed from the
-  altitude samples (as in a barometric call on a corrected activity).
+  altitude samples (as when a corrected activity uses the recorded one).
 - An activity with no recorded streams (a manual entry) returns an error.
 - Runs only (Run, TrailRun, VirtualRun): any other type returns an error
   pointing at get-activity.
@@ -82,7 +86,7 @@ const inputSchema = z.object({
     .enum(ELEVATION_SOURCE_CHOICES)
     .optional()
     .describe(
-      'Altitude for grade, GAP and elevation. "corrected" (default) is intervals.icu\'s corrected elevation when the activity has elevation correction on, else the recorded altitude; "barometric" the recorded altitude; "both" each source\'s splits and verdict side by side, or the barometric result with a note when there is no corrected stream.',
+      'Altitude for grade, GAP and elevation. Leave it out for intervals.icu\'s corrected elevation when the activity has it and it roughly agrees with the recorded altitude, else the recorded altitude. "corrected" forces the corrected one; "barometric" the recorded altitude; "both" each source\'s splits and verdict side by side, or the barometric result with a note when there is no corrected stream.',
     ),
 });
 
@@ -200,6 +204,8 @@ function splitLine(s: SplitOut, columns: SplitColumns): string {
 export interface LoadedSplitAnalysis extends SplitAnalysis {
   elevationSource: ElevationSource | null;
   elevationNote: string | null;
+  /** `ResolvedElevation.apart`. */
+  elevationApart: ElevationGains | null;
   /** Why the activity's own GAP model was not used; null when it was, and
    * when there is no grade-adjusted pace at all. */
   gapNote: string | null;
@@ -257,7 +263,7 @@ async function splitComparison(
     const analysis =
       primary.elevationSource === source
         ? primary
-        : await loadSplitAnalysis(apiKey, id, activity, source === "corrected");
+        : await loadSplitAnalysis(apiKey, id, activity, source);
     return sourceOut(analysis, streamGainM(resolved.altitude));
   };
   const corrected = await forSource("corrected");
@@ -315,9 +321,8 @@ function comparisonLines(comparison: SplitComparison): string[] {
 /**
  * The split analysis of one activity: its streams through the shared
  * adapter, binned by `computeSplitAnalysis`. The one stream path for 1 km
- * splits, shared with compare-activities' per-km table. Elevation is the
- * corrected stream when the activity has one, unless `useCorrectedElevation`
- * is false (`resolveElevation`). Grade-adjusted pace follows the activity's
+ * splits, shared with compare-activities' per-km table. `choice` picks the
+ * elevation stream (`resolveElevation`). Grade-adjusted pace follows the activity's
  * own GAP model when it can (`resolveGapModel`). Throws
  * `IntervalsStreamsUnavailableError` for an activity with no streams and
  * `SplitAnalysisError` for streams it cannot split.
@@ -326,12 +331,12 @@ export async function loadSplitAnalysis(
   apiKey: string,
   id: string,
   activity: SplitActivity,
-  useCorrectedElevation = true,
+  choice: ElevationChoice = "auto",
 ): Promise<LoadedSplitAnalysis> {
   const streams = await loadIntervalsStreams(apiKey, id, [
     ...SPLIT_STREAM_TYPES,
   ]);
-  return analyseSplits(activity, streams, useCorrectedElevation);
+  return analyseSplits(activity, streams, choice);
 }
 
 /** The activity fields the split analysis reads. */
@@ -347,9 +352,9 @@ type SplitActivity = Pick<
 export function analyseSplits(
   activity: SplitActivity,
   streams: IntervalsStreams,
-  useCorrectedElevation = true,
+  choice: ElevationChoice = "auto",
 ): LoadedSplitAnalysis {
-  const elevation = resolveElevation(activity, streams, useCorrectedElevation);
+  const elevation = resolveElevation(activity, streams, choice);
   const gapModel = resolveGapModel(activity, streams, elevation.source);
   const splitStreams: SplitStreams = {
     time: streams.time,
@@ -363,12 +368,17 @@ export function analyseSplits(
     moving: streams.moving,
   };
   const analysis = computeSplitAnalysis(splitStreams, {
-    recordedElevationGainM: recordedGainFor(activity, useCorrectedElevation),
+    recordedElevationGainM: recordedGainFor(
+      activity,
+      streams,
+      elevation.source,
+    ),
   });
   return {
     ...analysis,
     elevationSource: elevation.source,
     elevationNote: elevation.note,
+    elevationApart: elevation.apart,
     gapNote: analysis.gapModel ? gapModel.note : null,
     rawHalves: {
       mid: rawStreamIndex(streams, analysis.halfwayIndex),
@@ -385,7 +395,7 @@ export const getSplitAnalysisTool = {
   annotations: READ_ONLY,
   outputSchema: SplitAnalysisOutputSchema,
   execute: async (
-    { id, elevationSource = "corrected" }: GetSplitAnalysisInput,
+    { id, elevationSource }: GetSplitAnalysisInput,
     apiKey: string,
     progress: ReportProgress = NO_PROGRESS,
   ) => {
@@ -413,7 +423,7 @@ export const getSplitAnalysisTool = {
           apiKey,
           id,
           activity,
-          elevationSource !== "barometric",
+          elevationChoice(elevationSource),
         );
       } catch (error) {
         if (error instanceof IntervalsStreamsUnavailableError) {

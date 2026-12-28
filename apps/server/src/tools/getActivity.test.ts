@@ -30,6 +30,8 @@ vi.mock("../intervalsClient", async () => {
   return {
     ...actual,
     getActivity: vi.fn(),
+    // The swim's streams (src/swimIntervals.test.ts reads them).
+    getActivityStreams: vi.fn().mockResolvedValue([]),
     getSportSettings: vi.fn(),
     listGear: vi.fn(),
   };
@@ -290,6 +292,7 @@ describe("mapActivityDetail", () => {
         distance_km: 7.01,
         moving_time_s: 2075,
         moving_time_source: "lap",
+        moving_time_basis: "lap",
         pace_min_per_km: "4:56",
         pace_min_per_100m: null,
         speed_kmh: null,
@@ -305,6 +308,7 @@ describe("mapActivityDetail", () => {
         distance_km: 1.02,
         moving_time_s: 299,
         moving_time_source: "lap",
+        moving_time_basis: "lap",
         pace_min_per_km: "4:54",
         pace_min_per_100m: null,
         speed_kmh: null,
@@ -715,6 +719,7 @@ describe("formatActivityDetailText", () => {
       distance_km: 1,
       moving_time_s: 300,
       moving_time_source: "lap" as const,
+      moving_time_basis: "lap" as const,
       pace_min_per_km: "5:00",
       pace_min_per_100m: null,
       speed_kmh: null,

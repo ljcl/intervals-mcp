@@ -346,6 +346,7 @@ describe("schemas align with the real tool rawObjects", () => {
           moving_time_s: 300,
           moving_time: "5:00",
           moving_time_source: "lap",
+          moving_time_basis: "lap",
           elapsed_time_s: 300,
           pace_min_per_km: "5:00",
           gap_min_per_km: "4:55",

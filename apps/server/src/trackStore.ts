@@ -31,9 +31,10 @@ import {
   getIntervalsAthleteId,
   trackIndexEnabled,
 } from "./config";
-import { resolveElevation } from "./elevationSource";
+import { type ResolvedElevation, resolveElevation } from "./elevationSource";
 import {
   computeGrades,
+  type GapModel,
   gapBasis,
   hasRealSample,
   normalizeHillStreams,
@@ -47,7 +48,9 @@ import {
 } from "./mapAnchors";
 import { thinIndices } from "./routeGeometry";
 
-const FORMAT = 2;
+/** Goes up when what a stored track holds changes, so the fill reads every
+ * run again: 3 is the altitude and GAP of #682's elevation choice. */
+const FORMAT = 3;
 const INDEX_FILE = "index.json";
 const TRACK_ID_RE = /^[A-Za-z0-9]{1,32}$/;
 
@@ -58,8 +61,8 @@ export interface TimedTrack extends RouteTrack {
   moving: number[];
   /** bpm; null without a heart rate stream. */
   heartrate: (number | null)[] | null;
-  /** `gapBasis`' metres and seconds summed to each point; null without elevation or GAP data. */
-  gap: { metres: number[]; seconds: number[] } | null;
+  /** `gapBasis`' metres and seconds summed to each point, and their model; null without elevation or GAP data. */
+  gap: { metres: number[]; seconds: number[]; model: GapModel } | null;
 }
 
 export function isTimedTrack(track: RouteTrack): track is TimedTrack {
@@ -169,6 +172,14 @@ export function trackFromStreams(
   };
 }
 
+/** A track's `climb_m`: set only when the run's own total follows the stream
+ * that `resolveElevation` did not choose. */
+export function trackClimbOf(
+  elevation: Pick<ResolvedElevation, "apart">,
+): Pick<RouteTrack, "climb_m"> {
+  return elevation.apart ? { climb_m: elevation.apart.recorded } : {};
+}
+
 type TimedStreams = Pick<IntervalsStreams, "time" | "moving"> &
   Partial<IntervalsStreams>;
 
@@ -204,11 +215,16 @@ export function timedTrack(
   const at = <T>(values: T[]) => indices.map((i) => values[i]!);
   return {
     ...track,
+    ...trackClimbOf(elevation),
     distance,
     time: at(streams.time),
     moving: at(moving),
     heartrate: hasRealSample(streams.heartrate) ? at(streams.heartrate!) : null,
-    gap: gap && { metres: at(gap.metres), seconds: at(gap.seconds) },
+    gap: gap && {
+      metres: at(gap.metres),
+      seconds: at(gap.seconds),
+      model: gap.model,
+    },
   };
 }
 
@@ -216,17 +232,17 @@ export function timedTrack(
 function summedGap(
   activity: TimedTrackActivity,
   streams: TimedStreams,
-  elevation: ReturnType<typeof resolveElevation>,
+  elevation: ResolvedElevation,
 ) {
   if (!hasRealSample(streams.distance)) return null;
+  const resolved = resolveGapModel(activity, streams, elevation.source);
   const normalized = normalizeHillStreams({
     time: streams.time,
     distance: streams.distance!,
     altitude: elevation.altitude,
     grade_smooth: streams.grade_smooth,
     moving: streams.moving,
-    ga_velocity: resolveGapModel(activity, streams, elevation.source)
-      .gaVelocity,
+    ga_velocity: resolved.gaVelocity,
   });
   const grades =
     normalized.altitude || normalized.grade_smooth
@@ -241,7 +257,11 @@ function summedGap(
       return sum;
     });
   };
-  return { metres: summed(basis.metres), seconds: summed(basis.seconds) };
+  return {
+    metres: summed(basis.metres),
+    seconds: summed(basis.seconds),
+    model: resolved.model,
+  };
 }
 
 /**
@@ -267,6 +287,7 @@ export function storedTrack(
   );
   const at = <T>(values: T[]) => keep.map((i) => values[i]!);
   return {
+    ...track,
     coordinates: at(track.coordinates),
     distance: at(track.distance),
     altitude: at(track.altitude),
@@ -274,6 +295,7 @@ export function storedTrack(
     moving: at(moving),
     heartrate: track.heartrate && at(track.heartrate),
     gap: track.gap && {
+      ...track.gap,
       metres: at(track.gap.metres),
       seconds: at(track.gap.seconds),
     },
@@ -296,6 +318,9 @@ interface TrackFile extends TrackSource {
   heartrate: (number | null)[] | null;
   gap_m: (number | null)[] | null;
   gap_s: (number | null)[] | null;
+  gap_by: GapModel | null;
+  /** {@link RouteTrack.climb_m}; null when absent. */
+  climb_m: number | null;
 }
 
 /** Whole units, each as the step from the last known one; a gap stays null. */
@@ -339,6 +364,8 @@ function encodeTrack(track: TimedTrack, source: TrackSource): TrackFile {
     heartrate: track.heartrate && toDeltas(track.heartrate, 1),
     gap_m: track.gap && toDeltas(track.gap.metres, METRE),
     gap_s: track.gap && toDeltas(track.gap.seconds, SECOND),
+    gap_by: track.gap?.model ?? null,
+    climb_m: track.climb_m ?? null,
   };
 }
 
@@ -355,12 +382,14 @@ function decodeTrack(file: TrackFile): TimedTrack {
     moving: column(file.moving, SECOND),
     heartrate: file.heartrate && fromDeltas(file.heartrate, 1),
     gap:
-      file.gap_m && file.gap_s
+      file.gap_m && file.gap_s && file.gap_by
         ? {
             metres: column(file.gap_m, METRE),
             seconds: column(file.gap_s, SECOND),
+            model: file.gap_by,
           }
         : null,
+    ...(file.climb_m == null ? {} : { climb_m: file.climb_m }),
   };
 }
 
