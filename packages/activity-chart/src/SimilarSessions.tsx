@@ -8,6 +8,8 @@ interface SimilarSessionsProps {
   similar: Similar;
   /** When this session was, as the server sends it. */
   thisDate: string;
+  /** Reps drawn above. The comparison leaves out those of another length. */
+  shownReps: number;
   speed: SpeedDisplay;
 }
 
@@ -22,6 +24,7 @@ export function deltaText(delta: number | null): string | null {
 export function SimilarSessions({
   similar,
   thisDate,
+  shownReps,
   speed,
 }: SimilarSessionsProps) {
   const mine = similar.this_session;
@@ -61,6 +64,12 @@ export function SimilarSessions({
 
   return (
     <>
+      {mine && mine.rep_count !== shownReps && (
+        <p className={styles.detail}>
+          Compares only the {mine.rep_count} × {mine.rep_distance_m} m reps, so
+          this average can differ from the one above.
+        </p>
+      )}
       <fieldset className={styles.strip} aria-label="Average rep pace">
         {points.map((p) => (
           <button

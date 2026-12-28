@@ -8,14 +8,15 @@
  *   measured by its own box;
  * - each control answers a tap over at least 44 px of height. This asks the
  *   browser which element is at each point, so an area that a neighbour
- *   covers, or that an `overflow` clips, does not count.
+ *   covers, or that an `overflow` clips, does not count. Data marks in a
+ *   chart are not controls here: each has a list or a button that does the same.
  */
 
 /** Claude's design guidelines: tap targets of at least 44 pt. */
 export const MIN_TAP_HEIGHT_PX = 44;
 
 const CONTROLS =
-  'button, input, select, summary, [role="button"], [role="radio"]';
+  'button, input, select, summary, [role="button"], [role="radio"], [role="slider"]';
 const TICKS = "text.recharts-cartesian-axis-tick-value";
 /** Sub-pixel text layout, not a cut glyph. */
 const TOLERANCE_PX = 0.75;

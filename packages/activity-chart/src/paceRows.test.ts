@@ -53,6 +53,8 @@ describe("splitLabel", () => {
   it.each([
     [row(4000, 5000), "5"],
     [row(9000, 9600, true), "0.6 km"],
+    // Under 1 m short: the server counts it as a full km.
+    [row(4000, 4999), "5"],
     // A sliver the server folded into the last km.
     [row(5000, 6049), "6"],
     [row(5000, 10000), "6–10"],

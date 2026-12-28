@@ -8,6 +8,7 @@ import {
   ComposedChart,
   Line,
   Tooltip as RechartsTooltip,
+  ReferenceArea,
   ResponsiveContainer,
   XAxis,
   YAxis,
@@ -77,6 +78,9 @@ export function LoadChart({
     () => buildLoadRows(weeks, endsToday),
     [weeks, endsToday],
   );
+  const selectedLabel = chartData.find(
+    (row) => row.weekStarting === selectedWeek,
+  )?.weekLabel;
   const hasWeekInProgress = chartData.some((row) => row.inProgress);
 
   const a11y = useMemo(
@@ -93,15 +97,20 @@ export function LoadChart({
     <div className={styles.container}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart
-          // Its arrow keys only move the tooltip. On mobile the panel's own
-          // buttons step through the weeks, so the chart is no focus stop.
-          accessibilityLayer={!isMobile}
+          accessibilityLayer
           title={a11y.title}
           desc={a11y.desc}
           data={chartData}
-          // A press anywhere in a week's column counts, not only on its bar.
-          onClick={({ activeTooltipIndex }) => {
-            const row = chartData[Number(activeTooltipIndex ?? Number.NaN)];
+          // A press anywhere in a week's column counts, its date label
+          // included. Measured here: for a press outside the plot, Recharts
+          // reports the week of the press before it.
+          onClick={(_, event) => {
+            const plot = event.currentTarget
+              .querySelector(".recharts-cartesian-grid")
+              ?.getBoundingClientRect();
+            if (!plot?.width) return;
+            const across = (event.clientX - plot.left) / plot.width;
+            const row = chartData[Math.floor(across * chartData.length)];
             if (row) onSelectWeek?.(row.weekStarting);
           }}
           margin={{
@@ -181,17 +190,19 @@ export function LoadChart({
                   }
             }
           />
-          {isMobile ? (
-            // Draws nothing: it makes the chart report the week pressed, not
-            // the one a finger last moved over.
-            <RechartsTooltip
-              trigger="click"
-              content={() => null}
-              cursor={false}
+          {selectedLabel && (
+            // The column, not the bar: a week with no run has no bar.
+            <ReferenceArea
+              yAxisId="distance"
+              x1={selectedLabel}
+              x2={selectedLabel}
+              fill="var(--color-text-primary)"
+              fillOpacity={0.08}
+              stroke="var(--color-text-primary)"
+              radius={4}
             />
-          ) : (
-            <RechartsTooltip content={<LoadTooltip />} />
           )}
+          {!isMobile && <RechartsTooltip content={<LoadTooltip />} />}
           <Bar yAxisId="distance" dataKey="distanceKm" radius={[4, 4, 0, 0]}>
             {chartData.map((entry) => {
               const fill =
@@ -205,14 +216,7 @@ export function LoadChart({
                   key={entry.weekStarting}
                   fill={fill}
                   fillOpacity={entry.inProgress ? 0.35 : 0.85}
-                  stroke={
-                    entry.weekStarting === selectedWeek
-                      ? "var(--color-text-primary)"
-                      : entry.inProgress
-                        ? fill
-                        : undefined
-                  }
-                  strokeWidth={entry.weekStarting === selectedWeek ? 2 : 1}
+                  stroke={entry.inProgress ? fill : undefined}
                   strokeDasharray={entry.inProgress ? "3 2" : undefined}
                 />
               );

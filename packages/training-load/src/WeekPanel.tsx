@@ -22,8 +22,9 @@ export function WeekPanel({ rows, index, onSelect }: WeekPanelProps) {
       type="button"
       className={styles.step}
       aria-label={label}
-      disabled={!rows[to]}
-      onClick={() => onSelect(rows[to]!.weekStarting)}
+      // Not `disabled`: at the last week that takes the focus off the button.
+      aria-disabled={!rows[to]}
+      onClick={() => rows[to] && onSelect(rows[to].weekStarting)}
     >
       {arrow}
     </button>

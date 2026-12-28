@@ -868,6 +868,23 @@ export const WeekPanelMobile = meta.story({
       await panel.findByText(spike.warningReasons[0]!, { exact: false }),
     ).toBeVisible();
     await expect(panel.getAllByRole("listitem")).toHaveLength(spike.runs);
+
+    // A press on an axis is no week: the chosen one stays.
+    await userEvent.click(canvas.getByRole("button", { name: "Next week" }));
+    await expect(panel.getByRole("heading")).toHaveTextContent("Week of 1 Jun");
+    await userEvent.pointer({
+      keys: "[MouseLeft]",
+      target: surface,
+      coords: { clientX: plot.x + 4, clientY: plot.y + plot.height / 2 },
+    });
+    await expect(panel.getByRole("heading")).toHaveTextContent("Week of 1 Jun");
+
+    // The last week keeps the focus on the button.
+    const next = canvas.getByRole("button", { name: "Next week" });
+    while (next.getAttribute("aria-disabled") !== "true")
+      await userEvent.click(next);
+    await userEvent.click(next);
+    await expect(next).toHaveFocus();
   },
 });
 

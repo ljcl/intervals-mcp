@@ -473,6 +473,8 @@ export function ActivityChart({
     return { text: `Showing the ${VIEW_LABELS[asked]} view of ${meta.name}.` };
   });
 
+  const viewsRef = useRef<HTMLDivElement>(null);
+
   /** Show a split on the streams chart: its row counts from the first sample. */
   const zoomToSplit = (row: ChartSplitRow) => {
     const distances = data.map((p) => p.distance);
@@ -484,6 +486,9 @@ export function ActivityChart({
     );
     if (range) setZoomRange(range);
     setView("streams");
+    // The pressed row goes away with its view: the focus goes to the pill of
+    // the one that opens, which also says so to a screen reader.
+    viewsRef.current?.querySelector<HTMLElement>('[role="radio"]')?.focus();
   };
 
   /**
@@ -854,6 +859,8 @@ export function ActivityChart({
           <YAxis
             yAxisId="left"
             domain={["auto", "auto"]}
+            // A short window has a narrow range: "152.4" does not fit.
+            allowDecimals={false}
             stroke="var(--color-text-tertiary)"
             fontSize={tokens.axisFont}
             tickCount={isMobile ? 4 : 5}
@@ -1084,7 +1091,7 @@ export function ActivityChart({
             className={styles.brush}
             dataKey={meta.isSwimming ? "distance" : "time"}
             tickFormatter={meta.isSwimming ? formatDistance : formatTime}
-            height={isMobile ? 26 : 20}
+            height={isMobile ? 44 : 20}
             travellerWidth={isMobile ? 12 : 8}
             startIndex={zoomRange.startIndex}
             endIndex={zoomRange.endIndex}
@@ -1147,7 +1154,7 @@ export function ActivityChart({
       />
 
       {views.length > 1 && (
-        <div className={styles.views}>
+        <div ref={viewsRef} className={styles.views}>
           <PillGroup label="View">
             {views.map((v) => (
               <Pill key={v} active={v === view} onClick={() => setView(v)}>

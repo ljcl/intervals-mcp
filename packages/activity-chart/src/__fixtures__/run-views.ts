@@ -181,6 +181,16 @@ export const twelveReps = repsOf(
   400,
 );
 
+const twoShort = repsOf([200, 202], 201, 400).reps;
+/** Five long reps and two short ones, which pull the average down. */
+export const sevenReps: RepsData = {
+  ...fiveReps,
+  average_pace_sec_per_km: 244,
+  reps: [
+    ...fiveReps.reps,
+    ...twoShort.map((rep) => ({ ...rep, index: rep.index + 5 })),
+  ],
+};
 export const fiveRepsWithSimilar: RepsData = {
   ...fiveReps,
   similar: {

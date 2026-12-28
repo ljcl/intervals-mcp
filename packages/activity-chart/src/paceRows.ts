@@ -35,10 +35,15 @@ export function paceScale(
 
 const km = (m: number) => String(Math.round(m / 100) / 10);
 
+/** What is left after the last full km. A km a few cm short is a full one to
+ * the server, and ranks as one. */
+export const isPartKm = (row: ChartSplitRow) =>
+  row.partial && row.endM - row.startM < 1000;
+
 /** "3", "6–10", or "0.6 km" for what is left after the last full km. */
 export function splitLabel(row: ChartSplitRow): string {
   const first = Math.floor(row.startM / 1000) + 1;
-  if (row.endM - row.startM < 1000) return `${km(row.distanceM)} km`;
+  if (isPartKm(row)) return `${km(row.distanceM)} km`;
   // A last km can hold a few metres more than 1,000 (the server folds them in).
   const last = row.partial ? km(row.endM) : String(Math.round(row.endM / 1000));
   return String(first) === last ? last : `${first}–${last}`;
@@ -55,7 +60,7 @@ export function describeSplit(
 ): string {
   const label = splitLabel(row);
   const parts = [
-    row.endM - row.startM < 1000 ? `Last ${label}, partial` : `Km ${label}`,
+    isPartKm(row) ? `Last ${label}, partial` : `Km ${label}`,
     mark,
     row.paceSecPerKm === null
       ? "no pace"

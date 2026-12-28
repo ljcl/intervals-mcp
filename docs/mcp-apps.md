@@ -135,7 +135,9 @@ outside the card (#621):
 - `packages/design-system/src/mobile-checks.ts` checks all this after every
   story in the `claudeIosCard` viewport: cut axis labels, controls off the
   card, and tap height. It asks the browser what is under each point, so an
-  area that a neighbour covers does not count.
+  area that a neighbour covers does not count. Data marks inside a chart, such
+  as the run dots in cadence-trends, are not measured: a list or a button beside
+  the chart must give the same choice.
 
 Storybook mobile previews use `globals: { viewport: { value: "claudeIosCard" } }`,
 `parameters: { layout: "fullscreen" }`, and a `MobileCardShell` decorator —
@@ -302,7 +304,7 @@ altitude overlays; cadence and grade where recorded).
   in the server's 5 km groups, because Claude clips a tall card. A column with
   no data (no altitude, no heart rate) is left out, never 0.
 - Reps: `get-activity-reps-data` is called twice, keyed `reps` and `similar`,
-  when the view first opens. The bars show at once; the similar sessions have
+  when the view first opens. The bars do not wait for the search; the similar sessions have
   their own loading line, reason and error below them. No recovery is drawn: a
   jog recovery is not in the result.
 - The model context describes the view on screen (`splitsSummary`,

@@ -17,6 +17,7 @@ import {
   mixedReps,
   noneFound,
   searchFailed,
+  sevenReps,
   treadmill,
   twelveReps,
 } from "./__fixtures__/run-views";
@@ -65,7 +66,10 @@ export const Splits = meta.story({
     await expect(canvas.getAllByRole("listitem")).toHaveLength(10);
     // A tap shows that km on the streams chart.
     await userEvent.click(canvas.getByRole("button", { name: /^Km 5,/ }));
-    await expect(canvas.getByRole("radio", { name: "Streams" })).toBeChecked();
+    const streams = canvas.getByRole("radio", { name: "Streams" });
+    await expect(streams).toBeChecked();
+    // The pressed row is gone, so the focus moves to the view it opened.
+    await expect(streams).toHaveFocus();
   },
 });
 
@@ -137,6 +141,22 @@ export const RepsMobile = meta.story({
     initialView: "reps",
     mode: "mobile",
     repsFeed: feedOf(state(fiveReps), state(fiveRepsWithSimilar)),
+  },
+});
+
+/** Two short reps at the end: the comparison covers the five long ones. */
+export const RepsOfTwoLengthsMobile = meta.story({
+  ...mobile,
+  args: {
+    ...argsOf(intervalRun),
+    initialView: "reps",
+    mode: "mobile",
+    repsFeed: feedOf(state(sevenReps), state(fiveRepsWithSimilar)),
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText(/Compares only the 5 × 1000 m reps/),
+    ).toBeVisible();
   },
 });
 

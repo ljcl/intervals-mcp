@@ -99,6 +99,7 @@ export function RepsView({
           <SimilarSessions
             similar={similar}
             thisDate={data.date}
+            shownReps={data.reps.length}
             speed={speed}
           />
         ) : (

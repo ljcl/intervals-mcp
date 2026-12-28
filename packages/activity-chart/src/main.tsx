@@ -128,6 +128,8 @@ function Root() {
     >
       {({ app, toolArgs, hostCtx, mode, viewToolRegistry }) => (
         <AppContent
+          // A new activity starts over: the reps are fetched once per mount.
+          key={toolArgs.id}
           app={app}
           toolArgs={toolArgs}
           hostCtx={hostCtx}

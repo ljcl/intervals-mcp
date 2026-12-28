@@ -5,6 +5,7 @@ import styles from "./PaceRows.module.css";
 import {
   describeSplit,
   extremesText,
+  isPartKm,
   paceScale,
   paceText,
   signedMetres,
@@ -101,8 +102,7 @@ export function SplitsView({
                       data-partial={row.partial || undefined}
                       style={{ "--bar": `${bar}%` } as CSSProperties}
                     >
-                      {mark ??
-                        (row.endM - row.startM < 1000 ? "partial" : null)}
+                      {mark ?? (isPartKm(row) ? "partial" : null)}
                     </span>
                   )}
                   {gap !== null && (
