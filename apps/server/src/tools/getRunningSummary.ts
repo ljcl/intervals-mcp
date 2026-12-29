@@ -45,7 +45,7 @@ import {
   PACE_ACTIVITY_TYPES,
 } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { notARunText, toolErrorText } from "./_errors";
+import { errorResult, notARunText, toolErrorText } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
 import { loadPairedWorkout } from "./_pairedWorkout";
 import { fitListToBudget } from "./_responseBudget";
@@ -353,23 +353,9 @@ export function mapRunningSummary(
   );
 
   const dyn = detail.running_dynamics;
-  const dynamicsAssessment: DynamicsAssessment | null = dyn
-    ? (() => {
-        const rd = assessRunningDynamics(
-          dyn.vertical_oscillation_mm,
-          dyn.stance_time_ms,
-        );
-        return {
-          vertical_oscillation: rd.vertical_oscillation?.message ?? null,
-          ground_contact_time: rd.ground_contact_time?.message ?? null,
-        };
-      })()
-    : null;
-
-  const laps =
-    activity.icu_intervals && activity.icu_intervals.length > 0
-      ? mapIntervalsToLaps(activity, activity.icu_intervals)
-      : [];
+  const assessed =
+    dyn &&
+    assessRunningDynamics(dyn.vertical_oscillation_mm, dyn.stance_time_ms);
 
   return {
     ...detail,
@@ -377,9 +363,12 @@ export function mapRunningSummary(
     cadence_assessment: assessCadence(detail.average_cadence_spm),
     hr_zone_summary: hrZoneSummary,
     hr_zone_note: hrZoneNote,
-    dynamics_assessment: dynamicsAssessment,
+    dynamics_assessment: assessed && {
+      vertical_oscillation: assessed.vertical_oscillation?.message ?? null,
+      ground_contact_time: assessed.ground_contact_time?.message ?? null,
+    },
     ...(planned && { planned }),
-    laps,
+    laps: mapIntervalsToLaps(activity, activity.icu_intervals ?? []),
   };
 }
 
@@ -506,36 +495,19 @@ export function formatRunningSummaryText(
   if (d.is_strava_stub) lines.push(STRAVA_STUB_NOTE);
   if (d.indoor) lines.push(INDOOR_NOTE);
 
-  lines.push(formatMetricsLine(d));
-
-  if (d.planned) lines.push(formatPlanLine(d.planned, d.date));
-
-  const achievementsLine = formatAchievementsLine(d);
-  if (achievementsLine) lines.push(achievementsLine);
-
-  const loadLine = formatLoadLine(d);
-  if (loadLine) lines.push(loadLine);
-
-  const aerobicLine = formatComputedAerobicLine(d);
-  if (aerobicLine) lines.push(aerobicLine);
-
-  const hrRecoveryLine = formatHrRecoveryLine(d);
-  if (hrRecoveryLine) lines.push(hrRecoveryLine);
-
-  const weatherLine = formatWeatherLine(d.weather);
-  if (weatherLine) lines.push(weatherLine);
-
-  if (d.cadence_assessment)
-    lines.push(`Cadence assessment: ${d.cadence_assessment}`);
-
-  const dynamicsLine = formatDynamicsAssessmentLine(d);
-  if (dynamicsLine) lines.push(dynamicsLine);
-
-  const hrZonesLine = formatHrZoneSummaryLine(d);
-  if (hrZonesLine) lines.push(hrZonesLine);
-
-  const gearLine = formatGearLine(d);
-  if (gearLine) lines.push(gearLine);
+  const optional = [
+    d.planned ? formatPlanLine(d.planned, d.date) : null,
+    formatAchievementsLine(d),
+    formatLoadLine(d),
+    formatComputedAerobicLine(d),
+    formatHrRecoveryLine(d),
+    formatWeatherLine(d.weather),
+    d.cadence_assessment ? `Cadence assessment: ${d.cadence_assessment}` : null,
+    formatDynamicsAssessmentLine(d),
+    formatHrZoneSummaryLine(d),
+    formatGearLine(d),
+  ];
+  lines.push(formatMetricsLine(d), ...optional.filter((line) => line !== null));
 
   if (d.description) {
     lines.push(`Description: ${truncateDescription(d.description)}`);
@@ -585,15 +557,7 @@ export const getRunningSummaryTool = {
       const type = activity.type ?? "Workout";
       // The one run-type set: runs are the types with a pace.
       if (!PACE_ACTIVITY_TYPES.has(type)) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: notARunText(name, activity, id, type),
-            },
-          ],
-          isError: true,
-        };
+        return errorResult(notARunText(name, activity, id, type));
       }
 
       // After the run-type check, so a rejected non-run sends no further

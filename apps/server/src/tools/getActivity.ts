@@ -1,9 +1,5 @@
 import { z } from "zod";
-import {
-  type Achievement,
-  formatAchievement,
-  mapAchievements,
-} from "../achievements";
+import { formatAchievement, mapAchievements } from "../achievements";
 import {
   type ActivityWeather,
   buildActivityWeather,
@@ -15,12 +11,12 @@ import {
   formatFeel,
   INDOOR_NOTE,
   round,
+  roundOrNull,
   STRAVA_STUB_NOTE,
 } from "../formatters";
 import {
   intervalMovingTime,
   intervalTimeNotes,
-  type MovingTimeBasis,
   type TimedInterval,
 } from "../intervalLaps";
 import {
@@ -42,7 +38,6 @@ import {
   isPaceActivity,
   isRunning,
   paceFromDistanceTime,
-  type RunningDynamicsAvg,
   sportSpeed,
   swimStrokeMetrics,
 } from "../utils/running";
@@ -101,14 +96,6 @@ const MAX_INTERVAL_LINES = 20;
 const DESCRIPTION_MAX_CHARS = 200;
 const ELLIPSIS = "...";
 
-interface ActivityLoad {
-  training_load: number | null;
-  hr_load: number | null;
-  pace_load: number | null;
-  trimp: number | null;
-  intensity: number | null;
-}
-
 interface HrZoneEntry {
   zone: number;
   min_bpm: number | null;
@@ -124,98 +111,12 @@ interface HrRecovery {
   start_time_s: number | null;
 }
 
-interface ActivityIntervalEntry {
-  type: string | null;
-  label: string | null;
-  distance_km: number | null;
-  moving_time_s: number | null;
-  /** Always "lap", for a host with an older schema; read the basis. */
-  moving_time_source: "lap";
-  /** `streams` on a swim timed by `swimIntervals.ts`, else `lap`. */
-  moving_time_basis: MovingTimeBasis;
-  pace_min_per_km: string | null;
-  pace_min_per_100m: string | null;
-  speed_kmh: number | null;
-  average_hr: number | null;
-  average_cadence_spm: number | null;
-  stance_time_ms: number | null;
-  vertical_oscillation_mm: number | null;
-  step_length_mm: number | null;
-}
+type ActivityIntervalEntry = NonNullable<ActivityDetail["intervals"]>[number];
 
-export interface ActivityDetail {
-  id: string;
-  name: string;
-  type: string;
-  date: string;
-  start_local: string;
-  source: string | null;
-  is_strava_stub: boolean;
-  /** intervals.icu's `trainer` flag: a treadmill run or a trainer ride. */
-  indoor: boolean;
-  device: string | null;
-  distance_km: number | null;
-  moving_time_s: number;
-  moving_time: string;
-  /** The activity's own `moving_time`, which the paces here use. */
-  moving_time_source: "intervals.icu";
-  elapsed_time_s: number | null;
-  pace_min_per_km: string | null;
-  /** From `sportSpeed`: swims only. */
-  pace_min_per_100m: string | null;
-  /** From `sportSpeed`: every type that is neither a run nor a swim. */
-  speed_kmh: number | null;
-  gap_min_per_km: string | null;
-  /** GAP here always comes from intervals.icu's own recorded `gap` field.
-   * get-hill-analysis and get-split-analysis follow the same model when the
-   * activity has intervals.icu's GAP stream (`resolveGapModel`, #508). */
-  gap_source: "intervals.icu";
-  average_hr: number | null;
-  max_hr: number | null;
-  average_cadence_spm: number | null;
-  elevation_gain_m: number | null;
-  /** Pool swims only. */
-  pool_length_m: number | null;
-  lengths: number | null;
-  /** From `swimStrokeMetrics`: swims only. */
-  swolf: number | null;
-  distance_per_stroke_m: number | null;
-  load: ActivityLoad;
-  calories: number | null;
-  decoupling_pct: number | null;
-  efficiency_factor: number | null;
-  rpe: number | null;
-  feel: number | null;
-  race: boolean;
-  tags: string[];
-  achievements: Achievement[];
-  hr_recovery: HrRecovery | null;
-  hr_zones: HrZoneEntry[];
-  pace_zone_seconds: number[] | null;
-  running_dynamics: RunningDynamicsAvg | null;
-  intervals: ActivityIntervalEntry[] | null;
-  gear_id: string | null;
-  /**
-   * From the athlete's gear list (`resolveActivityGearName`): the activity
-   * sends only the gear id (docs/api-notes.md). Null when there is no gear
-   * or the read fails.
-   */
-  gear_name: string | null;
-  /** From `buildActivityWeather`; get-activity reads no file, so no humidity. */
-  weather: ActivityWeather | null;
-  description: string | null;
-  units: {
-    distance: "km";
-    pace: "min/km";
-    swim_pace: "min/100m";
-    speed: "km/h";
-    time: "s";
-    hr: "bpm";
-    elevation: "m";
-    cadence: "spm";
-    temp: "C";
-  };
-}
+export type ActivityDetail = Omit<
+  z.infer<typeof ActivityDetailOutputSchema>,
+  "interval_count"
+>;
 
 /**
  * `hr_zones` from `resolveHrZones` (the activity's own bounds, else the Run
@@ -264,18 +165,11 @@ function mapInterval(
     speed_kmh: speed.speed_kmh,
     average_hr: interval.average_heartrate ?? null,
     average_cadence_spm: activityCadenceSpm(interval.average_cadence, type),
-    stance_time_ms:
-      !steps || interval.average_stance_time == null
-        ? null
-        : round(interval.average_stance_time),
-    vertical_oscillation_mm:
-      !steps || interval.average_vertical_oscillation == null
-        ? null
-        : round(interval.average_vertical_oscillation),
-    step_length_mm:
-      !steps || interval.average_step_length == null
-        ? null
-        : round(interval.average_step_length),
+    stance_time_ms: steps ? roundOrNull(interval.average_stance_time) : null,
+    vertical_oscillation_mm: steps
+      ? roundOrNull(interval.average_vertical_oscillation)
+      : null,
+    step_length_mm: steps ? roundOrNull(interval.average_step_length) : null,
   };
 }
 
@@ -393,14 +287,14 @@ export function mapActivityDetail(
     pace_min_per_100m: speed.pace_min_per_100m,
     speed_kmh: speed.speed_kmh,
     gap_min_per_km: gapPace(activity.gap, type),
+    // GAP here always comes from intervals.icu's own recorded `gap` field.
+    // get-hill-analysis and get-split-analysis follow the same model when the
+    // activity has intervals.icu's GAP stream (`resolveGapModel`, #508).
     gap_source: "intervals.icu",
     average_hr: activity.average_heartrate ?? null,
     max_hr: activity.max_heartrate ?? null,
     average_cadence_spm: activityCadenceSpm(activity.average_cadence, type),
-    elevation_gain_m:
-      activity.total_elevation_gain == null
-        ? null
-        : round(activity.total_elevation_gain),
+    elevation_gain_m: roundOrNull(activity.total_elevation_gain),
     pool_length_m: activity.pool_length ?? null,
     lengths: activity.lengths ?? null,
     ...swimStrokeMetrics(activity, type),
@@ -408,19 +302,12 @@ export function mapActivityDetail(
       training_load: activity.icu_training_load ?? null,
       hr_load: activity.hr_load ?? null,
       pace_load: activity.pace_load ?? null,
-      trimp: activity.trimp == null ? null : round(activity.trimp, 1),
-      intensity:
-        activity.icu_intensity == null
-          ? null
-          : round(activity.icu_intensity, 1),
+      trimp: roundOrNull(activity.trimp, 1),
+      intensity: roundOrNull(activity.icu_intensity, 1),
     },
     calories: activity.calories ?? null,
-    decoupling_pct:
-      activity.decoupling == null ? null : round(activity.decoupling, 1),
-    efficiency_factor:
-      activity.icu_efficiency_factor == null
-        ? null
-        : round(activity.icu_efficiency_factor, 2),
+    decoupling_pct: roundOrNull(activity.decoupling, 1),
+    efficiency_factor: roundOrNull(activity.icu_efficiency_factor, 2),
     rpe: activity.icu_rpe ?? null,
     feel: activity.feel ?? null,
     race: activity.race ?? false,
@@ -612,28 +499,16 @@ export function formatActivityDetailText(
   if (d.indoor) lines.push(INDOOR_NOTE);
   if (d.race) lines.push("Marked as a race");
 
-  lines.push(formatMetricsLine(d));
-
-  const achievementsLine = formatAchievementsLine(d);
-  if (achievementsLine) lines.push(achievementsLine);
-
-  const loadLine = formatLoadLine(d);
-  if (loadLine) lines.push(loadLine);
-
-  const hrRecoveryLine = formatHrRecoveryLine(d);
-  if (hrRecoveryLine) lines.push(hrRecoveryLine);
-
-  const weatherLine = formatWeatherLine(d.weather);
-  if (weatherLine) lines.push(weatherLine);
-
-  const dynamicsLine = formatDynamicsLine(d);
-  if (dynamicsLine) lines.push(dynamicsLine);
-
-  const zonesLine = formatZonesLine(d);
-  if (zonesLine) lines.push(zonesLine);
-
-  const gearLine = formatGearLine(d);
-  if (gearLine) lines.push(gearLine);
+  const optional = [
+    formatAchievementsLine(d),
+    formatLoadLine(d),
+    formatHrRecoveryLine(d),
+    formatWeatherLine(d.weather),
+    formatDynamicsLine(d),
+    formatZonesLine(d),
+    formatGearLine(d),
+  ];
+  lines.push(formatMetricsLine(d), ...optional.filter((line) => line !== null));
   if (d.tags.length > 0) lines.push(`Tags: ${d.tags.join(", ")}`);
 
   if (d.description) {
