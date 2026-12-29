@@ -963,12 +963,13 @@ export function buildTrainingLoadData(
   const inProgress = (b: WeekBucket) =>
     weekIsPartial(b.weekStarting, lookback.partialWeekStart);
 
-  const reasonsByWeek = new Map<string, string[]>();
-  for (const warning of warnings) {
-    const reasons = reasonsByWeek.get(warning.week_starting) ?? [];
-    reasons.push(warning.reason);
-    reasonsByWeek.set(warning.week_starting, reasons);
-  }
+  const warningsByWeek = Map.groupBy(warnings, (w) => w.week_starting);
+  const weekOf = (a: TrainingLoadActivity) => getWeekStart(a.start_date_local);
+  const runsByWeek = Map.groupBy(runs, weekOf);
+  const missingByWeek = Map.groupBy(
+    loadActivities.filter(isLoadMissing),
+    weekOf,
+  );
 
   const distances = buckets.map(weekDistanceKm);
   // The trend line smooths complete weeks only: a partial week would drag
@@ -984,12 +985,9 @@ export function buildTrainingLoadData(
     : typesWithLoad(loadActivities);
 
   const weeks: TrainingLoadWeek[] = buckets.map((bucket, i) => {
-    const spikeReasons = reasonsByWeek.get(bucket.weekStarting) ?? [];
-    const missing = loadActivities.filter(
-      (a) =>
-        isLoadMissing(a) &&
-        getWeekStart(a.start_date_local) === bucket.weekStarting,
-    );
+    const spikeReasons =
+      warningsByWeek.get(bucket.weekStarting)?.map((w) => w.reason) ?? [];
+    const missing = missingByWeek.get(bucket.weekStarting) ?? [];
     const zones = hrZoneSummary([bucket]);
     const efficiency = pooledEfficiency([bucket]);
     return {
@@ -1020,8 +1018,7 @@ export function buildTrainingLoadData(
       longRun: weekLongRun(bucket),
       efficiency: efficiency?.ef ?? null,
       efficiencyRuns: efficiency?.runs ?? 0,
-      runList: runs
-        .filter((a) => getWeekStart(a.start_date_local) === bucket.weekStarting)
+      runList: (runsByWeek.get(bucket.weekStarting) ?? [])
         .sort((a, b) => a.start_date_local.localeCompare(b.start_date_local))
         .map((a) => ({
           id: a.id ?? null,
