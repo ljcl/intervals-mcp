@@ -33,6 +33,7 @@ import {
   cumulativeDistances,
   haversineMeters,
   indexAtDistance,
+  type LatLng,
   type ResolvedWaypoint,
   type RouteTrack,
   resolveWaypoints,
@@ -48,7 +49,6 @@ import {
 import { mapDistance, trackDiff, trackLength } from "./routeGeometry";
 import { scoreLosses } from "./routeScore";
 import {
-  findVersion,
   type StoredRoute,
   type StoredVersion,
   versionSegments,
@@ -226,8 +226,6 @@ function buildGeometry(
   }
 
   const time = keep.map((i) => streams.time[i] as number);
-  const lat = keep.map((i) => (latlng![i] as [number, number])[0]);
-  const lng = keep.map((i) => (latlng![i] as [number, number])[1]);
 
   const columns: Columns = {};
   if (streams.distance) {
@@ -240,15 +238,12 @@ function buildGeometry(
   }
 
   const maxPoints = MAX_ROUTE_MAP_POINTS;
-  const downsampledLat = lastValuePerBucket(lat, maxPoints) as number[];
-  const downsampledLng = lastValuePerBucket(lng, maxPoints) as number[];
-  const downsampledTime = lastValuePerBucket(time, maxPoints) as number[];
+  const coordinates = lastValuePerBucket(
+    keep.map((i) => latlng![i]!),
+    maxPoints,
+  );
+  const downsampledTime = lastValuePerBucket(time, maxPoints);
   const downsampledColumns = downsampleColumns(columns, maxPoints);
-
-  const coordinates: Array<[number, number]> = downsampledLat.map((la, i) => [
-    la,
-    downsampledLng[i] as number,
-  ]);
 
   const outStreams: RouteMapStreams = { time: downsampledTime };
   if (downsampledColumns.distance) {
@@ -307,6 +302,11 @@ function attachWaypoints(
   return data;
 }
 
+const roundPoint = ([lat, lng]: LatLng): LatLng => [
+  round(lat, LATLNG_DECIMALS),
+  round(lng, LATLNG_DECIMALS),
+];
+
 /**
  * Rounds the payload for the wire: each coordinate to
  * {@link LATLNG_DECIMALS}, each stream with `rawUnitDecimals`
@@ -317,10 +317,7 @@ function attachWaypoints(
 function roundForWire(data: RouteMapData): RouteMapData {
   if (data.coordinates.length === 0) return data;
 
-  const coordinates = data.coordinates.map(([lat, lng]): [number, number] => [
-    round(lat, LATLNG_DECIMALS),
-    round(lng, LATLNG_DECIMALS),
-  ]);
+  const coordinates = data.coordinates.map(roundPoint);
 
   const source = data.streams ?? {};
   const streams: RouteMapStreams = {};
@@ -375,22 +372,14 @@ export function buildTrackMapData(
   climb_m: number,
   waypoints: WaypointInput[],
 ): RouteMapData {
-  const lat = lastValuePerBucket(
-    track.coordinates.map((c) => c[0]),
+  const coordinates = lastValuePerBucket(
+    track.coordinates,
     MAX_ROUTE_MAP_POINTS,
-  ) as number[];
-  const lng = lastValuePerBucket(
-    track.coordinates.map((c) => c[1]),
-    MAX_ROUTE_MAP_POINTS,
-  ) as number[];
+  );
   const columns = downsampleColumns(
     { distance: track.distance, altitude: track.altitude },
     MAX_ROUTE_MAP_POINTS,
   );
-  const coordinates = lat.map((la, i): [number, number] => [
-    la,
-    lng[i] as number,
-  ]);
   const data: RouteMapData = {
     source: "suggestion",
     id,
@@ -559,25 +548,6 @@ export function buildSuggestionsMapData(
 /** Points the compared version is drawn with: a faint line needs fewer. */
 const MAX_COMPARE_POINTS = 500;
 
-const round3 = (value: number) => Math.round(value * 1000) / 1000;
-
-/** Downsampled lat, lng and distance columns of a track. */
-function downsampleTrack(track: RouteTrack, maxPoints: number) {
-  const lat = lastValuePerBucket(
-    track.coordinates.map((c) => c[0]),
-    maxPoints,
-  ) as number[];
-  const lng = lastValuePerBucket(
-    track.coordinates.map((c) => c[1]),
-    maxPoints,
-  ) as number[];
-  const coordinates = lat.map((la, i): [number, number] => [
-    round(la, LATLNG_DECIMALS),
-    round(lng[i] as number, LATLNG_DECIMALS),
-  ]);
-  return { coordinates };
-}
-
 /**
  * Pins whose km refer to version `from` moved onto `to`: unchanged before
  * the change, shifted after it, and inside it placed at the nearest point,
@@ -598,8 +568,8 @@ function carryWaypoints(
       w.end_km === undefined
         ? null
         : mapDistance(w.end_km * 1000, before, after, diff);
-    const km = round3(start.distance_m / 1000);
-    const endKm = end ? round3(end.distance_m / 1000) : undefined;
+    const km = round(start.distance_m / 1000, 3);
+    const endKm = end ? round(end.distance_m / 1000, 3) : undefined;
     if (start.uncertain || end?.uncertain) {
       warnings.push(
         `Pin "${w.label}" was at km ${w.km} on version ${fromVersion}; that part changed in version ${toVersion}, so km ${km} may be wrong.`,
@@ -690,10 +660,7 @@ export function buildStoredRouteMapData(
         return {
           ...via,
           index: at(via.km),
-          point: [
-            round(point[0], LATLNG_DECIMALS),
-            round(point[1], LATLNG_DECIMALS),
-          ] as [number, number],
+          point: roundPoint(point),
         };
       }),
     ),
@@ -714,10 +681,10 @@ export function buildStoredRouteMapData(
       : { from_km: diff.old_from_km, to_km: diff.old_to_km };
     routeData.compare = {
       version: other.version,
-      coordinates: downsampleTrack(
-        versionTrack(route, other),
+      coordinates: lastValuePerBucket(
+        versionTrack(route, other).coordinates,
         MAX_COMPARE_POINTS,
-      ).coordinates,
+      ).map(roundPoint),
       change: diff,
       startIndex: at(mine.from_km),
       endIndex: at(mine.to_km),
@@ -727,12 +694,4 @@ export function buildStoredRouteMapData(
   const warnings = [...(data.waypointWarnings ?? []), ...carried];
   if (warnings.length > 0) data.waypointWarnings = warnings;
   return data;
-}
-
-/** A version of a stored route by number, for the map's compare and waypoint options. */
-export function routeVersionOrNull(
-  route: StoredRoute,
-  version: number | undefined,
-): StoredVersion | undefined {
-  return version === undefined ? undefined : findVersion(route, version);
 }

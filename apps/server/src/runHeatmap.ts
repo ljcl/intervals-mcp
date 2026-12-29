@@ -15,6 +15,7 @@ import {
 } from "@intervals-mcp/data";
 import { type z } from "zod";
 import { coveringRuns, followsMost } from "./corridors";
+import { plural, round } from "./formatters";
 import { haversineMeters, type LatLng, type RouteTrack } from "./mapAnchors";
 import { placeNear } from "./osmIndex";
 import { NO_PROGRESS, type ReportProgress } from "./progress";
@@ -282,8 +283,6 @@ export function focusArea(pieces: HeatPiece[]): HeatBounds | null {
   );
 }
 
-const round3 = (v: number) => Math.round(v * 1e3) / 1e3;
-
 /** The pieces with the most runs, a kilometre or more apart, named where the OpenStreetMap index can. */
 function mostRunPlaces(pieces: HeatPiece[], runs: RunStart[]) {
   const long = pieces
@@ -303,8 +302,8 @@ function mostRunPlaces(pieces: HeatPiece[], runs: RunStart[]) {
     out.push({
       at,
       name,
-      lat: round3(at[0]),
-      lng: round3(at[1]),
+      lat: round(at[0], 3),
+      lng: round(at[1], 3),
       runs: on.length,
       latest: runs[on[0]!]!.date,
     });
@@ -370,12 +369,10 @@ export function fitLines(
   return { ...fitted, warnings: [...fitted.warnings, warning] };
 }
 
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-
 /** Says that the map is not the whole range, and what to do about it; null when it is whole. */
 function partialNote({ runs, waiting, index }: RunsBetween): string | null {
   if (waiting === 0) return null;
-  const missing = `${count(waiting, "older outdoor run")} in this range ${waiting === 1 ? "is" : "are"} not on the map`;
+  const missing = `${plural(waiting, "older outdoor run")} in this range ${waiting === 1 ? "is" : "are"} not on the map`;
   switch (index) {
     case "off":
       return `This is not the whole range: ${missing}. The server reads only the newest ${MAX_HISTORY_RUNS} runs without a track history, so the map starts at ${runs.at(-1)?.date ?? "none"}. Set TRACK_INDEX=on on the server to keep the track of every outdoor run and map them all.`;
@@ -439,7 +436,7 @@ export async function loadRunHeatmap(
         name: route.name,
         runs: on,
         path: simplifyTrack(track, TOLERANCE_M).coordinates.map(
-          ([lat, lng]): LatLng => [round5(lat), round5(lng)],
+          ([lat, lng]): LatLng => [round(lat, 5), round(lng, 5)],
         ),
       })),
       warnings: note ? [note] : [],
@@ -464,8 +461,6 @@ export async function loadRunHeatmap(
   };
 }
 
-const round5 = (v: number) => Math.round(v * 1e5) / 1e5;
-
 /** The saved corridors and how many of `runs` cover each, as list-corridors counts them, most runs first. */
 async function savedCorridors(
   runs: RunStart[],
@@ -487,11 +482,11 @@ export function heatmapLines({ structured: s }: LoadedHeatmap): string[] {
   const lines = [
     s.runs === 0
       ? `No run with an outdoor GPS track from ${s.oldest} to ${s.newest}${type}.`
-      : `${count(s.runs, "run")} on the map, ${s.from} to ${s.newest}${type}: ${s.total_km} km in all, on ${s.distinct_km} km of different lines.`,
+      : `${plural(s.runs, "run")} on the map, ${s.from} to ${s.newest}${type}: ${s.total_km} km in all, on ${s.distinct_km} km of different lines.`,
   ];
   if (s.no_gps > 0)
     lines.push(
-      `${count(s.no_gps, "run")} without an outdoor GPS track ${s.no_gps === 1 ? "is" : "are"} left out.`,
+      `${plural(s.no_gps, "run")} without an outdoor GPS track ${s.no_gps === 1 ? "is" : "are"} left out.`,
     );
   if (s.places.length > 0) {
     lines.push("Most-run places:");
@@ -505,7 +500,7 @@ export function heatmapLines({ structured: s }: LoadedHeatmap): string[] {
     lines.push("Saved corridors:");
     for (const c of s.corridors)
       lines.push(
-        `${c.name} (${c.route_id}): ${count(c.runs, "run")} ${followsMost(c.runs)} of it`,
+        `${c.name} (${c.route_id}): ${plural(c.runs, "run")} ${followsMost(c.runs)} of it`,
       );
   }
   for (const warning of s.warnings) lines.push(`Warning: ${warning}`);

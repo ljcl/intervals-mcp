@@ -107,9 +107,9 @@ import {
   buildSuggestionsMapData,
   buildTrackMapData,
   type RouteMapData,
-  routeVersionOrNull,
   suggestionsMessageData,
 } from "./routeMapData";
+import { findVersion } from "./routeStore";
 import {
   loadRouteSuggestions,
   type RouteSuggestionArgs,
@@ -1831,7 +1831,7 @@ async function loadRouteMapData(
       args.route_id,
       args.version as number | undefined,
     );
-    const compareTo = routeVersionOrNull(
+    const compareTo = findVersion(
       route,
       args.compare_to_version as number | undefined,
     );
@@ -1839,7 +1839,7 @@ async function loadRouteMapData(
       throw new RouteBuildError(
         `Route ${route.route_id} has no version ${String(args.compare_to_version)} to compare with.`,
       );
-    const waypointsVersion = routeVersionOrNull(
+    const waypointsVersion = findVersion(
       route,
       args.waypoints_version as number | undefined,
     );
