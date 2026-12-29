@@ -154,6 +154,11 @@ describe("sameLine", () => {
     expect(sameLine(one, line([east(S, 60), east(A, 60)]))).toBe(false);
     expect(sameLine(one, line([S, FAR]))).toBe(false);
   });
+
+  it("tells a street run there and back from the street run once", () => {
+    // Every point of each lies on the other; only the length, 2 km against 1 km, differs.
+    expect(sameLine(line([S, A]), line([S, A, S]))).toBe(false);
+  });
 });
 
 describe("legOptions", () => {
@@ -173,13 +178,14 @@ describe("legOptions", () => {
   });
 
   it("keeps the three heaviest lines, shortest first among equals", () => {
-    const runs = [0, 150, 300, 450].map((d) =>
+    // The longest line, found last, has two runs; the others have one each.
+    const runs = [0, 150, 300, 450, 450].map((d) =>
       run(`d${d}`, [S, east(S, d), east(A, d), A]),
     );
     expect(legOptions(runs, S, A).map((o) => o.runs[0]!.id)).toEqual([
+      "d450",
       "d0",
       "d150",
-      "d300",
     ]);
   });
 });
@@ -526,6 +532,12 @@ describe("outAndBacksAlong", () => {
       'Out and back on your run "Run out" 2026-10-01, turning at 1.5 km',
     ]);
   });
+
+  it("uses the whole of a run exactly half the target long", () => {
+    const oneWay = run("out", [S, FAR]);
+    const [route] = outAndBacksAlong([oneWay], 2 * oneWay.distance_m);
+    expect(route?.distance_m).toBe(Math.round(2 * oneWay.distance_m));
+  });
 });
 
 describe("loopsJoined", () => {
@@ -551,6 +563,22 @@ describe("loopsJoined", () => {
     expect(Math.abs(two!.distance_m - 8000)).toBeLessThan(400);
     expect(two!.history_share).toBeCloseTo(1, 2);
     expect(two!.sections?.map((x) => x.kind)).toEqual(["run", "run"]);
+  });
+
+  it("adds up the climb of both loops", () => {
+    const climbing = (r: RunStart, m: number): RunStart => ({
+      ...r,
+      track: {
+        ...r.track,
+        altitude: r.track.altitude.map((_, i) => (i < 10 ? 10 : 10 + m)),
+      },
+    });
+    const [two] = loopsJoined(
+      [climbing(north, 30), climbing(southWest, 20)],
+      8000,
+      400,
+    );
+    expect(two?.climb_m).toBe(50);
   });
 
   it("does not pair a loop with one running the same line", () => {

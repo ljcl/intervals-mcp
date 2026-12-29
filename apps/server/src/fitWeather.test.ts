@@ -71,6 +71,19 @@ describe("readFitWeather", () => {
     });
   });
 
+  it("averages only the report temperatures that were recorded and are plausible", () => {
+    const file = buildFitFile([
+      weatherReport(20, 70),
+      weatherReport(100, 60),
+      // 0x7f is sint8's invalid value: no temperature recorded.
+      weatherReport(0x7f, 50),
+    ]);
+    expect(readFitWeather(file)).toEqual({
+      humidityPct: 60,
+      temperatureC: 20,
+    });
+  });
+
   it("reads a big-endian definition and a compressed-timestamp data message", () => {
     const file = buildFitFile([
       { ...weatherReport(15, 80), bigEndian: true, compressedHeader: true },
@@ -133,6 +146,10 @@ describe("readFitWeather", () => {
 
   it("is null, without throwing, for bytes that are not a FIT file or are cut short", () => {
     expect(readFitWeather(new TextEncoder().encode("<gpx></gpx>"))).toBeNull();
+    // Long enough for a FIT header, but "<" (60) is no size for one here.
+    expect(
+      readFitWeather(new TextEncoder().encode("<gpx><trk></trk></gpx>")),
+    ).toBeNull();
     expect(readFitWeather(new Uint8Array([]))).toBeNull();
     const full = buildFitFile(healthFitSession(8700));
     // The header still claims the full size; the data ends mid-message.

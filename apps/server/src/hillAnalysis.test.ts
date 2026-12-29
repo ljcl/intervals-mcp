@@ -216,6 +216,15 @@ describe("gapGrades", () => {
     expect(result.warning).toContain("noisy");
   });
 
+  it("warns only when the noise is above the limit, not at it", () => {
+    // At 100 m the average is half the 12% step before it and half the flat
+    // after it: 6%, so 6 points off. The other three steps are 0 off:
+    // sqrt((6² + 0 + 0 + 0) / 4) = 3.
+    const result = gapGrades([0, 12, 0, 0, 0], distances(5, 100));
+    expect(result.noiseRmsPct).toBe(NOISY_GRADE_RMS_PCT);
+    expect(result.warning).toBeNull();
+  });
+
   it("follows a grade change over about the window, not a sample", () => {
     const distance = distances(600, 1);
     const grades = distance.map((d) => (d < 300 ? 0 : 6));
@@ -456,6 +465,23 @@ describe("computeHillAnalysis", () => {
     expect(analysis.warnings.join(" ")).toContain("No heart rate");
   });
 
+  it("falls back to GAP-pace drift when heart rate drops out before the late climbs", () => {
+    const streams = buildStreams([
+      flat(1000),
+      climb(400, { speedMs: 2.5 }), // 400 s/km
+      flat(3000),
+      climb(400, { speedMs: 2 }), // 500 s/km on the same grade: 25% slower
+      flat(1000),
+    ]);
+    streams.heartrate = streams.heartrate!.map((hr, i) =>
+      streams.distance[i]! > 2900 ? null : hr,
+    );
+    const { drift } = computeHillAnalysis(streams);
+    expect(drift?.basis).toBe("gap_pace");
+    expect(drift?.driftPct).toBeGreaterThan(20);
+    expect(drift?.driftPct).toBeLessThan(30);
+  });
+
   it("returns null drift when all climbs sit in one half", () => {
     const analysis = computeHillAnalysis(
       buildStreams([climb(400), flat(400), climb(400), flat(6000)]),
@@ -562,6 +588,18 @@ describe("computeHillAnalysis", () => {
       // Zero out the whole climb's power (a full stream-gap segment).
       const watts = streams.watts!;
       for (let i = 0; i < watts.length; i++) watts[i] = 0;
+      const analysis = computeHillAnalysis(streams);
+      expect(analysis.climbs[0]!.avgWatts).toBeNull();
+    });
+
+    it("omits power when only half of the climb has it", () => {
+      const streams = buildStreams([
+        flat(1000),
+        climb(500, { watts: 250 }),
+        flat(1000),
+      ]);
+      // Every other second has no power: 50% coverage, under the 70% minimum.
+      streams.watts = streams.watts!.map((w, i) => (i % 2 === 0 ? w : 0));
       const analysis = computeHillAnalysis(streams);
       expect(analysis.climbs[0]!.avgWatts).toBeNull();
     });

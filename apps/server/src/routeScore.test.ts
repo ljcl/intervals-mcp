@@ -385,6 +385,35 @@ describe("routeNotes", () => {
     expect(routeNotes(track, "out-and-back")).toEqual([]);
   });
 
+  it("allows 50 m for the turn at a dead end, not a longer way round", () => {
+    // 100 m up a side street, round a triangle at its end, and back down.
+    const roundTheEnd = (side: number) => {
+      const legs: Array<[number, number]> = [
+        [90, 502],
+        [0, 101],
+        [90, side],
+        [330, side],
+        [210, side],
+        [180, 101],
+        [90, 500],
+      ];
+      let at: LatLng = [-33.86, 151.17];
+      const points = [at];
+      for (const [heading, len] of legs) {
+        for (let d = 5; d < len; d += 5)
+          points.push(moveToward(at, heading, d));
+        at = moveToward(at, heading, len);
+        points.push(at);
+      }
+      return routeNotes(trackFromPoints(points), "loop");
+    };
+    // 51 m round, which is 50 m in the 5 m steps spurs are measured in; then 66 m.
+    expect(roundTheEnd(17)).toEqual([
+      "Goes back the way it came from km 0.5, 100 m each way.",
+    ]);
+    expect(roundTheEnd(22)).toEqual([]);
+  });
+
   it("gives no note for a lollipop; its retracing is in retracedM", () => {
     const base: LatLng = [-33.86, 151.17];
     const stickEnd = moveToward(base, 0, 300);

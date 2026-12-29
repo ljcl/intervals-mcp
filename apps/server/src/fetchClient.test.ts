@@ -256,6 +256,11 @@ describe("summarizeErrorBody", () => {
     expect(summary).not.toContain("\n");
   });
 
+  it("keeps a body of exactly 200 characters whole, with no ellipsis", () => {
+    expect(summarizeErrorBody("y".repeat(200))).toBe("y".repeat(200));
+    expect(summarizeErrorBody("y".repeat(201))).toBe(`${"y".repeat(200)}…`);
+  });
+
   it("leaves a short JSON body as it is", () => {
     expect(
       summarizeErrorBody(
