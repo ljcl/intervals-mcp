@@ -115,6 +115,8 @@ bun run coverage:summary  # Aggregate coverage into one markdown table
 
 Supplementary when the change touches UI:
 
+- `bun run cards` writes all the shipped cards to one sheet per layout: look at
+  the set, not only at the card that you changed.
 - Storybook sweep: look at each affected story in desktop and the
   `claudeIosCard` mobile viewport (`bun run shots <story-id>…` renders PNGs).
 - MCP endpoint smoke test: `cd apps/server && bun run start`, then
@@ -361,9 +363,41 @@ bun run shots --hover "svg.recharts-surface" <id> # capture a chart tooltip
 bun run shots --url http://localhost:6006 <id>    # shoot a running dev server, skip the build
 ```
 
-It builds `storybook-static` once and reuses it; `--rebuild` refreshes.
 `--hover-at x,y` aims within the hovered element; `--wait` extends settle time
 for slow-mounting charts.
+
+### Designing a card with Storybook
+
+Storybook answers three questions about a card. Use them in this order.
+
+**1. Is it one product?** Open **Cards / All**. It shows the built `dist/app.html` of all 11 views on one page, in a host that speaks the real protocol: Phone, Phone Dark, Desktop and Waiting. Look across the cards, not at one: header, first line, left edge, order of the parts, colors. The cards work, so you can change a view, open fullscreen, or press Ask Claude (the message is printed below the card).
+
+```bash
+bun run cards                  # phone, phone-dark, desktop, waiting -> story-shots/cards/
+bun run cards --width 402      # one sheet at one card width
+bun run cards --dark           # all sheets dark
+```
+
+The page shows what is *built*. `bun run storybook` and `build:storybook` build the apps first, but a running dev server does not build them again after an edit: run `bun run build` (cached) and reload. A card that is not built says so on the page. `bun run cards` exits with 1 when a card is missing, throws, stays on its placeholder, or calls a tool that has no answer.
+
+**2. What is it made of?** Start a new card from **UI / CardStack**. **Design System / Colors** gives each color with its meaning and **Chart Tokens** the props that all charts share. Colors and Token Reference read `tokens.css`, so a new token shows there with the comment above its group.
+
+**3. Does each state hold?** Write one story per state in the app's package: phone, dark phone, a gap in the data, an old payload, an error. Each story is also a test (`bun run test:stories`). For a change to a card that exists, compare it with the branch point:
+
+```bash
+bun run shots --compare origin/main <story-id>…   # <id>.compare.png: before and after, and % changed
+```
+
+This builds the merge base in a temporary git worktree and removes it. The pictures are for your eyes and for a PR; there is no visual gate and no baseline in the repository. An id that does not exist fails and writes nothing.
+
+Rules:
+
+- **A new view, or a new feed**: add it to `apps/storybook/stories/shippedCards.ts`, the only place that maps a tool to its fixtures. Take the data from the package's `src/__fixtures__`, and invent it.
+- **The date is fixed.** Each story and each card starts at `STORY_NOW` (`packages/design-system/src/preview.tsx`). Only `Date` changes; timers run.
+- **Host Theme** in the toolbar changes the host's variables, in Cards too. Claude is the default. `.storybook/preview.tsx` must spread `preview.input`: with `...preview` the toolbar is gone and `hostTheme` in a URL is refused, with no error.
+- **Sidebar order** is `storySorts` in `.storybook/main.ts`. Storybook 11 does not read `storySort` in the preview.
+- **No tags for states.** Titles, and `tags: ["!autodocs"]` for a story that does not belong on a Docs page, are enough.
+- **`storybook tools`** attaches to a running dev server, which can have an old `main.ts`. Add `--no-attach` to use the files on disk.
 
 ### Story smoke tests
 
@@ -401,7 +435,7 @@ TypeScript types, which needs TypeScript 7.1 or later (7.0 has no API Storybook
 can use). Placement is load-bearing: the docs indexer reads `tags` from the
 source of `apps/storybook/.storybook/preview.tsx` and does **not** follow its
 import of the shared design-system preview, so that file default-exports
-`{ ...preview, tags: ["autodocs"] }`. Storybook 11 ignores a named `tags` export
+`{ ...preview.input, tags: ["autodocs"] }`. Storybook 11 ignores a named `tags` export
 beside a re-export: the build stays green and the Docs pages are gone. Write
 docs by writing good stories: JSDoc above a `component` or story becomes Docs
 prose; opt noisy interaction-only stories out with `tags: ["!autodocs"]`.

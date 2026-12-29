@@ -2573,7 +2573,7 @@ without it).
 | `view-activity-chart` | Interactive chart with HR, power, pace, altitude, cadence, grade, and running-dynamics overlays; interval bands; km splits for a run and reps for an interval session (MCP App) |
 | `get-activity-streams-raw` | Downsampled per-sample streams plus interval bands, and a run's km splits, for the activity chart UI (app-only) |
 | `get-activity-reps-data` | get-interval-analysis's result as JSON for the chart's Reps view (app-only) |
-| `view-cadence-trends` | Interactive cadence trends with timeline, scatter, zones, and overlay views (MCP App) |
+| `view-cadence-trends` | Interactive cadence trends: cadence over time, by pace with a row for each pace zone, and chosen runs compared (MCP App) |
 | `get-cadence-trend-data` | Summary cadence/pace data for the cadence trends UI (app-only) |
 | `view-route-map` | Interactive map of an activity's GPS track or a stored route's version (`route_id`), fit to bounds with start/finish markers; optional distance-anchored waypoints and stretches, `compare_to_version`, and edits on the map that call `amend-route` (MCP App) |
 | `get-route-map-data` | `[lat, lng]` coordinates from the activity's latlng stream plus index-aligned metric streams and WORK-interval end markers for the route map UI; for a `route_id`, the version's sections, via points, km markers and a compared version (app-only) |
@@ -2657,7 +2657,7 @@ Then the data:
   pace slope with what it means ("cadence rises 10.6 spm for each 1:00 /km
   faster"). The zones and the slope come from `computeZoneStats` and
   `cadencePaceRegression` in `@intervals-mcp/data`, the functions the app's
-  zone and scatter views draw, so the text and the chart agree. The pace is
+  By pace view draws, so the text and the chart agree. The pace is
   distance over moving time, as every activity pace.
 - A view with no twin, or whose twin returns `isError`, gives `Its data
   follows.` and its own summary, and ends with `For detail, call <footer>.`

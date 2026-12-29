@@ -99,6 +99,11 @@ step the days. Host context sync goes through
 `useModelContextSync` (`src/contextSummary.ts`), reporting the view state the
 model should know about.
 
+Activity Chart is another exception: its stacked plots set
+`accessibilityLayer={false}` and share one `role="slider"` cursor
+(`StreamPanels.tsx`), so all the panels are one tab stop, also on a phone.
+Activity Zones has rows and no chart.
+
 ## Card anatomy
 
 Eleven views, one card. A card answers a question first and shows how it knows
@@ -141,9 +146,24 @@ Rules, most of them checked after every story of a `CardStack` by
 - **The card has no number of its own.** A takeaway, a verdict and a difference
   come from the server, where the text tool reads them too.
 
-`takeaway`, `notices` and `about` are the names in every app-only feed. They are
-optional there: a host caches the app and the feed apart, so a card also draws an
-older feed that has none.
+### Card fields in the app feeds
+
+The server writes the sentences of a card; an app only lays them out. All fields are additive: an app shows nothing for one that is absent, because a cached app can meet an older or newer server.
+
+| Field | Feeds | Meaning |
+| --- | --- | --- |
+| `takeaway` `{ text, level }` | training load, fitness, wellness (daily) | The card's answer in one sentence: a fact, never a verdict or advice. Absent with no data. `level` is `care` only for a volume spike of the last or previous week, deep fatigue or a steep ramp; else `info`. |
+| `notices` | training load, fitness | What changes how the card reads for this call (gaps, days not synced, loads left out). Often empty. |
+| `about` | training load, fitness | What is true on every call of this scope. For the "About these numbers" disclosure. |
+| `summary` | activity chart, route map (whole activity only) | The record's own date and numbers. `null` is "not recorded", never 0. |
+| `weeklyAverage` | training load | `{ weeks, distanceKm, runs, load }` over complete weeks; `null` with none. The same numbers as the text tool. |
+| `formUnit`, `formPercent` | fitness | `percent` for an athlete whose intervals.icu shows form that way. Each day then carries `formPercent`, on the scale of the bands. Plot it instead of `tsb`, so that line and bands share one axis. |
+
+`warnings` stays in the fitness feed for the model context and for an app from before `notices`; do not draw it next to `notices`. The route feed's `elevationGain` is `null` when the climb is unknown.
+
+**Wording.** A card names no tool and no argument and writes a date as "2 Mar". A text tool does both, so one fact can have two wordings. They sit side by side in a `CardNote` (`apps/server/src/cardText.ts`): `text` for the tool, `card` for the card, `standing: true` for `about`. Use `sameNote` when one sentence serves both; it only rewrites the dates. A takeaway stays near 120 characters and says "is" only for today's numbers: a past window, or a last day before today, is dated.
+
+`view-wellness` and `view-run-heatmap` publish an `outputSchema`, so a card field goes only into their `get-*-data` feed, never into `structuredContent`.
 
 ### Colours
 
@@ -194,14 +214,14 @@ Mobile token patterns: views take a `mode: "mobile" | "desktop"` prop and
 read `getChartTokens(mode)` (axis font, stroke widths, dot scale).
 Axes, margins and cursors are shared props ([Recharts specifics](#recharts-specifics)).
 A phone may drop a dense overlay or a secondary control; `Legend size="touch"`
-gives tappable vertical padding.
+gives its toggles tappable vertical padding.
 
 On a phone, every control answers a tap over 44 px of height, and nothing ends
 outside the card (#621):
 
 - `AppShell` puts `data-app-mode` on the card, and the shared controls key
   their touch styles on it. A pill is 32 px high with a 44 px tap area from a
-  pseudo-element, a legend entry is 44 px high. A new icon button needs the
+  pseudo-element, a legend toggle is 44 px high. A new icon button needs the
   same treatment.
 - A `PillGroup` wraps to more rows. Do not put one in a strip that scrolls
   sideways.
@@ -227,7 +247,8 @@ same shell at 760 px, on a host that offers fullscreen. The preview loads
 In fullscreen, a chart card has the height of its container, and the chart takes
 what the rest leaves (#625). `FillLayout.tsx` in `packages/ui` holds the rules:
 
-- The app passes `fill` to `AppShell`. The route map does not: it scrolls.
+- The app passes `fill` to `AppShell`. The route map does too; what does not fit
+  under its map scrolls.
 - The size decides, not the mode alone, because Claude reports `fullscreen` for
   the desktop side panel too. The size is the
   live window. `containerDimensions` is not used: a host can change the mode and
@@ -242,8 +263,6 @@ what the rest leaves (#625). `FillLayout.tsx` in `packages/ui` holds the rules:
   Inline, both change nothing.
   The chart box grows with its content, so notes and a legend inside it must not
   squeeze the plot: give the plot a minimum (`OverlayView`, the wellness panels).
-- `FillChart` sets `--chart-height: 100%`. A chart that sizes itself by
-  `chartAspect` reads `useFill()` and takes `height="100%"` instead.
 - What is under the chart (the week panel, the ask row, the taper plan) gets `order: 1`, so
   that the legend stays with the chart, and the card scrolls. In a `wide` card the
   ask row with a day's values comes before the legend: it is the chart's readout.
@@ -261,10 +280,8 @@ fullscreen, whether the app rotates, and the bottom inset.
 
 MCP Apps own their outer chrome, not the host:
 
-1. Server emits `_meta: { ui: { prefersBorder: false } }` on BOTH the resource
-   descriptor AND the content response. Both derive from the `APP_RESOURCES`
-   table in `server.ts` via `appResourceMeta`, so a new app is one table entry
-   (per-app extras like route-map's `csp` go on the entry's `ui` field).
+1. The host draws no border: `prefersBorder: false` in the
+   [resource metadata](#resource-metadata).
 2. The app wraps content in a card with background, border, border-radius,
    responsive padding: mobile `{ y: 16, x: 14 }`, desktop `{ y: 24, x: 20 }`,
    each plus `safeAreaInsets.*` via `calc()`.
@@ -292,10 +309,26 @@ dark via the `[data-theme="dark"]` selector on its decorator; a dark story
 variant needs only `globals: darkGlobals` (from `@intervals-mcp/design-system/preview`),
 never a per-story decorator.
 
+### Resource metadata
+
+`appResourceMeta` in `server.ts` writes `_meta.ui` on **both** the descriptor and the content of every app resource:
+
+```jsonc
+{ "ui": {
+  "prefersBorder": false,
+  "availableDisplayModes": ["inline", "fullscreen"],
+  "csp": { "resourceDomains": ["https://assets.claude.ai"] }
+} }
+```
+
+`https://assets.claude.ai` is where Claude serves its own typeface; without it the host's `@font-face` is blocked and the card falls back to the system font ([Claude docs](https://claude.com/docs/connectors/building/mcp-apps/transparent-theming)). A resource domain can also serve scripts and styles, so add no other origin without need. `route-map` adds `https://tiles.openfreemap.org` to `resourceDomains` and `connectDomains`.
+
+ext-apps 2.2.0 moved `availableDisplayModes` from the app's capabilities to this metadata, and asks an app to keep sending both; `hostRoot.ts` in `packages/ui` sends the other one.
+
 ## Recharts specifics
 
-- **Shared props.** Spread `CHART_MARGIN`, `xAxisProps(mode)`, `yAxisProps(mode)`
-  and `gridProps`, and pass `lineCursor` or `barCursor` to a tooltip: Recharts'
+- **Shared props.** Spread `CHART_MARGIN`, `xAxisProps(mode)`, `yAxisProps` and
+  `gridProps`, and pass `lineCursor` or `barCursor` to a tooltip: Recharts'
   own cursor is `#ccc`, also in dark mode. The X axis has a height of its own
   (24 px) and its labels are inside it, so `margin.bottom` is 4 and holds the
   descenders. It was 24 on top of the axis for a long time, which left an empty
@@ -405,7 +438,8 @@ never calls `sendMessage` itself.
   on the chart marks it. The date is between the arrows and "Ask Claude" at the
   right. On a phone these charts have no tooltip, because it hides
   the chart: the row shows the chosen day's values (its `children`), and they
-  stay. It does so on a host that takes no messages too, without the button. The training load card asks from the week panel's runs.
+  stay, also on a host that takes no messages. Wellness shows them on every
+  width. The training load card asks from the week panel's runs.
 - Not checked yet on a phone: whether Claude iOS advertises `message`, and
   whether it sends the text or only fills the message box.
 
@@ -441,278 +475,264 @@ does not list them, remove the key in the next change of the lock.
 
 ### Activity Chart
 
-`view-activity-chart` renders an interactive Recharts chart (HR, power, pace,
-altitude overlays; cadence and grade where recorded).
+`view-activity-chart` shows one activity: which one it was, how it went, and
+its recorded streams. A run also has a Splits view (#622) and an interval
+session a Reps view (#624).
 
-- X-axis `Brush` zoom: drag handles to zoom into a window; the window is
-  controlled state joined to the memoized chart-tree deps (an uncontrolled
-  Brush resets whenever the tree rebuilds), so it survives preset/legend/
-  smooth toggles. Brush internals are themed via `:global` selectors in the
-  CSS module.
-- Lap/segment band labels sit top-left per band; `selectLapLabels`
-  (`src/lapLabels.ts`, unit-tested) walks bands against the visible axis window
-  and measured plot width, drawing a label only when its text clears the
-  previously drawn one — the first of a crowded run wins, the rest drop out.
-  Plot width comes from a `ResizeObserver` bucketed to ~24px (floored at a
-  mode-based estimate) so minor reflows don't churn the memoized tree.
-- Running-dynamics overlays (ground contact time, vertical oscillation, and
-  related metrics recorded on run activities) are available via the "Form"
-  preset, which draws them alongside its own legend toggles on top of the
-  base metric set.
-- A metric that is present but `null` at a given sample (a real gap in the
-  recorded stream) draws as a break in the line rather than a fabricated
-  zero, spike, or interpolated value; see the `gappyRun` fixture and stories
-  for the intended rendering.
-- A stream-less activity arrives as `noStreams: true` with an empty `time`
-  stream and shows the EmptyState; there is no retry, because a retry cannot
-  succeed (#65). `set-brush-window` answers an empty chart with the same
-  no-streams error, reset included. A time window (`fromSeconds` / `toSeconds`)
-  zooms a swim through its `time` values, since Brush is index-based and the
-  swim's axis is distance; mixing km and seconds in one call is refused. The
-  reply describes the window on the axis it was asked in, the context summary
-  on the brush's own axis.
-- A run also has a Splits view (#622) and an interval session a Reps view
-  (#624), chosen with the View pills, the `view` input or `show-chart-view`. A
-  view the activity does not have opens on the streams. Both draw rows of one
-  grid (`PaceRows.module.css`) with a bar for the pace; `paceScale`
-  (`paceRows.ts`) sets the lengths, and every number is the server's.
-- Splits: one row per km with a mark for the grade-adjusted pace. A press on a
-  row zooms the streams to that km. More than 12 km (`MAX_INLINE_SPLITS`) opens
-  in the server's 5 km groups, because Claude clips a tall card. A column with
-  no data (no altitude, no heart rate) is left out, never 0.
-- Reps: `get-activity-reps-data` is called twice, keyed `reps` and `similar`,
-  when the view first opens. The bars do not wait for the search; the similar sessions have
-  their own loading line, reason and error below them. No recovery is drawn: a
-  jog recovery is not in the result.
-- The model context describes the view on screen (`splitsSummary`,
-  `repsSummary`), not the hidden streams chart.
+- **Header, the same in every view and with no streams.** The type and date and
+  the stats come from the feed's optional `summary` (`summary.ts`). A number
+  that is missing has no stat, and an older feed with no `summary` shows the
+  type alone. The takeaway is the server's `splits.verdict`, or in the Reps view
+  its fade sentence.
+- **One unit per plot.** `StreamPanels.tsx` draws one Recharts chart per metric
+  on one numeric X axis (time, or distance for a swim). `metrics.ts` is the one
+  list of metrics: order, name, unit, colour and minimum span. `axis.ts` sets
+  the domains and ticks. A pace far outside the usual range is cut off, so one
+  stop does not squash the run.
+- **Panels.** The preset pills choose a set; "Choose metrics" opens or closes
+  one panel. Each toggle is drawn only while the list is open.
+- **Cursor.** One `role="slider"` layer over all panels takes the mouse, a touch
+  and the arrow keys. It replaces the Recharts tooltip and `accessibilityLayer`,
+  so there is one tab stop and it works on a phone. The row above the chart
+  gives distance and time, and each heading gives its value (`readout.ts`). The
+  row keeps its height, so a touch does not move the chart. A touched point
+  stays. The first plot holds the narration (`a11y.ts`).
+- **Zoom.** `ActivityChart` holds one `zoom` (an index range, and the split it
+  came from). The strip's handles, a press on a split and `set-brush-window` all
+  write it; the full range is `null`. It survives preset, metric, Smooth and
+  fullscreen changes. The panels read a deferred copy, so the handles stay
+  smooth. With a split, the headings show the server's own numbers for it.
+- **Strip** (`ZoomBrush.tsx`). Its chart holds only a Brush, so its plot has no
+  height and Recharts would clip an area with `allowDataOverflow` to nothing:
+  limit the values instead.
+- **Laps.** `lapLabels.ts` places the names in a band above the top panel with
+  the measured plot width. Reps go first; a rest is named only inside its own
+  band. Rests are shaded, or every second lap when there are none. A swim's
+  rests cover no distance and have no band.
+- **Gaps.** A `null` is a break in the line and a 0 is a reading. See `gappyRun`.
+- **No streams.** `noStreams: true` shows the header and the EmptyState, with no
+  retry, because a retry cannot succeed (#65). `set-brush-window` then answers
+  an error, reset included.
+- **`set-brush-window`** (`resolveZoomRequest`): a time window works on a swim
+  too, through its `time` values. Km and seconds in one call are refused. The
+  reply uses the unit that was asked.
+- **Splits.** One row per km with a mark for the grade-adjusted pace. A press
+  zooms the streams to that km and names it. More than 12 km (10 on a phone,
+  `MAX_INLINE_SPLITS`) opens in the server's 5 km groups, because Claude clips a
+  tall card. A column with no data is left out, never 0.
+- **Reps.** `get-activity-reps-data` is called twice, keyed `reps` and
+  `similar`, when the view first opens. The bars do not wait for the search. No
+  recovery is drawn: a jog recovery is not in the result.
+- **Views.** The View pills, the `view` input or `show-chart-view` choose one. A
+  view the activity does not have opens on the streams. The model context
+  describes the view on screen.
+- **Fullscreen on its side.** The Streams view hides the takeaway, the stats and
+  "Choose metrics", and puts each panel's name inside its plot.
 
 ### Cadence Trends
 
-Four views: Trend timeline, Scatter plot, Pace Zones, Overlay comparison.
-The zone view buckets runs by the feed's `paceZones`: the athlete's Run pace
-zones (slowest first), else the fixed `PACE_ZONES` for an older feed or an
-athlete with no threshold pace. Each bar's shade follows its zone's pace
-(`zoneOpacities`, darkest for the fastest), and the axis shortens "Zone 5a"
-to "Z5a". `computeZoneStats` and the scatter's cadence-against-pace line
-(`cadencePaceRegression`) come from `@intervals-mcp/data`, where
-view-cadence-trends' text reads them too. Runs under 1 km are not in the
-feed; the context summary names how many were left out.
+Three views under the header: Over time (`trend`), By pace (`pace`) and
+Compare (`compare`). All that is below the pills belongs to the view. A window
+with no cadence shows the header and the reason only.
 Calls `get-cadence-trend-data` on mount with `days` (the payload echoes
 `days`; the subtitle and context summary say "last 6 weeks" for a whole
 number of weeks, else "last 30 days", as the server's view text does) and
-`get-activity-streams-raw` for per-second overlays on demand through the
-shared `useServerToolFetcher` (one
-keyed fetch per selected run, each with its own loading/error/retry). The
-overlay's loading state shows the progress line of the first selected run
-that is still loading.
+`get-activity-streams-raw` for each compared run through the shared
+`useServerToolFetcher` (one keyed fetch per run, each with its own loading,
+error and retry). Runs under 1 km are not in the feed; `leftOutText` names
+what is left out.
 
-Overlay run selection has two entry points sharing `toggleRunSelection` (capped
-at 4): clicking Trend/Scatter dots, and `RunSelectList.tsx` — a Base UI
-`ToggleGroup` of chips (roving tabindex, one Tab stop, `aria-pressed` per run).
-Recharts `Cell` dots carry no tabindex/role/key handling, so the picker is the
-accessible alternative rather than fighting SVG focus. Unselected chips disable
-at the cap so the limit is legible.
+**Over time.** Cadence only: one dot for each run and the 14-day average. The
+stats (`buildStats`) are the later half of the window against the half before,
+the average, and the slope. They have no status colour: cadence changes with
+pace, so a higher number is not better by itself. The time axis is `dateTs` (UTC
+day), so gaps in running show as gaps. `trendTimeAxis` gives it whole-day ticks
+(`ceil(span / 4)` days apart): left to Recharts it ticks every run's x and
+repeats a day's label (#145). The average is `timeRollingAverage`, a trailing
+14-day window by UTC day (`TREND_WINDOW_DAYS`), and it breaks across a gap of
+more than 14 days (#148). Rows stay one per run, so the break comes from two
+Lines (`trendEven`/`trendOdd`) that take alternate stretches, each null on the
+other's, with `connectNulls` off. Runs on one day share an x, and Recharts'
+`ComposedChart` has only an axis tooltip, which picks one row for all of them;
+the tooltip therefore lists every run that day (`runsByDay`).
 
-`set-view` (`view`, `runIds` up to 4, `xAxis`) lets the model drive the view;
-`runIds` replaces the selection, in the order given, so overlay colours follow
-it. The view's text lists each run with its id (`cadenceTrendLines`), and
-the description also points the model at `list-activities` for ids. `resolveSetView` (`src/setView.ts`, unit-tested)
-matches an id with or without the `i` prefix (not `"latest"`), and a refusal
-names ids the chart lacks apart from runs with no cadence, each once; a
-`runIds` or `xAxis` without a `view` moves to the overlay, while an empty
-`runIds` only clears the selection. The overlay x-axis and the legend's hidden runs are `App` state
-(`OverlayView` is controlled), and the context summary reports the axis while
-the overlay shows. Like `set-scope`, the reply claims "Showing" only for what
-is drawn: `overlayRunStatus` (`src/normalize.ts`, the reading the overlay
-draws from) puts each selected run in one of drawn, hidden, loading,
-noStreams or failed, and the reply and the overlay's context summary name the
-rest by state ("Tempo is still loading.", "Hidden in the legend: Tempo."). The
-reply goes out before a new run's fetch starts, so it says such a run is still
-loading. `runIds` shows any run in it the legend had hidden; leaving the
-overlay shows every run again, as when the overlay owned that state.
+**By pace.** The slope sentence (`cadenceSlopeText`), the scatter with its line
+(`cadencePaceRegression`), then a row for each pace zone that holds runs
+(`paceZoneRows`, slowest first). The note under the rows names the empty zones
+and the runs left out. Filled dots are the later half of the window, rings the
+half before. The zones are the feed's `paceZones` (the athlete's Run pace zones),
+else the fixed `PACE_ZONES` for an older feed or an athlete with no threshold
+pace; `zoneSourceText` says which. The functions and wording come from
+`@intervals-mcp/data`, where view-cadence-trends' text reads them too.
+`paceAxis` puts the ticks on whole steps, from 15 s to 5 min.
 
-Trend uses a time axis (`dateTs`, UTC day), so gaps in running show as gaps.
-`trendTimeAxis` gives it whole-day ticks (`ceil(span / 4)` days apart): left
-to Recharts it ticks every run's x and repeats a day's label (#145). The
-average line is `timeRollingAverage`, a trailing 14-day window by UTC day
-(`TREND_WINDOW_DAYS`), and it breaks across a gap of more than 14 days
-(#148). Rows stay one per run, so the break comes from two Lines
-(`trendEven`/`trendOdd`) taking alternate stretches, each null on the
-other's, with `connectNulls` off; gap rows or a Line-level `data` would
-risk the Cell and tooltip mapping below. Runs on one day share an x, and Recharts' `ComposedChart` has only an axis
-tooltip, which picks one row for all of them; the trend tooltip therefore
-lists every run that day (`runsByDay`), name, cadence and pace each. Zone
-whiskers run from min to max (`buildZoneRows`). Overlay colours follow selection
-order (`assignOverlayColors`); runs sharing a name are labelled with their date
-(`overlayRunLabel`). A selected run that loaded with `noStreams: true` (#65) is
-left out of the lines and named in a muted note, with no retry; if every
-selected run is stream-less the overlay shows an EmptyState. The pace Scatter
-reads the chart's own data and Recharts skips a null pace; a Scatter-level
-`data` filter makes the shared tooltip show the wrong run for some dots.
+**Compare.** `RunSelectList.tsx` is the one place to choose runs (up to 4): a
+vertical Base UI `ToggleGroup` with one Tab stop and `aria-pressed` per run,
+newest first, folded to 3 rows on a phone and 5 on desktop, with the chosen runs
+always in it. The other rows are disabled at the limit. The dots in the other views only show
+values. When the athlete opens the view with no run chosen, `openView` chooses
+the newest one; `set-view` never does, because its reply says what is selected.
+Colours follow the order of selection (`assignOverlayColors`); runs that share a
+name are labelled with their date (`overlayRunLabel`). A run that loaded with
+`noStreams: true` (#65) is named in a note with no retry; when no chosen run has
+streams, the view shows an EmptyState. The loading state shows the progress line
+of the first run that is still loading.
+
+`set-view` (`view`, `runIds` up to 4, `xAxis`) lets the model drive the view.
+The older names `scatter`, `zones` and `overlay` still work (`VIEW_ALIASES`).
+`runIds` replaces the selection, in the order given. The view's text lists each
+run with its id (`cadenceTrendLines`), and the description also points the model
+at `list-activities`. `resolveSetView` (`src/setView.ts`) matches an id with or
+without the `i` prefix (not `"latest"`), and a refusal names ids the chart lacks
+apart from runs with no cadence, each once; a `runIds` or `xAxis` without a
+`view` moves to Compare, while an empty `runIds` only clears the selection. A
+chart with no runs refuses every view. The x-axis and the legend's hidden runs
+are `App` state. Like `set-scope`, the reply claims "Showing" only for what is
+drawn: `overlayRunStatus` (`src/normalize.ts`) puts each chosen run in one of
+drawn, hidden, loading, noStreams or failed, and the reply and the context
+summary name the rest by state. The reply goes out before a new run's fetch
+starts, so it says such a run is still loading. `runIds` shows any run in it that
+the legend had hidden; leaving Compare shows every run again.
 
 ### Route Map
 
-The most complex app; defaults to a MapLibre basemap with a pure-SVG offline
-grid fallback (no Recharts). Calls `get-route-map-data` (app-only) with
-`id`.
+The most complex app: a MapLibre basemap, with an SVG grid when the style does
+not load (no Recharts). Calls `get-route-map-data` (app-only) with `id`. One
+HTML serves four views, each a `CardStack`:
 
-- `basemapMap.ts` makes the MapLibre map for every mode: the style, its
-  load timeout and fallback, guarded layer adds, and the style swap on a theme
-  change.
-- Suggestion mode: with no `id` the app is `view-route-suggestions` and
-  calls `get-route-suggestions-data` (app-only) with the tool's arguments;
-  `SuggestionMap` wraps `RouteMap` and passes its picker (one entry per
-  past or generated candidate) in the `beforeMap` slot, which renders under
-  the card header and above the map. Each candidate is a route-map payload
-  built by `buildTrackMapData` (the same builder as an activity's), so the
-  elevation strip and metric colouring work unchanged. A hill for repeats and
-  each via point are waypoints (`climb` and `custom` kinds,
-  `buildSuggestionsMapData` in `routeMapData.ts`).
-  The feed reads one planned run and reports the call's warnings. Each
-  candidate's numbers (`stats`: distance and its difference from the plan,
-  climb, score and what lost points, path and green share, crossings,
-  signals, main-road km) come from `suggest-run-route`'s own `toStructured`
-  run, so the card's stat strip (`suggestionStats.ts`) and the text cannot
-  disagree; the run line names the start source, and without ORS_API_KEY
-  the warnings carry the text's `NO_ORS_NOTE`. An argument the athlete must
-  change (a `RouteSuggestionError` that is not `retryable`, or no planned
-  run) comes back as a payload with no candidates and the message in
-  `warnings`, shown under the card header with no retry; an upstream fault
-  stays an error with a retry. The model context and narration name the
-  planned run and the candidate's place ("suggested route 2 of 3"), and
-  the `select-route` view tool (1-based `option`, installed by
-  `SuggestionMap`) switches the candidate; with no candidate the context
-  says why.
-- Heatmap mode (`view-run-heatmap`): the same HTML is served as
-  `ui://route-map/heatmap.html` with `data-view="heatmap"` on `<html>`
-  (`view` in `APP_RESOURCES`), because the app sees a tool's arguments and
-  not its name, and these arguments are all optional, as the suggestions'
-  are. `RunHeatmap.tsx` calls `get-run-heatmap-data` once and unpacks the lines
-  with `unpackHeatLine`. `HeatmapBasemap.tsx` draws them as one MapLibre
-  layer, colour and width by `heatStep`, with the saved corridors as an
-  outline; `HeatmapGrid.tsx` is the offline fallback, one SVG path per step.
-  A tap or the pointer picks the nearest line (`pickLine`,
-  `heatmapLayers.ts`); the most-run places are buttons that move the map and
-  pick the line, so the numbers are there without a pointer. `set-viewport`
-  takes only `reset` here.
-- Heatmap drawing time, headless desktop Chromium with a GPU, 360 px wide at
-  3x, median of 3, from the map's creation to its last long task:
+| View | Component | Data |
+| --- | --- | --- |
+| Activity | `ActivityMap.tsx` | `get-route-map-data` with `id` |
+| Stored route | `RouteView.tsx`, `StoredRouteMap.tsx` | the same, with `route_id` |
+| Suggestions | `SuggestionMap.tsx` | `get-route-suggestions-data` |
+| Run heatmap | `RunHeatmap.tsx` | `get-run-heatmap-data` |
+
+**Shared parts of the first three**
+
+- `RouteMap.tsx` only chooses between an activity and a stored route.
+  `MapPanel.tsx` is the map, the readout and the elevation strip;
+  `useRouteDrawing.ts` makes what both maps draw; `MapKey.tsx` is the legend;
+  `CardTop.tsx` is the stats and the pills.
+- One chosen point for all of them (`useScrub.ts`). A mouse shows a point while
+  it is there; a tap or a key keeps it until a second tap or Escape.
+  `reading.ts` writes the values, and `Readout.tsx` keeps its place when no
+  point is chosen.
+- The elevation strip is a slider: arrows, Page Up/Down, Home and End. Its
+  height is at least 30 m, so that 8 m of climb does not look like a mountain;
+  the labels keep the true lowest and highest height.
+- "Whole route" shows once the camera has moved away (`useMapCamera.ts`). The
+  +/- buttons are on the desktop grid only.
+- Fullscreen: the app passes `fill`, and the map takes what the rest leaves.
+  Under the map the card scrolls. One finger pans there; inline,
+  `cooperativeGestures` stays on, because the card is in a chat that scrolls.
+  When the box changes its size, the camera fits again, unless the user moved
+  it.
+- The map credit folds to its button after load on a phone. It must stay
+  reachable: OpenFreeMap needs it.
+- A field that an older server does not send is left out (`summary`, the climb).
+  An unknown climb is absent, never 0 m.
+- `basemapMap.ts` makes the MapLibre map for every view: the style, its load
+  timeout and fallback, guarded layer adds, and the style swap on a theme
+  change. Tests mock `./BasemapView`, so no file that they reach may import from
+  `basemapMap.ts`, not even a type: the type of the overlays is in
+  `basemapOverlays.ts` for that reason.
+
+**Suggestions**
+
+- With no `id` the app is `view-route-suggestions` and calls
+  `get-route-suggestions-data` with the tool's arguments. Each candidate is a
+  route-map payload built by `buildTrackMapData`, as an activity's is. A hill for
+  repeats and each via point are waypoints (`buildSuggestionsMapData`).
+- All candidates are on one map: the chosen line is thick, the others thin. A
+  pill, a tap on a thin line (`tappedLine` in `basemapData.ts`) or
+  `select-route` changes the choice. The map is not made again: do not give it a
+  `key` per candidate.
+- The numbers come from `suggest-run-route`'s own `toStructured` run
+  (`suggestionStats.ts` only formats them), so the card and the text agree. The
+  card has three stats; the rest is under "Why this score".
+- An argument that the athlete must change comes back with no candidates and the
+  message in `warnings`, with no retry; an upstream fault is an error with a
+  retry. Without ORS_API_KEY the warnings carry `NO_ORS_NOTE`.
+- The model context names the planned run and the option ("suggested route 2 of
+  3").
+
+**Run heatmap**
+
+- The same HTML as `ui://route-map/heatmap.html` with `data-view="heatmap"` on
+  `<html>` (`view` in `APP_RESOURCES`), because the app sees a tool's arguments
+  and not its name.
+- `HeatmapBasemap.tsx` draws the lines as one MapLibre layer, colour and width
+  by `heatStep`, with the saved corridors as an outline; `HeatmapGrid.tsx` is the
+  offline one. A tap picks the nearest line (`pickLine`). The most-run places are
+  buttons that move the map and pick the line, so the numbers are there without
+  a pointer. `set-viewport` takes only `reset` here.
+- Drawing time, headless desktop Chromium with a GPU, 360 px wide at 3x, median
+  of 3, measured before the card redesign:
 
   | Story | Lines | Points | JSON (gzip) | Full speed | CPU 4x slower | 6x slower |
   | --- | --- | --- | --- | --- | --- | --- |
   | `MobileFullYearBasemap` | 2,478 | 9,912 | 102 KB (25 KB) | 0.3 s | 1.0 s | 1.6 s |
   | `MobilePayloadCapBasemap` | 5,724 | 22,896 | 238 KB (57 KB) | 0.3 s | 1.1 s | 1.7 s |
 
-  The longest task is about the same in both (0.4 s at 4x, 0.7 s at 6x), so
-  the basemap costs that, not the lines. A pan or a zoom stays at 17 ms a
-  frame (95th percentile), the longest frame 67 ms. Not measured in the
-  Claude iOS app.
-- Route mode: with a `route_id` the app is a stored route
-  (`toolArgs.ts` passes `route_id`, `version`, `compare_to_version`,
-  `waypoints` and `waypoints_version` to `get-route-map-data`).
-  `RouteView.tsx` renders it. The payload's `route` field
-  (`buildStoredRouteMapData`, `routeMapData.ts`) carries the sections,
-  via points, km markers, per-section warnings and an optional compared
-  version, all as indices into `coordinates`. Both views draw one line with
-  a colour per section (`routeLayers.ts`), km markers, via points (a
-  turnaround is styled apart), stretch pins (`endIndex`), and the compared
-  version as a faint dashed line under the changed part. `RouteDetails.tsx`
-  lists the sections, "version N of M", the change and the warnings.
-- Route edits (`RouteEditPanel.tsx`, `useRouteAmend.ts`, `routeEdit.ts`)
-  show only when `route.editable` (the latest version) and an app is
-  connected. They are: drag a via point (`move_via` to "lat,lng"), add a
-  point by tapping the map (`insert_via` at the nearest route km), select
-  and remove a via point, and replace a km range directly or through a
-  place. Each gesture also has a labelled control. Each edit is one
-  `amend-route` call from the shown version; the controls are disabled
-  while it runs. On `applied: true` the app fetches the new version
-  (`useServerToolFetcher`), compared with the old one, with the pins'
-  `waypoints_version`, and the line "Route X is now version N (…)" goes
-  into the `useModelContextSync` summary, so the chat gets the new
-  `route_id` and version. On `applied: false` the server's warning shows,
-  and on `isError` its text. amend-route is a write, so the server refuses
-  it from a 2025-revision client, which is how claude.ai loads apps
-  (docs/architecture.md). On that refusal, or a failed call, the app sends
-  the operations to the chat with `sendToChat` (when the host takes
-  messages) so the chat model makes the call. The note then says the chat
-  will apply it, never that it is done.
-- Geometry always comes from the `latlng` stream: intervals.icu has no
-  encoded-polyline endpoint (`GET /activity/{id}/map` returns the same
-  latlng stream at the same resolution, nothing more; see docs/api-notes.md).
-  Samples whose latlng is `null` are dropped from every aligned stream at
-  that index, then everything is jointly downsampled to about 1,000 points:
-  lat/lng/time/distance take the bucket's last sample so the axes stay
-  gap-free, other metrics take the bucket mean of non-null samples and may
-  still render as a gap. Stream-less (manual) activities have no GPS at all
-  and render with no route.
-- Projection math (`src/normalize.ts`): fit to bounds with padding, scale
-  longitude by `cos(latitude)`, flip latitude so north is up.
-- Metric colouring when streams exist (`src/metrics.ts`): binned same-colour
-  path runs, gradient legend, pointer/touch scrub (nearest-point crosshair +
-  tooltip), linked elevation strip (`src/elevationProfile.ts`) sharing the
-  scrub index.
-- Zoom/pan via SVG viewBox windowing (`src/panZoom.ts`): wheel+drag desktop,
-  pinch+drag mobile, keyboard (focusable region; arrows pan, `+`/`-`/`0`
-  zoom/reset) plus always-visible zoom buttons; changes announced via polite
-  `aria-live`. Clamped to base frame; marker/stroke sizes counter-scale.
-  `touch-action`: `pan-y` at base zoom, `none` once zoomed.
-- Annotation layers, each toggleable via the footer legend: a marker at the
-  end of every WORK interval (`activity.icu_intervals`; RECOVERY intervals
-  get no marker, since the app only shows the splits a runner planned, not
-  intervals.icu's rest/auto-pause segmentation), km split dots
-  (`src/annotations.ts`; km marks thinned 1/2/5… per length), and
-  caller-pinned waypoints. WORK-interval end times are resolved to coordinate
-  indices via `indexAtOrAfterTime` (`apps/server/src/streamDownsample.ts`,
-  called from `buildLapMarkers` in `routeMapData.ts`), by time rather than by
-  intervals.icu's own indices, because those reference the full-resolution
-  recorded stream, not the downsampled one the map renders. Waypoints are
-  anchored by km in `apps/server/src/mapAnchors.ts`, which only handles
-  waypoints, not lap markers.
-- Waypoints: `waypoints` array (`km`, `label`, `kind: fuel|climb|water|custom`)
-  anchored by cumulative distance (`resolveWaypoints` in `mapAnchors.ts`;
-  recorded distance stream when present, else haversine cumulative distances).
-  Out-of-range waypoints drop into `waypointWarnings`. Per-kind coloured
-  diamonds on grid and elevation strip; colored circles on the basemap
-  (`WAYPOINT_COLORS` — concrete hex, theme-invariant); counted in the a11y
-  narration.
-- Screen-reader narration (`src/a11yDescription.ts`): kind, distance, climb,
-  loop vs point-to-point, geographic extent, altitude range, colour metric,
-  annotation counts — in both views (SVG `<title>`/`<desc>` wiring asserted by
-  SSR-markup tests; basemap as visually-hidden text + canvas `aria-label`).
-- Screen-reader narration aside, the basemap (`src/BasemapView.tsx`) is the
-  **default view**; a failed style load falls back silently to the offline SVG
-  grid (keeping SVG zoom/pan). Track renders as GeoJSON line features reusing
-  the same colour binning (`buildColorRuns` in `src/basemapData.ts`). Native
-  MapLibre zoom/pan behind `cooperativeGestures`; OSM attribution via control;
-  scrub tooltip positioned via `map.project`.
-- `set-viewport` and reset frame the basemap camera through `BasemapView`'s
-  `frame` prop (`src/basemapCamera.ts`, padding 36, max zoom 17); a frame
-  sent before the style loads is applied on load, or, if the style fails
-  instead, framed and announced on the grid (`gridViewForRange`, #144). The
-  argument checks and their error texts live in `src/viewportRequest.ts`, so
-  both views give the same reply.
-- The live region and the model context say which stretch of the route is
-  in view, in one wording for both views (`visibleRoute` and `describeView`
-  in `src/viewport.ts`, #53): "Showing the whole route" exactly when every
-  track point is in view, otherwise the stretches in view by km ("Showing
-  12.0–16.0 km of the route"; a loop's start reads as its first and last
-  kilometres). A point is in view inside the grid's viewBox, or inside the
-  basemap bounds MapLibre reports on every `moveend` (the model's frame, the
-  user's own pan, zoom or resize). With no distance stream the wording falls
-  back to the zoom factor. The grid announces only button, keyboard (zoom
-  and arrow-key pan, all through `applyView`) and model moves; wheel, pinch
-  and drag reach the model context without an announcement.
+  The basemap costs that, not the lines. Not measured in the Claude iOS app.
 
-**Basemap tile source and CSP.** The route-map resource declares
-`_meta.ui.csp` on **both** descriptor and content response:
+**Stored routes**
 
-```jsonc
-{ "ui": { "prefersBorder": false, "csp": {
-  "connectDomains": ["https://tiles.openfreemap.org"],
-  "resourceDomains": ["https://tiles.openfreemap.org"]
-} } }
-```
+- `toolArgs.ts` passes `route_id`, `version`, `compare_to_version`, `waypoints`
+  and `waypoints_version`. The payload's `route` field
+  (`buildStoredRouteMapData`) has the sections, via points, km marks, warnings
+  and an optional compared version, all as indices into `coordinates`.
+- The map has a colour per section (`routeLayers.ts`) and the compared version
+  dashed under the changed part. `RouteSections.tsx` has a row per section with
+  its climb; a row shows its section on the map, and again the whole route.
+- The editor (`useRouteEditor.ts`, `RouteEditPanel.tsx`) is closed until "Edit
+  route" is pressed, and exists only when `route.editable` and an app is
+  connected. A dragged via point asks first: nothing is sent before "Move here".
+  Each gesture also has a labelled control.
+- Each edit is one `amend-route` call from the shown version
+  (`useRouteAmend.ts`, `routeEdit.ts`). On `applied: true` the app fetches the new
+  version, compared with the old one, and the model context gets the new
+  version. On `applied: false` the server's warning shows, and on `isError` its
+  text.
+- amend-route is a write, so the server refuses it from a 2025-revision client,
+  which is how claude.ai loads apps. Then the app sends the operation to the chat
+  (`sendToChat`). The note says that this map stays on its version and to open
+  the route again; it never says that the change is done.
+
+**Geometry and marks**
+
+- Geometry comes from the `latlng` stream: intervals.icu has no encoded-polyline
+  endpoint (docs/api-notes.md). Samples whose latlng is `null` are dropped from
+  every aligned stream, then all are downsampled together to about 1,000 points:
+  position, time and distance take the bucket's last sample, other metrics the
+  mean of the non-null ones, so they can have a gap.
+- `normalize.ts` projects (longitude scaled by `cos(latitude)`), `metrics.ts`
+  colours, `panZoom.ts` and `useGridGestures.ts` move the grid. The grid's
+  `touch-action` is `pan-y` at base zoom and `none` once zoomed.
+- Marks, each with a legend toggle: the end of each WORK interval (never
+  RECOVERY), numbered km marks (`annotations.ts`, thinned to 15 at most) and
+  waypoints. Interval ends are found by time (`indexAtOrAfterTime`), because
+  intervals.icu's own indices are for the full stream.
+- Waypoints (`km`, `label`, `kind: fuel|climb|water|custom`) are anchored by
+  distance in `apps/server/src/mapAnchors.ts`; one out of range goes to
+  `waypointWarnings`. `WAYPOINT_COLORS` are fixed hex values in both themes.
+
+**Viewport and narration**
+
+- `set-viewport` and reset move the basemap camera through the `frame` prop
+  (`basemapCamera.ts`); a frame sent before the style loads is applied on load,
+  or on the grid if the style fails (`gridViewForRange`, #144). The argument
+  checks are in `viewportRequest.ts`, for both maps.
+- The live region and the model context say which stretch is in view, in one
+  wording (`viewport.ts`, #53). The grid announces only button, keyboard and
+  model moves; wheel, pinch and drag reach the model context silently.
+- `a11yDescription.ts` writes the narration (`useMapNarration.ts` places it):
+  SVG `<title>`/`<desc>` on the grid, hidden text and a canvas label on the
+  basemap.
+
+**Basemap tile source and CSP.** `route-map` adds `https://tiles.openfreemap.org`
+to `connectDomains` and `resourceDomains` of its resource
+([Card chrome and theming](#card-chrome-and-theming)).
 
 Tile origin is OpenFreeMap's public instance: $0, no key, no infra, one
 CSP origin for style + tiles + glyphs + sprites, stock MapLibre style URL. The
@@ -738,205 +758,203 @@ render but every GeoJSON overlay (track, markers, halos) throws in the worker
 and silently vanishes. The nested build keeps the worker outside the app graph,
 entering only as a string literal. The plugin must stay registered wherever
 route-map sources are served: route-map's vite.config (build + vitest) and
-Storybook's `viteFinal`. Bundle: ~2.12 MB raw (~554 KB gz).
+Storybook's `viteFinal`. Bundle: about 2.21 MB raw (608 KB gzip).
 
-Grid stories pin `basemapEnabled: false` (deterministic offline fallback, no
-live tiles) so browser-mode story tests stay hermetic; the Basemap stories
-exercise the real default view.
+**Stories**
+
+Grid stories set `basemapEnabled: false`. Basemap stories spread `stubBasemap`
+(`__fixtures__/stubBasemap.ts`), which answers the style and tile requests, so
+they make no request to another host. Only `LiveBasemap` reads the real tiles;
+its `!test` tag keeps it out of the test runs.
 
 ### Training Load
 
-Weekly running-volume bars with rolling trend line and volume-spike warning
-weeks, a weekly load line, and Fitness/Fatigue/Form tiles. Calls
-`get-training-load-data` with the `days` window (default 84, max 365) and the
-`runOnly` scope the view tool was called with (default false); the card's
-scope pills (below) switch it from there. `runOnly` has
-to travel: the data tool defaults to whole-body, so dropping it would draw a
-whole-body chart under a run-only request. An optional `newest` (#80) travels
-the same way, so the data tool reads the same past window; without it the
-window ends today. `buildDataArgs` (`normalize.ts`) builds the arguments,
-unit-tested. Volume and spike warnings are always run-based; load and
+Answers "am I building too fast?" and "how does this week compare with my usual
+one?". Calls `get-training-load-data` with the `days` window (default 84, max
+365) and the `runOnly` scope of the view tool's call (default false); the scope
+pills switch it from there. `runOnly` has to travel: the data tool defaults to
+whole-body, so dropping it would draw a whole-body chart under a run-only
+request. An optional `newest` (#80) travels the same way; without it the window
+ends today. `buildDataArgs` (`normalize.ts`) builds the arguments, unit-tested.
+Distance and spike warnings are always run-based; load, its average and
 CTL/ATL/TSB follow `runOnly`.
 
 - Server-side aggregation is pure and unit-tested in
   `apps/server/src/trainingLoad.ts` (`buildTrainingLoadData`): Monday-start
-  weekly buckets over a whole-week window (`days` rounded up to whole weeks,
-  to the week that holds `endDate`; `startDate`/`endDate` in the payload), gap
-  weeks zero-filled so the timeline stays continuous and runs on to the
-  window's last week (a layoff that is still going on shows as empty weeks), a
-  centered rolling-average trend over complete weeks, per-week warning flags
-  with reasons. The weeks the warnings read (`selectRunWeeks`, with the 4
-  weeks before the window as a baseline only) and the rule
-  (`computeWeekWarnings`: a week over 1.5 times the average of the 4 complete
-  weeks before it, #60) are shared with the `get-training-load` text tool, so
-  chart and prose cannot drift (#43). The feed also carries each week's
-  `hrZoneS`/`intensity` and `longRun`, and the totals' `hrZoneS`/`intensity`
-  and `hrZoneRunsLeftOut`, from the same `aggregateWeeks` buckets (#395): the
-  app shows the payload's split as it is (the server computed it with
-  `intensitySplit`) and never re-derives it. The tooltip shows the reason as the
-  server wrote it. A week with an activity that has no training load has a
-  reason too, but no `warning` flag, so its bar is not coloured as a spike
-  (#580), and `missingLoad` puts the full warnings in the model context; the narration and model context call the weeks volume
-  spikes, not injury risk.
-- The current week carries `inProgress: true` and `trendKm: null`: it draws
-  as a light dashed bar with a "This week so far" legend key, the trend line
-  ends at the last complete week, and the tooltip, narration and model
-  context all say the week is in progress. For a past window
-  (`endsToday: false`) the last week is partial only when `newest` is not a
-  Sunday, and the legend key ("Partial week"), tooltip, narration and model
-  context say "partial" instead of "in progress". All four read one rule,
-  `isPastWindow` (`packages/data`, shared with fitness-trend); the tooltip's word comes from
-  `partialWeekWord`, which calls it. The subtitle spells out a past window's
-  last day with its year ("12 weeks · 19 Jan – 12 Apr 2026"), so an old
-  block does not read as this year's.
-- `ComposedChart`: weekly distance bars (warning weeks recoloured in the
-  danger hue) plus trend `Line` on the `distance` axis, and weekly `load` as a
-  linear `Line` on its own right-hand `load` axis (load runs to the hundreds
-  against tens of km, so one shared axis would flatten both). The shared scrub
-  tooltip lists distance, trend, load and its per-type breakdown (largest
-  first), runs, time, elevation, warnings. Footer `Legend` toggles trend line,
-  load line (the right axis hides with it) and warning highlighting; mobile
-  drops the axis titles.
-- On mobile there is no tooltip: a press on a week's column opens it in a panel
-  under the chart (`WeekPanel`, #623), which stays. It shows the tooltip's own rows
-  (`WeekDetails`) and the week's runs (`runList` in the feed, the rows `runs` and
-  `distanceKm` count). The newest week is open at first, and the arrows step
-  through the weeks. The narration and the model context name the week.
-- The week in progress holds only the days so far, so `buildLoadRows` keeps its
-  load off the solid line (the way `trendKm` is null for it) and the chart
-  draws it as a hollow point of its own beside the dashed partial bar. On the
-  line it would read as a plunge in load. The tooltip still reads its `load`,
-  and the narration ranges the load line over complete weeks.
-- A right-hand axis lists ticks from the axis line outward, so the "Load"
-  title needs a gutter past the widest tick (sized from the axis font for four
-  digits, so a 1,000+ load clears it). The `LoadChart` stories assert that no
-  axis title's box meets a tick label's, including a four-digit story.
-- The `SummaryBar` reads Runs, Distance, Load, Easy/Mod/Hard (the window's
-  run HR split, "74/14/12%"), Fitness, Fatigue, Form; the split tile is a dash
-  when no run has HR zone times, and the three fitness tiles are dashes when
-  `current` is null. Each week's tooltip adds its split and long run
-  ("21.1 km long run (39% of week)"); a week with no run HR data has no split
-  row, never 0%. The narration and model context give the window's split
-  (`describeWindowIntensity`, with the runs left out, in the text tool's
-  words) and its longest run (`longestRun`). A scope note under it
-  (`buildScopeNote`: "Whole-body load (Run, Ride) · from intervals.icu as of 5
-  Oct" or "Run-only load · computed locally as of 5 Oct") says what the load
-  and the tiles add up. The narration and model context carry the total load,
-  the scope and CTL/ATL/TSB with its source. Form is signed by
-  `formatSignedTsb` and the source by `fitnessSourceLabel`, both in
-  `packages/data` and shared with fitness-trend.
+  weekly buckets over a whole-week window, gap weeks zero-filled so the timeline
+  stays continuous and runs on to the window's last week (a layoff that is still
+  going on shows as empty weeks), a centered rolling-average trend over complete
+  weeks, and per-week warning flags with reasons. The weeks the warnings read
+  (`selectRunWeeks`) and the rule (a week over 1.5 times the average of the 4
+  complete weeks before it, #60) are shared with the `get-training-load` text
+  tool (#43). The split (`intensity`) and `longRun` come from the same buckets
+  (#395); the app never re-derives them.
+- **Top of the card.** The takeaway is the server's `trainingTakeaway`: a spike
+  of the last week or the one before it, in the care tone, else the volume
+  trend. `buildStats` gives four numbers at most: this week ("Week so far" while
+  it is not over, "Final week" for a past window), the server's `weeklyAverage`,
+  the longest run and the easy share. One that is not known is left out. The
+  subtitle has the window and its totals ("13 weeks to 24 Jun · 49 runs ·
+  382.6 km"), with the year for a past window. Fitness, fatigue, form and the
+  total load are not on the card, because fitness-trend owns the first three:
+  they stay in the narration and the model context.
+- **Two panels, one unit each, no right axis** (`LoadChart.tsx`). Top: run
+  distance as bars, the 3-week trend as a neutral line, spike weeks in
+  `--chart-warning` with a sign above the bar. Bottom: weekly load as bars, one
+  stacked `Bar` per key of `loadByType`, the run types first in `--chart-load`
+  and every other sport in a lighter tint. The app sums nothing. The heading has
+  the average load per week. Distance does not follow the scope pills, so the
+  load panel is what shows the switch.
+- The partial week (`inProgress: true`, `trendKm: null`) is light and dashed in
+  both panels, and the trend line ends at the last complete week. The desktop
+  heading and the week panel call it "in progress", or "partial" for a past
+  window whose `newest` is not a Sunday. All read one rule, `isPastWindow`
+  (`packages/data`, shared with fitness-trend), through `partialWeekWord`.
+- **Week panel** (`WeekPanel.tsx`, #623), on every width: the newest week at
+  first; a press on a column in either panel or the arrows choose another one,
+  and it stays when the scope changes. The chosen column is shaded in both
+  panels. Its `ReferenceArea` needs `ifOverflow="visible"`: with the default, a
+  rounding error at the plot's edge drops the last column. `AskDay` holds the
+  arrows, one line of values and the question about the week. The week's reasons
+  are notes. The fold has the runs (a press asks Claude to open one),
+  `IntensityBar`, and the longest run, climb, trend and load per sport. It is
+  closed on an inline phone card, which has no room for it, and open on desktop
+  and in fullscreen. A week with no run HR data says so, never 0%.
+- The desktop tooltip has only distance and load, so that it does not hide the
+  weeks beside it. A phone has none.
+- An activity with no training load is a notice under the chart (`notices`), and
+  its week has a reason but no `warning` flag, so its bar is not a spike (#580).
+  `missingLoad`, the text tool's wording, goes to the model context, and is the
+  notice when an older feed has no `notices` (`cardText` writes its dates as
+  "18 Jun"). An older feed has no takeaway, average or `about` either: the
+  `OldFeedMobile` story draws one.
+- The panel headings name what is drawn. The legend holds the toggles for
+  `trend`, `load` and `warnings`: all of them on desktop, and on a phone only a
+  hidden one, to bring it back. Hiding the load removes its panel, and the
+  distance panel gets the dates.
+- The scope pills work as in fitness-trend. They start on the mount payload's
+  `runOnly`; the other scope is fetched on demand through the keyed
+  `useServerToolFetcher` with the mount's arguments and `runOnly` flipped, and is
+  cached. While it loads, a skeleton stands in for the stats and the chart; a
+  failure shows `ErrorState` with a retry. Neither ever shows the first scope's
+  numbers under the second's pill.
+- `set-scope` (`scope`, `show`, `hide`) sets the same state as the pills and the
+  legend. `resolveSetScope` (`src/setScope.ts`, on the shared rules in
+  `packages/ui/src/setScope.ts`) refuses a series named in both lists and
+  `warnings` when the landing scope flags no week (a scope still loading is given
+  the benefit of the doubt). The reply claims "Showing" only for a chart that is
+  drawn (`landingFor`); a loading or failed scope is reported as such, and a
+  scope with no weeks refuses a series change but accepts a scope on its own.
+  The context summary lists hidden series by the values the schema accepts, and
+  names the chosen week with its runs.
 - The `view-training-load` text prints the same numbers: a `Scope:` line and a
-  `Current (as of DATE): CTL x / ATL y / TSB +z` line (`End of window`, after
-  a `Past window:` line, for a past window), with its `Load:` total equal to
-  the payload's `totals.load`.
-- A "Whole body" / "Runs only" `PillGroup` under the header (`App.tsx`) switches
-  scope, as in fitness-trend. The pills start on the mount payload's `runOnly`;
-  the other scope is fetched on demand through the shared keyed
-  `useServerToolFetcher` with the mount's `buildDataArgs` arguments (`newest`
-  included) and `runOnly` flipped, and cached, so flipping back never
-  re-fetches. Everything
-  derived from data (subtitle, tiles, scope note, chart, legend, narration,
-  model context) reads the one payload on screen. While the other scope loads,
-  a skeleton with its progress line stands in for the tiles and chart; if it
-  fails, `ErrorState` shows the error and a retry. Neither ever shows the first
-  scope's numbers under the second's pill.
-- `set-scope` (`scope`, `show`, `hide`) lets the model switch the pills and the
-  legend toggles for `trend`, `load` and `warnings`, setting the same state the
-  pills do (no second fetch path). `resolveSetScope` (`src/setScope.ts`,
-  unit-tested, on the toggle rules both scope cards share in
-  `packages/ui/src/setScope.ts`) refuses a series named in both lists and `warnings` when the
-  landing scope flags no week (a scope still loading is given the benefit of
-  the doubt). The reply claims "Showing" only for a chart that is drawn
-  (`landingFor`): a scope still loading is "Switching to ...; it is still
-  loading", a failed fetch is an error carrying what the card shows, and a
-  loaded scope with no runs has no chart or legend, so a series change is
-  refused with nothing changed while a scope on its own is accepted (the tiles
-  still change) and the reply says only the tiles show. The context summary
-  lists hidden series by the values the schema accepts.
+  `Current (as of DATE): CTL x / ATL y / TSB +z` line (`End of window`, after a
+  `Past window:` line, for a past window), with its `Load:` total equal to the
+  payload's `totals.load`.
 
 ### Compare Activities
 
-Overlays two activities' streams so the user can see WHERE the difference
-happened (the text `compare-activities` tool reports aggregates only). Takes
-`activityId1` + `activityId2`; calls `get-activity-streams-raw` once per
-activity (TTL-cached server-side) and `get-compare-activities-data` for the
-delta summary bar. That tool reuses the text tool's aggregate logic, extracted
-as pure `buildComparison` in `apps/server/src/tools/compareActivities.ts`.
-Every read uses the `?intervals=true` activity URL, so opening the app reads
-each activity and its streams once (#71).
+Shows where two activities differ. Takes `activityId1` + `activityId2`; calls
+`get-activity-streams-raw` once per activity (TTL-cached server-side) and
+`get-compare-activities-data` for the comparison. That tool reuses the text
+tool's logic, the pure `buildComparison` in
+`apps/server/src/tools/compareActivities.ts`. Every read uses the
+`?intervals=true` activity URL, so opening the app reads each activity and its
+streams once (#71).
 
+- The takeaway is the feed's optional `takeaway`, else the per-km
+  `interpretation` when there is a verdict. With a `takeaway`, the full
+  interpretation moves behind "About these numbers".
+- Two views. **By km** (`KmRows.tsx`) is first when the feed has per-km rows:
+  one bar per km toward the faster run, the signed seconds and the HR
+  difference, 12 rows and then "Show all". **Overlay** (`OverlayChart.tsx`) is
+  first when `km_comparison` is null; for two runs the card then shows
+  `km_comparison_note`. While a run pair's comparison loads, By km holds a
+  skeleton and Overlay is one tap away.
+- The app derives no difference and no verdict: rows, changes and words come
+  from the feed, and a change that the feed does not send is an empty cell. The
+  one exception is the overlay tooltip's "difference" row, which subtracts the
+  two points under the pointer.
+- One table (`CompareTable.tsx`, rows from `compareRows.ts`): metric, run 1,
+  run 2, change. The column heads are the colour key, with the number, name and
+  date (`runSides.ts`), and over the chart they show and hide the lines. Two
+  activities with one name show it once, under the title. On a phone the table
+  folds after three rows, or two over a fullscreen chart.
 - Alignment is pure and unit-tested in `src/align.ts`: both activities
   resample onto one uniform grid over the shared distance or time axis
-  (`alignSeries`, linear interpolation, light post-smoothing), so the tooltip
-  shows a per-point activity2−activity1 delta and a shorter line simply ends.
-  Pace renders as pace (reversed axis) only when both activities share a pace
-  sport (`speedSport`); mixed pairs fall back to km/h.
-- One metric at a time (intersection of what both recorded), distance/time
-  axis toggle, legend toggles per activity line (blue/orange).
-- Delta summary header degrades away if that fetch fails while the overlay
-  still renders. The overlay does not wait for it either: a bar skeleton
-  holds the delta bar's place while it loads (#315).
-- A pair with no run pace gets a Speed (km/h) or `/100m` Pace tile per side,
-  and the payload's `weather_note` shows under the delta bar and in the model
-  context, as in the text tool.
-- A stream-less side (`noStreams: true`, #65) is data, not an error: it keeps
-  the delta tiles and shows the overlay EmptyState, with no retry.
-- `set-metric` (`metric`, `axis`) lets the model choose the overlay. A metric
-  or axis the pair did not both record is refused with the available ones listed
-  (`resolveSetMetric`, `src/setMetric.ts`, unit-tested). The list names the value
-  the strict enum accepts, with the displayed label beside it only where it
-  differs (`pace (shown as speed)` for a mixed-sport pair, `heartrate (shown as
-  heart rate)`), so a model following the list never sends a value the schema
-  rejects. Either part being unavailable refuses the whole call, and a
-  stream-less side gets a plain "nothing to choose" answer rather than an empty
-  list. The success reply and the context summary's `Overlay:` line use the
-  displayed label, as the pills do.
+  (`alignSeries`, linear interpolation, light post-smoothing), so a shorter
+  line simply ends. Pace renders as pace (reversed axis) only when both
+  activities share a pace sport (`speedSport`); mixed pairs fall back to km/h.
+- The pace axis covers the 2nd to 98th percentile of both lines, with whole
+  ticks from `speedTicks` (4:30, 4:45, 5:00). Speed ticks keep a decimal.
+- One metric at a time (what both recorded), with a distance/time axis toggle.
+- Warnings are one `Note` each with the care tone, never red. `weather_note`,
+  `elevation_note` and the per-km `basis_note` show below the view.
+- The comparison degrades away if that fetch fails, and the overlay still
+  renders. Every field added after the first feed is optional; the `OldPayload`
+  stories hold that.
+- A stream-less side (`noStreams: true`, #65) is data, not an error: the table
+  stays and the overlay's `EmptyState` shows, with no retry.
+- `set-metric` (`metric`, `axis`) lets the model choose the overlay, and
+  switches the card to it. A metric or axis the pair did not both record is
+  refused with the available ones listed (`resolveSetMetric`,
+  `src/setMetric.ts`, unit-tested). The list names the value the strict enum
+  accepts, with the displayed label beside it only where it differs (`pace
+  (shown as speed)` for a mixed-sport pair, `heartrate (shown as heart rate)`),
+  so a model following the list never sends a value the schema rejects. Either
+  part being unavailable refuses the whole call, and a stream-less side gets a
+  plain "nothing to choose" answer rather than an empty list.
+- The context summary says which view is open and carries the per-km
+  interpretation and the weather note.
+- The fixtures in `src/__fixtures__/runs.ts` are real `buildComparison` output
+  on invented runs. The Storybook Cards page imports some of them.
 
 ### Activity Zones
 
-One activity's time-in-zone distribution (ljcl/strava-mcp#34). Calls
-`get-activity-zones-data` on mount.
+One activity's time in zone (ljcl/strava-mcp#34). Calls
+`get-activity-zones-data` on mount. No chart library: the card is the
+`IntensityBar`, then a `RowGrid` row per zone.
 
 - The server maps the activity's own `icu_hr_zones`/`icu_hr_zone_times` and
   `pace_zones`/`threshold_pace`/`pace_zone_times`/`gap_zone_times` fields
   (same `GET /activity/{id}` fetch behind the `get-activity-zones` text tool)
-  to chart-ready sets in `apps/server/src/activityZones.ts`
-  (`mapIntervalsZones`): per-bucket seconds and percentages, a pace set's open
-  top zone (999%) as a `null` upper bound, sets without buckets or zero
-  time dropped. Power zones are dropped for now (see docs/api-notes.md).
-- A pace set's bucket bounds are speeds in m/s; the app prints them as pace
-  ranges with `paceZoneRangeText` and `speedDisplay(data.type)`, the same
-  helpers the text tool uses, so the two carry the same ranges. The set's
-  `basis` says whether its seconds are GAP (the activity's
-  `use_gap_zone_times`) or plain pace: the subtitle ("Pace zones (GAP)"), the
-  footnote, the chart narration and the context summary all say so.
-- One `BarChart` per zone set (HR in `--chart-heartrate`, pace in
-  `--chart-pace`, power in `--chart-power`, opacity ramp Z1→Zn), pct labels on
-  top, shared tooltip; a `PillGroup` ("Heart rate" / "Pace") switches sets when
-  more than one exists; estimated (non-sensor) power sets carry a footnote. A
-  run without heart rate opens on the Pace chart, not the `EmptyState`.
-- Pure logic in `src/normalize.ts` (`buildZoneRows`, `buildSummaryStats`).
-  The easy/moderate/hard split (zones 1-2 easy / 3 moderate / 4+ hard) is
+  in `apps/server/src/activityZones.ts` (`mapIntervalsZones`): per-bucket
+  seconds and percentages, a pace set's open top zone (999%) as a `null` upper
+  bound, sets without buckets or zero time dropped. Power zones are dropped for
+  now (see docs/api-notes.md); an older feed that has them still draws.
+- **Intensity first.** The easy/moderate/hard split (zones 1-2 / 3 / 4+) is
   `intensitySplit` in `packages/data`, shared with `get-training-load`, and
-  reads pace zones by the same rule.
-- The subtitle date is `start_date_local`, a local date-time with no offset.
-  `formatShortDate` reads its leading `YYYY-MM-DD` as written, so the day
-  does not move with the viewer's time zone.
-- With no zone set to chart, `EmptyState` shows `buildEmptyMessage`: the
-  payload's `hrZoneWarning` when the server dropped heart rate zones for a
-  known reason (the same line the text tools print), else a neutral line
-  that names no cause. When sets remain (a run with pace zones, #396), the
-  warning is a footer line under the chart instead, so a pace-only card never
-  reads as a run without heart rate. The context summary closes with it in
-  both cases.
+  reads pace zones by the same rule. A row has the color of its part of the
+  split (`buildZoneRows`), so the rows explain the bar.
+- **Rows** (`ZoneRows.tsx`): range, bar, time and share, with nothing behind a
+  tap. A bar is measured against the longest zone. Shares are whole percents,
+  as in the intensity bar, so that zone 3 and "Moderate" agree. In a container
+  under 480 px the bar goes under its range. The list's accessible name
+  (`a11y.ts`) says what it holds and which zone has the most time.
+- A pace set's bounds are speeds in m/s; the app prints them with
+  `paceZoneRangeText` and `speedDisplay(data.type)`, the helpers of the text
+  tool. The set's `basis` says whether its seconds are GAP (the activity's
+  `use_gap_zone_times`) or plain pace: the subtitle, the source line, the list's
+  name and the context summary all say so.
+- The subtitle names the set and its total time ("Run · 10 Jul · 1h 07m in
+  heart rate zones"), because the pills are there only when the activity has two
+  sets. A run without heart rate opens on its pace zones, not the `EmptyState`.
+  Its date is `start_date_local`, a local date-time with no offset, which
+  `formatShortDate` reads as written.
+- With no zone set, `EmptyState` shows `buildEmptyMessage`: the payload's
+  `hrZoneWarning` when the server dropped heart rate zones for a known reason
+  (the line the text tools print), else a neutral line that names no cause. When
+  sets remain (#396), the warning is a `Note`, so a pace-only card never reads
+  as a run without heart rate. The context summary closes with it in both cases.
 - `set-zone-type` (`type`: `heartrate` or `pace`; power is left out while the
   server drops it) lets the model switch the set pills (#397), setting the same
   state they do. `resolveSetZoneType` (`src/setZoneType.ts`, unit-tested)
   refuses a set the activity lacks with nothing changed, naming the values it
   can send, and a heart rate request on a card whose heart rate zones were
-  dropped carries `hrZoneWarning`. The reply names the set as the subtitle
-  does ("Showing Pace zones (GAP)."). The context summary's `On screen:` line
-  names the set on screen, the pills' choice included.
+  dropped carries `hrZoneWarning`. The reply names the set ("Showing Pace zones
+  (GAP)."). The context summary's `On screen:` line names the set on screen,
+  the pills' choice included.
+- In fullscreen the card has no `FillChart`: it fills the window and scrolls.
 
 ### Fitness Trend
 
@@ -947,72 +965,82 @@ weeks take them. Calls `get-fitness-trend-data` on mount with `days`, optional
 unit-tested). With `plannedLoads` and no `projectDays` it leaves `projectDays` out, so the
 server runs to their latest date; the other scope's fetch spreads
 the same arguments. A past window (`newest` before today, `endsToday: false`)
-has no projection and no taper, so the chart has no forward half, no plan
-legend key and no handover line, and the card shows the past-window note from
-`warnings`. Its subtitle spells out the last day's year, and the narration
-dates the 7-day change ("over the 7 days to 12 Apr 2026"), as the text tool
-does; both read `isPastWindow` (`packages/data`). With no data yet, either
+has no projection and no taper, so the chart has no forward half and no handover
+line, and a notice says so. Its subtitle spells out the last day's year, and the
+narration dates the 7-day change ("over the 7 days to 12 Apr 2026"), as the text
+tool does; both read `isPastWindow` (`packages/data`). With no data yet, either
 card's subtitle is `lookbackLabel` (`packages/data`): "Last 90 days", or
 "90 days to 12 Apr 2026" when the arguments carry `newest`.
 
 - **No new math.** `fitnessTrend.ts` computes series, bands, taper;
-  `fitnessTrendApp.ts` (`mapFitnessTrendApp`) only renames to camelCase for the
-  wire. The `view-` tool's text prints the same headline numbers and weekly
-  loads so chart and prose cannot drift.
+  `fitnessTrendApp.ts` renames to camelCase for the wire and writes the card's
+  sentences (`takeaway`, `notices`, `about`). The `view-` tool's text prints the
+  same headline numbers and weekly loads so chart and prose cannot drift.
+- **Stats** (`buildStats`): form first, then fitness, fatigue and the 7-day
+  fitness change. A missing number is left out. The 7-day change is the
+  payload's `ctl7dDelta` (`ctlDelta`, by date), the text tool's `ctl_7d_delta`.
+  The app must not count rows back in `series`: a whole-body series skips days
+  with no wellness, so 7 rows can be 9 calendar days.
+- **Form has the athlete's own unit.** With `formUnit: "percent"` every form
+  value is the feed's `formPercent` (`formOf`, `formatForm`), and so are the
+  form panel, the stat, the readout and the narration. The taper target stays in
+  points, and says "points".
+- **Two panels, one date axis** (`TrendChart.tsx`): fitness and fatigue above,
+  form below with the zero line "Fitness = fatigue". One tooltip has both
+  panels' values. A hidden series leaves its panel, and an empty panel is not
+  drawn. The first panel has the narration for the whole chart.
 - Warning bands are **dated server-side** (`trendBands`), and `computeFlags`
   filters to bands running to the window's last day. The app could not derive them itself
   without copying `DEEP_FATIGUE_TSB` and friends across the boundary, and a
   chart shading a different "deep fatigue" than the prose describes is the
   drift the split prevents. An old resolved block still shades; only a current
   one flags. Fresh bands have hysteresis and merge server-side, so TSB moving
-  around +15 shades one band, not stripes.
-- The "Fresh on" tile and the context summary read `tsbPositiveDate` against
-  the payload's `endDate` (the window's last day; only a window that ends
-  today has a `tsbPositiveDate`): equal means form is already positive today,
-  so the tile says "Today" rather than a date. The server sets the date; the
-  app only compares.
-- The narration's 7-day fitness change is the payload's `ctl7dDelta`
-  (`ctlDelta`, by date), the text tool's `ctl_7d_delta`. The app must not
-  count rows back in `series`: a whole-body series skips days with no
-  wellness, so 7 rows can be 9 calendar days.
-- `ComposedChart`: fitness `Area` left axis, fatigue line beside it, form
-  thinner line on its own right axis with dashed zero line. The forward half
-  draws as separate `plan*` series with `strokeDasharray`; handover day carries
-  **both** keys, else the dashed line starts a day adrift of the solid one
-  (`buildChartRows`).
+  around +15 shades one band, not stripes. Steep ramp is in the fitness panel,
+  deep fatigue and fresh in the form panel (`isFormBand`); the newest band of
+  each kind has its name in the plot, and there is no toggle per kind.
+- **The heading of the form panel looks forward** (`formAhead`): the landing form
+  of a taper ("+12 on 19 Jul"), else the day form goes above 0
+  (`tsbPositiveDate`), with "if resting" (`restPositiveDate`) or "(estimate)"
+  when that day is after the calendar plan. It says nothing when that date is the
+  payload's `endDate`: form is positive already. It says "Above 0", not "Fresh",
+  because the Fresh band starts higher.
+- **A day with no wellness record is a row of nulls** (`buildChartRows`), so the
+  lines break there. The forward half is separate `plan*` keys with a dashed
+  stroke; the handover day carries **both** keys, else the dashed line starts a
+  day adrift of the solid one.
 - Forward half = solved taper when the caller named a target date, else
   intervals.icu's calendar plan projection when `calendarPlan` is set (the
-  payload's `projectionSource`), else `plannedLoads`, else rest projection; legend, tooltip and
-  handover label say which (`projectionLabel`), because a prescribed number
-  reading as recorded is the worst outcome. When a calendar projection runs
-  past the last planned day (`calendarPlanEnd`), the later days are rest:
-  `restAfterDate` gives the second dashed line ("rest"), each tooltip day its
-  own name (`projectionDayLabel`), a later planned day ends the rest
-  (`restUntilDate`), and the narration and context summary the
-  form on that day. The tile then says "Fresh if resting"
-  (`restPositiveDate`). With `plannedLoads` after the plan (#618) the second line
-  says "planned loads" (`loadsAfterDate`), each day's name comes from its
-  `loadSource`, and a fresh date in that part reads "Fresh on (est.)". `TaperPlanList.tsx` prints weeks under the
-  chart, hides with the plan toggle.
-- On mobile there is no tooltip: the row under the chart (`AskDay`) shows the
-  chosen day with the tooltip's own rows (`DayDetails`), and the last recorded day
-  at first. A projected day keeps its name there ("Planned", "Rest projection").
-- One legend toggle **per band kind present** (`countBandKinds`): a window
-  routinely carries fatigue and ramp bands at once and reads as one smear
-  otherwise.
+  payload's `projectionSource`), else `plannedLoads`, else rest projection. The
+  handover label, the legend (`projectionLabel`) and each day's heading and
+  tooltip (`dayKind`) say which, because a prescribed number reading as recorded
+  is the worst outcome. When a calendar projection runs past the last planned day
+  (`calendarPlanEnd`), `restAfterDate` gives a second dashed line ("rest"), a
+  later planned day ends the rest (`restUntilDate`), and the narration and
+  context summary have the form on that day. With `plannedLoads` after the plan
+  (#618) the second line says "planned loads" (`loadsAfterDate`), and each day's
+  name comes from its `loadSource`. `TaperPlanList.tsx` lists the weeks under the
+  chart and hides with the plan.
+- **Legend:** the panel headings name the lines, so the legend has only what is
+  hidden (a press brings it back) and, on a desktop card, the plan toggle. A
+  phone card has no plan toggle until the plan is hidden.
+- On a phone there is no tooltip: the line under the chart (`DayReadout` in
+  `AskDay`) shows the chosen day, and the last recorded day at first. On the day
+  that the stats are for, it gives only the load.
+- **An older feed** has no `takeaway`, `notices` or `about`. The card then shows
+  its `warnings` under the chart, with ISO dates rewritten by `cardText`.
 - Story fixture is **generated** by running real `buildFitnessTrend` over a
-  scripted 12-week block — CTL/ATL are recurrences, so a handwritten series
-  charts a shape the server can never produce.
+  scripted 12-week block: CTL/ATL are recurrences, so a handwritten series
+  charts a shape the server can never produce. `mockTypicalData` is the default
+  call, with gap days and the standing notes.
 - A "Whole body" / "Runs only" `PillGroup` (`App.tsx`) switches the `runOnly`
   scope. The scope not shown at mount is fetched on demand through the shared
   keyed `useServerToolFetcher` store and cached, so flipping back never
-  re-fetches; `fitnessSourceLabel` (`packages/data`, shared with
-  training-load) notes when a scope's numbers are computed locally rather than
-  read from intervals.icu. While that fetch runs, the skeleton
-  shows its progress line. If it fails, `ErrorState` shows the error and a
-  retry that calls the tool again.
+  re-fetches; the source line (`sourceLine`) says when a scope's numbers are
+  computed locally rather than read from intervals.icu. While that fetch runs,
+  the skeleton shows its progress line. If it fails, `ErrorState` shows the error
+  and a retry that calls the tool again.
 - `set-scope` (`scope`, `show`, `hide`) lets the model switch the scope pills
-  and the legend toggles for `fitness`, `fatigue`, `form` and `plan`. It sets
+  and show or hide `fitness`, `fatigue`, `form` and `plan`. It sets
   the same state the pills do, so the other scope arrives through the keyed
   fetcher above and there is no second fetch path. `resolveSetScope`
   (`src/setScope.ts`, unit-tested) refuses a series named in both lists and a
@@ -1024,9 +1052,7 @@ card's subtitle is `lookbackLabel` (`packages/data`): "Last 90 days", or
   landing scope's render state): a scope still loading is "Switching to ...;
   it is still loading", a failed fetch is an error carrying what the card
   shows, and a loaded scope with no recorded load is refused with nothing
-  changed, because the legend would still render over an EmptyState. The state
-  change is kept while a scope loads or fails. Band-kind toggles are not
-  exposed.
+  changed. The state change is kept while a scope loads or fails.
 
 ### Wellness Trend
 
@@ -1044,18 +1070,29 @@ defaults to the last 30 days, so there is no `missingArgsMessage`.
 - **Gaps, not zeros.** The feed puts a point on every calendar day (or
   week) of the range, all null where nothing was recorded, and the lines run
   with `connectNulls` off. Small dots keep a day between two gaps visible.
-- **Three units, three panels.** ms, bpm and hours never share a y axis:
-  each series is its own `LineChart`, stacked, with one `syncId` so the
-  cursor and tooltips move together, and date ticks on the bottom panel only.
-  On mobile there is no tooltip: the row under the panels (`AskDay`) shows all
-  the series on the chosen day, and a gap says "No record".
+- **Three units, three panels.** ms, bpm and hours never share a y axis: each
+  series is its own `ChartPanel`, with one `syncId` and date ticks on the bottom
+  panel only. The plots are equal: `WellnessChart.module.css` shares out what
+  the headings leave, and the date axis has its own room under the last plot.
   A series with no value in the range has no panel; with none the card shows
   `EmptyState`.
+- **Each measure against usual.** On a daily chart a panel's heading has the
+  7-day average, its side and the range ("58.4 ms · above usual", "Usual 44.9 to
+  52.3 ms"), from `usualRangeParts` (`packages/data`). It counts days only when
+  some of the 7 are missing or there is no comparison. The narration and the
+  context summary keep the whole sentence of the text tool (`usualRangeText`).
+  The band is `--band-usual` and the average is a thick line over the last 7
+  days in `--chart-trend`: both neutral, because above or below usual is not
+  good or bad.
+- **The day it opens on** is the newest one with a charted value
+  (`newestRecorded`), because the feed has a null point for a day that has not
+  synced. A note then says "Today has not synced yet.", or "No record after 29
+  Oct." when the range does not end today or more days are empty. "Today" is the
+  device's own date.
+- The row under the panels (`AskDay`) has the chosen day's values on every
+  width. The heading between the arrows is the only place with the date. A week
+  also says how many of its days have a record.
 - HRV is one measure per chart: rMSSD, or SDNN when more days carry it. The
-  panel label names it, since the two are not comparable.
-- **Usual range.** On a daily chart each panel shades get-wellness's usual
-  range (`baseline`, from `wellnessBaseline.ts`), and its caption, narration
-  and context summary use `usualRangeText` (`packages/data`), the wording of
-  the text tool. With too few days there is no band and the caption says why.
+  heading names it, and an SDNN card says not to compare the two.
 - Each panel has its own `title`/`desc` (`a11y.ts`: days recorded, gaps,
   range, first and latest, and the band).
