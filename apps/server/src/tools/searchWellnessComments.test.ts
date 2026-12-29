@@ -22,11 +22,6 @@ vi.mock("../intervalsClient", async () => {
     );
   return { ...actual, getWellness: vi.fn(), listActivities: vi.fn() };
 });
-vi.mock("../config", async () => {
-  const actual = await vi.importActual<typeof import("../config")>("../config");
-  return { ...actual, getTimeZone: vi.fn(() => "UTC") };
-});
-
 const mockedGetWellness = vi.mocked(getWellness);
 
 const TODAY = "2026-09-24";

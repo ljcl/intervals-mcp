@@ -24,11 +24,6 @@ vi.mock("../intervalsClient", async () => {
     );
   return { ...actual, listActivities: vi.fn(), searchActivities: vi.fn() };
 });
-vi.mock("../config", async () => {
-  const actual = await vi.importActual<typeof import("../config")>("../config");
-  return { ...actual, getTimeZone: vi.fn(() => "UTC") };
-});
-
 const mockedListActivities = vi.mocked(listActivities);
 const mockedSearch = vi.mocked(searchActivities);
 

@@ -18,11 +18,6 @@ vi.mock("../intervalsClient", async () => {
     );
   return { ...actual, getWellness: vi.fn() };
 });
-vi.mock("../config", async () => {
-  const actual = await vi.importActual<typeof import("../config")>("../config");
-  return { ...actual, getTimeZone: vi.fn(() => "UTC") };
-});
-
 const mockedGetWellness = vi.mocked(getWellness);
 
 const fixture = wellnessFixture as unknown as IntervalsWellness[];

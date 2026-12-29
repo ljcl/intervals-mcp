@@ -13,11 +13,6 @@ vi.mock("./intervalsClient", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./intervalsClient")>()),
   listActivities: vi.fn(),
 }));
-vi.mock("./config", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./config")>()),
-  getTimeZone: vi.fn(() => "UTC"),
-}));
-
 const mockedList = vi.mocked(listActivities);
 const act = (id: string, type: string, date: string) =>
   ({ id, type, start_date_local: `${date}T07:00:00` }) as never;

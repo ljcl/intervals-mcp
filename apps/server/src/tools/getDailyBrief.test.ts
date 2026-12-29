@@ -37,11 +37,6 @@ vi.mock("../intervalsClient", async (importOriginal) => ({
   listActivities: vi.fn(),
   listPlannedWorkouts: vi.fn(),
 }));
-vi.mock("../config", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../config")>()),
-  getTimeZone: vi.fn(() => "UTC"),
-}));
-
 type Brief = ReturnType<typeof DailyBriefOutputSchema.parse>;
 
 const wellness = vi.mocked(getWellness);

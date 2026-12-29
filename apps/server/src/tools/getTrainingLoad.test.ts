@@ -36,11 +36,6 @@ vi.mock("../intervalsClient", async () => {
     listActivities: vi.fn(),
   };
 });
-vi.mock("../config", async () => {
-  const actual = await vi.importActual<typeof import("../config")>("../config");
-  return { ...actual, getTimeZone: vi.fn(() => "UTC") };
-});
-
 const mockedWellness = vi.mocked(getWellness);
 const mockedListActivities = vi.mocked(listActivities);
 
@@ -78,18 +73,21 @@ function wellnessRow(
   } as IntervalsWellness;
 }
 
+const getLoad = (args: Partial<typeof DEFAULT_INPUT> = {}) =>
+  getTrainingLoadTool.execute({ ...DEFAULT_INPUT, ...args }, "test-token");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
+  mockedWellness.mockReset();
+  mockedListActivities.mockReset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("get-training-load execute", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
-    mockedWellness.mockReset();
-    mockedListActivities.mockReset();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it.each([false, true])(
     "names a run with no training load, runOnly %s (#580)",
     async (runOnly) => {
@@ -100,10 +98,7 @@ describe("get-training-load execute", () => {
       ]);
       if (!runOnly) mockedWellness.mockResolvedValueOnce([]);
 
-      const result = await getTrainingLoadTool.execute(
-        { ...DEFAULT_INPUT, runOnly },
-        "test-token",
-      );
+      const result = await getLoad({ runOnly });
 
       const { warnings } = result.structuredContent as { warnings: string[] };
       const named = warnings.filter((w) => w.includes("no training load"));
@@ -119,10 +114,7 @@ describe("get-training-load execute", () => {
     mockedListActivities.mockResolvedValueOnce([run(2), run(9), run(9.5)]);
     mockedWellness.mockResolvedValueOnce([]);
 
-    const result = await getTrainingLoadTool.execute(
-      DEFAULT_INPUT,
-      "test-token",
-    );
+    const result = await getLoad();
 
     expect(result.isError).toBeUndefined();
     const structured = result.structuredContent as {
@@ -161,10 +153,7 @@ describe("get-training-load execute", () => {
     );
     mockedWellness.mockResolvedValueOnce([]);
 
-    const result = await getTrainingLoadTool.execute(
-      DEFAULT_INPUT,
-      "test-token",
-    );
+    const result = await getLoad();
 
     const text = result.content[0]?.text ?? "";
     expect(text).toContain("  Time: 4:01:08\n");
@@ -184,10 +173,7 @@ describe("get-training-load execute", () => {
     ]);
     mockedWellness.mockResolvedValueOnce([]);
 
-    const result = await getTrainingLoadTool.execute(
-      DEFAULT_INPUT,
-      "test-token",
-    );
+    const result = await getLoad();
 
     const structured = result.structuredContent as {
       totals: { runs: number; load: number };
@@ -203,10 +189,7 @@ describe("get-training-load execute", () => {
 
     mockedListActivities.mockResolvedValueOnce(runs);
     mockedWellness.mockResolvedValueOnce([]);
-    const baseline = await getTrainingLoadTool.execute(
-      DEFAULT_INPUT,
-      "test-token",
-    );
+    const baseline = await getLoad();
     const baselineStructured = baseline.structuredContent as {
       averages: { runs_per_week: number; distance_km_per_week: number };
       trend: string;
@@ -227,10 +210,7 @@ describe("get-training-load execute", () => {
       }),
     ]);
     mockedWellness.mockResolvedValueOnce([]);
-    const withRide = await getTrainingLoadTool.execute(
-      DEFAULT_INPUT,
-      "test-token",
-    );
+    const withRide = await getLoad();
     const withRideStructured = withRide.structuredContent as {
       averages: { runs_per_week: number; distance_km_per_week: number };
       trend: string;
@@ -293,10 +273,7 @@ describe("get-training-load execute", () => {
       wellnessRow(addDays(TODAY, -1), { ctl: 40, atl: 35 }),
     ]);
 
-    const result = await getTrainingLoadTool.execute(
-      DEFAULT_INPUT,
-      "test-token",
-    );
+    const result = await getLoad();
 
     const structured = result.structuredContent as {
       current: { date: string; ctl: number; atl: number; tsb: number } | null;
@@ -362,10 +339,7 @@ describe("get-training-load execute", () => {
     mockedListActivities.mockResolvedValueOnce([run(2)]);
     mockedWellness.mockResolvedValueOnce([]);
 
-    const result = await getTrainingLoadTool.execute(
-      DEFAULT_INPUT,
-      "test-token",
-    );
+    const result = await getLoad();
 
     const structured = result.structuredContent as { trend: string };
     expect(structured.trend).toBe("insufficient data");
@@ -375,10 +349,7 @@ describe("get-training-load execute", () => {
     mockedListActivities.mockResolvedValueOnce([run(2)]);
     mockedWellness.mockResolvedValueOnce([]);
 
-    const result = await getTrainingLoadTool.execute(
-      DEFAULT_INPUT,
-      "test-token",
-    );
+    const result = await getLoad();
 
     const structured = result.structuredContent as { warnings: string[] };
     expect(
@@ -397,10 +368,7 @@ describe("get-training-load execute", () => {
     ]);
     mockedWellness.mockResolvedValueOnce([]);
 
-    const result = await getTrainingLoadTool.execute(
-      DEFAULT_INPUT,
-      "test-token",
-    );
+    const result = await getLoad();
 
     const structured = result.structuredContent as {
       totals: { runs: number; load: number };
@@ -424,10 +392,7 @@ describe("get-training-load execute", () => {
     mockedListActivities.mockResolvedValueOnce(activities);
     mockedWellness.mockResolvedValueOnce([]);
 
-    const result = await getTrainingLoadTool.execute(
-      DEFAULT_INPUT,
-      "test-token",
-    );
+    const result = await getLoad();
     const structured = result.structuredContent as {
       weekly_breakdown: Array<{ week_starting: string; load: number }>;
       totals: { load: number };
@@ -470,7 +435,7 @@ describe("get-training-load execute", () => {
     async function call() {
       mockedListActivities.mockResolvedValueOnce(activities());
       mockedWellness.mockResolvedValueOnce([]);
-      return getTrainingLoadTool.execute(DEFAULT_INPUT, "test-token");
+      return getLoad();
     }
 
     it("reports each week's split, long run and the window's split in text and structured output", async () => {
@@ -569,10 +534,7 @@ describe("get-training-load execute", () => {
       run(10, { gap: 3, average_heartrate: 144 }),
     ]);
     mockedWellness.mockResolvedValueOnce([]);
-    const result = await getTrainingLoadTool.execute(
-      DEFAULT_INPUT,
-      "test-token",
-    );
+    const result = await getLoad();
     const structured = result.structuredContent as {
       efficiency_trend: unknown;
       weekly_breakdown: Array<{
@@ -645,10 +607,7 @@ describe("get-training-load execute", () => {
       ]);
       mockedWellness.mockResolvedValueOnce([]);
       const calls = mockedListActivities.mock.calls.length;
-      const result = await getTrainingLoadTool.execute(
-        DEFAULT_INPUT,
-        "test-token",
-      );
+      const result = await getLoad();
       expect(mockedListActivities.mock.calls.length - calls).toBe(1);
       expect(vi.mocked(getActivityFile)).not.toHaveBeenCalled();
       const { efficiency_trend } = TrainingLoadOutputSchema.parse(
@@ -1010,10 +969,7 @@ describe("get-training-load execute", () => {
   it("says when efficiency has too few weeks for a trend", async () => {
     mockedListActivities.mockResolvedValueOnce([run(3)]);
     mockedWellness.mockResolvedValueOnce([]);
-    const result = await getTrainingLoadTool.execute(
-      DEFAULT_INPUT,
-      "test-token",
-    );
+    const result = await getLoad();
     expect(result.content[0]?.text).toContain(
       "higher is better): needs 2 complete weeks with a steady run",
     );
@@ -1110,10 +1066,7 @@ describe("get-training-load execute", () => {
   it("returns isError when the fetch fails", async () => {
     mockedListActivities.mockRejectedValueOnce(new Error("Rate limited"));
 
-    const result = await getTrainingLoadTool.execute(
-      DEFAULT_INPUT,
-      "test-token",
-    );
+    const result = await getLoad();
 
     expect(result.isError).toBe(true);
     expect(result.content?.[0]?.text).toContain("Rate limited");
@@ -1187,10 +1140,6 @@ describe("get-training-load weeks (#43)", () => {
     mockedWellness.mockReset();
     mockedListActivities.mockReset();
     serve(steadyRuns("2026-07-01", "2026-10-31"));
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
   });
 
   it("reads a steady runner as steady on a Saturday: no warnings, stable, 60 km/week", async () => {
@@ -1379,17 +1328,6 @@ describe("get-training-load with newest (#80)", () => {
     };
   }
 
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
-    mockedWellness.mockReset();
-    mockedListActivities.mockReset();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it("reports the 12 weeks to a past Sunday for days 84, all of them complete", async () => {
     serve(weeklyRuns, [
       wellnessRow("2026-04-11", { ctl: 48.2, atl: 41.7 }),
@@ -1535,10 +1473,6 @@ describe("get-training-load steady runs above zone 2 (#697)", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
   });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   const hard = (daysAgo: number, overrides: Partial<IntervalsActivity> = {}) =>
     run(daysAgo, {
       icu_hr_zones: [130, 145, 155, 165, 190],

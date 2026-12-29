@@ -16,11 +16,6 @@ vi.mock("../intervalsClient", async (importOriginal) => ({
   listActivities: vi.fn(),
   getAthletePaceCurves: vi.fn(),
 }));
-vi.mock("../config", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../config")>()),
-  getTimeZone: vi.fn(() => "UTC"),
-}));
-
 const mockedList = vi.mocked(listActivities);
 const mockedCurves = vi.mocked(getAthletePaceCurves);
 

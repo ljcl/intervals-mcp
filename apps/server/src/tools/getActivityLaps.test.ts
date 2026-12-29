@@ -10,6 +10,7 @@ import {
   type IntervalsInterval,
 } from "../intervalsClient";
 import { formatActivityLapsText, getActivityLapsTool } from "./getActivityLaps";
+import { ActivityLapsOutputSchema } from "./outputs";
 
 vi.mock("../intervalsClient", async () => {
   const actual =
@@ -210,7 +211,7 @@ describe("getActivityLapsTool.execute", () => {
     expect(result.content[0]?.text).toContain(
       "No intervals recorded for this activity.",
     );
-    expect(result.structuredContent).toEqual({
+    expect(ActivityLapsOutputSchema.parse(result.structuredContent)).toEqual({
       activity_id: "i777",
       activity_name: "Rest Day Walk",
       sport_type: "Walk",

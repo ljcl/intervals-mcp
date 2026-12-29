@@ -15,11 +15,6 @@ vi.mock("../intervalsClient", async (importOriginal) => ({
   getWellness: vi.fn(),
   listActivities: vi.fn(),
 }));
-vi.mock("../config", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../config")>()),
-  getTimeZone: vi.fn(() => "UTC"),
-}));
-
 const TODAY = "2026-06-24";
 const LIMITS = [130, 145, 155, 165, 190];
 

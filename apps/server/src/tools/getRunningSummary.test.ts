@@ -122,6 +122,8 @@ const rideActivity: IntervalsActivity = {
   icu_intervals: [],
 } as unknown as IntervalsActivity;
 
+const call = () => getRunningSummaryTool.execute({ id: "i189807578" }, "key");
+
 describe("mapRunningSummary", () => {
   it("maps the base run fixture: get-activity fields plus assessments and laps", () => {
     const summary = mapRunningSummary(
@@ -470,10 +472,7 @@ describe("getRunningSummaryTool.execute", () => {
     mockedGetActivity.mockResolvedValueOnce(runActivityWithIntervals);
     mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     expect(mockedGetActivityFile).toHaveBeenCalledWith("key", "i189807578");
     const structured = RunningSummaryOutputSchema.parse(
@@ -510,10 +509,7 @@ describe("getRunningSummaryTool.execute", () => {
     });
     mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     expect(
       RunningSummaryOutputSchema.parse(result.structuredContent).weather,
@@ -529,10 +525,7 @@ describe("getRunningSummaryTool.execute", () => {
     mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
     mockedGetActivityFile.mockRejectedValueOnce(handledNotFound("file"));
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     expect(result.isError).toBeUndefined();
     const structured = RunningSummaryOutputSchema.parse(
@@ -554,10 +547,7 @@ describe("getRunningSummaryTool.execute", () => {
     });
     mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     expect(mockedGetActivityFile).not.toHaveBeenCalled();
     expect(result.structuredContent?.weather).toBeNull();
@@ -584,10 +574,7 @@ describe("getRunningSummaryTool.execute", () => {
         icu_intervals,
       });
       mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
-      const result = await getRunningSummaryTool.execute(
-        { id: "i189807578" },
-        "key",
-      );
+      const result = await call();
       return {
         text: result.content[0]?.text ?? "",
         data: result.structuredContent,
@@ -656,10 +643,7 @@ describe("getRunningSummaryTool.execute", () => {
     mockedGetActivity.mockResolvedValueOnce(runActivityWithIntervals);
     mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     const structured = RunningSummaryOutputSchema.parse(
       result.structuredContent,
@@ -684,10 +668,7 @@ describe("getRunningSummaryTool.execute", () => {
     mockedGetActivity.mockResolvedValueOnce(runActivityWithIntervals);
     mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     const structured = RunningSummaryOutputSchema.parse(
       result.structuredContent,
@@ -710,10 +691,7 @@ describe("getRunningSummaryTool.execute", () => {
     } as IntervalsActivity);
     mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     const structured = RunningSummaryOutputSchema.parse(
       result.structuredContent,
@@ -732,10 +710,7 @@ describe("getRunningSummaryTool.execute", () => {
     });
     mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     const structured = RunningSummaryOutputSchema.parse(
       result.structuredContent,
@@ -755,10 +730,7 @@ describe("getRunningSummaryTool.execute", () => {
     mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
     mockedGetActivityStreams.mockResolvedValueOnce([]);
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     expect(result.isError).toBeUndefined();
     const structured = RunningSummaryOutputSchema.parse(
@@ -781,10 +753,7 @@ describe("getRunningSummaryTool.execute", () => {
       handledRateLimit("getActivityStreams"),
     );
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     expect(result.isError).toBe(true);
   });
@@ -793,10 +762,7 @@ describe("getRunningSummaryTool.execute", () => {
     mockedGetActivity.mockResolvedValueOnce(runWithAchievement);
     mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     expect(mockedListGear).toHaveBeenCalledWith("key");
     expect(result.structuredContent?.gear_name).toBe("Trainer A");
@@ -813,10 +779,7 @@ describe("getRunningSummaryTool.execute", () => {
     mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
     mockedListGear.mockRejectedValueOnce(handledRateLimit("listGear"));
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent?.gear_name).toBeNull();
@@ -827,10 +790,7 @@ describe("getRunningSummaryTool.execute", () => {
     mockedGetActivity.mockResolvedValueOnce(runActivityWithIntervals);
     mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     expect(mockedGetActivity).toHaveBeenCalledWith("key", "i189807578");
     expect(mockedGetSportSettings).toHaveBeenCalledWith("key", "Run");
@@ -865,10 +825,7 @@ describe("getRunningSummaryTool.execute", () => {
       handledNotFound("getSportSettings"),
     );
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent?.hr_zone_summary).toBeNull();
@@ -893,10 +850,7 @@ describe("getRunningSummaryTool.execute", () => {
     );
     mockedGetSportSettings.mockResolvedValueOnce(sportSettingsRun);
 
-    const result = await getRunningSummaryTool.execute(
-      { id: "i189807578" },
-      "key",
-    );
+    const result = await call();
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain("Rate limit");

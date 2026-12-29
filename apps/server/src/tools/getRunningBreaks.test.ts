@@ -16,11 +16,6 @@ vi.mock("../intervalsClient", async () => ({
   getWellness: vi.fn(),
   listActivities: vi.fn(),
 }));
-vi.mock("../config", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../config")>()),
-  getTimeZone: () => "UTC",
-}));
-
 const TODAY = "2026-06-30";
 
 const runs = (oldest: string, days: number, km: number) =>

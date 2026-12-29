@@ -77,7 +77,6 @@ vi.mock("../config", async (importOriginal) => {
   return {
     ...actual,
     getIntervalsApiKey: vi.fn(() => "test-token"),
-    getTimeZone: vi.fn(() => "UTC"),
   };
 });
 
