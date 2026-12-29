@@ -1021,9 +1021,12 @@ export const FullscreenPanel = meta.story({
   },
 });
 
-/** The warning line keeps its own height in a tall card (#625). */
+/**
+ * The warning line keeps its own height in a tall card (#625). With it, the
+ * day's values go a little past the card, which scrolls; the legend does not.
+ */
 export const FullscreenPastWindow = meta.story({
-  ...fullscreenStory("portrait"),
+  ...fullscreenStory("portrait", { scrolls: true }),
   args: {
     app: null,
     data: mockPastFitnessTrendData,
@@ -1031,11 +1034,14 @@ export const FullscreenPastWindow = meta.story({
     initialRunOnly: false,
     mode: "mobile",
   },
-  play: async ({ canvasElement }) => {
-    const chart =
-      canvasElement.querySelector<HTMLElement>("[data-fill-chart]")!;
-    await waitFor(() =>
-      expect(chart.offsetHeight).toBeGreaterThan(window.innerHeight * 0.55),
+  play: async ({ canvas }) => {
+    // Three lines at most: not stretched into the chart's share.
+    const warning = canvas.getByText(/This window ends on/);
+    await expect(warning.getBoundingClientRect().height).toBeLessThan(60);
+    // Only the day's values may need a scroll, never the legend.
+    const legend = canvas.getByRole("button", { name: "Toggle Form" });
+    await expect(legend.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      window.innerHeight,
     );
   },
 });
@@ -1154,5 +1160,76 @@ export const FullscreenAskLandscape = meta.story({
     await expect(legend.getBoundingClientRect().bottom).toBeLessThanOrEqual(
       window.innerHeight,
     );
+  },
+});
+
+/**
+ * On a phone a press opens no tooltip over the chart: the row under it shows
+ * the day's values, also on a host that takes no messages (#623).
+ */
+export const DayValuesMobile = AskAboutDayMobile.extend({
+  args: { app: null },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const { series, taper } = mockFitnessTrendData;
+    const values = () =>
+      canvasElement.querySelector("[data-values]")!.textContent;
+    const press = async (edge: "left" | "right") => {
+      const plot = canvasElement
+        .querySelector(".recharts-cartesian-grid")!
+        .getBoundingClientRect();
+      await userEvent.pointer({
+        keys: "[MouseLeft]",
+        target: canvasElement.querySelector(".recharts-surface")!,
+        coords: { clientX: plot[edge], clientY: plot.top + 20 },
+      });
+    };
+    await waitFor(() =>
+      expect(
+        canvasElement.querySelector(".recharts-cartesian-grid"),
+      ).not.toBeNull(),
+    );
+    await expect(canvas.queryByRole("button", { name: /^Ask/ })).toBeNull();
+    // The last recorded day is there before any press.
+    await expect(values()).toContain(
+      formatShortDate(series.at(-1)!.date, "full"),
+    );
+    await expect(values()).toContain(`${series.at(-1)!.ctl}  Fitness`);
+
+    // Again until it lands: the chart can still be taking its size.
+    await waitFor(async () => {
+      await press("left");
+      await expect(values()).toContain(
+        formatShortDate(series[0]!.date, "full"),
+      );
+    });
+    await expect(values()).toContain(`${series[0]!.atl}  Fatigue`);
+
+    // A day of the plan never reads as recorded.
+    await press("right");
+    await waitFor(() => expect(values()).toContain("Planned"));
+    await expect(values()).toContain(
+      formatShortDate(taper!.days.at(-1)!.date, "full"),
+    );
+    await expect(values()).toContain(`${taper!.days.at(-1)!.ctl}  Fitness`);
+    await expect(
+      canvasElement.querySelector(".recharts-tooltip-wrapper"),
+    ).toBeNull();
+  },
+});
+
+/** The narrowest card, on a planned day: the values fit under the arrows. */
+export const FullscreenDayValuesPanel = meta.story({
+  ...fullscreenStory("panel", { scrolls: true }),
+  args: {
+    app: askingApp(),
+    data: mockFitnessTrendData,
+    baseArgs: mockBaseArgs,
+    initialRunOnly: false,
+    mode: "mobile",
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Next day" }));
+    await expect(canvas.getByText("Planned")).toBeVisible();
+    await expect(canvas.getByText(/Planned load/)).toBeVisible();
   },
 });

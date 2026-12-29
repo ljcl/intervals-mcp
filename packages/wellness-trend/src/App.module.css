@@ -18,3 +18,8 @@
 .container[data-compact] .viewContainer {
   padding: var(--space-2) 0 0;
 }
+
+.week {
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text-tertiary);
+}

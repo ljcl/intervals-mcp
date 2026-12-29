@@ -22,14 +22,14 @@ import { WellnessTooltip } from "./WellnessTooltip";
 interface WellnessChartProps {
   data: WellnessTrendData;
   mode?: "mobile" | "desktop";
-  /** The day or week the ask button names, marked on every panel. */
+  /** The day or week the row under the chart shows, marked on every panel. */
   selectedDate?: string | null;
   onSelectDate?: (date: string) => void;
 }
 
 /**
  * One panel per series, stacked on a shared date axis (synced cursor and
- * tooltip; ticks on the bottom panel only). Three units (ms, bpm, hours)
+ * tooltip, desktop only; ticks on the bottom panel only). Three units (ms, bpm, hours)
  * never share a y axis, so each panel scales to its own values. A day with
  * no record is a null point and `connectNulls` is off, so it is a gap.
  * On a daily chart each panel shades the athlete's usual range, and its
@@ -165,9 +165,11 @@ function SeriesPanel({
                 stroke="var(--color-border-primary)"
               />
             )}
-            <RechartsTooltip
-              content={<WellnessTooltip data={data} spec={spec} />}
-            />
+            {!isMobile && (
+              <RechartsTooltip
+                content={<WellnessTooltip data={data} spec={spec} />}
+              />
+            )}
             <Line
               type="linear"
               dataKey={spec.key}
