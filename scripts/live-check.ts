@@ -96,6 +96,9 @@ const { getAthleteStatsTool } = await import(
 const { checkRacePredictionsTool } = await import(
   "../apps/server/src/tools/checkRacePredictions"
 );
+const { getRunningBreaksTool } = await import(
+  "../apps/server/src/tools/getRunningBreaks"
+);
 const { compareTrainingBlocksTool } = await import(
   "../apps/server/src/tools/compareTrainingBlocks"
 );
@@ -169,6 +172,7 @@ for (const tool of [
   getRunningRecapTool,
   compareTrainingBlocksTool,
   checkRacePredictionsTool,
+  getRunningBreaksTool,
   getAthleteZonesTool,
   getFitnessTrendTool,
   getTrainingLoadTool,
@@ -1089,6 +1093,42 @@ async function checkCheckRacePredictions(): Promise<void> {
   }
 }
 
+/** Each break must have its own number of days between its two runs. */
+async function checkGetRunningBreaks(): Promise<void> {
+  const name = "get-running-breaks";
+  try {
+    const result = (await getRunningBreaksTool.execute(
+      {},
+      apiKey,
+      NO_PROGRESS,
+    )) as {
+      structuredContent?: {
+        first_run_found: string | null;
+        break_count: number;
+        breaks: Array<{ start: string; end: string; days: number }>;
+      };
+      isError?: boolean;
+      content?: Array<{ text?: unknown }>;
+    };
+    if (result.isError || !result.structuredContent) {
+      fail(name, errorSummary(result));
+      return;
+    }
+    const { breaks, break_count: count } = result.structuredContent;
+    const wrong = breaks.filter(
+      (b) =>
+        (Date.parse(b.end) - Date.parse(b.start)) / 86_400_000 + 1 !== b.days,
+    ).length;
+    if (wrong > 0) {
+      fail(name, `${wrong} of ${breaks.length} breaks have a wrong length`);
+      return;
+    }
+    ok(name, `breaks=${count}`);
+  } catch (error) {
+    fail(name, throwSummary(error));
+  }
+}
+
 async function checkGetAthleteStats(): Promise<void> {
   const name = "get-athlete-stats";
   try {
@@ -1877,6 +1917,7 @@ await checkGetAthleteStats();
 await checkGetRunningRecap();
 await checkCompareTrainingBlocks();
 await checkCheckRacePredictions();
+await checkGetRunningBreaks();
 await checkGetAthleteZones();
 await checkGetPlannedWorkouts();
 await checkGetRunConditions();

@@ -20,7 +20,7 @@ for the write tools. The full per-tool schemas are in [tools.md](tools.md).
 
 - **Reading intervals.icu data** (skill `reading-intervals-data`): Use for the basics behind any answer from this intervals.icu server. Covers finding an activity id, the input names, which unit a number is in, which view tool opens a chart and how to change a chart that is open, why a chart has gaps, and why a change made on intervals.icu does not show here yet.
 - **Analysing a run** (skill `run-analysis`): Use to analyse one activity or to compare two. Covers the run summary, laps, splits, hills, intervals, aerobic decoupling, running dynamics, time in zones, raw streams, weather and times on a saved corridor, which tool to call first and which analysis fits which session, and how to read moving time, zone bounds, other sports and similar sessions.
-- **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about whether to run hard today, a morning brief, today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the briefing before a workout, the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
+- **Fitness, load and racing** (skill `fitness-and-racing`): Use for questions about whether to run hard today, a morning brief, today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, breaks from running and the return after them, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the briefing before a workout, the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
 - **Planning and changing routes** (skill `route-planning`): Use to plan where the athlete should run, or to build, change, save, map or export a route. Covers route suggestions from past runs and generated routes, stitched routes, amending a stored route by version, saved running corridors, route maps and GPX or GeoJSON files.
 - **Changing the athlete's intervals.icu data** (skill `activity-writes`): Use before you change the athlete's intervals.icu data with log-activity, update-activity, update-wellness or update-gear. Covers adding a run the watch missed, renaming or annotating a run, setting its gear, RPE or feel, marking it as a race, tagging it, logging soreness, fatigue, mood or a niggle for a day, adding or resetting a shoe-mileage reminder, and retiring gear. Has the after-run check-in, which logs effort, feel and soreness with one yes. Says how to confirm the change, which mode keeps existing text, and what to do when a write may already have applied.
 - **Scheduled messages** (skill `scheduled-messages`): Use when the athlete wants a message about their training without asking for it each time, such as "send me a short note each morning about today's run", "debrief my run every evening" or "review my week on Sunday night". Holds three task texts (morning brief, after-run debrief, Sunday review) and how to set up the scheduled task so that it only reads.
@@ -424,6 +424,7 @@ flagged (`is_strava_stub`). Do not expect streams or laps for it.
 | `get-running-recap` | How was my year (or month) of running? Biggest month or week, streaks, longest and hilliest run, races, best times set in it | `period` (`month` or `year` so far), or `oldest`/`newest` (at most 366 days) |
 | `compare-training-blocks` | How does this build compare with my last one? Am I where I was at this point before my last race? | `earlierEnd`, `laterEnd` (default today; can be a race still ahead), `days` (length of each block, default 84) |
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
+| `get-running-breaks` | How long did it take to get back after my last break? | `days`, `minDays` |
 | `check-race-predictions` | How close were the predictions to my past races? | `activityIds`, `days` |
 | `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime`, `course` |
 | `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
@@ -685,6 +686,24 @@ before, and an average 14 days of the 4 weeks before that.
   app that writes it, such as RunFun.
 - Pain that lasts, gets worse or changes the stride needs a professional. Say so,
   and name no diagnosis.
+
+#### Breaks from running and the return
+
+Call `get-running-breaks` for "how long was I out?" and "how did I build up
+again?".
+
+- `weeks_to_level` is about distance only. Do not say that fitness or pace was
+  back then.
+- With `return_status` `no_level`, there is no fair distance to compare with, and
+  `before_note` says why. `another_break`: the weeks before were already low.
+  `no_earlier_run`: no older run was found, so do not say that the athlete ran
+  little. `no_distance`: the runs have no distance. Give the weeks as they are.
+- With `distance_unknown` above 0, a weekly distance can be too low. Say so.
+- Name other training in the break: a month of cycling is not a month of rest.
+- Wellness notes stand near the start of a break. Quote them, and ask, before you
+  call one the reason.
+- Show what the athlete did last time. Do not make a plan for the return from it,
+  and give no medical advice.
 
 #### Race prediction
 

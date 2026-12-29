@@ -562,6 +562,34 @@ const everyActivityType = () =>
  * coverage check below, so a new tool cannot skip the budget.
  */
 const CASES: Record<string, SizeCase[]> = {
+  "get-running-breaks": [
+    {
+      label: "10 years, a run every 60 days with long notes",
+      args: { days: 3650 },
+      setup: () => {
+        vi.mocked(client.listActivities).mockImplementation(
+          async (_key, range) =>
+            activitiesIn(range).map((a, i) => ({
+              ...a,
+              type: i % 60 === 0 ? "Run" : "Ride",
+            })),
+        );
+        vi.mocked(client.getWellness).mockImplementation(async (_key, range) =>
+          datesIn(range.oldest!, range.newest!).map(
+            (id) =>
+              ({
+                id,
+                injury: 3,
+                comments: "Calf tight on the stairs again ".repeat(20),
+              }) as client.IntervalsWellness,
+          ),
+        );
+      },
+      check: (result) => {
+        expect(result.structuredContent).toMatchObject({ break_count: 61 });
+      },
+    },
+  ],
   "check-race-predictions": [
     {
       label: "10 years, a race with a long name every day",

@@ -4042,6 +4042,106 @@ const RaceCourseSchema = z.object({
     )
     .describe("The main climbs, in course order"),
 });
+export const RunningBreaksOutputSchema = z.object({
+  oldest: z.string(),
+  newest: z.string(),
+  min_days: z.number().int(),
+  first_run_found: z
+    .string()
+    .nullable()
+    .describe("The first run in the days read; days before it are no break"),
+  break_count: z.number().int().describe("All breaks; the list can be cut"),
+  breaks: z
+    .array(
+      z.object({
+        last_run_before: z.string(),
+        start: z.string().describe("First day without a run"),
+        end: z.string().describe("Last day without a run"),
+        days: z.number().int(),
+        first_run_after: z
+          .string()
+          .nullable()
+          .describe("Null while the break goes on"),
+        before_km_per_week: z
+          .number()
+          .describe("Average of the 28 days up to last_run_before"),
+        before_note: z
+          .enum(["no_earlier_run", "another_break", "no_distance"])
+          .nullable()
+          .describe("Why before_km_per_week is not a fair level"),
+        return_status: z.enum([
+          "reached",
+          "not_yet",
+          "next_break_first",
+          "no_level",
+          "still_in_break",
+        ]),
+        weeks_to_level: z
+          .number()
+          .int()
+          .nullable()
+          .describe(
+            "The first week back with at least before_km_per_week; 1 is the first week",
+          ),
+        return_weeks: z
+          .array(
+            z.object({
+              week: z.number().int(),
+              start: z.string(),
+              days: z
+                .number()
+                .int()
+                .describe(
+                  "Under 7 when the week is not over, or a break cut it",
+                ),
+              runs: z.number().int(),
+              distance_km: z.number(),
+            }),
+          )
+          .describe("From the first run back, at most 8 weeks"),
+        other_training: z
+          .object({
+            activities: z.number().int(),
+            moving_time_s: z.number(),
+            load: z.number(),
+            without_load: z
+              .number()
+              .int()
+              .describe("Activities with no load, counted as 0 in load"),
+            types: z.array(z.string()),
+          })
+          .describe("Activities in the break that are not runs"),
+        strava_unreadable: z
+          .number()
+          .int()
+          .describe(
+            "Strava activities in the break without data; one can be a run",
+          ),
+        distance_unknown: z
+          .number()
+          .int()
+          .describe(
+            "Runs without a distance and unreadable Strava activities in the weeks before and after; each can make a weekly distance too low",
+          ),
+        wellness_notes: z
+          .array(
+            z.object({
+              date: z.string(),
+              injury: z.number().nullable().describe("2 Niggle to 4 Injured"),
+              comment: z.string().nullable(),
+            }),
+          )
+          .describe(
+            "From 14 days before to 7 days after last_run_before. Not a known cause",
+          ),
+        wellness_notes_left_out: z.number().int(),
+      }),
+    )
+    .describe("Newest first"),
+  warnings: z.array(z.string()),
+  units: z.object({ distance: z.literal("km"), time: z.literal("s") }),
+});
+
 const PastRunRefSchema = z.object({
   id: z.string(),
   date: z.string(),

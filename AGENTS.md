@@ -214,6 +214,7 @@ breaking them has shipped bugs — do not work around them locally.
   month rows: `runningRecap.ts`.
   Cadence pace zones and the cadence-against-pace slope: `cadence.ts` in
   `packages/data`. Each pace names its moving time (`moving_time_source`).
+  Breaks from running and the return after each: `runningBreaks.ts`.
   The sources behind a race prediction, today's or a past one: `predictionSources` in
   `racePrediction.ts`; past races against it: `racePredictionHistory.ts`.
   Text tool and app reading different copies is the failure mode these prevent.
