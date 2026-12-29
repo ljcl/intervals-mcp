@@ -16,7 +16,10 @@ import {
   CTL_TIME_CONSTANT_DAYS,
   RUN_TYPES,
 } from "./fitnessTrend";
+import { type FitnessTrendAppData } from "./fitnessTrendApp";
+import { resetFormDisplay } from "./formDisplay";
 import {
+  getAthleteFormAsPercent as getAthleteFormAsPercentFn,
   getActivity as getIntervalsActivityFn,
   getActivityStreams as getIntervalsStreamsFn,
   getSportSettings as getSportSettingsFn,
@@ -321,6 +324,15 @@ describe("get-activity-streams-raw", () => {
       activityId: "i123",
       activityType: "Run",
       name: "Morning Run",
+      // The card can still say when, how far and how long.
+      summary: {
+        date: "2026-06-01",
+        distanceM: 10000,
+        movingTimeS: 3000,
+        averageSpeedMps: 10000 / 3000,
+        averageHr: null,
+        elevationGainM: null,
+      },
       streams: { time: [] },
       laps: [],
       noStreams: true,
@@ -854,6 +866,7 @@ describe("training load handlers", () => {
 
     const load = (await dataOf("get-training-load-data")) as {
       weeks: { warning: boolean; warningReasons: string[] }[];
+      notices: string[];
     };
     expect(load.weeks[0]).toMatchObject({
       warning: false,
@@ -864,10 +877,16 @@ describe("training load handlers", () => {
 
     const fitness = (await dataOf("get-fitness-trend-data")) as {
       warnings: string[];
+      notices: string[];
     };
     expect(fitness.warnings.join(" ")).toContain(
       '2026-05-27 "Tempo" (i1, Run, pace load 71)',
     );
+    // Both cards say it in the same words, with no id.
+    const notice =
+      '1 activity has no training load and counts as 0: "Tempo" on 27 May. Load totals, fatigue and fitness are too low.';
+    expect(load.notices).toEqual([notice]);
+    expect(fitness.notices).toContain(notice);
   });
 
   it("get-training-load and get-training-load-data compare with the 4 weeks before the window alike (#60)", async () => {
@@ -1238,6 +1257,220 @@ describe("fitness trend handlers", () => {
     expect(parsed.taper).toBeNull();
     expect(parsed.current.ctl).toBeGreaterThan(0);
     expect(Array.isArray(parsed.bands)).toBe(true);
+  });
+
+  describe("the card's sentences", () => {
+    const FITNESS_NOTE =
+      "Fitness is an average of your daily load over about 42 days, and fatigue the same over 7. Form is fitness minus fatigue.";
+    /** What a card must not show: a tool, an argument or an ISO date. */
+    const NOT_FOR_A_CARD =
+      /plannedLoads|calendarPlan|projectDays|targetDate|runOnly|newest|days value|CTL|ATL|TSB|\b(get|view|list)-|\d{4}-\d{2}-\d{2}/;
+    const run = {
+      id: "i1",
+      name: "Tempo",
+      type: "Run",
+      start_date_local: `${inDays(-3)}T07:00:00`,
+      icu_training_load: 60,
+    } as IntervalsActivity;
+
+    async function feed(
+      args: Record<string, unknown>,
+      wellness = wellnessSeries(TODAY, 91, 21, 80),
+      activities = [run],
+    ) {
+      mockedWellness.mockResolvedValue(wellness);
+      mockedIntervalsList.mockResolvedValue(activities);
+      const result = await dispatchToolCall("get-fitness-trend-data", args);
+      // Runs only reads no wellness, so nothing may stay queued.
+      mockedWellness.mockReset();
+      mockedIntervalsList.mockReset();
+      expect(result.isError).toBeUndefined();
+      const data = JSON.parse(result.content[0]?.text ?? "") as {
+        takeaway: { text: string; level: string };
+        notices: string[];
+        about: string[];
+        warnings: string[];
+      };
+      for (const line of [
+        data.takeaway?.text ?? "",
+        ...data.notices,
+        ...data.about,
+      ])
+        expect(line).not.toMatch(NOT_FOR_A_CARD);
+      return data;
+    }
+
+    it("has no notice for a whole-body call with nothing wrong, only what is always true", async () => {
+      const data = await feed({});
+
+      expect(data.notices).toEqual([]);
+      expect(data.about).toEqual([
+        FITNESS_NOTE,
+        "Load counts every sport. Some, such as strength training, can count toward fatigue only; your intervals.icu settings decide that.",
+      ]);
+      // An app from before the split still reads the old field.
+      expect(data.warnings).toHaveLength(1);
+    });
+
+    it("says for runs only where the numbers are from", async () => {
+      const data = await feed({ runOnly: true, calendarPlan: true });
+
+      expect(data.about[1]).toMatch(/^These numbers are computed here/);
+      expect(data.notices).toEqual([
+        "The calendar plan is not used for runs only, so days ahead count as rest.",
+      ]);
+    });
+
+    it.each<[string, Record<string, unknown>, string]>([
+      [
+        "a past window",
+        { newest: "2026-08-10", calendarPlan: true },
+        "This window ends on 10 Aug, before today, so it has no projection.",
+      ],
+      [
+        "loads of the past",
+        { plannedLoads: [{ date: TODAY, load: 40 }] },
+        "1 planned load is not after today, so the projection leaves it out.",
+      ],
+      [
+        "loads after the projection",
+        {
+          projectDays: 3,
+          plannedLoads: [
+            { date: "2026-08-30", load: 40 },
+            { date: "2026-08-31", load: 40 },
+          ],
+        },
+        "2 planned loads are after 22 Aug, where the projection ends, and not used.",
+      ],
+      [
+        "a plan with no days ahead",
+        { calendarPlan: true, projectDays: 0 },
+        "The calendar plan is not used, because no days ahead were asked for.",
+      ],
+      [
+        "a taper with loads",
+        {
+          targetDate: "2026-09-02",
+          plannedLoads: [{ date: "2026-08-25", load: 40 }],
+        },
+        "The planned loads are not used, because this is a taper plan.",
+      ],
+      [
+        "a long taper",
+        { targetDate: "2026-10-01" },
+        "This plan is 43 days long, so it is a training block rather than a taper.",
+      ],
+      [
+        "runs only with loads and the calendar",
+        {
+          runOnly: true,
+          calendarPlan: true,
+          plannedLoads: [{ date: "2026-08-25", load: 40 }],
+        },
+        "The calendar plan is not used for runs only, so days ahead without a planned load count as rest.",
+      ],
+    ])("words %s for the card", async (_name, args, notice) => {
+      expect((await feed(args)).notices).toContain(notice);
+    });
+
+    it("says where the calendar plan ends and what the days after it are", async () => {
+      const ahead = (days: number, planned: number) =>
+        Array.from({ length: days }, (_, i) => ({
+          id: inDays(i + 1),
+          ctl: 60,
+          atl: 66,
+          ctlLoad: i < planned ? 40 : 0,
+          atlLoad: i < planned ? 40 : 0,
+        }));
+      const rows = [...wellnessSeries(TODAY, 91, 21, 80), ...ahead(14, 2)];
+
+      const plan = await feed({ calendarPlan: true }, rows);
+      expect(plan.notices[0]).toContain("planned workouts up to 21 Aug");
+
+      const both = await feed(
+        {
+          calendarPlan: true,
+          projectDays: 14,
+          plannedLoads: [
+            { date: inDays(1), load: 50 },
+            { date: inDays(9), load: 50 },
+          ],
+        },
+        rows,
+      );
+      expect(both.notices).toEqual([
+        "1 planned load is on days that the calendar plan covers (20 Aug); the calendar is used there.",
+        "The intervals.icu calendar has planned workouts up to 21 Aug. The days after it to 2 Sep are an estimate from the planned loads, and a day with none is rest.",
+      ]);
+    });
+
+    it("names the gaps, the days with no sync yet and a load that is missing", async () => {
+      const rows = wellnessSeries(TODAY, 91, 21, 80).filter(
+        ({ id }) => id !== "2026-08-01" && id < "2026-08-18",
+      );
+      const data = await feed({}, rows, [
+        { ...run, icu_training_load: null } as IntervalsActivity,
+      ]);
+
+      expect(data.notices).toEqual([
+        "3 of 90 days have no fitness or fatigue, so the lines have a gap there. 18 Aug to 19 Aug have not synced yet and count as rest.",
+        '1 activity has no training load and counts as 0: "Tempo" on 16 Aug. Load totals, fatigue and fitness are too low.',
+      ]);
+      const synced = await feed(
+        {},
+        wellnessSeries(TODAY, 91, 21, 80).slice(0, -1),
+      );
+      expect(synced.notices).toEqual([
+        "1 of 90 days has no fitness or fatigue, so the lines have a gap there. 19 Aug has not synced yet and counts as rest.",
+      ]);
+    });
+
+    it("says that an empty window is empty, with no sentence on form", async () => {
+      const data = await feed(
+        { plannedLoads: [{ date: inDays(3), load: 40 }] },
+        [],
+        [],
+      );
+
+      expect(data).not.toHaveProperty("takeaway");
+      expect(data.notices).toContain("No activities in this window.");
+      expect(data.notices).toContain(
+        "This window has no fitness or fatigue, so there is nothing to project from.",
+      );
+    });
+
+    it("draws form and its bands on one scale for a percent athlete", async () => {
+      resetFormDisplay();
+      vi.mocked(getAthleteFormAsPercentFn).mockResolvedValueOnce(true);
+      // CTL 40 and ATL 53: -13 points, but -32.5% of fitness.
+      const rows = Array.from({ length: 91 }, (_, i) => ({
+        id: inDays(i - 90),
+        ctl: 40,
+        atl: 53,
+        ctlLoad: 40,
+        atlLoad: 40,
+      })) as IntervalsWellness[];
+      try {
+        const data = (await feed({}, rows)) as unknown as FitnessTrendAppData;
+
+        expect(data.formUnit).toBe("percent");
+        const band = data.bands.find((b) => b.kind === "deep-fatigue")!;
+        const inBand = data.series.filter(
+          (d) => d.date >= band.startDate && d.date <= band.endDate,
+        );
+        expect(inBand).toHaveLength(90);
+        for (const day of inBand) expect(day.formPercent).toBe(-32.5);
+        expect(data.projection[0]).toHaveProperty("formPercent");
+        expect(data.current).toMatchObject({ tsb: -13, formPercent: -32.5 });
+        expect(data.takeaway).toEqual({
+          text: "Deep fatigue: form has been at or below -30% of fitness for the last 90 days.",
+          level: "care",
+        });
+      } finally {
+        resetFormDisplay();
+      }
+    });
   });
 
   it("get-fitness-trend-data projects from the calendar plan with calendarPlan (#303)", async () => {
@@ -1961,6 +2194,44 @@ describe("route map handlers", () => {
     expect(text).not.toContain("No GPS track");
   });
 
+  it("view-route-map says no climb when the activity has none", async () => {
+    for (const total_elevation_gain of [null, 120]) {
+      mockedIntervalsActivity.mockResolvedValue(
+        intervalsActivity({ total_elevation_gain }),
+      );
+      mockedIntervalsStreams.mockResolvedValue(
+        routeMapStreamsFixture().filter(({ type }) => type !== "altitude"),
+      );
+      const view = await dispatchToolCall("view-route-map", { id: "123" });
+      const feed = await dispatchToolCall("get-route-map-data", { id: "123" });
+
+      const text = view.content[0]?.text ?? "";
+      const data = JSON.parse(feed.content[0]?.text ?? "");
+      expect(data.elevationGain).toBe(total_elevation_gain);
+      if (total_elevation_gain === null)
+        expect(text).not.toMatch(/Elevation gain|\b0 m\b/);
+      else expect(text).toContain("Elevation gain: 120 m");
+    }
+    mockedIntervalsActivity.mockReset();
+    mockedIntervalsStreams.mockReset().mockResolvedValue([]);
+  });
+
+  it("get-route-map-data gives a part of a run no summary, and no climb without altitude", async () => {
+    mockedIntervalsActivity.mockResolvedValueOnce(intervalsActivity());
+    mockedIntervalsStreams.mockResolvedValueOnce(
+      routeMapStreamsFixture().filter(({ type }) => type !== "altitude"),
+    );
+    const result = await dispatchToolCall("get-route-map-data", {
+      id: "123",
+      from_km: 2,
+      to_km: 6,
+    });
+
+    const data = JSON.parse(result.content[0]?.text ?? "");
+    expect(data.elevationGain).toBeNull();
+    expect(data).not.toHaveProperty("summary");
+  });
+
   it("view-route-map draws only from_km to to_km of a run, either order", async () => {
     for (const range of [
       { from_km: 2, to_km: 6 },
@@ -2528,6 +2799,11 @@ describe("wellness trend handlers (#402)", () => {
       restingHr: toUsualRange(baseline.resting_hr),
       sleepHours: toUsualRange(baseline.sleep_hours),
     });
+    // Of the feed only: view-wellness publishes get-wellness's schema.
+    expect(data.takeaway.text).toMatch(/usual range\.$/);
+    expect(text.structuredContent).not.toHaveProperty("takeaway");
+    const view = await dispatchToolCall("view-wellness", { oldest, newest });
+    expect(view.structuredContent).toEqual(text.structuredContent);
     const byDate = new Map(days.map((d) => [d.date, d]));
     for (const point of data.points) {
       const day = byDate.get(point.date);

@@ -242,6 +242,14 @@ export function ctlAtlTsb(
   };
 }
 
+/** Which side of zero form is on, in words that do not say "ready". */
+export const formState = (tsb: number): string =>
+  tsb === 0
+    ? "fitness and fatigue level"
+    : tsb < 0
+      ? "fatigue above fitness"
+      : "fitness above fatigue";
+
 /** The parts of a day that a change over time reads. */
 type TrendPoint = Pick<FitnessTrendDay, "date" | "ctl" | "tsb">;
 

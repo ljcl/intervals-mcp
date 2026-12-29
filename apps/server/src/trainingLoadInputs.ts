@@ -7,6 +7,7 @@
  * run filter, or how `current` was read (see AGENTS.md's "derived numbers
  * have exactly one home").
  */
+import { type CardNote } from "./cardText";
 import {
   buildRunOnlyFitnessTrend,
   type FitnessTrendDay,
@@ -17,6 +18,7 @@ import { loadWellnessFitnessSeries } from "./fitnessTrendWellness";
 import { type IntervalsActivity, listActivities } from "./intervalsClient";
 import { NO_PROGRESS, type ReportProgress } from "./progress";
 import {
+  missingLoadCardNotes,
   missingLoadWarnings,
   type TrainingLoadWindow,
   trainingLoadWindow,
@@ -49,6 +51,8 @@ export interface TrainingLoadInputs {
    * the window's, and run-only the runs before it that `current` is built from.
    */
   missingLoad: string[];
+  /** The same for the card, from `missingLoadCardNotes`. */
+  missingLoadNotes: CardNote[];
 }
 
 const localDay = (a: IntervalsActivity) => a.start_date_local.split("T")[0]!;
@@ -147,6 +151,7 @@ export async function loadTrainingLoadInputs(
       source: "computed",
       activityTypesIncluded: [...RUN_TYPES],
       missingLoad: missingLoadWarnings(runActivities, { runOnly, windowStart }),
+      missingLoadNotes: missingLoadCardNotes(runActivities, { windowStart }),
     };
   }
 
@@ -171,5 +176,6 @@ export async function loadTrainingLoadInputs(
     source: "intervals.icu",
     activityTypesIncluded: typesWithLoad(activities),
     missingLoad: missingLoadWarnings(activities, { runOnly, windowStart }),
+    missingLoadNotes: missingLoadCardNotes(activities, { windowStart }),
   };
 }

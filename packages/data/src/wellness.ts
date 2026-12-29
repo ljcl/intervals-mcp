@@ -4,6 +4,7 @@
  * shapes. The numbers are get-wellness's own (`loadWellness`), renamed. Also
  * the one wording of a usual range.
  */
+import { type CardTakeaway } from "./formatting";
 
 /** One calendar day, or one Monday-start week, of the chart. */
 export interface WellnessTrendPoint {
@@ -44,6 +45,8 @@ export interface WellnessTrendData {
    * no record is a null point, drawn as a gap.
    */
   points: WellnessTrendPoint[];
+  /** The 7-day averages against usual in one sentence. Daily only. */
+  takeaway?: CardTakeaway;
 }
 
 /**

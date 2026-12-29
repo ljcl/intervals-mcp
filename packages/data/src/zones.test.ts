@@ -9,6 +9,7 @@ import {
   paceBasisNote,
   paceZoneRangeText,
   type ZoneSet,
+  zoneIntensity,
 } from "./zones";
 
 function hrSet(times: number[]): ZoneSet {
@@ -126,5 +127,17 @@ describe("pace basis words", () => {
     expect(paceBasisLabel("pace")).toBe("pace");
     expect(paceBasisNote("gap")).toContain("grade-adjusted");
     expect(paceBasisNote("pace")).toContain("not grade-adjusted");
+  });
+});
+
+describe("zoneIntensity", () => {
+  it("puts zones 1-2 in easy, 3 in moderate and the rest in hard", () => {
+    expect([1, 2, 3, 4, 7].map(zoneIntensity)).toEqual([
+      "easy",
+      "easy",
+      "moderate",
+      "hard",
+      "hard",
+    ]);
   });
 });

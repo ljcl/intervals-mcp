@@ -301,10 +301,20 @@ describe("buildActivityChartData wire precision", () => {
 
 describe("emptyActivityChartData", () => {
   it("has nothing to plot and says so", () => {
-    expect(emptyActivityChartData(activity())).toEqual({
+    // A manual entry: no streams, but a distance and a time.
+    const manual = activity({ distance: 8000, moving_time: 2400 });
+    expect(emptyActivityChartData(manual)).toEqual({
       activityId: "i189807578",
       activityType: "Run",
       name: "Run 1",
+      summary: {
+        date: "2026-09-20",
+        distanceM: 8000,
+        movingTimeS: 2400,
+        averageSpeedMps: 8000 / 2400,
+        averageHr: null,
+        elevationGainM: null,
+      },
       streams: { time: [] },
       laps: [],
       noStreams: true,
@@ -323,5 +333,6 @@ describe("emptyActivityChartData", () => {
     expect(empty.activityId).toBe(built.activityId);
     expect(empty.activityType).toBe(built.activityType);
     expect(empty.name).toBe(built.name);
+    expect(empty.summary).toEqual(built.summary);
   });
 });

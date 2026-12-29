@@ -99,9 +99,11 @@ export function windowLabel(days: number): string {
   return weeks === 1 ? "1 week" : `${weeks} weeks`;
 }
 
-/** "6w" for a whole number of weeks, else "30d": the compact form of {@link windowLabel}. */
-export function windowShortLabel(days: number): string {
-  return days % 7 === 0 ? `${days / 7}w` : `${days}d`;
+/** The card's answer in one sentence, written by the server. */
+export interface CardTakeaway {
+  text: string;
+  /** `care` for a fact that needs attention, such as a volume spike. */
+  level: "info" | "care";
 }
 
 /**

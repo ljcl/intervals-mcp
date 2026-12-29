@@ -11,9 +11,10 @@ import {
   MIN_USUAL_DAYS,
   RECENT_DAYS,
   USUAL_DAYS,
+  USUAL_STATUS_TEXT,
   type UsualRange,
 } from "@intervals-mcp/data";
-import { round, roundOrNull } from "./formatters";
+import { listed, round, roundOrNull } from "./formatters";
 import { type IntervalsWellness } from "./intervalsClient";
 import { addDays } from "./utils/localDate";
 
@@ -109,6 +110,45 @@ export function wellnessBaseline(
     resting_hr: of((w) => w.restingHR),
     sleep_hours: of((w) => (w.sleepSecs != null ? w.sleepSecs / 3600 : null)),
   };
+}
+
+/** Which side of usual each 7-day average is on. */
+type UsualStatuses = Record<
+  "hrv" | "restingHr" | "sleep",
+  string | null | undefined
+>;
+
+/**
+ * "over the last 7 days HRV averaged below your usual range and sleep
+ * averaged in your usual range": the clause the daily brief and the wellness
+ * card share. A measure with too few days is left out. `short` is the card's
+ * form, which says "your usual range" once, and `period` its dated window.
+ */
+export function usualAveragesText(
+  statuses: UsualStatuses,
+  { short = false, period = `the last ${RECENT_DAYS} days` } = {},
+): string {
+  const measures: [string, string | null | undefined][] = [
+    ["HRV", statuses.hrv],
+    ["resting heart rate", statuses.restingHr],
+    ["sleep", statuses.sleep],
+  ];
+  const groups = Object.entries(USUAL_STATUS_TEXT).flatMap(
+    ([status, words]) => {
+      const names = measures.flatMap(([name, s]) =>
+        s === status ? [name] : [],
+      );
+      return names.length > 0 ? [{ names: listed(names), words }] : [];
+    },
+  );
+  if (groups.length === 0)
+    return "there are too few days to compare HRV, resting heart rate or sleep with your usual range";
+  const clauses = groups.map(({ names, words }, i) =>
+    short && i > 0
+      ? `${names} ${words.replace("your usual range", "it")}`
+      : `${names} averaged ${words}`,
+  );
+  return `over ${period} ${listed(clauses)}`;
 }
 
 /** A measure under the names the card and `usualRangeText` read. */

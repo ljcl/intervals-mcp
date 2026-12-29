@@ -863,7 +863,13 @@ describe("2025-era requests (claude.ai's MCP Apps loader)", () => {
       Record<string, unknown>
     >;
     expect(content?.mimeType).toBe("text/html;profile=mcp-app");
-    expect(content?._meta).toEqual({ ui: { prefersBorder: false } });
+    expect(content?._meta).toEqual({
+      ui: {
+        prefersBorder: false,
+        availableDisplayModes: ["inline", "fullscreen"],
+        csp: { resourceDomains: [HOST_FONT_ORIGIN] },
+      },
+    });
     expect(String(content?.text)).toContain("<html");
     expect(call.result?.isError).toBeUndefined();
     const [block] = (call.result?.content ?? []) as Array<{ text: string }>;
@@ -1123,6 +1129,7 @@ describe("tools/call id latest", () => {
       id: "i556",
       name: "Hawk Hill",
       type: "Run",
+      start_date_local: "2026-10-01T07:00:00",
     } as never);
     const client = await connectTestClient();
     await client.send("tools/call", {
@@ -1161,6 +1168,7 @@ describe("tools/call id latest", () => {
       id: "i558",
       name: "Hawk Hill",
       type: "Run",
+      start_date_local: "2026-10-01T07:00:00",
     } as never);
     mockedIntervalsStreams.mockResolvedValueOnce([]);
     const client = await connectTestClient();
@@ -1301,6 +1309,8 @@ describe("entry points: cards the host opens with no question (#628)", () => {
 /** The one app whose resource carries per-app `_meta.ui` extras (its CSP). */
 const ROUTE_MAP_URI = "ui://route-map/app.html";
 const TILE_ORIGIN = "https://tiles.openfreemap.org";
+/** Where Claude serves its own font from. */
+const HOST_FONT_ORIGIN = "https://assets.claude.ai";
 
 describe("resources/list", () => {
   it("lists every MCP App resource with its ui:// uri and a title", async () => {
@@ -1370,6 +1380,35 @@ describe("resources/read", () => {
       _meta?: { ui?: Record<string, unknown> };
     }>;
     expect(contents[0]?._meta?.ui?.prefersBorder).toBe(false);
+  });
+
+  it("allows the host's font and names the display modes on every app, twice", async () => {
+    const client = await connectTestClient();
+    type Meta = {
+      ui: {
+        availableDisplayModes: string[];
+        csp: { connectDomains?: string[]; resourceDomains: string[] };
+      };
+    };
+    const list = await client.send("resources/list");
+    const resources = list.result?.resources as Array<{
+      uri: string;
+      _meta: Meta;
+    }>;
+
+    expect(resources).toHaveLength(9);
+    for (const { uri, _meta } of resources) {
+      const { result } = await client.send("resources/read", { uri });
+      const [content] = (result?.contents ?? []) as Array<{ _meta: Meta }>;
+      expect(content?._meta, uri).toEqual(_meta);
+      expect(_meta.ui.availableDisplayModes).toEqual(["inline", "fullscreen"]);
+      // An origin here can also serve scripts, so nothing else gets in.
+      const map = uri.startsWith("ui://route-map/");
+      expect(_meta.ui.csp, uri).toEqual({
+        ...(map && { connectDomains: [TILE_ORIGIN] }),
+        resourceDomains: [HOST_FONT_ORIGIN, ...(map ? [TILE_ORIGIN] : [])],
+      });
+    }
   });
 
   it("carries route-map's tile-origin CSP on the descriptor and the content", async () => {

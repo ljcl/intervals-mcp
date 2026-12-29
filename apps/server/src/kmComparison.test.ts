@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { compareKmSplits, formatKmComparison } from "./kmComparison";
+import {
+  compareKmSplits,
+  formatKmComparison,
+  kmTakeaway,
+} from "./kmComparison";
 import { type Split } from "./splitAnalysis";
 
 /** A full 1 km split at `pace` s/km (GAP `gap`, default the same) and `hr`. */
@@ -233,5 +237,30 @@ describe("formatKmComparison", () => {
       "  2.   pace 5:00 vs 5:00 (0 s), HR n/a vs 155 (n/a), efficiency n/a",
     );
     expect(lines.at(-1)).toMatch(/^Verdict: Constant offset: /);
+  });
+});
+
+describe("kmTakeaway", () => {
+  const steady = run(Array(6).fill(150));
+  const drifting = run([150, 153, 156, 159, 162, 165]);
+
+  it("names the run that lost efficiency, by its place in the call", () => {
+    expect(kmTakeaway(compareKmSplits(drifting, steady, true))?.text).toMatch(
+      /^Run 1 lost efficiency/,
+    );
+    expect(kmTakeaway(compareKmSplits(steady, drifting, true))?.text).toMatch(
+      /^Run 2 lost efficiency/,
+    );
+  });
+
+  it("calls a gap that does not grow one from the start", () => {
+    const text = kmTakeaway(compareKmSplits(steady, steady, true))?.text;
+    expect(text).toContain("from the start");
+  });
+
+  it("says nothing without a verdict", () => {
+    const short = run([150, 150]);
+    expect(kmTakeaway(compareKmSplits(short, short, true))).toBeUndefined();
+    expect(kmTakeaway(null)).toBeUndefined();
   });
 });

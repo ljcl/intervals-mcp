@@ -180,7 +180,7 @@ export const MAX_CADENCE_RUN_LINES = 60;
  * The view-cadence-trends text: each run's cadence (with its id, which the
  * app's set-view takes), cadence by pace zone, and the cadence-against-pace
  * slope. The zones and the slope come from
- * `@intervals-mcp/data`, the functions the app's zone and scatter views
+ * `@intervals-mcp/data`, the functions the app's By pace view
  * draw, so the text states the chart's numbers.
  */
 export function cadenceTrendLines(data: CadenceTrendData): string[] {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { cadenceLabel, isRunning, isSwimming } from "./activity-types";
+import {
+  activityTypeName,
+  cadenceLabel,
+  isRunning,
+  isSwimming,
+} from "./activity-types";
 
 describe("isRunning", () => {
   it("covers all run-like types including walks and hikes", () => {
@@ -37,5 +42,16 @@ describe("cadenceLabel", () => {
     expect(cadenceLabel("Ride")).toBe("rpm");
     expect(cadenceLabel("WeightTraining")).toBe("rpm");
     expect(cadenceLabel("")).toBe("rpm");
+  });
+});
+
+describe("activityTypeName", () => {
+  it.each([
+    ["Run", "Run"],
+    ["VirtualRun", "Virtual run"],
+    ["OpenWaterSwim", "Open water swim"],
+    ["EBikeRide", "EBike ride"],
+  ])("reads %s as %s", (type, name) => {
+    expect(activityTypeName(type)).toBe(name);
   });
 });

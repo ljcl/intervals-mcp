@@ -69,6 +69,7 @@ import {
   type IntervalsStreamType,
   loadIntervalsStreams,
 } from "./intervalsStreams";
+import { kmTakeaway } from "./kmComparison";
 import {
   NoLatestRunError,
   resolvedArgsOf,
@@ -487,6 +488,15 @@ const runHeatmapInput = z.object({
 });
 
 /**
+ * The origin of Claude's own font. Claude sends `@font-face` rules that point
+ * at it, and a card can load them only when its resource lists the origin
+ * (https://claude.com/docs/connectors/building/mcp-apps/transparent-theming,
+ * read 2026-12-29). `resourceDomains` also allows scripts from an origin, so
+ * list no more than an app needs.
+ */
+const HOST_FONT_ORIGIN = "https://assets.claude.ai";
+
+/**
  * Allowlist the OpenFreeMap tile origin so the route-map app can fetch
  * basemap tiles through the host's sandbox CSP. Tiles, styles, glyphs, and
  * sprites are all served from this one origin.
@@ -515,8 +525,11 @@ interface AppResource {
    * tell it apart: the app sees only the arguments, not the tool's name.
    */
   view?: string;
-  /** Extra `_meta.ui` fields beyond the shared prefersBorder (e.g. csp). */
-  ui?: Record<string, unknown>;
+  /** Origins this app reads besides {@link HOST_FONT_ORIGIN}. */
+  csp?: {
+    readonly connectDomains: readonly string[];
+    readonly resourceDomains: readonly string[];
+  };
 }
 
 const appHtmlRequire = createRequire(import.meta.url);
@@ -547,7 +560,7 @@ const APP_RESOURCES: AppResource[] = [
     name: "Route Map",
     title: "Route map",
     htmlPath: appHtmlRequire.resolve("@intervals-mcp/route-map/app.html"),
-    ui: { csp: ROUTE_MAP_CSP },
+    csp: ROUTE_MAP_CSP,
   },
   {
     uri: "ui://route-map/heatmap.html",
@@ -555,7 +568,7 @@ const APP_RESOURCES: AppResource[] = [
     title: "Run heatmap",
     htmlPath: appHtmlRequire.resolve("@intervals-mcp/route-map/app.html"),
     view: "heatmap",
-    ui: { csp: ROUTE_MAP_CSP },
+    csp: ROUTE_MAP_CSP,
   },
   {
     uri: "ui://training-load/app.html",
@@ -593,12 +606,24 @@ const APP_RESOURCES: AppResource[] = [
 
 /**
  * The `_meta` every app resource carries: the apps own their card chrome
- * (`prefersBorder: false`, see the mobile conventions) plus any per-app
- * extras from the table. One builder for the descriptor and the content
+ * (`prefersBorder: false`, see the mobile conventions), the display modes
+ * they lay out for, which a host reads before it renders the app, and the
+ * origins they may load from. One builder for the descriptor and the content
  * response, so the two can never drift.
  */
-function appResourceMeta(resource: AppResource): Record<string, unknown> {
-  return { ui: { prefersBorder: false, ...resource.ui } };
+function appResourceMeta({ csp }: AppResource): Record<string, unknown> {
+  return {
+    ui: {
+      prefersBorder: false,
+      // `packages/ui` (`hostRoot.ts`) also sends this list, for a host that
+      // reads only the app's capabilities.
+      availableDisplayModes: ["inline", "fullscreen"],
+      csp: {
+        ...csp,
+        resourceDomains: [HOST_FONT_ORIGIN, ...(csp?.resourceDomains ?? [])],
+      },
+    },
+  };
 }
 
 /**
@@ -752,7 +777,7 @@ const APP_TOOLS: AppToolDef[] = [
     name: "view-cadence-trends",
     title: "Cadence trends chart",
     description:
-      "Open an interactive cadence dashboard across recent runs: trend timeline, cadence-versus-pace scatter, pace-zone breakdown, and per-run overlay comparison. " +
+      "Open an interactive cadence dashboard across recent runs: cadence over time, cadence by pace with each pace zone, and a comparison of chosen runs. " +
       "Prefer this over text when the user wants to explore cadence patterns over time. Takes a number of days of history.",
     inputSchema: z.object({ days: cadenceDaysInput }),
     resourceUri: "ui://cadence-trends/app.html",
@@ -1868,11 +1893,12 @@ async function loadRouteMapData(
         `The run is ${length.toFixed(2)} km long, so km ${askedA} to ${askedB} is empty.`,
       );
     const piece = sliceTrack(track, a * 1000, b * 1000);
+    const measured = piece.altitude.some((value) => value !== null);
     const data = buildTrackMapData(
       activityId,
       `${name} km ${a.toFixed(2)}-${b.toFixed(2)}`,
       piece,
-      trackClimb(piece.altitude),
+      measured ? trackClimb(piece.altitude) : null,
       (args.waypoints as WaypointInput[] | undefined) ?? [],
     );
     // A part of a run reads as an activity map, not a suggestion.
@@ -2002,7 +2028,9 @@ async function handleViewRouteMap(
   const lines = [
     `Activity: ${data.name}`,
     `Distance: ${(data.distance / 1000).toFixed(2)} km`,
-    `Elevation gain: ${Math.round(data.elevationGain)} m`,
+    ...(data.elevationGain === null
+      ? []
+      : [`Elevation gain: ${Math.round(data.elevationGain)} m`]),
   ];
   if (picture)
     lines.push(
@@ -2148,7 +2176,7 @@ function storedRouteMapLines(
   const route = data.route!;
   const lines = [
     `Route ${route.route_id} version ${route.version} of ${route.latest_version}: ${data.name}`,
-    `Distance: ${(data.distance / 1000).toFixed(2)} km, climb ${Math.round(data.elevationGain)} m`,
+    `Distance: ${(data.distance / 1000).toFixed(2)} km${data.elevationGain === null ? "" : `, climb ${Math.round(data.elevationGain)} m`}`,
     "Sections:",
   ];
   route.segments.forEach((s, i) => {
@@ -2211,7 +2239,7 @@ async function handleGetCompareActivitiesData(
     String(args.activityId1),
     String(args.activityId2),
   );
-  return jsonResult(data);
+  return jsonResult({ ...data, takeaway: kmTakeaway(data.km_comparison) });
 }
 
 async function handleViewCompareActivities(
@@ -2341,7 +2369,7 @@ async function handleGetWellnessTrendData(
     range.newest,
     progress,
   );
-  const data = buildWellnessTrendData(response);
+  const data = buildWellnessTrendData(response, todayLocal(getTimeZone()));
   return jsonResult(data);
 }
 

@@ -1,6 +1,6 @@
 /**
  * Cadence against pace, the one home for these numbers: the cadence-trends
- * app's zone and scatter views and the server's view-cadence-trends text
+ * app's By pace view and the server's view-cadence-trends text
  * both read them here, so the chart and the text can never disagree.
  */
 
@@ -107,7 +107,7 @@ export function linearRegression(
 }
 
 /**
- * The cadence-against-pace line the scatter view draws: every run with a
+ * The cadence-against-pace line the By pace view draws: every run with a
  * pace and a cadence, x the pace (min/km), y the cadence (spm). A negative
  * slope means cadence rises as the pace gets faster. Null with fewer than 2
  * such runs, or when they all share one pace.

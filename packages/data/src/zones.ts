@@ -89,6 +89,12 @@ export function intensitySplit(secondsByZone: number[]): IntensitySplit {
   return { easyPct: pct(easy), moderatePct: pct(moderate), hardPct: pct(hard) };
 }
 
+/** The part of the split that a zone (1 is the first) belongs to. */
+export function zoneIntensity(zone: number): "easy" | "moderate" | "hard" {
+  if (zone <= 2) return "easy";
+  return zone === 3 ? "moderate" : "hard";
+}
+
 /** The seconds behind {@link intensitySplit}, by the same rule. */
 export function intensitySeconds(secondsByZone: number[]): {
   easy: number;
@@ -99,8 +105,9 @@ export function intensitySeconds(secondsByZone: number[]): {
   let moderate = 0;
   let hard = 0;
   secondsByZone.forEach((seconds, i) => {
-    if (i < 2) easy += seconds;
-    else if (i === 2) moderate += seconds;
+    const part = zoneIntensity(i + 1);
+    if (part === "easy") easy += seconds;
+    else if (part === "moderate") moderate += seconds;
     else hard += seconds;
   });
   return { easy, moderate, hard };

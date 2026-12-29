@@ -9,7 +9,6 @@ import {
   isPastWindow,
   lookbackLabel,
   windowLabel,
-  windowShortLabel,
 } from "./formatting";
 
 describe("formatTime", () => {
@@ -125,16 +124,6 @@ describe("windowLabel", () => {
     [30, "30 days"],
   ])("reads %i days as %s", (days, label) => {
     expect(windowLabel(days)).toBe(label);
-  });
-});
-
-describe("windowShortLabel", () => {
-  it.each([
-    [7, "1w"],
-    [42, "6w"],
-    [30, "30d"],
-  ])("reads %i days as %s", (days, label) => {
-    expect(windowShortLabel(days)).toBe(label);
   });
 });
 

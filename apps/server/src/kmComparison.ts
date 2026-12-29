@@ -9,6 +9,7 @@
  * km here is the same km, pace and grade-adjusted pace get-split-analysis
  * reports, and the efficiency factor is `speedEfficiencyFactor`'s.
  */
+import { type CardTakeaway } from "@intervals-mcp/data";
 import { speedEfficiencyFactor } from "./aerobicAnalysis";
 import { formatSigned, round, roundOrNull } from "./formatters";
 import { type Split } from "./splitAnalysis";
@@ -208,6 +209,27 @@ export function compareKmSplits(
     hr_gap_first_km_bpm: Math.round(hrFirst),
     hr_gap_last_km_bpm: Math.round(hrLast),
     interpretation,
+  };
+}
+
+/**
+ * The verdict in one line for a card, which puts the interpretation and its
+ * numbers behind it. Undefined with no verdict.
+ */
+export function kmTakeaway(
+  km: KmComparison | null | undefined,
+): CardTakeaway | undefined {
+  if (!km?.verdict) return undefined;
+  if (km.verdict === "constant offset")
+    return {
+      level: "info",
+      text: "The gap was there from the start, which points to conditions or recovery, not to fatigue.",
+    };
+  const run =
+    km.efficiency_gap_last_km_pct! < km.efficiency_gap_first_km_pct! ? 2 : 1;
+  return {
+    level: "info",
+    text: `Run ${run} lost efficiency as it went on, which points to fatigue or heat building up.`,
   };
 }
 

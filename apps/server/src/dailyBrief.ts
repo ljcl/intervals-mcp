@@ -4,14 +4,10 @@
  * fetches. Nothing is derived here that another tool also gives; a change to
  * a number belongs in its own home.
  */
-import {
-  intensitySeconds,
-  intensitySplit,
-  USUAL_STATUS_TEXT,
-} from "@intervals-mcp/data";
+import { intensitySeconds, intensitySplit } from "@intervals-mcp/data";
 import { type z } from "zod";
-import { ctlDelta, tsbDelta } from "./fitnessTrend";
-import { STRAVA_STUB_NOTE } from "./formatters";
+import { ctlDelta, formState, tsbDelta } from "./fitnessTrend";
+import { listed, STRAVA_STUB_NOTE, upperFirst } from "./formatters";
 import { type IntervalsActivity, type IntervalsEvent } from "./intervalsClient";
 import { type RunConditions } from "./loadRunConditions";
 import {
@@ -33,6 +29,7 @@ import {
   aggregateWeeks,
   baselineWeeks,
   isLoadMissing,
+  isRecentWeek,
   missingLoadWarnings,
   runZoneSeconds,
   selectRunWeeks,
@@ -40,7 +37,7 @@ import {
 } from "./trainingLoad";
 import { addDays } from "./utils/localDate";
 import { isPaceActivity } from "./utils/running";
-import { type WellnessBaseline } from "./wellnessBaseline";
+import { usualAveragesText, type WellnessBaseline } from "./wellnessBaseline";
 
 export type DailyBrief = z.infer<typeof DailyBriefOutputSchema>;
 type Measure = NonNullable<DailyBrief["recovery"]>["hrv_rmssd_ms"];
@@ -52,13 +49,6 @@ const NEXT_PLANNED_DAYS = 2;
 /** Fatigue (ATL) is a 7-day average: a load missing in it still moves form. */
 const FATIGUE_DAYS = 7;
 const COMMENT_CHARS = 200;
-/** Which side of zero TSB is on, in words that do not say "ready". */
-const formState = (tsb: number) =>
-  tsb === 0
-    ? "fitness and fatigue level"
-    : tsb < 0
-      ? "fatigue above fitness"
-      : "fitness above fatigue";
 /** An injury score from here on is a niggle or worse; 1 is "None". */
 const INJURY_LOGGED_FROM = 2;
 
@@ -317,8 +307,8 @@ export function activitiesPart(
         hard_zone_pct: zones && intensitySplit(zones).hardPct,
       };
     }),
-    volume_spikes: spikes.filter(
-      (w) => w.week_starting >= addDays(lookback.lastWeekStart, -7),
+    volume_spikes: spikes.filter((w) =>
+      isRecentWeek(w.week_starting, lookback),
     ),
     warnings,
   };
@@ -384,10 +374,6 @@ function spokenDay(date: string): string {
 }
 
 const spokenNumber = (n: number) => (n < 0 ? `minus ${-n}` : `${n}`);
-const listed = (items: string[]) =>
-  items.length < 2
-    ? items.join("")
-    : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
 function planClause({ sessions_today: sessions }: DailyBrief): string {
   if (sessions === null) return "today's plan could not be read";
@@ -409,19 +395,11 @@ function planClause({ sessions_today: sessions }: DailyBrief): string {
 function recoveryClause({ recovery }: DailyBrief): string {
   if (recovery === null) return "recovery could not be read";
   const hrv = [recovery.hrv_rmssd_ms, recovery.hrv_sdnn_ms];
-  const measures: [string, string | null | undefined][] = [
-    ["HRV", hrv.find((m) => m?.status)?.status],
-    ["resting heart rate", recovery.resting_hr?.status],
-    ["sleep", recovery.sleep_hours?.status],
-  ];
-  const usual = Object.entries(USUAL_STATUS_TEXT).flatMap(([status, words]) => {
-    const names = measures.flatMap(([name, s]) => (s === status ? [name] : []));
-    return names.length > 0 ? [`${listed(names)} averaged ${words}`] : [];
+  const averages = usualAveragesText({
+    hrv: hrv.find((m) => m?.status)?.status,
+    restingHr: recovery.resting_hr?.status,
+    sleep: recovery.sleep_hours?.status,
   });
-  const averages =
-    usual.length > 0
-      ? `over the last 7 days ${listed(usual)}`
-      : `there are too few days to compare HRV, resting heart rate or sleep with your usual range`;
   return recovery.synced_today
     ? averages
     : `last night's HRV, resting heart rate and sleep hours have not synced yet, and ${averages}`;
@@ -477,6 +455,5 @@ export function briefHeadline(brief: DailyBrief): string {
       : null,
     time ? bestTimeClause(time) : null,
   ].filter((clause) => clause !== null);
-  const sentence = `${clauses.join("; ")}.`;
-  return `${sentence[0]!.toUpperCase()}${sentence.slice(1)}`;
+  return `${upperFirst(clauses.join("; "))}.`;
 }

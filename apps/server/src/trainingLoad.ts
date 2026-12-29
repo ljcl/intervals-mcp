@@ -5,7 +5,12 @@
  * once, so the chart's per-week flags can never drift from the text tool's
  * prose warnings.
  */
-import { type IntensitySplit, intensitySplit } from "@intervals-mcp/data";
+import {
+  type CardTakeaway,
+  formatShortDate,
+  type IntensitySplit,
+  intensitySplit,
+} from "@intervals-mcp/data";
 import {
   compareTemperatures,
   type TemperatureAverage,
@@ -14,8 +19,9 @@ import {
   temperatureReading,
 } from "./activityWeather";
 import { speedEfficiencyFactor } from "./aerobicAnalysis";
+import { type CardNote, type CardText, cardNotes } from "./cardText";
 import { RUN_TYPES } from "./fitnessTrend";
-import { activityDisplayName } from "./formatters";
+import { activityDisplayName, plural, round } from "./formatters";
 import { isRepSession } from "./repSession";
 import { addDays, daysBetween, startOfWeekMonday } from "./utils/localDate";
 
@@ -126,8 +132,20 @@ export interface WeekWarning {
   reason: string;
 }
 
+/** A week over the spike limit, and what it is compared with. */
+interface VolumeSpike {
+  weekStarting: string;
+  distanceKm: number;
+  inProgress: boolean;
+  /** Times the average, to 0.01. */
+  ratio: number;
+  averageKm: number;
+  /** Complete weeks the average is over. */
+  averageWeeks: number;
+}
+
 /**
- * Volume-spike warnings per week (#60): a week whose distance is over 1.5
+ * The volume spikes, oldest first (#60): a week whose distance is over 1.5
  * times the average of the 4 complete weeks before it (the acute:chronic
  * ratio). The average needs at least 3 weeks, and one of 0 km gives no
  * ratio. It is the one rule: a rise on the previous week alone flagged a
@@ -136,12 +154,10 @@ export interface WeekWarning {
  * layoff after a normal week does not make that week look high. A week in
  * progress is never part of an average, because its volume is only the
  * days so far. It is flagged only when that partial volume is already a
- * spike, which the rest of the week cannot undo. The text tool prefixes each
- * reason with "Week of <date>: "; the app feed attaches them to the week's
- * row.
+ * spike, which the rest of the week cannot undo.
  */
-export function computeWeekWarnings(weeks: WeeklyVolume[]): WeekWarning[] {
-  const warnings: WeekWarning[] = [];
+function volumeSpikes(weeks: WeeklyVolume[]): VolumeSpike[] {
+  const spikes: VolumeSpike[] = [];
 
   weeks.forEach((week, i) => {
     const previous = weeks
@@ -156,16 +172,35 @@ export function computeWeekWarnings(weeks: WeeklyVolume[]): WeekWarning[] {
     const ratio = Math.round((week.distance_km / chronic) * 100) / 100;
     if (ratio <= SPIKE_RATIO) return;
 
-    const average = `${Math.round(chronic * 10) / 10} km average of the previous ${previous.length} weeks`;
-    warnings.push({
-      week_starting: week.week_starting,
-      reason: week.in_progress
-        ? `Volume spike so far: ${week.distance_km} km is already ${ratio} times the ${average}`
-        : `Volume spike: ${week.distance_km} km is ${ratio} times the ${average}`,
+    spikes.push({
+      weekStarting: week.week_starting,
+      distanceKm: week.distance_km,
+      inProgress: week.in_progress ?? false,
+      ratio,
+      averageKm: Math.round(chronic * 10) / 10,
+      averageWeeks: previous.length,
     });
   });
 
-  return warnings;
+  return spikes;
+}
+
+/**
+ * {@link volumeSpikes} as warnings. The text tool prefixes each reason with
+ * "Week of <date>: "; the app feed attaches them to the week's row.
+ */
+export function computeWeekWarnings(weeks: WeeklyVolume[]): WeekWarning[] {
+  return volumeSpikes(weeks).map(spikeWarning);
+}
+
+function spikeWarning(spike: VolumeSpike): WeekWarning {
+  const average = `${spike.averageKm} km average of the previous ${spike.averageWeeks} weeks`;
+  return {
+    week_starting: spike.weekStarting,
+    reason: spike.inProgress
+      ? `Volume spike so far: ${spike.distanceKm} km is already ${spike.ratio} times the ${average}`
+      : `Volume spike: ${spike.distanceKm} km is ${spike.ratio} times the ${average}`,
+  };
 }
 
 /**
@@ -348,23 +383,77 @@ export function missingLoadWarnings(
     warnings.push(sentences.join(" "));
   }
 
+  const others = withoutLoadByType(activities);
+  if (others) {
+    const { count, byType } = others;
+    warnings.push(
+      `${count === 1 ? "1 activity of another type has" : `${count} activities of other types have`} no training load and no heart rate, pace or power load, and ${count === 1 ? "counts" : "count"} as 0: ${byType}.`,
+    );
+  }
+  return warnings;
+}
+
+/** The activities that nothing gives a load, counted by type; null for none. */
+function withoutLoadByType(
+  activities: TrainingLoadActivity[],
+): { count: number; byType: string } | null {
   const others = new Map<string, number>();
   for (const a of activities) {
     if (!hasNoLoad(a) || isLoadMissing(a)) continue;
     const type = a.type ?? "Unknown";
     others.set(type, (others.get(type) ?? 0) + 1);
   }
-  if (others.size > 0) {
-    const count = [...others.values()].reduce((sum, n) => sum + n, 0);
-    const byType = [...others]
+  if (others.size === 0) return null;
+  return {
+    count: [...others.values()].reduce((sum, n) => sum + n, 0),
+    byType: [...others]
       .sort(([a, n], [b, m]) => m - n || a.localeCompare(b))
       .map(([type, n]) => `${type} ${n}`)
-      .join(", ");
-    warnings.push(
-      `${count === 1 ? "1 activity of another type has" : `${count} activities of other types have`} no training load and no heart rate, pace or power load, and ${count === 1 ? "counts" : "count"} as 0: ${byType}.`,
-    );
+      .join(", "),
+  };
+}
+
+/** Activities that a card names; the rest are counted. */
+const CARD_NAMED_MISSING = 2;
+
+/**
+ * {@link missingLoadWarnings} for a card: a load that should be there is a
+ * notice, and an activity that no load is expected for a standing note.
+ */
+export function missingLoadCardNotes(
+  activities: TrainingLoadActivity[],
+  { windowStart }: { windowStart: string },
+): CardNote[] {
+  const notes: CardNote[] = [];
+  const missing = activities
+    .filter(isLoadMissing)
+    .sort((a, b) => b.start_date_local.localeCompare(a.start_date_local));
+  if (missing.length > 0) {
+    const named = missing
+      .slice(0, CARD_NAMED_MISSING)
+      .map(
+        (a) =>
+          `${a.name ? `"${a.name}"` : (a.type ?? "one")} on ${formatShortDate(a.start_date_local)}`,
+      );
+    const more = missing.length - named.length;
+    const list =
+      more > 0 ? `${named.join(", ")} and ${more} more` : named.join(" and ");
+    const tooLow = missing.some((a) => activityDay(a) >= windowStart)
+      ? "Load totals, fatigue and fitness"
+      : "Fatigue and fitness";
+    notes.push({
+      text: null,
+      card: `${missing.length === 1 ? "1 activity has no training load and counts" : `${missing.length} activities have no training load and count`} as 0: ${list}. ${tooLow} are too low.`,
+    });
   }
-  return warnings;
+  const others = withoutLoadByType(activities);
+  if (others)
+    notes.push({
+      text: null,
+      card: `Activities with no heart rate, pace or power load count as 0: ${others.byType}.`,
+      standing: true,
+    });
+  return notes;
 }
 
 export interface TrainingLoadWeek {
@@ -414,7 +503,7 @@ export interface TrainingLoadRun {
   km: number;
 }
 
-export interface TrainingLoadAppData {
+export interface TrainingLoadAppData extends CardText {
   /** Calendar days read: whole weeks plus the partial last week, if any. */
   days: number;
   /** First day read (a Monday) and the last (today, or newest). */
@@ -447,6 +536,11 @@ export interface TrainingLoadAppData {
   source: "intervals.icu" | "computed" | null;
   /** Warnings for activities with no training load, as the text tool words them. */
   missingLoad: string[];
+  /** Per week over the complete weeks; null before the first one. */
+  weeklyAverage: Pick<
+    WeeklyAverages,
+    "weeks" | "distanceKm" | "runs" | "load"
+  > | null;
 }
 
 /** One week's raw (unrounded) totals, keyed by Monday-start date. */
@@ -773,7 +867,8 @@ export interface RunWeeks {
   span: WeekBucket[];
   /** `span` without the partial week. Averages and the trend read these. */
   complete: WeekBucket[];
-  /** Volume-spike warnings over `span`. */
+  /** The volume spikes of `span`, oldest first, and their warnings. */
+  spikes: VolumeSpike[];
   warnings: WeekWarning[];
 }
 
@@ -827,19 +922,22 @@ export function selectRunWeeks(
   const inProgress = (b: WeekBucket) =>
     weekIsPartial(b.weekStarting, partialWeekStart);
 
+  const spikes = spanSpikes(span, before, inProgress);
+
   return {
     span,
     complete: span.filter((b) => !inProgress(b)),
-    warnings: spikeWarnings(span, before, inProgress),
+    spikes,
+    warnings: spikes.map(spikeWarning),
   };
 }
 
-/** {@link computeWeekWarnings} over `span`, with `before` as the first weeks' baseline. */
-function spikeWarnings(
+/** {@link volumeSpikes} of `span`, with `before` as the first weeks' baseline. */
+function spanSpikes(
   span: WeekBucket[],
   before: WeekBucket[],
   inProgress: (b: WeekBucket) => boolean,
-): WeekWarning[] {
+): VolumeSpike[] {
   const spanStart = span[0]?.weekStarting;
   if (spanStart === undefined) return [];
 
@@ -857,14 +955,57 @@ function spikeWarnings(
     }
   }
 
-  return computeWeekWarnings(
+  return volumeSpikes(
     [...baseline, ...gap, ...span].map((b) => ({
       week_starting: b.weekStarting,
       distance_km: weekDistanceKm(b),
       in_progress: inProgress(b),
     })),
-  ).filter((w) => w.week_starting >= spanStart);
+  ).filter((spike) => spike.weekStarting >= spanStart);
 }
+
+/**
+ * True for the window's last week and the one before it: a spike there is
+ * about the athlete's training now, an earlier one is history.
+ */
+export function isRecentWeek(
+  weekStarting: string,
+  lookback: Pick<TrainingLoadWindow, "lastWeekStart">,
+): boolean {
+  return weekStarting >= addDays(lookback.lastWeekStart, -7);
+}
+
+/** Run volume and load per week. */
+export interface WeeklyAverages {
+  /** Weeks averaged. */
+  weeks: number;
+  /** To 0.01 km. */
+  distanceKm: number;
+  /** To 0.1. */
+  runs: number;
+  /** To 0.01 h. */
+  timeHours: number;
+  /** Load of every type the weeks count. */
+  load: number;
+}
+
+/**
+ * The averages of `weeks` ({@link selectRunWeeks}), from each week's figures
+ * as they are shown. Zeros with no week.
+ */
+export function weeklyAverages(weeks: WeekBucket[]): WeeklyAverages {
+  const perWeek = (pick: (b: WeekBucket) => number, dp: number) =>
+    round(weeks.reduce((sum, b) => sum + pick(b), 0) / (weeks.length || 1), dp);
+  return {
+    weeks: weeks.length,
+    distanceKm: perWeek(weekDistanceKm, 2),
+    runs: perWeek((b) => b.runs, 1),
+    timeHours: perWeek((b) => round(b.timeS / 3600, 2), 2),
+    load: perWeek((b) => Math.round(b.load), 0),
+  };
+}
+
+const NO_RECENT_VOLUME = "no running volume in the last 4 complete weeks";
 
 export interface VolumeTrend {
   /** The verdict ("stable", "increasing", ...) or why there is none. */
@@ -890,11 +1031,7 @@ export function volumeTrend(complete: WeekBucket[]): VolumeTrend {
   const recent = km[2]! + km[3]!;
   if (previous <= 0) {
     // A layoff of 4 weeks or more is an answer, not missing data.
-    return none(
-      recent <= 0
-        ? "no running volume in the last 4 complete weeks"
-        : "insufficient data",
-    );
+    return none(recent <= 0 ? NO_RECENT_VOLUME : "insufficient data");
   }
 
   return {
@@ -909,6 +1046,65 @@ function trendLabel(changePct: number): string {
   if (changePct < -15) return "decreasing significantly";
   if (changePct < -5) return "decreasing";
   return "stable";
+}
+
+/**
+ * The training card's sentence: a spike in the last week or the one before,
+ * else the volume trend with the newest earlier spike or the weekly average.
+ * Null with no complete week to speak of.
+ */
+function trainingTakeaway(
+  { complete, spikes }: RunWeeks,
+  lookback: TrainingLoadWindow,
+): CardTakeaway | null {
+  const spike = spikes.at(-1);
+  if (spike && isRecentWeek(spike.weekStarting, lookback))
+    return {
+      text: `Volume spike in the week of ${formatShortDate(spike.weekStarting)}: ${spike.distanceKm} km${spike.inProgress ? " so far" : ""} is ${spike.ratio} times the ${spike.averageKm} km average of the ${spike.averageWeeks} weeks before.`,
+      level: "care",
+    };
+  const last = complete.at(-1);
+  if (!last) return null;
+
+  const info = (text: string): CardTakeaway => ({ text, level: "info" });
+  const past = !lookback.endsToday;
+  const lastDay = formatShortDate(addDays(last.weekStarting, 6));
+  const four = past ? `the 4 weeks to ${lastDay}` : "the last 4 complete weeks";
+  const { label, weeks } = volumeTrend(complete);
+  if (label === NO_RECENT_VOLUME) return info(`No runs in ${four}.`);
+
+  const trend =
+    weeks.length > 0
+      ? `Volume ${past ? "was" : "is"} ${label} over ${four}.`
+      : null;
+  if (spike) {
+    const earlier = `${trend ? "The last volume spike" : "Volume spike"} was in the week of ${formatShortDate(spike.weekStarting)}.`;
+    return info(trend ? `${trend} ${earlier}` : earlier);
+  }
+  const average = weeklyAverages(complete);
+  const volume = `${round(average.distanceKm, 1)} km and ${plural(average.runs, "run")} a week`;
+  const over = trend
+    ? `over ${plural(average.weeks, "week")}`
+    : `over ${plural(average.weeks, "complete week")}${past ? ` to ${lastDay}` : ""}`;
+  return info(`${trend ? `${trend} ` : ""}Average: ${volume} ${over}.`);
+}
+
+/** What is true of the training card's numbers on every call of its scope. */
+function trainingAbout(runOnly: boolean): CardNote[] {
+  const standing = (card: string): CardNote => ({
+    text: null,
+    card,
+    standing: true,
+  });
+  return [
+    standing(
+      `Distance, runs and volume spikes count runs only. Load counts ${runOnly ? "the same runs" : "every sport"}.`,
+    ),
+    standing(
+      `A volume spike is a week over ${SPIKE_RATIO} times the average distance of the ${CHRONIC_WEEKS} weeks before it.`,
+    ),
+    standing("Averages and the trend use complete weeks only."),
+  ];
 }
 
 export interface BuildTrainingLoadDataOptions {
@@ -932,6 +1128,8 @@ export interface BuildTrainingLoadDataOptions {
   source?: "intervals.icu" | "computed";
   /** `missingLoadWarnings` over everything the numbers were built from. */
   missingLoad?: string[];
+  /** The same for the card, from {@link missingLoadCardNotes}. */
+  missingLoadNotes?: CardNote[];
 }
 
 /**
@@ -955,15 +1153,19 @@ export function buildTrainingLoadData(
   const runOnly = options.runOnly ?? true;
 
   const buckets = aggregateWeeks(runs, loadActivities, lookback.lastWeekStart);
-  const { warnings } = selectRunWeeks(
+  const runWeeks = selectRunWeeks(
     buckets,
     lookback.partialWeekStart,
     baselineWeeks(options.baselineRuns ?? [], lookback),
   );
+  const takeaway = trainingTakeaway(runWeeks, lookback);
+  const { timeHours: _timeHours, ...weeklyAverage } = weeklyAverages(
+    runWeeks.complete,
+  );
   const inProgress = (b: WeekBucket) =>
     weekIsPartial(b.weekStarting, lookback.partialWeekStart);
 
-  const warningsByWeek = Map.groupBy(warnings, (w) => w.week_starting);
+  const warningsByWeek = Map.groupBy(runWeeks.warnings, (w) => w.week_starting);
   const weekOf = (a: TrainingLoadActivity) => getWeekStart(a.start_date_local);
   const runsByWeek = Map.groupBy(runs, weekOf);
   const missingByWeek = Map.groupBy(
@@ -1040,6 +1242,12 @@ export function buildTrainingLoadData(
     current: options.current ?? null,
     source: options.source ?? null,
     missingLoad: options.missingLoad ?? [],
+    ...(takeaway && { takeaway }),
+    ...cardNotes([
+      ...(options.missingLoadNotes ?? []),
+      ...trainingAbout(runOnly),
+    ]),
+    weeklyAverage: weeklyAverage.weeks > 0 ? weeklyAverage : null,
     totals: {
       load: Math.round(weeks.reduce((sum, w) => sum + w.load, 0)),
       runs: weeks.reduce((sum, w) => sum + w.runs, 0),

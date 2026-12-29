@@ -1,4 +1,5 @@
 export {
+  activityTypeName,
   type CadenceLabel,
   cadenceLabel,
   isRunning,
@@ -18,6 +19,7 @@ export {
 } from "./cadence";
 export { fitnessSourceLabel, formatSignedTsb } from "./fitness";
 export {
+  type CardTakeaway,
   formatDistance,
   formatDurationShort,
   formatKm,
@@ -29,7 +31,6 @@ export {
   MIN_MOVING_SPEED_MPS,
   type ShortDateYear,
   windowLabel,
-  windowShortLabel,
 } from "./formatting";
 export {
   HEAT_COLORS,
@@ -83,4 +84,5 @@ export {
   paceZoneRangeText,
   type ZoneBucket,
   type ZoneSet,
+  zoneIntensity,
 } from "./zones";

@@ -23,6 +23,7 @@
  * stream via `mapAnchors.ts`.
  */
 
+import { type ActivitySummary, activitySummary } from "./activitySummary";
 import { activityDisplayName, round } from "./formatters";
 import {
   type IntervalsActivity,
@@ -150,7 +151,10 @@ export interface RouteMapData {
   name: string;
   activityType: string | null;
   distance: number;
-  elevationGain: number;
+  /** Climb in metres; null when nothing measured it. */
+  elevationGain: number | null;
+  /** When a recorded activity was run and how fast; absent for a part of one. */
+  summary?: Pick<ActivitySummary, "date" | "movingTimeS" | "averageSpeedMps">;
   coordinates: Array<[number, number]>;
   start: [number, number] | null;
   end: [number, number] | null;
@@ -205,13 +209,16 @@ function buildGeometry(
   streams: IntervalsStreams | null,
   intervals: readonly IntervalsInterval[],
 ): RouteMapData {
+  const { date, movingTimeS, averageSpeedMps, elevationGainM } =
+    activitySummary(activity);
   const base = {
     source: "activity" as const,
     id: activity.id,
     name: activityDisplayName(activity),
     activityType: activity.type ?? null,
     distance: activity.distance ?? 0,
-    elevationGain: activity.total_elevation_gain ?? 0,
+    elevationGain: elevationGainM,
+    summary: { date, movingTimeS, averageSpeedMps },
   };
 
   const latlng = streams?.latlng;
@@ -369,7 +376,7 @@ export function buildTrackMapData(
   id: string,
   name: string,
   track: RouteTrack,
-  climb_m: number,
+  climb_m: number | null,
   waypoints: WaypointInput[],
 ): RouteMapData {
   const coordinates = lastValuePerBucket(
