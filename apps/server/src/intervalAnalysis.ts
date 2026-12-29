@@ -863,7 +863,8 @@ export function computeHrSignal(
   }
   if (total <= 0) return null;
 
-  const share = high / total;
+  // Rounded once: the wording, the reported share and the verdict that reads it agree.
+  const share = round(high / total, 3);
   const assessment =
     resolved.source === "activity_peak"
       ? "no athlete max HR recorded: time near this run's own peak cannot tell an easy run from a hard one"
@@ -877,7 +878,7 @@ export function computeHrSignal(
   return {
     maxHr,
     maxHrSource: resolved.source,
-    highIntensityShare: round(share, 3),
+    highIntensityShare: share,
     assessment,
   };
 }
