@@ -42,7 +42,6 @@ describe("readFitWeather", () => {
     expect(readFitWeather(buildFitFile(healthFitSession(8700)))).toEqual({
       humidityPct: 87,
       temperatureC: 18,
-      source: "session developer field",
     });
   });
 
@@ -69,7 +68,6 @@ describe("readFitWeather", () => {
     expect(readFitWeather(file)).toEqual({
       humidityPct: 65,
       temperatureC: 21,
-      source: "weather_conditions",
     });
   });
 

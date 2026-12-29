@@ -53,7 +53,6 @@ describe("buildActivityWeather", () => {
         {
           temperatureC: 19,
           humidityPct: 84,
-          source: "session developer field",
         },
       ),
     ).toBeNull();
@@ -62,7 +61,6 @@ describe("buildActivityWeather", () => {
   const fit = {
     humidityPct: 87,
     temperatureC: 18,
-    source: "session developer field" as const,
   };
 
   it("takes the temperature and dew point from the file's humidity pair", () => {
