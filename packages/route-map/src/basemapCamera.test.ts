@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { createBasemapCamera } from "./basemapCamera";
 
+/** What a map event says of the person who caused it. */
+type Moved = { originalEvent?: unknown };
+
 function fakeMap(zoom = 12) {
-  const handlers: Record<string, Array<() => void>> = {};
+  const handlers: Record<string, Array<(event?: Moved) => void>> = {};
   const map = {
     zoom,
     bounds: [
@@ -12,11 +15,11 @@ function fakeMap(zoom = 12) {
     fitBounds: vi.fn(),
     getZoom: () => map.zoom,
     getBounds: () => ({ toArray: () => map.bounds }),
-    on: (type: string, fn: () => void) => {
+    on: (type: string, fn: (event?: Moved) => void) => {
       handlers[type] = [...(handlers[type] ?? []), fn];
     },
-    fire: (type: string) => {
-      for (const fn of handlers[type] ?? []) fn();
+    fire: (type: string, event?: Moved) => {
+      for (const fn of handlers[type] ?? []) fn(event);
     },
   };
   return map;
@@ -148,5 +151,53 @@ describe("createBasemapCamera", () => {
     createBasemapCamera(map, ({ zoomFactor }) => seen.push(zoomFactor));
     map.fire("moveend");
     expect(seen).toEqual([]);
+  });
+
+  describe("when the box changes its size", () => {
+    const OPENING: [[number, number], [number, number]] = [
+      [1, 2],
+      [3, 4],
+    ];
+
+    it("fits what it showed again, at once, and measures 1x anew", () => {
+      const map = fakeMap();
+      const onCamera = vi.fn();
+      createBasemapCamera(map, onCamera, OPENING);
+      map.fire("load");
+      map.zoom = 14;
+      map.fire("resize");
+      expect(map.fitBounds).toHaveBeenCalledExactlyOnceWith(OPENING, {
+        padding: 36,
+        maxZoom: 17,
+        duration: 0,
+      });
+      map.fire("moveend");
+      expect(onCamera).toHaveBeenLastCalledWith({
+        zoomFactor: 1,
+        bounds: map.bounds,
+      });
+    });
+
+    it("leaves the camera where the user put it", () => {
+      const map = fakeMap();
+      createBasemapCamera(map, () => {}, OPENING);
+      map.fire("load");
+      map.fire("movestart", { originalEvent: {} });
+      map.fire("resize");
+      expect(map.fitBounds).not.toHaveBeenCalled();
+    });
+
+    it("keeps a stretch it was asked to show", () => {
+      const map = fakeMap();
+      const camera = createBasemapCamera(map, () => {}, OPENING);
+      map.fire("load");
+      const bounds: typeof OPENING = [
+        [5, 6],
+        [7, 8],
+      ];
+      camera.frame({ bounds, nonce: 1 });
+      map.fire("resize");
+      expect(map.fitBounds.mock.lastCall?.[0]).toEqual(bounds);
+    });
   });
 });

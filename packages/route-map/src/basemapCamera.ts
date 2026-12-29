@@ -10,11 +10,14 @@
 export interface CameraMap {
   fitBounds(
     bounds: [[number, number], [number, number]],
-    options: { padding: number; maxZoom: number },
+    options: { padding: number; maxZoom: number; duration?: number },
   ): void;
   getZoom(): number;
   getBounds(): { toArray(): [[number, number], [number, number]] };
-  on(type: "load" | "moveend", listener: () => void): void;
+  on(
+    type: "load" | "moveend" | "movestart" | "resize",
+    listener: (event?: { originalEvent?: unknown }) => void,
+  ): void;
 }
 
 /** What the camera shows after a move. */
@@ -40,22 +43,28 @@ const MAX_FRAME_ZOOM = 17;
 /**
  * Wire a camera onto `map`. A frame sent before the style loads is held and
  * applied once on `load`; afterwards each frame is fitted at once, each nonce
- * only once. `onCamera` hears every `moveend` (a pan, a zoom, a resize) with
+ * only once. What was fitted stays fitted when the box changes size (the card
+ * goes fullscreen), until the user moves the map. `onCamera` hears every `moveend` (a pan, a zoom, a resize) with
  * the bounds in view and the zoom relative to the whole-route fit the map
  * loads with (MapLibre zoom is log2 scale).
  */
 export function createBasemapCamera(
   map: CameraMap,
   onCamera: (camera: CameraReport) => void,
+  /** What the map opens on. */
+  opening: CameraFrame["bounds"] | null = null,
 ): { frame(next: CameraFrame): void } {
   let loaded = false;
   let fitZoom: number | null = null;
   let pending: CameraFrame | null = null;
   let applied: number | null = null;
+  /** What the camera was last fitted to; null once the user moved it. */
+  let fitted: CameraFrame["bounds"] | null = opening;
 
   const apply = (frame: CameraFrame) => {
     if (frame.nonce === applied) return;
     applied = frame.nonce;
+    fitted = frame.bounds;
     map.fitBounds(frame.bounds, {
       padding: BASEMAP_PADDING,
       maxZoom: MAX_FRAME_ZOOM,
@@ -69,6 +78,21 @@ export function createBasemapCamera(
     fitZoom = map.getZoom();
     if (pending) apply(pending);
     pending = null;
+  });
+  map.on("movestart", (event) => {
+    if (event?.originalEvent) fitted = null;
+  });
+  map.on("resize", () => {
+    if (!fitted) return;
+    // The new box has a new 1x. No report until it is known: the resize
+    // itself ends with one.
+    if (String(fitted) === String(opening)) fitZoom = null;
+    map.fitBounds(fitted, {
+      padding: BASEMAP_PADDING,
+      maxZoom: MAX_FRAME_ZOOM,
+      duration: 0,
+    });
+    if (loaded) fitZoom ??= map.getZoom();
   });
   map.on("moveend", () => {
     if (fitZoom === null) return;

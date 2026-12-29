@@ -1,15 +1,17 @@
 import {
+  fitnessSourceLabel,
   formatShortDate,
   formatSignedTsb,
   isPastWindow,
   lookbackLabel,
 } from "@intervals-mcp/data";
-import { type SummaryStat } from "@intervals-mcp/ui";
+import { type Stat } from "@intervals-mcp/ui";
 import {
   type FitnessTrendBaseArgs,
   type FitnessTrendData,
   type FitnessTrendToolArgs,
   type LoadSource,
+  type TaperPlan,
   type TrendBand,
   type TrendDay,
 } from "./types";
@@ -48,22 +50,52 @@ export function buildBaseArgs(
 export { isPastWindow };
 
 /**
- * One chart row per date. Recorded days carry `ctl`/`atl`/`tsb`; projected
+ * One chart row per date. Recorded days carry `ctl`/`atl`/`form`; projected
  * days carry the `plan*` keys instead, so Recharts draws the continuation as
  * its own dashed series. The handover day carries **both**, otherwise the
- * dashed line starts one day adrift of the solid one it continues.
+ * dashed line starts one day adrift of the solid one it continues. A day with
+ * no record has a row of nulls: the axis stays a calendar and the line breaks.
  */
 export interface ChartRow {
   date: string;
-  label: string;
   load: number | null;
   ctl: number | null;
   atl: number | null;
-  tsb: number | null;
+  /** In the athlete's own unit: see {@link formOf}. */
+  form: number | null;
   planCtl: number | null;
   planAtl: number | null;
-  planTsb: number | null;
+  planForm: number | null;
   planLoad: number | null;
+}
+
+/** A day's form in the unit that the athlete's intervals.icu shows. */
+export function formOf(
+  data: Pick<FitnessTrendData, "formUnit">,
+  day: TrendDay,
+): number | null {
+  return data.formUnit === "percent" ? (day.formPercent ?? null) : day.tsb;
+}
+
+/** "-22.4", or "-47%" for an athlete who reads form as a percentage. */
+export function formatForm(
+  data: Pick<FitnessTrendData, "formUnit">,
+  form: number,
+): string {
+  return data.formUnit === "percent"
+    ? `${formatSignedTsb(Math.round(form))}%`
+    : formatSignedTsb(form);
+}
+
+/**
+ * A sentence of the text tool with its dates as a card writes them: "3 Jul".
+ * The feed's own card sentences have them already.
+ */
+export function cardText(data: FitnessTrendData, text: string): string {
+  const year = isPastWindow(data) ? "full" : "none";
+  return text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) =>
+    formatShortDate(iso, year),
+  );
 }
 
 /**
@@ -198,54 +230,106 @@ export function projectionDayLabel(
   return isRestDay(data, date) ? "Rest projection" : "Calendar plan projection";
 }
 
+/**
+ * What a day after the handover is, in a word or two: "taper plan",
+ * "calendar plan", "planned loads" or "rest". Null for a recorded day, so a
+ * prescribed number never reads as recorded.
+ */
+export function dayKind(data: FitnessTrendData, date: string): string | null {
+  const handover = handoverDate(data);
+  if (handover && date <= handover) return null;
+  return isPlanned(data)
+    ? "taper plan"
+    : projectionDayLabel(data, date)
+        .replace(/ projection$/, "")
+        .toLowerCase();
+}
+
 /** True when the forward half is a solved plan rather than rest. */
 export function isPlanned(data: FitnessTrendData): boolean {
   return Boolean(data.taper && data.taper.days.length > 0);
 }
+
+const nextDate = (iso: string) =>
+  new Date(Date.parse(iso) + 86_400_000).toISOString().slice(0, 10);
 
 export function buildChartRows(data: FitnessTrendData): ChartRow[] {
   const blank = {
     load: null,
     ctl: null,
     atl: null,
-    tsb: null,
+    form: null,
     planCtl: null,
     planAtl: null,
-    planTsb: null,
+    planForm: null,
     planLoad: null,
   };
+  const rows: ChartRow[] = [];
+  const add = (row: ChartRow) => {
+    const last = rows.at(-1);
+    if (last)
+      for (let d = nextDate(last.date); d < row.date; d = nextDate(d))
+        rows.push({ ...blank, date: d });
+    rows.push(row);
+  };
 
-  const rows: ChartRow[] = data.series.map((day) => ({
-    ...blank,
-    date: day.date,
-    label: formatShortDate(day.date),
-    load: day.load,
-    ctl: day.ctl,
-    atl: day.atl,
-    tsb: day.tsb,
-  }));
+  for (const day of data.series)
+    add({
+      ...blank,
+      date: day.date,
+      load: day.load,
+      ctl: day.ctl,
+      atl: day.atl,
+      form: formOf(data, day),
+    });
 
   const plan = planDays(data);
-  const handover = rows[rows.length - 1];
+  const handover = rows.at(-1);
   if (plan.length > 0 && handover) {
     handover.planCtl = handover.ctl;
     handover.planAtl = handover.atl;
-    handover.planTsb = handover.tsb;
+    handover.planForm = handover.form;
   }
 
-  for (const day of plan) {
-    rows.push({
+  for (const day of plan)
+    add({
       ...blank,
       date: day.date,
-      label: formatShortDate(day.date),
       planCtl: day.ctl,
       planAtl: day.atl,
-      planTsb: day.tsb,
+      planForm: formOf(data, day),
       planLoad: day.load,
     });
-  }
 
   return rows;
+}
+
+/** One day's numbers, recorded or projected, or null for a day with neither. */
+export interface DayValues {
+  recorded: boolean;
+  ctl: number;
+  atl: number;
+  form: number | null;
+  load: number | null;
+}
+
+export function dayValues(row: ChartRow): DayValues | null {
+  if (row.ctl !== null && row.atl !== null)
+    return {
+      recorded: true,
+      ctl: row.ctl,
+      atl: row.atl,
+      form: row.form,
+      load: row.load,
+    };
+  if (row.planCtl === null || row.planAtl === null) return null;
+  return {
+    recorded: false,
+    ctl: row.planCtl,
+    atl: row.planAtl,
+    form: row.planForm,
+    load: row.planLoad,
+  };
 }
 
 /**
@@ -269,34 +353,22 @@ export function handoverDate(data: FitnessTrendData): string | null {
   return data.series[data.series.length - 1]?.date ?? null;
 }
 
-/** Fill colors per band kind. Fatigue reads as a warning, freshness does not. */
+/** Fill of each kind. Freshness is a state of form, not a warning. */
 export const BAND_COLORS: Record<TrendBand["kind"], string> = {
-  "deep-fatigue": "var(--chart-heartrate)",
-  fresh: "var(--color-text-success)",
-  "steep-ramp": "var(--chart-cadence)",
+  "deep-fatigue": "var(--chart-warning)",
+  fresh: "var(--chart-form)",
+  "steep-ramp": "var(--chart-warning)",
 };
 
-/** Short human name per band kind, for legends and narration. */
+/** The name in the plot, and in the narration. */
 export const BAND_LABELS: Record<TrendBand["kind"], string> = {
   "deep-fatigue": "Deep fatigue",
   fresh: "Fresh",
   "steep-ramp": "Steep ramp",
 };
 
-/**
- * Band kinds present in the window with their counts, in the server's order
- * (fatigue, freshness, ramp) — one legend toggle each, so overlapping shades
- * can be told apart.
- */
-export function countBandKinds(
-  bands: TrendBand[],
-): { kind: TrendBand["kind"]; count: number }[] {
-  const counts = new Map<TrendBand["kind"], number>();
-  for (const band of bands) {
-    counts.set(band.kind, (counts.get(band.kind) ?? 0) + 1);
-  }
-  return [...counts].map(([kind, count]) => ({ kind, count }));
-}
+/** A ramp is about fitness. The other two are about form. */
+export const isFormBand = (band: TrendBand) => band.kind !== "steep-ramp";
 
 /**
  * True when the server reported form as already positive today: it sets
@@ -306,45 +378,79 @@ export function isPositiveToday(data: FitnessTrendData): boolean {
   return data.tsbPositiveDate !== null && data.tsbPositiveDate === data.endDate;
 }
 
-/** SummaryBar row: today's fitness, fatigue, form, and what comes next. */
-export function buildSummaryStats(data: FitnessTrendData): SummaryStat[] {
-  const current = data.current;
-  const stats: SummaryStat[] = [
-    { label: "Fitness", value: current ? `${current.ctl}` : "—" },
-    { label: "Fatigue", value: current ? `${current.atl}` : "—" },
-    { label: "Form", value: current ? formatSignedTsb(current.tsb) : "—" },
+/** Form first: it answers "am I fresh or tired". A missing number is left out. */
+export function buildStats(data: FitnessTrendData): Stat[] {
+  const { current, ctl7dDelta } = data;
+  if (!current || !hasRecordedLoad(data)) return [];
+  const last = data.series.find((day) => day.date === current.date);
+  const form = formOf(data, current) ?? (last ? formOf(data, last) : null);
+  const percent = data.formUnit === "percent";
+  return [
+    ...(form !== null
+      ? [
+          {
+            label: "Form",
+            value: formatSignedTsb(percent ? Math.round(form) : form),
+            ...(percent ? { unit: "%" } : {}),
+            lead: true,
+          },
+        ]
+      : []),
+    { label: "Fitness", value: `${current.ctl}` },
+    { label: "Fatigue", value: `${current.atl}` },
+    ...(ctl7dDelta != null
+      ? [{ label: "7-day fitness", value: formatSignedTsb(ctl7dDelta) }]
+      : []),
   ];
+}
 
-  if (data.taper) {
-    stats.push({
-      label: `Form on ${formatShortDate(data.taper.targetDate)}`,
-      value: formatSignedTsb(data.taper.achievedTsb),
-    });
-  } else if (data.tsbPositiveDate) {
-    // A date in the athlete's own part of a mixed projection says so (#618).
-    const estimated =
-      loadsAfterDate(data) && data.tsbPositiveSource === "plannedLoads";
-    const resting = hasPlannedLoads(data) && data.tsbPositiveSource === "rest";
-    stats.push({
-      label: resting
-        ? "Fresh if resting"
-        : estimated
-          ? "Fresh on (est.)"
-          : "Fresh on",
-      value: isPositiveToday(data)
-        ? "Today"
-        : formatShortDate(data.tsbPositiveDate),
-    });
-  } else if (data.restPositiveDate) {
-    stats.push({
-      label: "Fresh if resting",
-      value: formatShortDate(data.restPositiveDate),
-    });
-  } else {
-    stats.push({ label: "Activities", value: `${data.activitiesIncluded}` });
+/**
+ * Where the dashed half takes form, for the heading of the form panel: "+12
+ * on 19 Jul", or the day it is above 0 and what that takes. Null when there
+ * is nothing to say.
+ */
+export function formAhead(data: FitnessTrendData): string | null {
+  const landing = data.taper?.days.at(-1);
+  if (data.taper && landing) {
+    const form =
+      data.formUnit === "percent"
+        ? formOf(data, landing)
+        : data.taper.achievedTsb;
+    return form === null
+      ? null
+      : `${formatForm(data, form)} on ${formatShortDate(data.taper.targetDate)}`;
   }
+  const date = data.tsbPositiveDate ?? data.restPositiveDate;
+  if (!date || isPositiveToday(data)) return null;
+  const source = data.tsbPositiveDate ? data.tsbPositiveSource : "rest";
+  const kind = source ? SOURCE_LABELS[source] : projectionDayLabel(data, date);
+  const how =
+    kind === SOURCE_LABELS.rest
+      ? " if resting"
+      : kind === SOURCE_LABELS.plannedLoads
+        ? " (estimate)"
+        : "";
+  return `Above 0 on ${formatShortDate(date)}${how}`;
+}
 
-  return stats;
+/** "target form +12", and where the plan lands when it cannot reach that. */
+export function taperTarget(data: FitnessTrendData, plan: TaperPlan): string {
+  // The target is always in points: an athlete who reads form as a
+  // percentage must not take it for one.
+  const unit = data.formUnit === "percent" ? " points" : "";
+  const target = `target form ${formatSignedTsb(plan.targetTsb)}${unit}`;
+  return Math.abs(plan.achievedTsb - plan.targetTsb) >= 0.1
+    ? `${target}, lands on ${formatSignedTsb(plan.achievedTsb)}${unit}`
+    : target;
+}
+
+/** "From intervals.icu", with the last day's date when it is not today's. */
+export function sourceLine(data: FitnessTrendData): string {
+  const source = fitnessSourceLabel(data.source);
+  const date = data.current?.date;
+  return date && date !== data.endDate
+    ? `${source}, as of ${formatShortDate(date)}`
+    : source;
 }
 
 /**

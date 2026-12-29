@@ -113,7 +113,7 @@ describe("resolveSetScope", () => {
       ).toMatchObject({ text: expect.stringMatching(/^Whole body has no/) });
     });
 
-    it("accepts a scope on its own, since the tiles still change with it", () => {
+    it("accepts a scope on its own, which moves the pills", () => {
       expect(
         resolveSetScope({ scope: "runOnly" }, true, empty("runOnly")),
       ).toEqual({ kind: "ok", scope: "runOnly", visible: {} });
@@ -234,8 +234,6 @@ describe("describeSetScope", () => {
   it("says there is no chart for a scope with no runs, and no legend to report", () => {
     expect(
       describeSetScope(empty("runOnly"), { ...allShown, load: false }, true),
-    ).toBe(
-      "Showing runs only: no runs in this period, so no chart is drawn, only the totals and fitness tiles.",
-    );
+    ).toBe("Showing runs only: no runs in this period, so no chart is drawn.");
   });
 });

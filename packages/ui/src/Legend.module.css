@@ -12,8 +12,7 @@
 }
 
 .legend[data-size="touch"] {
-  gap: 0 var(--space-1-5);
-  font-size: var(--font-text-sm-size);
+  gap: 0 var(--space-3);
 }
 
 .legendButton {
@@ -35,7 +34,8 @@
   cursor: default;
 }
 
-.legend[data-size="touch"] .legendButton {
+/* A key that nobody presses needs no tap height. */
+.legend[data-size="touch"] .legendButton:not([data-static]) {
   /* off-scale: intentional touch-mode tweak */
   gap: 5px;
   min-height: var(--control-tap);

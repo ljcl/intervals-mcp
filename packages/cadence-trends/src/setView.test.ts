@@ -10,40 +10,58 @@ const runs = [
 ];
 
 describe("resolveSetView", () => {
-  it("replaces the selection and switches to overlay", () => {
+  it("replaces the selection and switches to comparison", () => {
     expect(resolveSetView({ runIds: ["i2", "i1"] }, runs, "trend")).toEqual({
       kind: "ok",
-      view: "overlay",
+      view: "compare",
       runIds: ["i2", "i1"],
       xAxis: undefined,
     });
   });
 
   it("keeps the requested view when given", () => {
-    expect(resolveSetView({ view: "scatter" }, runs, "trend")).toMatchObject({
+    expect(resolveSetView({ view: "pace" }, runs, "trend")).toMatchObject({
       kind: "ok",
-      view: "scatter",
+      view: "pace",
     });
   });
 
   it("keeps the requested view even when it is given with runs", () => {
     expect(
-      resolveSetView({ view: "trend", runIds: ["i1"] }, runs, "overlay"),
+      resolveSetView({ view: "trend", runIds: ["i1"] }, runs, "compare"),
     ).toMatchObject({ kind: "ok", view: "trend", runIds: ["i1"] });
   });
 
-  it("switches to overlay for an axis alone, since that is where the axis shows", () => {
+  it("switches to comparison for an axis alone, since that is where the axis shows", () => {
     expect(resolveSetView({ xAxis: "time" }, runs, "trend")).toMatchObject({
       kind: "ok",
-      view: "overlay",
+      view: "compare",
       xAxis: "time",
     });
   });
 
   it("keeps a requested view alongside an axis", () => {
     expect(
-      resolveSetView({ view: "scatter", xAxis: "time" }, runs, "trend"),
-    ).toMatchObject({ kind: "ok", view: "scatter", xAxis: "time" });
+      resolveSetView({ view: "pace", xAxis: "time" }, runs, "trend"),
+    ).toMatchObject({ kind: "ok", view: "pace", xAxis: "time" });
+  });
+
+  it.each([
+    ["scatter", "pace"],
+    ["zones", "pace"],
+    ["overlay", "compare"],
+  ] as const)("still takes the old name %s, for %s", (old, view) => {
+    expect(resolveSetView({ view: old }, runs, "trend")).toMatchObject({
+      kind: "ok",
+      view,
+    });
+  });
+
+  it("refuses every view of a chart with no runs", () => {
+    expect(resolveSetView({ view: "pace" }, [], "trend")).toEqual({
+      kind: "error",
+      text: "The chart has no runs with cadence in its window, so it has no view to show. Nothing was changed.",
+    });
   });
 
   it("clears the selection for an empty list without leaving the view", () => {
@@ -78,7 +96,7 @@ describe("resolveSetView", () => {
       resolveSetView({ runIds: ["i9", "9", "i3", "i9", "3"] }, runs, "trend"),
     ).toEqual({
       kind: "error",
-      text: 'Not runs in this chart: i9. Run ids come from list-activities (for example "i189807578") and must fall within the chart\'s window. No recorded cadence, so nothing to overlay: i3. Nothing was changed.',
+      text: 'Not runs in this chart: i9. Run ids come from list-activities (for example "i189807578") and must fall within the chart\'s window. No recorded cadence, so nothing to compare: i3. Nothing was changed.',
     });
   });
 
@@ -93,7 +111,7 @@ describe("resolveSetView", () => {
   it("reports a run with no cadence on its own", () => {
     expect(resolveSetView({ runIds: ["i3"] }, runs, "trend")).toEqual({
       kind: "error",
-      text: "No recorded cadence, so nothing to overlay: i3. Nothing was changed.",
+      text: "No recorded cadence, so nothing to compare: i3. Nothing was changed.",
     });
   });
 
@@ -123,25 +141,27 @@ describe("describeSetView", () => {
       describeSetView(
         {
           kind: "ok",
-          view: "overlay",
+          view: "compare",
           runIds: ["i10004", "i10003"],
           xAxis: "distance",
         },
         mockRuns,
         nothingSelected,
       ),
-    ).toBe("Showing the overlay of Long Run and Tempo Intervals by distance.");
+    ).toBe(
+      "Showing the comparison of Long Run and Tempo Intervals by distance.",
+    );
   });
 
-  it("dates runs that share a name, as the overlay legend does", () => {
+  it("dates runs that share a name, as the comparison legend does", () => {
     expect(
       describeSetView(
-        { kind: "ok", view: "overlay", runIds: ["i10004", "i10009"] },
+        { kind: "ok", view: "compare", runIds: ["i10004", "i10009"] },
         mockRuns,
         nothingSelected,
       ),
     ).toBe(
-      "Showing the overlay of Long Run · 11 Jan 26 and Long Run · 25 Jan 26 by distance.",
+      "Showing the comparison of Long Run · 11 Jan 26 and Long Run · 25 Jan 26 by distance.",
     );
   });
 
@@ -150,53 +170,52 @@ describe("describeSetView", () => {
       describeSetView(
         {
           kind: "ok",
-          view: "overlay",
+          view: "compare",
           runIds: ["i10003", "i10004", "i10006"],
         },
         mockRuns,
         nothingSelected,
       ),
     ).toBe(
-      "Showing the overlay of Tempo Intervals, Long Run and Threshold Run by distance.",
+      "Showing the comparison of Tempo Intervals, Long Run and Threshold Run by distance.",
     );
   });
 
-  it("describes the overlay as it will be when only the axis changes", () => {
+  it("describes the comparison as it will be when only the axis changes", () => {
     expect(
       describeSetView(
-        { kind: "ok", view: "overlay", xAxis: "time" },
+        { kind: "ok", view: "compare", xAxis: "time" },
         mockRuns,
         { selectedRunIds: ["i10003"], xAxis: "distance", runStatus: drawn },
       ),
-    ).toBe("Showing the overlay of Tempo Intervals by time.");
+    ).toBe("Showing the comparison of Tempo Intervals by time.");
   });
 
   it("falls back to the current selection and axis for what was not given", () => {
     expect(
-      describeSetView({ kind: "ok", view: "overlay" }, mockRuns, {
+      describeSetView({ kind: "ok", view: "compare" }, mockRuns, {
         selectedRunIds: ["i10003", "i10013"],
         xAxis: "time",
         runStatus: drawn,
       }),
     ).toBe(
-      "Showing the overlay of Tempo Intervals and Intervals 5x1k by time.",
+      "Showing the comparison of Tempo Intervals and Intervals 5x1k by time.",
     );
   });
 
-  it("says so when the overlay has no runs", () => {
+  it("says so when the comparison has no runs", () => {
     expect(
       describeSetView(
-        { kind: "ok", view: "overlay" },
+        { kind: "ok", view: "compare" },
         mockRuns,
         nothingSelected,
       ),
-    ).toBe("Showing the overlay by distance, with no runs selected.");
+    ).toBe("Showing the comparison by distance, with no runs selected.");
   });
 
   it.each([
-    ["trend", "Showing the trend timeline."],
-    ["scatter", "Showing the cadence vs pace scatter."],
-    ["zones", "Showing the pace zones."],
+    ["trend", "Showing cadence over time."],
+    ["pace", "Showing cadence by pace."],
   ] as const)("names the %s view", (view, text) => {
     expect(
       describeSetView({ kind: "ok", view }, mockRuns, nothingSelected),
@@ -211,7 +230,7 @@ describe("describeSetView", () => {
         nothingSelected,
       ),
     ).toBe(
-      "Showing the trend timeline. Selected Tempo Intervals and Intervals 5x1k for the overlay.",
+      "Showing cadence over time. Selected Tempo Intervals and Intervals 5x1k for the comparison.",
     );
   });
 
@@ -222,20 +241,20 @@ describe("describeSetView", () => {
         xAxis: "distance",
         runStatus: drawn,
       }),
-    ).toBe("Showing the trend timeline. Cleared the overlay selection.");
+    ).toBe("Showing cadence over time. Cleared the comparison selection.");
   });
 
   it("reports an axis chosen while another view shows", () => {
     expect(
       describeSetView(
-        { kind: "ok", view: "zones", xAxis: "time" },
+        { kind: "ok", view: "pace", xAxis: "time" },
         mockRuns,
         nothingSelected,
       ),
-    ).toBe("Showing the pace zones. The overlay x-axis is now time.");
+    ).toBe("Showing cadence by pace. The comparison x-axis is now time.");
   });
   const overlayOf = (runIds: string[]) =>
-    ({ kind: "ok", view: "overlay", runIds }) as const;
+    ({ kind: "ok", view: "compare", runIds }) as const;
 
   it("claims only the drawn runs and names the ones still loading", () => {
     expect(
@@ -244,7 +263,7 @@ describe("describeSetView", () => {
         runStatus: statuses({ i10003: "loading" }),
       }),
     ).toBe(
-      "Showing the overlay of Long Run by distance. Tempo Intervals is still loading.",
+      "Showing the comparison of Long Run by distance. Tempo Intervals is still loading.",
     );
   });
 
@@ -255,7 +274,7 @@ describe("describeSetView", () => {
         runStatus: () => "loading",
       }),
     ).toBe(
-      "Showing the overlay by distance, with no run drawn. Long Run and Tempo Intervals are still loading.",
+      "Showing the comparison by distance, with no run drawn. Long Run and Tempo Intervals are still loading.",
     );
   });
 
@@ -266,7 +285,7 @@ describe("describeSetView", () => {
         runStatus: statuses({ i10003: "noStreams" }),
       }),
     ).toBe(
-      "Showing the overlay of Long Run by distance. Tempo Intervals has no recorded streams.",
+      "Showing the comparison of Long Run by distance. Tempo Intervals has no recorded streams.",
     );
   });
 
@@ -277,14 +296,14 @@ describe("describeSetView", () => {
         runStatus: statuses({ i10004: "failed" }),
       }),
     ).toBe(
-      "Showing the overlay of Tempo Intervals by distance. Long Run failed to load.",
+      "Showing the comparison of Tempo Intervals by distance. Long Run failed to load.",
     );
   });
 
   it("names a run the legend hides", () => {
     expect(
       describeSetView(
-        { kind: "ok", view: "overlay", xAxis: "time" },
+        { kind: "ok", view: "compare", xAxis: "time" },
         mockRuns,
         {
           selectedRunIds: ["i10004", "i10003"],
@@ -293,7 +312,7 @@ describe("describeSetView", () => {
         },
       ),
     ).toBe(
-      "Showing the overlay of Long Run by time. Tempo Intervals is hidden in the legend.",
+      "Showing the comparison of Long Run by time. Tempo Intervals is hidden in the legend.",
     );
   });
 
@@ -313,7 +332,7 @@ describe("describeSetView", () => {
         },
       ),
     ).toBe(
-      "Showing the overlay by distance, with no run drawn. Long Run and Intervals 5x1k are still loading. Tempo Intervals and Threshold Run have no recorded streams.",
+      "Showing the comparison by distance, with no run drawn. Long Run and Intervals 5x1k are still loading. Tempo Intervals and Threshold Run have no recorded streams.",
     );
   });
 });

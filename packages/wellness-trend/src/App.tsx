@@ -1,41 +1,55 @@
-import { formatShortDate } from "@intervals-mcp/data";
+import { formatShortDate, USUAL_DAYS } from "@intervals-mcp/data";
 import {
   AskDay,
   CardHeader,
+  CardStack,
   EmptyState,
-  FillChart,
+  FillTop,
+  Legend,
+  LegendItem,
+  Note,
+  SourceNote,
+  Takeaway,
   useAskClaude,
   useModelContextSync,
 } from "@intervals-mcp/ui";
 import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import { useState } from "react";
-import styles from "./App.module.css";
 import { buildWellnessContextSummary } from "./contextSummary";
+import { DayReadout } from "./DayReadout";
 import {
+  AVERAGE_COLOR,
   askAboutMessage,
   buildSubtitle,
   chartedSeries,
   isWeekly,
-  pointLabel,
+  localDate,
+  newestRecorded,
+  newestRecordNote,
+  shortPointLabel,
+  usualRangeView,
 } from "./normalize";
 import { type WellnessTrendData } from "./types";
 import { WellnessChart } from "./WellnessChart";
-import { SeriesValue } from "./WellnessTooltip";
 
 interface AppProps {
   app: ReturnType<typeof useApp>["app"];
   data: WellnessTrendData;
   mode?: "mobile" | "desktop";
+  /** YYYY-MM-DD; the device's own date when left out. */
+  today?: string;
 }
 
-export function App({ app, data, mode = "desktop" }: AppProps) {
-  const isMobile = mode === "mobile";
-  const dates = data.points.map((point) => point.date);
+export function App({
+  app,
+  data,
+  mode = "desktop",
+  today = localDate(new Date()),
+}: AppProps) {
   const [chosen, setChosen] = useState<string | null>(null);
-  const date = chosen ?? dates.at(-1) ?? "";
-  const point = data.points.find((p) => p.date === date);
-  const series = chartedSeries(data);
-  const claude = useAskClaude(app, date);
+  const point =
+    data.points.find((p) => p.date === chosen) ?? newestRecorded(data);
+  const claude = useAskClaude(app, point?.date ?? "");
 
   useModelContextSync(
     app ?? undefined,
@@ -43,52 +57,67 @@ export function App({ app, data, mode = "desktop" }: AppProps) {
     [data],
   );
 
-  return (
-    <div className={styles.container} data-compact={isMobile || undefined}>
-      <CardHeader title="Wellness trend" subtitle={buildSubtitle(data)} />
-      {series.length === 0 || !point ? (
+  const header = (
+    <CardHeader title="Wellness trend" subtitle={buildSubtitle(data)} />
+  );
+  if (!point)
+    return (
+      <CardStack>
+        {header}
         <EmptyState>
           No HRV, resting heart rate or sleep recorded in this range.
         </EmptyState>
-      ) : (
-        <>
-          <FillChart className={styles.viewContainer}>
-            <WellnessChart
-              data={data}
-              mode={mode}
-              selectedDate={claude.available || isMobile ? date : null}
-              onSelectDate={setChosen}
+      </CardStack>
+    );
+
+  const weekly = isWeekly(data);
+  const usual = chartedSeries(data).map((spec) => usualRangeView(data, spec));
+  const note = newestRecordNote(data, today);
+  return (
+    <CardStack>
+      <FillTop>
+        {header}
+        {data.takeaway && (
+          <Takeaway level={data.takeaway.level}>{data.takeaway.text}</Takeaway>
+        )}
+      </FillTop>
+      <WellnessChart
+        data={data}
+        mode={mode}
+        selectedDate={point.date}
+        onSelectDate={setChosen}
+      />
+      <AskDay
+        claude={claude}
+        dates={data.points.map((p) => p.date)}
+        date={point.date}
+        onSelect={setChosen}
+        message={(day) => askAboutMessage(day, weekly)}
+        label={`Ask Claude${weekly ? ": week of" : " about"} ${formatShortDate(point.date)}`}
+        unit={weekly ? "week" : "day"}
+        heading={shortPointLabel(data, point)}
+      >
+        <DayReadout data={data} point={point} />
+      </AskDay>
+      {usual.some((view) => view?.average != null) && (
+        <Legend>
+          <LegendItem static color={AVERAGE_COLOR} label="7-day average" />
+          {usual.some((view) => view?.band) && (
+            <LegendItem
+              static
+              shape="band"
+              color="var(--color-text-secondary)"
+              label={`Usual (${USUAL_DAYS} days before)`}
             />
-          </FillChart>
-          <AskDay
-            claude={claude}
-            dates={dates}
-            date={date}
-            onSelect={setChosen}
-            message={(day) => askAboutMessage(day, isWeekly(data))}
-            label={`Ask Claude${isWeekly(data) ? ": week of" : " about"} ${formatShortDate(date)}`}
-            unit={isWeekly(data) ? "week" : "day"}
-            heading={pointLabel(data, point)}
-          >
-            {isMobile && (
-              <>
-                {series.map((spec) => (
-                  <SeriesValue
-                    key={spec.key}
-                    spec={spec}
-                    point={point}
-                    label={spec.shortLabel}
-                  />
-                ))}
-                {/* How many days the averages hold; the heading has it too. */}
-                {claude.available && isWeekly(data) && (
-                  <span className={styles.week}>{pointLabel(data, point)}</span>
-                )}
-              </>
-            )}
-          </AskDay>
-        </>
+          )}
+        </Legend>
       )}
-    </div>
+      {note && <Note>{note}</Note>}
+      {data.hrvMeasure === "sdnn" && (
+        <SourceNote>
+          HRV here is SDNN. Do not compare it with rMSSD values.
+        </SourceNote>
+      )}
+    </CardStack>
   );
 }

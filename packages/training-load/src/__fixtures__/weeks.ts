@@ -204,17 +204,20 @@ const RUN_NAMES = [
   "Hills",
 ];
 
-/** A week's runs that add up to its count and distance, the long run last. */
+/**
+ * A week's runs that add up to its count and distance, the long run last: on
+ * Sunday, or on Wednesday in the week that is not over.
+ */
 function runListOf(week: VolumeWeek, longKm: number, i: number): WeekRun[] {
   const others = week.runs - 1;
   const each = Math.floor(((week.distanceKm - longKm) / others) * 10) / 10;
   return Array.from({ length: week.runs }, (_, n) => {
     const last = n === others;
     const day = new Date(`${week.weekStarting}T00:00:00Z`);
-    day.setUTCDate(day.getUTCDate() + (last ? 6 : n));
+    day.setUTCDate(day.getUTCDate() + (last ? (week.inProgress ? 2 : 6) : n));
     return {
       id: last ? `i10000${i + 10}` : `i2000${i + 10}${n}`,
-      name: last ? "Sunday long run" : RUN_NAMES[n % RUN_NAMES.length]!,
+      name: last ? "Long run by the river" : RUN_NAMES[n % RUN_NAMES.length]!,
       date: `${day.toISOString().slice(0, 10)}T06:15:00`,
       km: last
         ? longKm
@@ -323,6 +326,34 @@ export const layoffWeeks: WeekSummary[] = [
   layoffWeek("2026-06-29", 0, null),
 ];
 
+/** `trainingAbout` of the server: these come with every call. */
+const about = (runOnly: boolean) => [
+  `Distance, runs and volume spikes count runs only. Load counts ${runOnly ? "the same runs" : "every sport"}.`,
+  "A volume spike is a week over 1.5 times the average distance of the 4 weeks before it.",
+  "Averages and the trend use complete weeks only.",
+];
+
+const averageOf = (all: WeekSummary[]): TrainingLoadData["weeklyAverage"] => {
+  const weeks = all.filter((w) => !w.inProgress);
+  const perWeek = (sum: number, decimals: number) =>
+    Number((sum / weeks.length).toFixed(decimals));
+  return {
+    weeks: weeks.length,
+    distanceKm: perWeek(
+      weeks.reduce((sum, w) => sum + w.distanceKm, 0),
+      2,
+    ),
+    runs: perWeek(
+      weeks.reduce((sum, w) => sum + w.runs, 0),
+      1,
+    ),
+    load: perWeek(
+      weeks.reduce((sum, w) => sum + w.load, 0),
+      0,
+    ),
+  };
+};
+
 /** The server's payload shape around a set of weeks. */
 const payloadFor = (
   weeks: WeekSummary[],
@@ -331,6 +362,14 @@ const payloadFor = (
     "runOnly" | "activityTypesIncluded" | "current" | "source"
   >,
 ): TrainingLoadData => ({
+  takeaway: {
+    text: "Volume is decreasing significantly over the last 4 complete weeks. The last volume spike was in the week of 25 May.",
+    level: "info",
+  },
+  notices: [],
+  about: about(scope.runOnly),
+  weeklyAverage: averageOf(weeks),
+  missingLoad: [],
   // 12 complete weeks plus Monday to Wednesday of the current one.
   days: 87,
   startDate: "2026-03-30",
@@ -378,4 +417,77 @@ export const mockRunOnlyTrainingLoadData: TrainingLoadData = payloadFor(
 export const mockPastTrainingLoadData: TrainingLoadData = {
   ...mockTrainingLoadData,
   endsToday: false,
+  takeaway: {
+    text: "Volume was decreasing significantly over the 4 weeks to 21 Jun. The last volume spike was in the week of 25 May.",
+    level: "info",
+  },
 };
+
+/** The week in progress as if the window ended three weeks earlier. */
+const spikeWeeks: WeekSummary[] = [
+  ...mockWeeks.slice(0, 9),
+  {
+    ...mockWeeks.at(-1)!,
+    weekStarting: "2026-06-01",
+    runList: mockWeeks.at(-1)!.runList!.map((run, i) => ({
+      ...run,
+      date: `2026-06-0${i + 1}T06:15:00`,
+    })),
+  },
+];
+
+/** The spike is last week's: the card leads with it. */
+export const mockSpikeTrainingLoadData: TrainingLoadData = {
+  ...payloadFor(spikeWeeks, {
+    runOnly: false,
+    activityTypesIncluded: ["Ride", "Run"],
+    current: { date: "2026-06-03", ctl: 49, atl: 66, tsb: -17 },
+    source: "intervals.icu",
+  }),
+  days: 66,
+  endDate: "2026-06-03",
+  takeaway: {
+    text: "Volume spike in the week of 25 May: 53.5 km is 2.17 times the 24.6 km average of the 4 weeks before.",
+    level: "care",
+  },
+};
+
+/** One ride has no load, and nothing gives a strength session one. */
+export const mockMissingLoadData: TrainingLoadData = {
+  ...mockTrainingLoadData,
+  missingLoad: [
+    '1 activity has no training load in intervals.icu and counts as 0: 2026-06-18 "Lunch ride" (i300001, Ride). Load totals that cover it are too low. From that date on, fatigue (ATL) is too low, and so is fitness (CTL) for types that count toward it, by less as time passes.',
+  ],
+  notices: [
+    '1 activity has no training load and counts as 0: "Lunch ride" on 18 Jun. Load totals, fatigue and fitness are too low.',
+  ],
+  about: [
+    "Activities with no heart rate, pace or power load count as 0: WeightTraining 6.",
+    ...about(false),
+  ],
+  weeks: mockTrainingLoadData.weeks.map((week) =>
+    week.weekStarting === "2026-06-15"
+      ? {
+          ...week,
+          warningReasons: [
+            'No training load for 2026-06-18 "Lunch ride": the load of this week is too low.',
+          ],
+        }
+      : week,
+  ),
+};
+
+/** What a server before the card sentences sends. */
+export const mockOldTrainingLoadData: TrainingLoadData = (() => {
+  const {
+    takeaway: _takeaway,
+    notices: _notices,
+    about: _about,
+    weeklyAverage: _average,
+    ...old
+  } = mockMissingLoadData;
+  return {
+    ...old,
+    weeks: old.weeks.map(({ runList: _runs, ...week }) => week),
+  };
+})();

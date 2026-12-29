@@ -3,12 +3,18 @@ import {
   ErrorState,
   type KeyedFetchState,
   LoadingState,
+  Note,
+  RowGrid,
+  RowGridRow,
+  SectionHeading,
   Skeleton,
+  Swatch,
+  VisuallyHidden,
 } from "@intervals-mcp/ui";
-import { type CSSProperties } from "react";
 import styles from "./PaceRows.module.css";
 import { describeRep, paceScale, paceText } from "./paceRows";
 import { SimilarSessions } from "./SimilarSessions";
+import { PaceBar } from "./SplitsView";
 import { type RepsData } from "./types";
 
 interface RepsViewProps {
@@ -50,68 +56,60 @@ export function RepsView({
   const similar = similarState?.data?.similar;
 
   return (
-    <div className={styles.rows} data-hr={hasHr || undefined} data-last="">
-      {data.fade && <p className={styles.verdict}>{data.fade.summary}</p>}
-      <div className={styles.head} aria-hidden="true">
-        <span>Rep</span>
-        <span>Pace</span>
-        <span className={styles.key}>
-          <span className={styles.keyMark} /> average {paceText(average, speed)}
-        </span>
-        {hasHr && <span>bpm</span>}
-        <span>Dist</span>
-      </div>
-      <ol className={styles.list} aria-label="Reps">
-        {data.reps.map((rep) => {
-          const bar = scale(rep.pace_sec_per_km);
-          return (
-            <li key={rep.index} className={styles.row}>
-              <span className={styles.srOnly}>{describeRep(rep, speed)}</span>
-              <span className={styles.label} aria-hidden="true">
-                {rep.index}
-              </span>
-              <span className={styles.pace} aria-hidden="true">
-                {paceText(rep.pace_sec_per_km, speed)}
-              </span>
-              <span className={styles.track} aria-hidden="true">
-                {bar !== null && (
-                  <span
-                    className={styles.bar}
-                    style={{ "--bar": `${bar}%` } as CSSProperties}
-                  />
-                )}
-                {averageAt !== null && (
-                  <span
-                    className={styles.mark}
-                    style={{ "--at": `${averageAt}%` } as CSSProperties}
-                  />
-                )}
-              </span>
-              {hasHr && <span aria-hidden="true">{rep.avg_hr ?? "—"}</span>}
-              <span aria-hidden="true">{rep.distance_m} m</span>
-            </li>
-          );
-        })}
-      </ol>
-      <h3 className={styles.heading}>Earlier sessions like it</h3>
-      {similar ? (
-        similar.status === "found" && similar.this_session ? (
-          <SimilarSessions
-            similar={similar}
-            thisDate={data.date}
-            shownReps={data.reps.length}
-            speed={speed}
-          />
+    <>
+      <RowGrid
+        label="Reps"
+        columns={`auto auto minmax(60px, 1fr) ${hasHr ? "auto auto" : "auto"}`}
+        head={[
+          "Rep",
+          "Pace",
+          <span key="average" className={styles.key}>
+            <Swatch color="var(--color-text-primary)" shape="mark" />
+            average {paceText(average, speed)}
+          </span>,
+          ...(hasHr ? ["bpm"] : []),
+          "Length",
+        ]}
+      >
+        {data.reps.map((rep) => (
+          <RowGridRow key={rep.index}>
+            <span className={styles.label}>
+              <VisuallyHidden>{describeRep(rep, speed)}</VisuallyHidden>
+              <span aria-hidden="true">{rep.index}</span>
+            </span>
+            <span className={styles.pace} aria-hidden="true">
+              {paceText(rep.pace_sec_per_km, speed)}
+            </span>
+            <PaceBar to={scale(rep.pace_sec_per_km)} mark={averageAt} />
+            {hasHr && <span aria-hidden="true">{rep.avg_hr ?? "—"}</span>}
+            <span aria-hidden="true">{rep.distance_m} m</span>
+          </RowGridRow>
+        ))}
+      </RowGrid>
+      <section className={styles.similar}>
+        <SectionHeading>Earlier sessions like it</SectionHeading>
+        {similar ? (
+          similar.status === "found" && similar.this_session ? (
+            <SimilarSessions
+              similar={similar}
+              thisDate={data.date}
+              shownReps={data.reps.length}
+              speed={speed}
+            />
+          ) : (
+            <Note>{similar.reason}</Note>
+          )
+        ) : similarState?.error ? (
+          <ErrorState message={similarState.error} onRetry={onRetrySimilar} />
         ) : (
-          <p className={styles.note}>{similar.reason}</p>
-        )
-      ) : similarState?.error ? (
-        <ErrorState message={similarState.error} onRetry={onRetrySimilar} />
-      ) : (
-        <p className={styles.note} role="status">
-          {similarState?.progress ?? "Looking for sessions with the same reps"}
-        </p>
-      )}
-    </div>
+          <div role="status">
+            <Note>
+              {similarState?.progress ??
+                "Looking for sessions with the same reps"}
+            </Note>
+          </div>
+        )}
+      </section>
+    </>
   );
 }

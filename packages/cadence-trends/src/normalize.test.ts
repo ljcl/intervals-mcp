@@ -1,27 +1,31 @@
-import {
-  computeZoneStats,
-  formatShortDate,
-  PACE_ZONES,
-} from "@intervals-mcp/data";
+import { computeZoneStats, formatShortDate } from "@intervals-mcp/data";
 import { describe, expect, it } from "vitest";
 import { athletePaceZones } from "./__fixtures__/runs";
 import {
   assignOverlayColors,
   buildCadenceSubtitle,
-  buildZoneRows,
+  buildStats,
   computeSummaryStats,
   dayTimestamp,
+  emptyText,
+  halfLabels,
+  halvesText,
+  leftOutText,
+  newestRunId,
   overlayPoints,
   overlayRunLabel,
   overlayRunStatus,
+  paceAxis,
+  paceZoneRows,
   resampleOverlayRuns,
   runsByDay,
   shortZoneLabel,
   TREND_WINDOW_DAYS,
   timeRollingAverage,
   toOverlayPoints,
+  trendTickLabel,
   trendTimeAxis,
-  zoneOpacities,
+  zoneSourceText,
 } from "./normalize";
 import {
   COMPARISON_COLORS,
@@ -431,39 +435,188 @@ describe("buildCadenceSubtitle", () => {
   });
 });
 
-describe("buildZoneRows", () => {
-  const zone = (label: string) => ({ label, minPace: null, maxPace: null });
-  const stats = [
-    { zone: zone("Threshold"), mean: 0, min: 0, max: 0, count: 0 },
-    { zone: zone("Tempo"), mean: 178, min: 170, max: 190, count: 4 },
-    { zone: zone("Moderate"), mean: 172, min: 168, max: 174, count: 6 },
-    { zone: zone("Easy"), mean: 166, min: 150, max: 171, count: 9 },
-  ];
+describe("paceZoneRows", () => {
+  const paced = (averagePace: number, averageCadence: number) =>
+    run({ averagePace, averageCadence });
 
-  it("drops empty zones but keeps each zone's own index", () => {
-    expect(buildZoneRows(stats).map((r) => [r.zone, r.zoneIndex])).toEqual([
-      ["Tempo", 1],
-      ["Moderate", 2],
-      ["Easy", 3],
+  it("puts the fixed zones slowest first and names the empty ones", () => {
+    const { rows, empty } = paceZoneRows(
+      computeZoneStats([paced(6, 166), paced(5, 172), paced(5.2, 168)]),
+    );
+    expect(rows).toEqual([
+      expect.objectContaining({ mean: 166, min: 166, max: 166, count: 1 }),
+      expect.objectContaining({ mean: 170, min: 168, max: 172, count: 2 }),
     ]);
+    expect(rows.map((r) => r.zone.label)).toEqual(["Easy", "Moderate"]);
+    expect(empty).toEqual(["Tempo", "Threshold"]);
   });
 
-  it("draws whiskers from min to max, not a symmetric spread", () => {
-    expect(buildZoneRows(stats)[0]?.error).toEqual([8, 12]);
-  });
-
-  it("keeps the fields the bars and narration read", () => {
-    expect(buildZoneRows(stats)[2]).toMatchObject({
-      zone: "Easy",
-      mean: 166,
-      min: 150,
-      max: 171,
-      count: 9,
-    });
+  it("keeps the athlete's zones slowest first", () => {
+    const { rows, empty } = paceZoneRows(
+      computeZoneStats([paced(4, 178), paced(5.6, 168)], athletePaceZones),
+    );
+    expect(rows.map((r) => r.zone.label)).toEqual(["Zone 2", "Zone 5c"]);
+    expect(empty).toEqual(["Z1", "Z3", "Z4", "Z5a", "Z5b"]);
   });
 
   it("returns no rows when every zone is empty", () => {
-    expect(buildZoneRows(computeZoneStats([]))).toEqual([]);
+    expect(paceZoneRows(computeZoneStats([])).rows).toEqual([]);
+  });
+});
+
+describe("halfLabels", () => {
+  it.each([
+    [42, "Last 3 weeks", "the 3 weeks before"],
+    [14, "Last week", "the week before"],
+    [30, "Last 15 days", "the 15 days before"],
+    [15, "Last 8 days", "the week before"],
+  ])("names the halves of %i days", (days, later, earlier) => {
+    expect(halfLabels(days)).toEqual({ later, earlier });
+  });
+});
+
+describe("buildStats", () => {
+  const halves = (currentAvg: number, previousAvg: number) => ({
+    average: 171,
+    currentAvg,
+    previousAvg,
+    delta: currentAvg - previousAvg,
+    runCount: 9,
+  });
+
+  it("leads with the later half and gives the change no colour", () => {
+    expect(buildStats(halves(173, 169), 42, -5.62)).toEqual([
+      {
+        label: "Last 3 weeks",
+        value: "173",
+        unit: "spm",
+        lead: true,
+        delta: { text: "+4 spm, was 169" },
+      },
+      { label: "Average", value: "171", unit: "spm", lead: false },
+      { label: "1:00 /km faster", value: "+5.6", unit: "spm" },
+    ]);
+  });
+
+  it("words a fall, no change and a falling slope", () => {
+    expect(buildStats(halves(167, 170), 42, 1.24)).toMatchObject([
+      { delta: { text: "-3 spm, was 170" } },
+      {},
+      { value: "-1.2" },
+    ]);
+    expect(buildStats(halves(170, 170), 42, 0)).toMatchObject([
+      { delta: { text: "same as before" } },
+      {},
+      { value: "0" },
+    ]);
+  });
+
+  it("leaves out what the window has no runs for", () => {
+    const oneRun = { ...halves(171, 0), delta: null };
+    expect(buildStats(oneRun, 42, null)).toEqual([
+      { label: "Average", value: "171", unit: "spm", lead: true },
+    ]);
+    expect(buildStats({ ...oneRun, average: 0 }, 42, null)).toEqual([]);
+  });
+
+  it("tells the model both halves, or nothing", () => {
+    expect(halvesText(halves(173, 169), 42)).toBe(
+      "Last 3 weeks: 173 spm on average, against 169 spm in the 3 weeks before.",
+    );
+    expect(halvesText({ ...halves(173, 0), delta: null }, 42)).toBeNull();
+  });
+});
+
+describe("newestRunId", () => {
+  it("takes the newest run with cadence, the first of a day", () => {
+    expect(
+      newestRunId([
+        run({ id: "a", date: "2026-02-01" }),
+        run({ id: "b", date: "2026-02-08", averageCadence: 0 }),
+        run({ id: "c", date: "2026-02-07" }),
+        run({ id: "d", date: "2026-02-07" }),
+      ]),
+    ).toBe("c");
+    expect(newestRunId([])).toBeNull();
+  });
+});
+
+describe("leftOutText", () => {
+  const counts = { excludedNoCadence: 2, excludedShort: 1, noPaceCount: 1 };
+
+  it("names what is not on the chart, and the pace-less runs by pace only", () => {
+    expect(leftOutText(counts, "trend")).toBe(
+      "Left out: 2 runs with no cadence, 1 run under 1 km.",
+    );
+    expect(leftOutText(counts, "pace")).toBe(
+      "Left out: 2 runs with no cadence, 1 run under 1 km, 1 run with no pace.",
+    );
+  });
+
+  it("is silent when nothing is left out, or the feed does not say", () => {
+    expect(leftOutText({}, "pace")).toBeNull();
+    expect(leftOutText({ excludedNoCadence: 0 }, "trend")).toBeNull();
+  });
+});
+
+describe("emptyText", () => {
+  it("gives the reason that the feed has", () => {
+    expect(emptyText({ days: 42, activities: [], excludedNoCadence: 12 })).toBe(
+      "Nothing to show from the last 6 weeks. Left out: 12 runs with no cadence. Cadence needs a watch or a foot pod that records it.",
+    );
+    expect(emptyText({ days: 30, activities: [], excludedShort: 1 })).toBe(
+      "No runs with cadence in the last 30 days. Left out: 1 run under 1 km.",
+    );
+    expect(emptyText({ days: 42, activities: [] })).toBe(
+      "No runs with cadence in the last 6 weeks.",
+    );
+  });
+});
+
+describe("zoneSourceText", () => {
+  it.each([
+    ["athlete", "your Run pace zones"],
+    ["default", "fixed zones: no threshold pace in your Run settings"],
+    ["unavailable", "fixed zones: your Run settings could not be read"],
+    [undefined, "fixed zones"],
+  ] as const)("says whose zones they are for %s", (source, text) => {
+    expect(zoneSourceText(source)).toBe(text);
+  });
+});
+
+describe("paceAxis", () => {
+  it.each([
+    [
+      [5.2, 5.6],
+      [5, 5.25, 5.5, 5.75],
+    ],
+    [
+      [4, 6],
+      [4, 4.5, 5, 5.5, 6],
+    ],
+    [
+      [3.9, 6.5],
+      [3, 4, 5, 6, 7],
+    ],
+    [[5], [5, 5.25]],
+    [
+      [4, 30],
+      [0, 5, 10, 15, 20, 25, 30],
+    ],
+  ])("holds %j on round paces", (paces, ticks) => {
+    expect(paceAxis(paces)).toEqual({
+      domain: [ticks[0], ticks.at(-1)],
+      ticks,
+    });
+  });
+});
+
+describe("trendTickLabel", () => {
+  it("adds the year when the window is near one long", () => {
+    const start = dayTimestamp("2025-04-01");
+    const end = (days: number) => start + days * 24 * 60 * 60 * 1000;
+    expect(trendTickLabel(start, [start, end(42)])).toBe("1 Apr");
+    expect(trendTickLabel(start, [start, end(364)])).toBe("1 Apr 25");
   });
 });
 
@@ -607,24 +760,6 @@ describe("runsByDay", () => {
     expect(byDay.get(dayTimestamp("2026-01-11"))).toEqual([morning, evening]);
     expect(byDay.get(dayTimestamp("2026-01-12"))).toEqual([next]);
     expect(byDay.size).toBe(2);
-  });
-});
-
-describe("zoneOpacities", () => {
-  it("shades the fixed zones from Threshold (darkest) to Easy", () => {
-    expect(zoneOpacities(PACE_ZONES)).toEqual([1, 0.8, 0.6, 0.4]);
-  });
-
-  it("shades the athlete's zones by pace, though they come slowest first", () => {
-    expect(zoneOpacities(athletePaceZones)).toEqual([
-      0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1,
-    ]);
-  });
-
-  it("gives a lone zone full shade", () => {
-    expect(
-      zoneOpacities([{ label: "All", minPace: null, maxPace: null }]),
-    ).toEqual([1]);
   });
 });
 

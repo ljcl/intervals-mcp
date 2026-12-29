@@ -1,0 +1,16 @@
+.chart {
+  display: contents;
+}
+
+/* Two plots need more of a low card. What is under them scrolls. */
+[data-fill="wide"] .chart {
+  --fill-share: 0.62;
+}
+
+.spike {
+  fill: none;
+  stroke: var(--color-text-warning);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

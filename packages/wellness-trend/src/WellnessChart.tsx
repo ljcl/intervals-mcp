@@ -1,10 +1,14 @@
-import { formatShortDate } from "@intervals-mcp/data";
+import { formatShortDate, RECENT_DAYS } from "@intervals-mcp/data";
 import {
-  axisTick,
-  GRID_DASHARRAY,
+  activeDot,
+  CHART_MARGIN,
   getChartTokens,
+  gridProps,
+  lineCursor,
+  xAxisProps,
+  yAxisProps,
 } from "@intervals-mcp/design-system";
-import { pressedPoint } from "@intervals-mcp/ui";
+import { ChartFrame, ChartPanel, pressedPoint } from "@intervals-mcp/ui";
 import { useMemo } from "react";
 import {
   CartesianGrid,
@@ -18,36 +22,40 @@ import {
   YAxis,
 } from "recharts";
 import { buildSeriesA11y } from "./a11y";
-import styles from "./chartView.module.css";
-import { chartedSeries, type SeriesSpec, usualRangeView } from "./normalize";
+import {
+  AVERAGE_COLOR,
+  chartedSeries,
+  type SeriesSpec,
+  type UsualRangeView,
+  usualRangeView,
+} from "./normalize";
 import { type WellnessTrendData } from "./types";
+import styles from "./WellnessChart.module.css";
 import { WellnessTooltip } from "./WellnessTooltip";
 
 interface WellnessChartProps {
   data: WellnessTrendData;
   mode?: "mobile" | "desktop";
   /** The day or week the row under the chart shows, marked on every panel. */
-  selectedDate?: string | null;
-  onSelectDate?: (date: string) => void;
+  selectedDate: string;
+  onSelectDate: (date: string) => void;
 }
 
 /**
- * One panel per series, stacked on a shared date axis (synced cursor and
- * tooltip, desktop only; ticks on the bottom panel only). Three units (ms, bpm, hours)
- * never share a y axis, so each panel scales to its own values. A day with
- * no record is a null point and `connectNulls` is off, so it is a gap.
- * On a daily chart each panel shades the athlete's usual range, and its
- * caption gives get-wellness's own words for the 7-day average against it.
+ * One panel per series on a shared date axis: ms, bpm and hours never share a
+ * y axis. A day with no record is a null point and `connectNulls` is off, so it
+ * is a gap. A daily panel shades the athlete's usual range and draws the 7-day
+ * average that is compared with it.
  */
 export function WellnessChart({
   data,
   mode = "desktop",
-  selectedDate = null,
+  selectedDate,
   onSelectDate,
 }: WellnessChartProps) {
   const series = useMemo(() => chartedSeries(data), [data]);
   return (
-    <div className={styles.panels}>
+    <ChartFrame size={series.length > 2 ? "tall" : "default"}>
       {series.map((spec, i) => (
         <SeriesPanel
           key={spec.key}
@@ -59,17 +67,30 @@ export function WellnessChart({
           onSelectDate={onSelectDate}
         />
       ))}
-    </div>
+    </ChartFrame>
   );
 }
 
-interface SeriesPanelProps {
-  data: WellnessTrendData;
+function UsualHeading({ heading }: { heading: UsualRangeView["heading"] }) {
+  const { average, status, detail } = heading;
+  return (
+    <span className={styles.usual}>
+      <span>
+        {average !== null && (
+          <>
+            <span className={styles.average}>{average}</span> ·{" "}
+          </>
+        )}
+        {status}
+      </span>
+      <span>{detail}</span>
+    </span>
+  );
+}
+
+interface SeriesPanelProps extends Required<WellnessChartProps> {
   spec: SeriesSpec;
   showDates: boolean;
-  mode: "mobile" | "desktop";
-  selectedDate: string | null;
-  onSelectDate?: (date: string) => void;
 }
 
 function SeriesPanel({
@@ -84,107 +105,95 @@ function SeriesPanel({
   const tokens = getChartTokens(mode);
   const a11y = useMemo(() => buildSeriesA11y(data, spec), [data, spec]);
   const usual = useMemo(() => usualRangeView(data, spec), [data, spec]);
+  // The feed has a point for every day, so these are the days averaged.
+  const averaged = data.points.slice(-RECENT_DAYS);
 
   return (
-    <div className={styles.panel} data-dates={showDates || undefined}>
-      <span className={styles.panelLabel}>
-        <span
-          className={styles.swatch}
-          style={{ backgroundColor: spec.color }}
-        />
-        {spec.label}, {spec.unit}
-      </span>
-      {usual && (
-        <span className={styles.usual}>
-          {usual.band && (
-            <span
-              className={styles.bandSwatch}
-              style={{ backgroundColor: spec.color }}
-            />
-          )}
-          {usual.text}
-        </span>
-      )}
-      <div className={styles.chart}>
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart
-            // With no tooltip its arrow keys would move dots that nothing explains.
-            accessibilityLayer={!isMobile}
-            title={a11y.title}
-            desc={a11y.desc}
-            data={data.points}
-            syncId="wellness"
-            onClick={(_, event) => {
-              const point = pressedPoint(event, data.points);
-              if (point) onSelectDate?.(point.date);
-            }}
-            // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
-            // Room for the last date tick at the right, and for the half of
-            // the lowest y tick that hangs below the plot.
-            margin={{
-              top: 8,
-              right: 24,
-              bottom: showDates ? 24 : 8,
-              left: 0,
-            }}
-          >
-            <CartesianGrid
-              strokeDasharray={GRID_DASHARRAY}
-              stroke="var(--color-border-tertiary)"
-              vertical={false}
-            />
-            <XAxis
-              dataKey="date"
-              hide={!showDates}
-              tickFormatter={(date: string) => formatShortDate(date)}
-              tick={axisTick(mode)}
-              tickLine={false}
-              axisLine={{ stroke: "var(--color-border-secondary)" }}
-              interval="preserveStartEnd"
-              minTickGap={isMobile ? 40 : 28}
-            />
-            <YAxis
-              domain={["auto", "auto"]}
-              tick={axisTick(mode)}
-              tickLine={false}
-              axisLine={false}
-              tickCount={3}
-              width={isMobile ? 36 : 40}
-            />
-            {usual?.band && (
-              <ReferenceArea
-                y1={usual.band.low}
-                y2={usual.band.high}
-                fill={spec.color}
-                fillOpacity={0.14}
-                ifOverflow="extendDomain"
+    <div className={styles.slot} data-dates={showDates || undefined}>
+      <ChartPanel
+        series={[{ label: spec.label, color: spec.color }]}
+        unit={usual?.average != null ? undefined : spec.unit}
+        value={usual && <UsualHeading heading={usual.heading} />}
+      >
+        <div className={styles.chart}>
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart
+              // With no tooltip its arrow keys would move dots that nothing explains.
+              accessibilityLayer={!isMobile}
+              title={a11y.title}
+              desc={a11y.desc}
+              data={data.points}
+              syncId="wellness"
+              onClick={(_, event) => {
+                const point = pressedPoint(event, data.points);
+                if (point) onSelectDate(point.date);
+              }}
+              // Half of the lowest y label hangs under the plot.
+              margin={{ ...CHART_MARGIN, bottom: 8 }}
+            >
+              <CartesianGrid {...gridProps} />
+              <XAxis
+                {...xAxisProps(mode)}
+                dataKey="date"
+                hide={!showDates}
+                tickFormatter={(date: string) => formatShortDate(date)}
               />
-            )}
-            {selectedDate && (
+              <YAxis
+                {...yAxisProps}
+                domain={["auto", "auto"]}
+                tickCount={3}
+                interval={0}
+              />
+              {usual?.band && (
+                <ReferenceArea
+                  y1={usual.band.low}
+                  y2={usual.band.high}
+                  fill="var(--band-usual)"
+                  fillOpacity={1}
+                  ifOverflow="extendDomain"
+                />
+              )}
               <ReferenceLine
                 x={selectedDate}
                 stroke="var(--color-border-primary)"
               />
-            )}
-            {!isMobile && (
-              <RechartsTooltip
-                content={<WellnessTooltip data={data} spec={spec} />}
+              {!isMobile && (
+                <RechartsTooltip
+                  cursor={lineCursor}
+                  content={<WellnessTooltip data={data} spec={spec} />}
+                />
+              )}
+              <Line
+                type="linear"
+                dataKey={spec.key}
+                name={spec.label}
+                stroke={spec.color}
+                strokeWidth={tokens.secondaryStrokeWidth}
+                // A day between two gaps has no neighbour to draw a line to.
+                dot={{
+                  r: 2 * tokens.dotScale,
+                  fill: spec.color,
+                  strokeWidth: 0,
+                }}
+                activeDot={{ ...activeDot, fill: spec.color }}
+                connectNulls={false}
+                isAnimationActive={false}
               />
-            )}
-            <Line
-              type="linear"
-              dataKey={spec.key}
-              name={spec.label}
-              stroke={spec.color}
-              strokeWidth={tokens.strokeWidth}
-              // A day between two gaps has no neighbour to draw a line to.
-              dot={{ r: 2 * tokens.dotScale, fill: spec.color, strokeWidth: 0 }}
-              connectNulls={false}
-              isAnimationActive={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
+              {usual?.average != null && averaged.length > 1 && (
+                <ReferenceLine
+                  segment={[
+                    { x: averaged[0]!.date, y: usual.average },
+                    { x: averaged.at(-1)!.date, y: usual.average },
+                  ]}
+                  stroke={AVERAGE_COLOR}
+                  strokeWidth={3}
+                  ifOverflow="extendDomain"
+                />
+              )}
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </ChartPanel>
     </div>
   );
 }

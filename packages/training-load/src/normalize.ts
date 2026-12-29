@@ -1,32 +1,28 @@
 import {
   fitnessSourceLabel,
-  formatDurationShort,
+  formatKm,
   formatShortDate,
   formatSignedTsb,
   type IntensitySplit,
   isPastWindow,
   lookbackLabel,
+  PACE_ACTIVITY_TYPES,
 } from "@intervals-mcp/data";
-import { type SummaryStat } from "@intervals-mcp/ui";
+import { type Stat } from "@intervals-mcp/ui";
 import {
   type LongRun,
   type TrainingLoadCurrent,
   type TrainingLoadData,
+  type WeekRun,
   type WeekSummary,
 } from "./types";
 
-/** What load and CTL/ATL/TSB were summed over, and where `current` came from. */
-type LoadScope = Pick<
-  TrainingLoadData,
-  "runOnly" | "activityTypesIncluded" | "current" | "source"
->;
+/** What the load is summed over. */
+type LoadScope = Pick<TrainingLoadData, "runOnly" | "activityTypesIncluded">;
 
-/**
- * Weekly totals arrive as fractional hours; the shared formatter takes
- * seconds. "27h 45m", "3h", "45m".
- */
-export function formatHours(timeHours: number): string {
-  return formatDurationShort(timeHours * 3600);
+/** A week's distance without its unit: "42.3", and "0" for a week off. */
+export function formatKmTotal(km: number): string {
+  return km === 0 ? "0" : km.toFixed(1);
 }
 
 /**
@@ -73,17 +69,6 @@ export function partialWeekWord(
 }
 
 /**
- * An easy/moderate/hard split in short form, for a tile or a tooltip row:
- * "78/15/7%". The label beside it says which share is which.
- */
-export function formatIntensityShort(split: IntensitySplit): string {
-  return `${split.easyPct}/${split.moderatePct}/${split.hardPct}%`;
-}
-
-/** The label `formatIntensityShort` goes with: easy, moderate and hard, in that order. */
-export const INTENSITY_LABEL = "Easy/Mod/Hard";
-
-/**
  * An easy/moderate/hard split in words, for the narration and the model
  * context: "78% easy, 15% moderate, 7% hard".
  */
@@ -126,67 +111,88 @@ export function longestRun(
 }
 
 /**
- * SummaryBar row: runs, distance and load for the window, the run HR split,
- * then fitness, fatigue and form as of `current`. A tile with nothing to
- * read is a dash (the split with no run HR data, the fitness tiles with no
- * wellness), so the row keeps its shape and never shows a false 0%.
+ * What a runner plans from: this week against the usual one, the longest run,
+ * and how much of the running was easy. A number that is not known is left
+ * out. The weekly average is the server's: an older feed has none.
  */
-export function buildTotalsStats(
-  totals: TrainingLoadData["totals"],
-  current: TrainingLoadCurrent | null,
-): SummaryStat[] {
-  return [
-    { label: "Runs", value: `${totals.runs}` },
-    { label: "Distance", value: `${totals.distanceKm.toLocaleString()} km` },
-    { label: "Load", value: totals.load.toLocaleString() },
-    {
-      label: INTENSITY_LABEL,
-      value: totals.intensity ? formatIntensityShort(totals.intensity) : "—",
-    },
-    { label: "Fitness", value: current ? `${current.ctl}` : "—" },
-    { label: "Fatigue", value: current ? `${current.atl}` : "—" },
-    { label: "Form", value: current ? formatSignedTsb(current.tsb) : "—" },
-  ];
+export function buildStats(data: TrainingLoadData): Stat[] {
+  const stats: Stat[] = [];
+  const last = data.weeks.at(-1);
+  if (last) {
+    const now = last.inProgress ? "Week so far" : "This week";
+    stats.push({
+      label: isPastWindow(data) ? "Final week" : now,
+      value: formatKmTotal(last.distanceKm),
+      unit: "km",
+      lead: true,
+    });
+  }
+  if (data.weeklyAverage)
+    stats.push({
+      label: "Average",
+      value: formatKmTotal(data.weeklyAverage.distanceKm),
+      unit: "km",
+    });
+  const longest = longestRun(data.weeks);
+  if (longest)
+    stats.push({
+      label: "Longest run",
+      value: longest.longRun.km.toFixed(2),
+      unit: "km",
+    });
+  const { intensity } = data.totals;
+  if (intensity)
+    stats.push({
+      label: "Easy time",
+      value: `${Math.round(intensity.easyPct)}%`,
+    });
+  return stats;
+}
+
+/** A sentence of the text tool with its dates as a card writes them: "3 Jul". */
+export const cardText = (text: string): string =>
+  text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => formatShortDate(iso));
+
+/** The notices under the chart. An older feed has only the text tool's warnings. */
+export function cardNotices(data: TrainingLoadData): string[] {
+  return data.notices ?? (data.missingLoad ?? []).map(cardText);
+}
+
+/** What a press on the ask button sends. It names the scope for the text tool. */
+export function askAboutWeek(weekStarting: string, runOnly: boolean): string {
+  return `What training did I do in the week of ${weekStarting}, and how does it compare with my usual week?${runOnly ? " Count run load only." : ""}`;
+}
+
+/** What a press on a run sends. The id makes the run certain. */
+export function openRunMessage(run: WeekRun): string {
+  return `Open the chart for my run "${run.name}" on ${formatShortDate(run.date, "full")} (activity ${run.id}).`;
 }
 
 /** "(Ride, Run)", or nothing when no activity type carried load. */
 const typeList = (types: string[]) =>
   types.length > 0 ? ` (${types.join(", ")})` : "";
 
-/**
- * The scope note under the totals: what the load line and the fitness tiles
- * add up, and where CTL/ATL/TSB came from. "Whole-body load (Run, Ride) ·
- * from intervals.icu as of 5 Oct" / "Run-only load · computed locally as of
- * 5 Oct". Volume and warnings are run-based either way, so the note speaks
- * only for load and fitness. No "as of" without a `current`.
- */
-export function buildScopeNote(scope: LoadScope): string {
-  const load = scope.runOnly
-    ? "Run-only load"
-    : `Whole-body load${typeList(scope.activityTypesIncluded)}`;
-  const source = fitnessSourceLabel(scope.source).toLowerCase();
-  const asOf = scope.current
-    ? ` as of ${formatShortDate(scope.current.date)}`
-    : "";
-  return `${load} · ${source}${asOf}`;
+/** What the load on the card is, with the types that have any. */
+export function describeLoadSource({
+  activityTypesIncluded,
+}: LoadScope): string {
+  const types = activityTypesIncluded.join(", ");
+  return `Load is the training load of intervals.icu${types && `, from these activity types: ${types}`}.`;
 }
 
 /**
  * The scope in a sentence for the narration and the model context: "whole
  * body (Ride, Run)" or "runs only".
  */
-export function describeLoadScope(
-  scope: Pick<LoadScope, "runOnly" | "activityTypesIncluded">,
-): string {
+export function describeLoadScope(scope: LoadScope): string {
   return scope.runOnly
     ? "runs only"
     : `whole body${typeList(scope.activityTypesIncluded)}`;
 }
 
 /**
- * "CTL 52, ATL 61, TSB -9 (from intervals.icu)": the same three numbers as
- * the Fitness, Fatigue and Form tiles, with where they came from, for the
- * narration and the model context.
+ * "CTL 52, ATL 61, TSB -9 (from intervals.icu)", for the narration and the
+ * model context. The card leaves the three to the fitness trend card.
  */
 export function formatCurrentFitness(
   current: TrainingLoadCurrent,
@@ -195,25 +201,21 @@ export function formatCurrentFitness(
   return `CTL ${current.ctl}, ATL ${current.atl}, TSB ${formatSignedTsb(current.tsb)} (${fitnessSourceLabel(source).toLowerCase()})`;
 }
 
-/** A week as the chart plots it: the week itself plus its label and load series. */
+/** A week as the chart plots it. */
 export interface LoadRow extends WeekSummary {
   /** X-axis tick, "22 Jun". */
   weekLabel: string;
-  /** Load for the solid line: complete weeks only. */
-  loadComplete: number | null;
-  /** Load of the partial week, for its own hollow point. */
-  loadSoFar: number | null;
-  /** The tooltip's word for the partial week ("in progress" or "partial"); null on a complete week. */
+  /** "in progress" or "partial" for the partial week; null on a complete one. */
   partialLabel: string | null;
 }
 
+/** "Week of 22 Jun". */
+export const weekHeading = (week: Pick<WeekSummary, "weekStarting">): string =>
+  `Week of ${formatShortDate(week.weekStarting)}`;
+
 /**
- * One chart row per week. The partial week (in progress, or cut off at a
- * past `newest`) holds only the days read, so its load stays off the solid
- * line (as `trendKm` is null for it) and is drawn as a hollow point of its
- * own, beside the dashed partial bar: on the line it would read as a plunge
- * in load. `load` itself is kept for the tooltip. `endsToday` (the
- * payload's, default true) picks the word the tooltip gives that week.
+ * One chart row per week. `endsToday` (the payload's, default true) picks the
+ * word for the partial week.
  */
 export function buildLoadRows(
   weeks: WeekSummary[],
@@ -222,15 +224,24 @@ export function buildLoadRows(
   return weeks.map((week) => ({
     ...week,
     weekLabel: formatShortDate(week.weekStarting),
-    loadComplete: week.inProgress ? null : week.load,
-    loadSoFar: week.inProgress ? week.load : null,
     partialLabel: week.inProgress ? partialWeekWord({ endsToday }) : null,
   }));
 }
 
+export const isRunType = (type: string): boolean =>
+  PACE_ACTIVITY_TYPES.has(type);
+
+/** The types with load in these weeks, the runs first: the bars stack so. */
+export function loadTypes(weeks: Pick<WeekSummary, "loadByType">[]): string[] {
+  const types = new Set(weeks.flatMap((week) => Object.keys(week.loadByType)));
+  return [...types].sort(
+    (a, b) => Number(isRunType(b)) - Number(isRunType(a)) || a.localeCompare(b),
+  );
+}
+
 /**
  * A week's load by activity type, largest first. Equal loads fall back to
- * the type name so the tooltip rows do not reorder between renders.
+ * the type name so the types do not reorder between renders.
  */
 export function buildLoadBreakdown(week: {
   loadByType?: Record<string, number>;
@@ -246,32 +257,25 @@ export function countWarningWeeks(weeks: WeekSummary[]): number {
 }
 
 /**
- * "12 weeks · 4 May – 20 Jul" — the header subtitle. Spans the weeks
- * actually charted rather than the requested `days` window, since gap weeks
- * are zero-filled but a short history still starts where it starts. A past
- * window (#80) ends the span on its last day, year included ("12 weeks ·
- * 19 Jan – 12 Apr 2026"), so last year's weeks never read as this year's.
- * With no weeks, the window itself ("Last 84 days", or "87 days to 8 Apr
- * 2026").
+ * "13 weeks to 24 Jun · 49 runs · 382.6 km": the window and its totals. It
+ * counts the weeks actually charted, since a short history still starts where
+ * it starts. A past window (#80) has its year, so last year's weeks never read
+ * as this year's. With no weeks, the window itself ("Last 84 days", or "87
+ * days to 8 Apr 2026").
  */
 export function buildLoadSubtitle(data: TrainingLoadData): string {
-  const pastEnd = isPastWindow(data) ? data.endDate : undefined;
-  const first = data.weeks[0];
-  const last = data.weeks[data.weeks.length - 1];
-  if (!first || !last) return lookbackLabel(data.days, pastEnd);
+  const past = isPastWindow(data);
+  const { weeks, endDate } = data;
+  if (weeks.length === 0)
+    return lookbackLabel(data.days, past ? endDate : undefined);
 
-  const weekLabel = `${data.weeks.length} ${data.weeks.length === 1 ? "week" : "weeks"}`;
-  if (pastEnd) {
-    // The start names its year only when it differs from the end's.
-    const start = formatShortDate(
-      first.weekStarting,
-      first.weekStarting.slice(0, 4) === pastEnd.slice(0, 4) ? "none" : "full",
-    );
-    return `${weekLabel} · ${start} – ${formatShortDate(pastEnd, "full")}`;
-  }
-  const span =
-    first.weekStarting === last.weekStarting
-      ? formatShortDate(first.weekStarting)
-      : `${formatShortDate(first.weekStarting)} – ${formatShortDate(last.weekStarting)}`;
-  return `${weekLabel} · ${span}`;
+  const { runs, distanceKm } = data.totals;
+  const span = `${weeks.length} ${weeks.length === 1 ? "week" : "weeks"}`;
+  return [
+    endDate
+      ? `${span} to ${formatShortDate(endDate, past ? "full" : "none")}`
+      : span,
+    `${runs} ${runs === 1 ? "run" : "runs"}`,
+    formatKm(distanceKm * 1000, 1),
+  ].join(" · ");
 }

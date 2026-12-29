@@ -1,6 +1,8 @@
 import { formatSignedTsb } from "@intervals-mcp/data";
 import {
   finalRestAfter,
+  formatForm,
+  formOf,
   isPastWindow,
   isPlanned,
   isPositiveToday,
@@ -29,6 +31,12 @@ export function buildFitnessTrendContextSummary(
   const current = data.current;
   if (!current) return null;
 
+  // Also in the unit the card shows, so that the model does not call -47% -22.4.
+  const percent = data.formUnit === "percent" ? formOf(data, current) : null;
+  const shownForm =
+    percent === null
+      ? ""
+      : ` (${formatForm(data, percent)} of fitness, as the card shows it)`;
   const dayCount = `${data.days} day${data.days === 1 ? "" : "s"}`;
   // A past window (#80) names its last day; its note arrives in `warnings`.
   const pastEnd = isPastWindow(data) ? data.endDate : undefined;
@@ -36,7 +44,7 @@ export function buildFitnessTrendContextSummary(
     pastEnd
       ? `Fitness trend, ${dayCount} to ${pastEnd}.`
       : `Fitness trend, last ${dayCount}.`,
-    `On ${current.date}: fitness (CTL) ${current.ctl}, fatigue (ATL) ${current.atl}, form (TSB) ${formatSignedTsb(current.tsb)}.`,
+    `On ${current.date}: fitness (CTL) ${current.ctl}, fatigue (ATL) ${current.atl}, form (TSB) ${formatSignedTsb(current.tsb)}${shownForm}.`,
   ];
 
   const plan = planDays(data);

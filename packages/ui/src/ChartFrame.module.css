@@ -15,7 +15,7 @@
 }
 
 [data-app-mode="mobile"] .frame[data-size="tall"] {
-  --chart-height: 340px;
+  --chart-height: 400px;
 }
 
 /* FillLayout shares the card's height out. */
@@ -32,7 +32,8 @@
 
 .panel {
   display: flex;
-  flex: var(--share, 1) 1 0;
+  /* From the heading up, so that plots of one share are equal. */
+  flex: var(--share, 1) 1 auto;
   flex-direction: column;
   min-height: 0;
 }

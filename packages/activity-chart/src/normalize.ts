@@ -24,8 +24,8 @@ export interface ChartLap {
 
 /** Format a lap name with distance for swim activities */
 function formatSwimLapName(name: string, distance: number): string {
-  const distLabel = `${Math.round(distance)}m`;
-  // If the lap has a meaningful name, show "Name · Xm"
+  const distLabel = `${Math.round(distance)} m`;
+  // If the lap has a meaningful name, show "Name · X m"
   if (name && !/^lap\s*\d*$/i.test(name)) {
     return `${name} · ${distLabel}`;
   }
@@ -72,6 +72,7 @@ export function extractMeta(data: ActivityStreamData): ActivityMeta {
     isRunning: isRunning(data.activityType),
     isSwimming: isSwimming(data.activityType),
     speed: speedDisplay(data.activityType),
+    summary: data.summary,
   };
 }
 

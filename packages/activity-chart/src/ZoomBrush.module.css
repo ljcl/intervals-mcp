@@ -1,0 +1,37 @@
+.strip {
+  flex: none;
+  height: 32px;
+}
+
+[data-app-mode="mobile"] .strip {
+  height: 44px;
+}
+
+/* Recharts has props for the frame alone. */
+.brush :global(.recharts-brush-slide) {
+  fill: transparent;
+  fill-opacity: 1;
+}
+
+.strip[data-zoomed] :global(.recharts-brush-slide) {
+  fill: var(--color-text-primary);
+  fill-opacity: 0.1;
+}
+
+.brush :global(.recharts-brush-traveller) rect {
+  fill: var(--color-background-primary);
+  stroke: var(--color-text-tertiary);
+}
+
+.brush :global(.recharts-brush-traveller) line {
+  stroke: var(--color-text-tertiary);
+}
+
+.brush :global(.recharts-brush-traveller):focus-visible {
+  outline: var(--focus-ring);
+}
+
+/* The row above the chart says what is on screen. */
+.brush :global(.recharts-brush-texts) {
+  display: none;
+}

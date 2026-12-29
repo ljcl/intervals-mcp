@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildOverlayA11y,
-  buildScatterA11y,
-  buildTrendA11y,
-  buildZonesA11y,
-} from "./a11y";
+import { buildOverlayA11y, buildScatterA11y, buildTrendA11y } from "./a11y";
 import { type RunSummary } from "./types";
 
 function run(overrides: Partial<RunSummary>): RunSummary {
@@ -43,8 +38,7 @@ describe("buildTrendA11y", () => {
     expect(desc).toBe(
       "2 runs from 2 Mar 2026 to 18 Apr 2026. " +
         "Average cadence ranges from 164 to 178 spm; " +
-        "a line shows the 14-day rolling average, broken across gaps of more than 14 days. " +
-        "Dot size reflects run distance. Pace dots are plotted on a secondary axis.",
+        "a line shows the 14-day rolling average, broken across gaps of more than 14 days.",
     );
   });
 
@@ -62,14 +56,26 @@ describe("buildScatterA11y", () => {
     );
     expect(desc).toContain("Cadence ranges from 164 to 178 spm;");
     expect(desc).toContain("pace between 4:30 and 6:06 min/km.");
-    expect(desc).toContain("cadence increasing at faster paces");
+    expect(desc).toContain(
+      "The line through the runs: cadence rises 1.2 spm for each 1:00 /km faster.",
+    );
+    expect(desc).not.toMatch(/size|opaque/i);
   });
 
   it("flips the trend sentence for a positive slope and drops it without one", () => {
-    expect(buildScatterA11y(runs, 0.8).desc).toContain(
-      "cadence decreasing at faster paces",
+    expect(buildScatterA11y(runs, 1.8).desc).toContain(
+      "cadence falls 1.8 spm for each 1:00 /km faster",
     );
-    expect(buildScatterA11y(runs, null).desc).not.toContain("trend line");
+    expect(buildScatterA11y(runs, null).desc).not.toContain("line through");
+  });
+
+  it("says which mark is which half of the window", () => {
+    expect(
+      buildScatterA11y(runs, null, {
+        later: "Last 3 weeks",
+        earlier: "the 3 weeks before",
+      }).desc,
+    ).toContain("Filled dots are the last 3 weeks, rings the 3 weeks before.");
   });
 
   it("skips a null pace in the pace range instead of narrating a fake 0 min/km", () => {
@@ -81,20 +87,6 @@ describe("buildScatterA11y", () => {
     // Range stays bounded by the real values; a null would otherwise widen
     // it toward 0.
     expect(desc).toContain("pace between 4:30 and 6:06 min/km.");
-  });
-});
-
-describe("buildZonesA11y", () => {
-  it("narrates each zone bar with its count and range", () => {
-    const { title, desc } = buildZonesA11y([
-      { zone: "Easy", mean: 165.4, min: 158, max: 172, count: 12 },
-      { zone: "Tempo", mean: 174, min: 170, max: 179, count: 1 },
-    ]);
-    expect(title).toBe("Average cadence by pace zone");
-    expect(desc).toContain(
-      "Easy: 165 spm average across 12 runs (158 to 172).",
-    );
-    expect(desc).toContain("Tempo: 174 spm average across 1 run (170 to 179).");
   });
 });
 

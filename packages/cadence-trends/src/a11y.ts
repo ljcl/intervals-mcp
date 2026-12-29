@@ -1,4 +1,9 @@
-import { formatPace, formatShortDate, valueRange } from "@intervals-mcp/data";
+import {
+  cadenceSlopeText,
+  formatPace,
+  formatShortDate,
+  valueRange,
+} from "@intervals-mcp/data";
 import { TREND_WINDOW_DAYS } from "./normalize";
 import { type RunSummary } from "./types";
 
@@ -10,7 +15,7 @@ import { type RunSummary } from "./types";
 const fullDate = (iso: string) => formatShortDate(iso, "full");
 
 /**
- * Screen-reader narration for the four cadence-trends charts.
+ * Screen-reader narration for the cadence-trends charts.
  * Recharts' accessibilityLayer provides keyboard focus and arrow-key
  * tooltip stepping, but the SVG carries no accessible name or content
  * summary of its own. Each builder feeds a chart's `title`/`desc` props
@@ -30,6 +35,9 @@ function runCount(n: number): string {
   return `${n} run${n === 1 ? "" : "s"}`;
 }
 
+const lowerFirst = (text: string) =>
+  text.charAt(0).toLowerCase() + text.slice(1);
+
 /** Trend timeline: dots per run over time with a rolling-average line. */
 export function buildTrendA11y(sortedRuns: RunSummary[]): ChartA11y {
   const title = "Cadence trend timeline";
@@ -40,15 +48,16 @@ export function buildTrendA11y(sortedRuns: RunSummary[]): ChartA11y {
   const desc =
     `${runCount(sortedRuns.length)} from ${fullDate(first.date)} to ${fullDate(last.date)}. ` +
     `Average cadence ranges from ${Math.round(cadence.min)} to ${Math.round(cadence.max)} spm; ` +
-    `a line shows the ${TREND_WINDOW_DAYS}-day rolling average, broken across gaps of more than ${TREND_WINDOW_DAYS} days. ` +
-    `Dot size reflects run distance. Pace dots are plotted on a secondary axis.`;
+    `a line shows the ${TREND_WINDOW_DAYS}-day rolling average, broken across gaps of more than ${TREND_WINDOW_DAYS} days.`;
+
   return { title, desc };
 }
 
 /** Scatter plot: average cadence against average pace. */
 export function buildScatterA11y(
   runs: RunSummary[],
-  regressionSlope: number | null,
+  slope: number | null,
+  halves: { later: string; earlier: string } | null = null,
 ): ChartA11y {
   const title = "Cadence versus pace scatter plot";
   if (runs.length === 0) return { title, desc: "No runs to display." };
@@ -58,50 +67,22 @@ export function buildScatterA11y(
     `${runCount(runs.length)} plotted by average cadence against average pace.`,
     `Cadence ranges from ${Math.round(cadence.min)} to ${Math.round(cadence.max)} spm; ` +
       `pace between ${formatPace(pace.min)} and ${formatPace(pace.max)} min/km.`,
-    `Larger, more opaque dots are longer, more recent runs.`,
   ];
-  if (regressionSlope !== null && regressionSlope !== 0) {
-    // Pace is min/km, so a negative slope means cadence rises as pace drops
-    // (i.e. at faster paces).
+  if (halves)
     parts.push(
-      regressionSlope < 0
-        ? "The trend line shows cadence increasing at faster paces."
-        : "The trend line shows cadence decreasing at faster paces.",
+      `Filled dots are the ${lowerFirst(halves.later)}, rings ${halves.earlier}.`,
     );
-  }
+  if (slope !== null)
+    parts.push(`The line through the runs: ${cadenceSlopeText(slope)}.`);
   return { title, desc: parts.join(" ") };
 }
 
-/** Pace-zone bars: mean cadence per zone with min-max error bars. */
-export function buildZonesA11y(
-  zones: Array<{
-    zone: string;
-    mean: number;
-    min: number;
-    max: number;
-    count: number;
-  }>,
-): ChartA11y {
-  const title = "Average cadence by pace zone";
-  if (zones.length === 0) return { title, desc: "No runs to display." };
-  const bars = zones
-    .map(
-      (zone) =>
-        `${zone.zone}: ${Math.round(zone.mean)} spm average across ${runCount(zone.count)} (${Math.round(zone.min)} to ${Math.round(zone.max)})`,
-    )
-    .join(". ");
-  return {
-    title,
-    desc: `Bar chart of average cadence per pace zone, with error bars marking each zone's range. ${bars}.`,
-  };
-}
-
-/** Overlay: per-run cadence streams resampled onto a shared x axis. */
+/** Comparison: per-run cadence streams resampled onto a shared x axis. */
 export function buildOverlayA11y(
   runs: Array<{ name: string; date: string }>,
   xMode: "distance" | "time",
 ): ChartA11y {
-  const title = "Cadence overlay comparison";
+  const title = "Cadence comparison";
   if (runs.length === 0) return { title, desc: "No runs selected." };
   const names = runs
     .map((run) => `"${run.name}" (${fullDate(run.date)})`)

@@ -67,7 +67,7 @@ describe("buildChartA11yDescription", () => {
         "Heart rate ranges from 120 to 176 bpm. " +
         "Pace ranges between 4:12 and 6:03 min/km. " +
         "Altitude ranges from 12 to 96 m. " +
-        "3 laps shaded as bands.",
+        "3 laps marked above the plots.",
     );
   });
 
@@ -129,39 +129,15 @@ describe("buildChartA11yDescription", () => {
     });
     expect(desc).toContain("No metrics are currently shown.");
   });
-  it("names a metric recorded but not drawn at this size (ljcl/strava-mcp#256)", () => {
+
+  it("names the window of a zoomed chart by its two ends", () => {
     const desc = buildChartA11yDescription({
       meta: runMeta,
-      data: runData,
-      visibleMetrics: ["heartrate"],
-      omittedMetrics: ["grade"],
+      data: runData.slice(1),
+      visibleMetrics: ["pace"],
     });
-    // Otherwise the same activity reads as having different data on mobile.
-    expect(desc).toContain("not shown at this screen size");
-    expect(desc).toContain("grade");
-  });
-
-  it("names the omitted pace metric per sport", () => {
-    const named = (meta: ActivityMeta) =>
-      buildChartA11yDescription({
-        meta,
-        data: runData,
-        visibleMetrics: [],
-        omittedMetrics: ["pace"],
-      });
-    expect(named(runMeta)).toContain("pace was recorded but is not shown");
-    expect(named(swimMeta)).toContain("pace was recorded but is not shown");
-    expect(named(rideMeta)).toContain("speed was recorded but is not shown");
-  });
-
-  it("says nothing about omissions when there are none", () => {
-    const desc = buildChartA11yDescription({
-      meta: runMeta,
-      data: runData,
-      visibleMetrics: ["heartrate"],
-      omittedMetrics: [],
-    });
-    expect(desc).not.toContain("not shown at this screen size");
+    expect(desc).toContain("Chart from 15:00 to 30:00, by time.");
+    expect(desc).toContain("Pace ranges between 4:12 and 5:00 min/km.");
   });
 
   it("narrates running dynamics as averages, not a range", () => {

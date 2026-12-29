@@ -70,11 +70,6 @@ export {
 } from "./Rows";
 export { Skeleton } from "./Skeleton";
 export { type Stat, StatStrip } from "./StatStrip";
-export {
-  SummaryBar,
-  type SummaryBarProps,
-  type SummaryStat,
-} from "./SummaryBar";
 export { Swatch, type SwatchProps, type SwatchShape } from "./Swatch";
 export {
   capitalised,

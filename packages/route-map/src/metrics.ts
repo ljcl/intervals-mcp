@@ -17,7 +17,7 @@ import {
 import { type Point, pointsPath } from "./normalize";
 import { type RouteMapData } from "./types";
 
-export { colorForValue, RAMP_GRADIENT_CSS } from "@intervals-mcp/data";
+export { RAMP_GRADIENT_CSS } from "@intervals-mcp/data";
 
 export type MetricKey =
   "pace" | "heartrate" | "power" | "altitude" | "gradient";

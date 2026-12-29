@@ -1,0 +1,154 @@
+.box {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+
+.table {
+  width: 100%;
+  font-size: var(--font-text-sm-size);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--font-text-sm-line-height);
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: collapse;
+}
+
+.metricCol {
+  width: 25%;
+}
+
+.changeCol {
+  width: 35%;
+}
+
+.table th,
+.table td {
+  padding: var(--space-0-5) 0;
+  font-weight: var(--font-weight-normal);
+  vertical-align: baseline;
+  text-align: left;
+}
+
+.table tbody tr {
+  border-top: var(--border-width-regular) solid var(--color-border-tertiary);
+}
+
+.table tbody td {
+  font-weight: var(--font-weight-semibold);
+}
+
+.table thead th,
+.table thead td {
+  padding-bottom: var(--space-0-5);
+  vertical-align: top;
+}
+
+.table th:nth-child(n + 2),
+.table td:nth-child(n + 2) {
+  padding-left: var(--space-2);
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-tap);
+  font: inherit;
+  font-size: var(--font-text-xs-size);
+  line-height: var(--font-text-xs-line-height);
+  color: var(--color-text-secondary);
+  text-align: left;
+}
+
+button.head {
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.number {
+  display: flex;
+  gap: var(--space-1-5);
+  align-items: center;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+/* Two lines at most; the title and the accessible name hold all of it. */
+.name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* The chart gets the height; the date still tells two names apart. */
+[data-fill="tall"] .name {
+  -webkit-line-clamp: 1;
+}
+
+button.head:hover {
+  background: var(--color-background-secondary);
+}
+
+button.head[aria-pressed="false"] {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.unit,
+.word,
+.table .changeHead {
+  font-size: var(--font-text-xs-size);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-secondary);
+}
+
+.table tr > :last-child {
+  padding-left: 0;
+  text-align: right;
+}
+
+.date,
+.word {
+  white-space: nowrap;
+}
+
+/* Claude's side panel: the word under its number leaves the runs their room. */
+@container (width < 300px) {
+  .metricCol {
+    width: 28%;
+  }
+
+  .changeCol {
+    width: 23%;
+  }
+
+  .word {
+    display: block;
+  }
+}
+
+.more {
+  position: relative;
+  min-height: 24px;
+  font: inherit;
+  font-size: var(--font-text-xs-size);
+  color: var(--color-text-secondary);
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-top: var(--border-width-regular) solid var(--color-border-tertiary);
+}
+
+/* A 44 px tap area around the line. */
+.more::after {
+  position: absolute;
+  inset: -10px 0;
+  content: "";
+}

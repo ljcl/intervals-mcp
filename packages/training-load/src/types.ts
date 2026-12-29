@@ -1,4 +1,4 @@
-import { type IntensitySplit } from "@intervals-mcp/data";
+import { type CardTakeaway, type IntensitySplit } from "@intervals-mcp/data";
 
 /** A week's longest run, as get-training-load reports it. */
 export interface LongRun {
@@ -99,4 +99,19 @@ export interface TrainingLoadData {
   source: "intervals.icu" | "computed" | null;
   /** Warnings for activities with no training load. Absent in older payloads. */
   missingLoad?: string[];
+  // The rest is absent in older payloads.
+  /** The card's answer in one sentence; absent also with nothing to say. */
+  takeaway?: CardTakeaway;
+  /** What changes how the card reads now, such as an activity with no load. */
+  notices?: string[];
+  /** What is true of the numbers on every call. */
+  about?: string[];
+  /** Per week over the complete weeks; null before the first one. */
+  weeklyAverage?: {
+    /** Weeks averaged. */
+    weeks: number;
+    distanceKm: number;
+    runs: number;
+    load: number;
+  } | null;
 }

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { suggestionStats } from "./suggestionStats";
+import { awaySuggestions } from "./__fixtures__/suggestions";
+import {
+  optionName,
+  suggestionFacts,
+  suggestionPlaces,
+  suggestionStats,
+  suggestionSubtitle,
+} from "./suggestionStats";
 import { type SuggestionStats } from "./types";
 
 const BASE: SuggestionStats = {
@@ -16,24 +23,72 @@ const BASE: SuggestionStats = {
   losses: [],
 };
 
-const labelled = (s: SuggestionStats) =>
-  Object.fromEntries(suggestionStats(s).map((x) => [x.label, x.value]));
-
 describe("suggestionStats", () => {
+  it("compares the distance with the plan", () => {
+    expect(suggestionStats(BASE)).toEqual([
+      {
+        label: "Distance",
+        value: "16.0",
+        unit: "km",
+        delta: { text: "as planned" },
+      },
+      { label: "Climb", value: "120", unit: "m", note: "7.5 m/km" },
+      { label: "Score", value: "82", unit: undefined, note: "of 100" },
+    ]);
+  });
+});
+
+describe("suggestionFacts", () => {
   it("shows the waterfront and parks as two values", () => {
-    const stats = labelled({
+    const facts = suggestionFacts({
       ...BASE,
       park_share: 0.57,
       waterfront_share: 0.66,
     });
-    expect(stats.Waterfront).toBe("66%");
-    expect(stats.Parks).toBe("57%");
-    expect(stats["Parks or water"]).toBeUndefined();
+    expect(facts).toContain("Waterfront 66%");
+    expect(facts).toContain("Parks 57%");
+    expect(facts.join()).not.toContain("Parks or water");
   });
 
   it("falls back to parks or water from a server without the split", () => {
-    const stats = labelled(BASE);
-    expect(stats["Parks or water"]).toBe("80%");
-    expect(stats.Waterfront).toBeUndefined();
+    const facts = suggestionFacts(BASE);
+    expect(facts).toContain("Parks or water 80%");
+    expect(facts.join()).not.toContain("Waterfront");
+  });
+
+  it("leaves out what the server could not work out", () => {
+    expect(
+      suggestionFacts({
+        ...BASE,
+        path_share: null,
+        green_share: null,
+        crossings_per_km: null,
+        signals_per_km: null,
+        main_road_km: 0,
+      }),
+    ).toEqual(["Main roads 0 km"]);
+  });
+});
+
+describe("the text of the card", () => {
+  it("writes dates as the card does, and keeps the score out of a pill", () => {
+    expect(optionName("Past run 2026-10-27, score 88")).toBe(
+      "Past run 27 Oct 2026",
+    );
+    expect(suggestionSubtitle(awaySuggestions)).toBe(
+      "20 Oct 2026 · 6.0 km planned",
+    );
+    expect(
+      suggestionSubtitle({ ...awaySuggestions, date: null, distance_m: null }),
+    ).toBeUndefined();
+  });
+
+  it("says where the routes start and end", () => {
+    const data = { ...awaySuggestions, startLabel: "Home" };
+    expect(suggestionPlaces(data)).toBe("From Home (given).");
+    expect(
+      suggestionPlaces({ ...data, startSource: null, endLabel: "Work" }),
+    ).toBe("From Home to Work.");
+    expect(suggestionPlaces({ ...data, startLabel: null })).toBeNull();
   });
 });

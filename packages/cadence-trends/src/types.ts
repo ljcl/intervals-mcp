@@ -13,7 +13,7 @@ export interface RunSummary {
   averageCadence: number;
   /** `null` when the device recorded no speed: never a fabricated 0 min/km.
    * The run still counts toward cadence-based views; pace-based views
-   * (pace zones, scatter, a11y pace ranges) exclude it. */
+   * (the by-pace view, a11y pace ranges) exclude it. */
   averagePace: number | null;
   type: string;
 }
@@ -34,7 +34,7 @@ export interface CadenceTrendData {
   /** Runs under 1 km, left out of `activities` like the cadence-less ones.
    * Optional so an older feed shape still parses. */
   excludedShort?: number;
-  /** The zones the zone view buckets runs by: the athlete's Run pace zones
+  /** The zones the by-pace view buckets runs by: the athlete's Run pace zones
    * (slowest first), else the fixed `PACE_ZONES`. Absent from an older
    * feed, which means the fixed zones. */
   paceZones?: PaceZone[];
@@ -43,7 +43,7 @@ export interface CadenceTrendData {
   paceZoneSource?: "athlete" | "default" | "unavailable";
 }
 
-/** Stream data for a single run used in overlay view (reuses activity-chart shape) */
+/** Stream data for a single run used in the comparison (reuses activity-chart shape) */
 export interface OverlayStreamData {
   activityId: string;
   activityType: string;
@@ -96,16 +96,13 @@ export interface RunStreamState {
 export type OverlayRunStatus =
   "drawn" | "hidden" | "loading" | "noStreams" | "failed";
 
-/** View identifiers */
-export type ViewId = "trend" | "scatter" | "zones" | "overlay";
+/** View identifiers: over time, by pace, and chosen runs side by side. */
+export type ViewId = "trend" | "pace" | "compare";
 
 /** What the overlay's x-axis measures. */
 export type OverlayXMode = "distance" | "time";
 
-/**
- * Overlay comparison cap, shared by the dot-click toggle, the run picker and
- * the `set-view` tool's `runIds` bound.
- */
+/** Comparison cap, shared by the run picker and the `set-view` tool's `runIds`. */
 export const MAX_COMPARE_RUNS = 4;
 
 /** Palette for overlay comparison lines — distinct from metric colors */

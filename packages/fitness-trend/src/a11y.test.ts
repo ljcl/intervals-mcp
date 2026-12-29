@@ -3,7 +3,9 @@ import {
   mockCalendarProjectionData,
   mockEmptyCalendarData,
   mockFitnessTrendData,
+  mockFreshData,
   mockPastFitnessTrendData,
+  mockPercentData,
   mockPlanThenLoadsData,
   mockPlanThenRestData,
   mockRestProjectionData,
@@ -118,13 +120,12 @@ describe("buildTrendA11y", () => {
     expect(desc).toContain("No periods are shaded");
   });
 
-  it("drops hidden series, the hidden plan, and hidden band kinds (ljcl/strava-mcp#328)", () => {
+  it("drops hidden series and the hidden plan (ljcl/strava-mcp#328)", () => {
     const desc = buildTrendA11y(mockFitnessTrendData, {
       showCtl: false,
       showAtl: true,
       showTsb: false,
       showPlan: false,
-      hiddenBandKinds: [],
     }).desc;
     expect(desc).not.toContain("Fitness (CTL)");
     expect(desc).not.toContain("form (TSB)");
@@ -133,19 +134,31 @@ describe("buildTrendA11y", () => {
     expect(desc).toContain("Fatigue (ATL)");
   });
 
-  it("narrates only the band kinds still shaded", () => {
-    const kinds = [
-      ...new Set(mockFitnessTrendData.bands.map((band) => band.kind)),
-    ];
-    const allHidden = buildTrendA11y(mockFitnessTrendData, {
+  it("narrates only the bands of the panels that are drawn", () => {
+    const shown = {
       showCtl: true,
       showAtl: true,
       showTsb: true,
       showPlan: true,
-      hiddenBandKinds: kinds,
-    }).desc;
-    expect(allHidden).toContain("No periods are shaded");
-    expect(allHidden).not.toContain("shaded period");
+    };
+    const noForm = buildTrendA11y(mockFreshData, { ...shown, showTsb: false });
+    expect(noForm.desc).toContain("2 shaded periods: steep ramp from");
+    expect(noForm.desc).not.toContain("deep fatigue");
+    expect(noForm.desc).not.toContain("fresh");
+    const onlyForm = buildTrendA11y(mockFreshData, {
+      ...shown,
+      showCtl: false,
+      showAtl: false,
+    });
+    expect(onlyForm.desc).toContain("4 shaded periods: deep fatigue from");
+    expect(onlyForm.desc).toContain("fresh from 6 Jul 2026 to 12 Jul 2026");
+    expect(onlyForm.desc).not.toContain("steep ramp");
+  });
+
+  it("narrates form in the unit that the card shows", () => {
+    const { desc } = buildTrendA11y(mockPercentData);
+    expect(desc).toContain("form (TSB) -47% of fitness on 28 Jun 2026");
+    expect(desc).toContain("landing on form +29% of fitness");
   });
 
   it("degrades to a plain sentence with no days", () => {

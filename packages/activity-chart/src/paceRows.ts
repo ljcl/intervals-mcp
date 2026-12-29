@@ -1,4 +1,5 @@
 import { type SpeedDisplay } from "@intervals-mcp/data";
+import { capitalised } from "@intervals-mcp/ui";
 import {
   type ChartSplitRow,
   type ChartSplits,
@@ -7,7 +8,7 @@ import {
 } from "./types";
 
 /** The slowest bar still has a visible length. */
-const MIN_BAR_PCT = 30;
+const MIN_BAR = 0.3;
 /** Speeds spread by less than this share do not fill the scale, so an even
  * run does not read as a wild one. */
 const MIN_SPREAD = 0.2;
@@ -17,7 +18,7 @@ export const paceText = (secPerKm: number | null, speed: SpeedDisplay) =>
   secPerKm === null ? "—" : speed.format(secPerKm / 60);
 
 /**
- * Bar length (% of the track) for a pace; the faster, the longer. Every value
+ * Bar length (a share of the track, 0 to 1) for a pace; the faster, the longer. Every value
  * drawn on one scale goes in, so a GAP mark never falls off the track.
  */
 export function paceScale(
@@ -29,7 +30,7 @@ export function paceScale(
   return (p) => {
     if (p === null || p <= 0 || speeds.length === 0) return null;
     const share = (1 / p - min) / (max - min);
-    return MIN_BAR_PCT + (100 - MIN_BAR_PCT) * Math.min(1, Math.max(0, share));
+    return MIN_BAR + (1 - MIN_BAR) * Math.min(1, Math.max(0, share));
   };
 }
 
@@ -49,6 +50,10 @@ export function splitLabel(row: ChartSplitRow): string {
   return String(first) === last ? last : `${first}–${last}`;
 }
 
+/** "Km 5", "Km 6–10" or "Last 0.6 km": a split by name. */
+export const splitName = (row: ChartSplitRow) =>
+  `${isPartKm(row) ? "Last" : "Km"} ${splitLabel(row)}`;
+
 export const signedMetres = (m: number | null) =>
   m === null ? "—" : `${m > 0 ? "+" : ""}${Math.round(m)} m`;
 
@@ -58,9 +63,9 @@ export function describeSplit(
   speed: SpeedDisplay,
   mark: string | null,
 ): string {
-  const label = splitLabel(row);
   const parts = [
-    isPartKm(row) ? `Last ${label}, partial` : `Km ${label}`,
+    splitName(row),
+    isPartKm(row) ? "partial" : null,
     mark,
     row.paceSecPerKm === null
       ? "no pace"
@@ -75,6 +80,10 @@ export function describeSplit(
   ];
   return parts.filter(Boolean).join(", ");
 }
+
+/** A server clause as a sentence: "rep 5 was 0.8% slower than rep 1". */
+export const sentence = (text: string) =>
+  `${capitalised(text)}${text.endsWith(".") ? "" : "."}`;
 
 /** What a rep says to a screen reader. */
 export function describeRep(
@@ -129,7 +138,7 @@ export function repsSummary(
   if (!reps) return "On screen: the reps view, still loading or not loaded.";
   return [
     `On screen: ${reps.reps.length} reps, average ${paceText(reps.average_pace_sec_per_km, speed)} per km.`,
-    reps.fade?.summary,
+    reps.fade && sentence(reps.fade.summary),
     similar &&
       (similar.status === "found"
         ? `Below them, ${similar.sessions.length} earlier sessions with the same reps.`

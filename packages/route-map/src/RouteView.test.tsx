@@ -156,16 +156,18 @@ async function click(el: Element | undefined) {
   });
 }
 
-/** Select via point v2, then press Remove. */
+/** Open the editor, select via point v2, then press Remove. */
 async function removeV2() {
-  await click(viaPill("v2"));
-  await click(button("Remove v2"));
+  await click(button("Edit route"));
+  await click(viaPill());
+  await click(button("Remove Darling St, Balmain"));
   await settle();
 }
 
-function viaPill(id: string) {
+/** The pill of v2, which a person knows by its place. */
+function viaPill() {
   return [...container.querySelectorAll("button")].find((b) =>
-    b.textContent?.startsWith(`${id} ·`),
+    b.textContent?.startsWith("Darling St, Balmain ·"),
   );
 }
 
@@ -203,7 +205,7 @@ describe("RouteView", () => {
       },
     });
     expect(container.textContent).toContain("Version 3 of 3");
-    expect(container.textContent).toContain("Change this route");
+    expect(button("Edit route")).toBeDefined();
   });
 
   it("loads the new version after an edit and tells the model", async () => {
@@ -253,7 +255,7 @@ describe("RouteView", () => {
     await settle();
     await removeV2();
 
-    expect(noticeText()).toContain("❌ No via point v2 on version 3.");
+    expect(noticeText()).toContain("Attention: No via point v2 on version 3.");
     expect(container.textContent).toContain("Version 3 of 3");
     expect(
       host.calls.filter((c) => c.name === "get-route-map-data"),
@@ -278,7 +280,7 @@ describe("RouteView", () => {
     await removeV2();
 
     expect(noticeText()).toContain(
-      "No change was made: out of routing budget.",
+      "Attention: No change was made: out of routing budget.",
     );
     expect(container.textContent).toContain("Version 3 of 3");
     expect(
@@ -299,7 +301,7 @@ describe("RouteView", () => {
       'Please apply this change with amend-route: {"route_id":"r7k2m9qx4a","base_version":3,"operations":[{"op":"remove_via","via_id":"v2"}]}',
     ]);
     const text = noticeText().join(" ");
-    expect(text).toContain("which will apply it");
+    expect(text).toContain("This map stays on version 3");
     expect(text).not.toContain("is now version");
     expect(container.textContent).toContain("Version 3 of 3");
   });
@@ -347,7 +349,7 @@ describe("RouteView", () => {
     await settle();
 
     expect(container.textContent).toContain("Version 2 of 3");
-    expect(container.textContent).not.toContain("Change this route");
-    expect(viaPill("v2")).toBeUndefined();
+    expect(button("Edit route")).toBeUndefined();
+    expect(viaPill()).toBeUndefined();
   });
 });

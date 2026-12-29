@@ -1,4 +1,6 @@
 .heading {
+  max-width: 200px;
   margin-bottom: var(--space-1);
   font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
 }

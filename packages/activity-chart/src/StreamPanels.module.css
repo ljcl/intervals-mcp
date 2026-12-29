@@ -1,0 +1,97 @@
+.stack {
+  --lap-names: 0px;
+
+  /* The labels of the X axis and the room under them. */
+  --x-axis: 28px;
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+  padding-top: var(--lap-names);
+  isolation: isolate;
+}
+
+.stack[data-laps] {
+  --lap-names: 20px;
+}
+
+.plot {
+  height: 100%;
+}
+
+/* Between the axes of every panel. */
+.laps,
+.cursor {
+  position: absolute;
+  inset: 0 var(--axis-right) var(--x-axis) var(--axis-left);
+}
+
+/* The names have a line of their own, so no plot runs through them. */
+.laps {
+  z-index: -1;
+  font-size: var(--font-text-xs-size);
+  line-height: var(--lap-names);
+  color: var(--color-text-secondary);
+}
+
+.lap {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  white-space: nowrap;
+}
+
+.lap[data-shade="lap"] {
+  background: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
+}
+
+.lap[data-shade="rest"] {
+  background: color-mix(in srgb, var(--color-text-primary) 8%, transparent);
+}
+
+/* A sideways drag moves the point; an up or down one scrolls the chat. */
+.cursor {
+  z-index: 1;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+/* The ring goes around the panels: at the plots it would cross their names. */
+.cursor:focus-visible {
+  outline: none;
+}
+
+.stack:has(.cursor:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--space-0-5);
+}
+
+.line {
+  position: absolute;
+  top: var(--lap-names);
+  bottom: 0;
+  width: 1px;
+  pointer-events: none;
+  background: var(--color-text-secondary);
+}
+
+/* A phone on its side: each name goes into its own plot, which is low. */
+[data-fill="wide"] .stack section {
+  position: relative;
+}
+
+[data-fill="wide"] .stack h3 {
+  position: absolute;
+  inset: 0 var(--axis-right) auto calc(var(--axis-left) + var(--space-1));
+  z-index: 1;
+}
+
+[data-fill="wide"] .stack h3 > span {
+  background: color-mix(
+    in srgb,
+    var(--color-background-primary) 80%,
+    transparent
+  );
+}

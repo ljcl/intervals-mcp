@@ -1,0 +1,33 @@
+/* The width of the rows decides their layout, not the mode. */
+.rows {
+  container-type: inline-size;
+}
+
+.name {
+  color: var(--color-text-secondary);
+}
+
+.zone {
+  display: grid;
+  gap: var(--space-0-5) var(--space-3);
+  align-items: center;
+
+  /* The longest bar ends clear of the time. */
+  padding-right: var(--space-2);
+}
+
+.time {
+  display: block;
+  text-align: right;
+}
+
+.share {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Wide enough for "slower than 6:01 /km" beside its bar. */
+@container (min-width: 480px) {
+  .zone {
+    grid-template-columns: 11em minmax(0, 1fr);
+  }
+}

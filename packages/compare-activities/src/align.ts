@@ -223,3 +223,34 @@ export function alignSeries(
 
   return smooth(points, ALIGNED_KEYS, SMOOTH_WINDOW);
 }
+
+/** Steps between two ticks: seconds of pace, or km/h. */
+const PACE_STEPS_S = [5, 10, 15, 20, 30, 60, 120, 300];
+const SPEED_STEPS_KMH = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20];
+const MAX_TICK_GAPS = 5;
+
+/**
+ * Whole ticks round a pace or speed range: 4:40, 5:00, 5:20 and not 4:41,
+ * 5:02, 5:23. Recharts keeps a fixed domain as it is, and then a slow sport's
+ * labels can repeat.
+ */
+export function speedTicks(
+  [low, high]: [number, number],
+  isPace: boolean,
+): number[] {
+  // Counted in tenths or in seconds, so that no tick is 5.300000000000001.
+  const scale = isPace ? 60 : 10;
+  const steps = isPace ? PACE_STEPS_S : SPEED_STEPS_KMH.map((s) => s * 10);
+  const bounds = (step: number) => ({
+    from: Math.floor((low * scale) / step),
+    to: Math.ceil((high * scale) / step),
+  });
+  const step =
+    steps.find((s) => bounds(s).to - bounds(s).from <= MAX_TICK_GAPS) ??
+    steps[steps.length - 1]!;
+  const { from, to } = bounds(step);
+  return Array.from(
+    { length: to - from + 1 },
+    (_, i) => ((from + i) * step) / scale,
+  );
+}

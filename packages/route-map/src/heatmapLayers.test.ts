@@ -18,10 +18,13 @@ import {
   heatStats,
   heatSubtitle,
   linesToGeoJson,
+  noGpsText,
   pathData,
   pickLine,
   pickText,
   placeBounds,
+  placeName,
+  placeWords,
   scaleGradient,
 } from "./heatmapLayers";
 
@@ -144,7 +147,7 @@ describe("drawing", () => {
 describe("text", () => {
   it("narrates the map", () => {
     expect(heatNarration(yearHeatmap)).toBe(
-      "Map of 187 runs, 25 Dec 2025 to 24 Dec 2026: 2,104 km in all on 413 km of different lines. Most run: Mill River Path, 44 runs.",
+      "Map of 187 runs, 25 Dec 2025 to 24 Dec 2026: 2,104 km in all on 413 km of different paths. Most run: Mill River Path, 44 runs.",
     );
     expect(
       heatNarration({
@@ -152,7 +155,9 @@ describe("text", () => {
         distinct_m: 41_260,
         places: [{ ...yearHeatmap.places[2]!, lat: 37.7, lng: -122.4 }],
       }),
-    ).toMatch(/41\.3 km of.*Most run: near 37\.7, -122\.4, 21 runs\.$/);
+    ).toMatch(
+      /41\.3 km of.*Most run: Unnamed path near 37\.7, -122\.4, 21 runs\.$/,
+    );
   });
 
   it("dates a map that is not the whole range from its first run", () => {
@@ -160,11 +165,26 @@ describe("text", () => {
   });
 
   it("shows the runs without GPS only when there are some", () => {
-    expect(heatStats(yearHeatmap).at(-1)).toEqual({
-      label: "No GPS",
-      value: "9 runs",
-    });
-    expect(heatStats({ ...yearHeatmap, no_gps: 0 })).toHaveLength(3);
+    expect(noGpsText(yearHeatmap)).toBe("9 runs had no GPS and are not drawn.");
+    expect(noGpsText({ ...yearHeatmap, no_gps: 1 })).toBe(
+      "1 run had no GPS and is not drawn.",
+    );
+    expect(noGpsText({ ...yearHeatmap, no_gps: 0 })).toBeNull();
+  });
+
+  it("leads with the runs, the distance and the different paths", () => {
+    expect(heatStats(yearHeatmap)).toEqual([
+      { label: "Runs", value: "187" },
+      { label: "Distance", value: "2,104", unit: "km" },
+      { label: "Different paths", value: "413", unit: "km" },
+    ]);
+  });
+
+  it("tells two places with no name apart in words only", () => {
+    const place = { ...yearHeatmap.places[2]!, lat: 37.7, lng: -122.4 };
+    expect(placeName(place)).toBe("Unnamed path");
+    expect(placeWords(place)).toBe("Unnamed path near 37.7, -122.4");
+    expect(placeWords({ ...place, name: "Mill Street" })).toBe("Mill Street");
   });
 });
 

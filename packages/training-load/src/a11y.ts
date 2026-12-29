@@ -44,10 +44,10 @@ const ALL_VISIBLE: LoadVisibility = {
 };
 
 /**
- * Weekly volume bars with a rolling trend line, a weekly load line on its
- * own axis, and warning highlights. The trend, load line and warning clauses
- * drop out when those layers are toggled off; the total load and current
- * fitness stay, since the summary tiles above the chart keep showing them.
+ * Weekly volume bars with a rolling trend line and warning highlights, and a
+ * panel of weekly load bars. The trend, load and warning clauses drop out when
+ * those layers are toggled off. The total load and the current fitness stay:
+ * no other text on the card has them.
  */
 export function buildLoadA11y(
   data: TrainingLoadData,
@@ -61,8 +61,7 @@ export function buildLoadA11y(
   const first = weeks[0]!;
   const last = weeks[weeks.length - 1]!;
   const { min, max } = valueRange(weeks.map((w) => w.distanceKm))!;
-  // The solid load line stops at the last complete week: a few days of load
-  // is not a low for the range to quote.
+  // A few days of load is not a low for the range to quote.
   const completeWeeks = weeks.filter((w) => !w.inProgress);
   const load = valueRange(
     (completeWeeks.length > 0 ? completeWeeks : weeks).map((w) => w.load),
@@ -76,6 +75,7 @@ export function buildLoadA11y(
   const cutOff = isPastWindow(data) ? data.endDate : undefined;
   if (last.inProgress) {
     parts.push(
+      `Dashed bars mark the ${cutOff ? "partial week" : "week in progress"}.`,
       cutOff
         ? `The week of ${fullDate(last.weekStarting)} is partial: the window ends on ${fullDate(cutOff)}, so its distance and load count only the days up to then.`
         : `The week of ${fullDate(last.weekStarting)} is still in progress, so its distance and load are only the days so far.`,
@@ -83,18 +83,14 @@ export function buildLoadA11y(
   }
 
   if (visibility.showLoad) {
-    const hollowPoint = cutOff
-      ? "; a hollow point marks the partial week"
-      : "; a hollow point marks the week in progress";
     parts.push(
-      `A second line shows weekly training load on the right axis, from ${load.min} to ${load.max}${completeWeeks.length > 0 && last.inProgress ? " across complete weeks" : ""}${last.inProgress ? hollowPoint : ""}.`,
+      `A second panel has weekly training load, from ${load.min} to ${load.max}${completeWeeks.length > 0 && last.inProgress ? " across complete weeks" : ""}.`,
     );
   }
   parts.push(
     `Total training load ${data.totals.load}, ${describeLoadScope(data)}.`,
   );
-  // The split and the long run are in each week's tooltip, which the
-  // arrow keys step through; the window's own are here.
+  // Each week's own split and long run are in the panel under the chart.
   parts.push(describeWindowIntensity(data.totals));
   const longest = longestRun(weeks);
   if (longest) {

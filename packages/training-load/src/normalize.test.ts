@@ -1,48 +1,36 @@
-import { formatShortDate } from "@intervals-mcp/data";
 import { describe, expect, it } from "vitest";
 import {
+  mockMissingLoadData,
+  mockOldTrainingLoadData,
   mockPastTrainingLoadData,
-  mockRunOnlyTrainingLoadData,
   mockTrainingLoadData,
 } from "./__fixtures__/weeks";
 import {
+  askAboutWeek,
   buildDataArgs,
   buildLoadBreakdown,
   buildLoadRows,
   buildLoadSubtitle,
-  buildScopeNote,
-  buildTotalsStats,
+  buildStats,
+  cardNotices,
   countWarningWeeks,
   describeIntensity,
+  describeLoadSource,
   describeWindowIntensity,
   formatCurrentFitness,
-  formatHours,
-  formatIntensityShort,
+  formatKmTotal,
   isPastWindow,
+  loadTypes,
   longestRun,
   partialWeekWord,
 } from "./normalize";
-import { type WeekSummary } from "./types";
+import { type TrainingLoadData, type WeekSummary } from "./types";
 
-describe("formatHours", () => {
-  it("formats hours and minutes", () => {
-    expect(formatHours(27.75)).toBe("27h 45m");
-  });
-
-  it("drops the minutes on a whole hour", () => {
-    expect(formatHours(3)).toBe("3h");
-  });
-
-  it("shows only minutes under an hour", () => {
-    expect(formatHours(0.5)).toBe("30m");
-  });
-
-  it("rounds to the nearest minute", () => {
-    expect(formatHours(1.999)).toBe("2h");
-  });
-
-  it("pads single-digit minutes, matching the sibling cards", () => {
-    expect(formatHours(65 / 60)).toBe("1h 05m");
+describe("formatKmTotal", () => {
+  it("has one decimal, and none for a week off", () => {
+    expect(formatKmTotal(42.26)).toBe("42.3");
+    expect(formatKmTotal(40)).toBe("40.0");
+    expect(formatKmTotal(0)).toBe("0");
   });
 });
 
@@ -90,66 +78,85 @@ describe("partialWeekWord", () => {
   });
 });
 
-describe("buildTotalsStats", () => {
-  const totals = {
-    runs: 34,
-    distanceKm: 312.4,
-    timeHours: 27.75,
-    elevationM: 2810,
-    load: 1850,
-    intensity: { easyPct: 78.2, moderatePct: 14.6, hardPct: 7.2 },
-    hrZoneRunsLeftOut: 0,
-  };
-  const current = { date: "2026-06-24", ctl: 52, atl: 61, tsb: 4.2 };
-  const tile = (stats: { label: string; value: string }[], label: string) =>
-    stats.find((s) => s.label === label)?.value;
+describe("buildStats", () => {
+  const read = (data: TrainingLoadData) =>
+    buildStats(data).map(({ label, value, unit }) => [label, value, unit]);
 
-  it("shows runs, distance, load, the HR split, then fitness, fatigue and form", () => {
-    const stats = buildTotalsStats(totals, current);
-    expect(stats.map((s) => [s.label, s.value])).toEqual([
-      ["Runs", "34"],
-      ["Distance", "312.4 km"],
-      ["Load", "1,850"],
-      ["Easy/Mod/Hard", "78.2/14.6/7.2%"],
-      ["Fitness", "52"],
-      ["Fatigue", "61"],
-      ["Form", "+4.2"],
+  it("gives this week, the average week, the longest run and the easy share", () => {
+    expect(read(mockTrainingLoadData)).toEqual([
+      ["Week so far", "14.6", "km"],
+      ["Average", "30.7", "km"],
+      ["Longest run", "21.10", "km"],
+      [
+        "Easy time",
+        `${Math.round(mockTrainingLoadData.totals.intensity!.easyPct)}%`,
+        undefined,
+      ],
     ]);
   });
 
-  it("signs form the way the fitness trend card prints it", () => {
-    const form = (tsb: number) =>
-      tile(buildTotalsStats(totals, { ...current, tsb }), "Form");
-    expect(form(-9)).toBe("-9");
-    expect(form(0)).toBe("0");
+  it("names the week for what it is: whole, or the last of a past window", () => {
+    const whole = {
+      ...mockTrainingLoadData,
+      weeks: mockTrainingLoadData.weeks.slice(0, -1),
+    };
+    expect(buildStats(whole)[0]!.label).toBe("This week");
+    expect(buildStats(mockPastTrainingLoadData)[0]!.label).toBe("Final week");
   });
 
-  it("shows a dash for the three fitness tiles when there is no current", () => {
-    const stats = buildTotalsStats(totals, null);
-    expect(stats.slice(4).map((s) => [s.label, s.value])).toEqual([
-      ["Fitness", "—"],
-      ["Fatigue", "—"],
-      ["Form", "—"],
-    ]);
-    expect(stats.slice(0, 3).map((s) => s.value)).toEqual([
-      "34",
-      "312.4 km",
-      "1,850",
-    ]);
+  it("leaves out what is not known, never a dash or a false 0%", () => {
+    expect(
+      read({
+        ...mockTrainingLoadData,
+        weeklyAverage: null,
+        weeks: mockTrainingLoadData.weeks.slice(4, 5),
+        totals: { ...mockTrainingLoadData.totals, intensity: null },
+      }),
+    ).toEqual([["This week", "0", "km"]]);
+    expect(read({ ...mockTrainingLoadData, weeks: [] })).not.toContainEqual(
+      expect.arrayContaining(["Week so far"]),
+    );
   });
 
-  it("shows a dash, not 0%, for the split when no run has HR data", () => {
-    const stats = buildTotalsStats({ ...totals, intensity: null }, current);
-    expect(tile(stats, "Easy/Mod/Hard")).toBe("—");
+  it("does not average the weeks itself for an older feed", () => {
+    expect(read(mockOldTrainingLoadData).map(([label]) => label)).toEqual([
+      "Week so far",
+      "Longest run",
+      "Easy time",
+    ]);
   });
 });
 
-describe("formatIntensityShort and describeIntensity", () => {
-  const split = { easyPct: 80, moderatePct: 15, hardPct: 5 };
+describe("cardNotices", () => {
+  it("shows the feed's notices", () => {
+    expect(cardNotices(mockMissingLoadData)).toEqual(
+      mockMissingLoadData.notices,
+    );
+    expect(cardNotices(mockTrainingLoadData)).toEqual([]);
+  });
 
+  it("falls back to an older feed's warning, with the date of a card", () => {
+    const [notice, ...rest] = cardNotices(mockOldTrainingLoadData);
+    expect(rest).toEqual([]);
+    expect(notice).toContain('18 Jun "Lunch ride"');
+    expect(notice).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+  });
+});
+
+describe("askAboutWeek", () => {
+  it("names the week, and the scope when it is not the default", () => {
+    expect(askAboutWeek("2026-06-15", false)).toBe(
+      "What training did I do in the week of 2026-06-15, and how does it compare with my usual week?",
+    );
+    expect(askAboutWeek("2026-06-15", true)).toMatch(/Count run load only\.$/);
+  });
+});
+
+describe("describeIntensity", () => {
   it("gives easy, moderate and hard in that order", () => {
-    expect(formatIntensityShort(split)).toBe("80/15/5%");
-    expect(describeIntensity(split)).toBe("80% easy, 15% moderate, 5% hard");
+    expect(
+      describeIntensity({ easyPct: 80, moderatePct: 15, hardPct: 5 }),
+    ).toBe("80% easy, 15% moderate, 5% hard");
   });
 });
 
@@ -217,70 +224,22 @@ describe("longestRun", () => {
   });
 });
 
-describe("buildScopeNote", () => {
-  it("names the whole-body types and intervals.icu as the source", () => {
+describe("describeLoadSource", () => {
+  it("names the types that have load", () => {
     expect(
-      buildScopeNote({
+      describeLoadSource({
         runOnly: false,
         activityTypesIncluded: ["Run", "Ride"],
-        current: { date: "2026-10-05", ctl: 52, atl: 61, tsb: -9 },
-        source: "intervals.icu",
       }),
     ).toBe(
-      `Whole-body load (Run, Ride) · from intervals.icu as of ${formatShortDate("2026-10-05")}`,
+      "Load is the training load of intervals.icu, from these activity types: Run, Ride.",
     );
   });
 
-  it("says run-only load is computed locally", () => {
+  it("leaves the list out when no activity carried load", () => {
     expect(
-      buildScopeNote({
-        runOnly: true,
-        activityTypesIncluded: ["Run", "TrailRun", "VirtualRun"],
-        current: { date: "2026-10-05", ctl: 41, atl: 47, tsb: -6 },
-        source: "computed",
-      }),
-    ).toBe(
-      `Run-only load · computed locally as of ${formatShortDate("2026-10-05")}`,
-    );
-  });
-
-  it("drops the as-of date when there is no current", () => {
-    expect(
-      buildScopeNote({
-        runOnly: false,
-        activityTypesIncluded: ["Run"],
-        current: null,
-        source: "intervals.icu",
-      }),
-    ).toBe("Whole-body load (Run) · from intervals.icu");
-    expect(
-      buildScopeNote({
-        runOnly: true,
-        activityTypesIncluded: [],
-        current: null,
-        source: "computed",
-      }),
-    ).toBe("Run-only load · computed locally");
-  });
-
-  it("leaves the type list out when no activity carried load", () => {
-    expect(
-      buildScopeNote({
-        runOnly: false,
-        activityTypesIncluded: [],
-        current: null,
-        source: "intervals.icu",
-      }),
-    ).toBe("Whole-body load · from intervals.icu");
-  });
-
-  it("reads both fixture scopes", () => {
-    expect(buildScopeNote(mockTrainingLoadData)).toContain(
-      "Whole-body load (Ride, Run) · from intervals.icu as of 24 Jun",
-    );
-    expect(buildScopeNote(mockRunOnlyTrainingLoadData)).toContain(
-      "Run-only load · computed locally as of 24 Jun",
-    );
+      describeLoadSource({ runOnly: false, activityTypesIncluded: [] }),
+    ).toBe("Load is the training load of intervals.icu.");
   });
 });
 
@@ -328,29 +287,12 @@ describe("buildLoadRows", () => {
     loadByType: { Run: 50 },
   };
 
-  it("plots a complete week's load on the solid line", () => {
-    const [row] = buildLoadRows([complete]);
-    expect(row).toMatchObject({
-      weekLabel: formatShortDate("2026-06-01"),
-      load: 240,
-      loadComplete: 240,
-      loadSoFar: null,
-    });
-  });
-
-  it("keeps the week in progress off the solid line and marks it apart", () => {
-    // Its load is only the days so far: on the solid line it would read as
-    // a plunge next to the dashed partial bar, as trendKm null avoids for
-    // distance.
+  it("labels the week with its Monday, and marks only the week in progress", () => {
     const rows = buildLoadRows([complete, partial]);
-    expect(rows[1]).toMatchObject({
-      load: 50,
-      loadComplete: null,
-      loadSoFar: 50,
-      partialLabel: "in progress",
-    });
-    expect(rows.map((r) => r.loadComplete)).toEqual([240, null]);
-    expect(rows[0]!.partialLabel).toBeNull();
+    expect(rows.map((r) => [r.weekLabel, r.partialLabel])).toEqual([
+      ["1 Jun", null],
+      ["8 Jun", "in progress"],
+    ]);
   });
 
   it("labels a past window's last week partial, not in progress (#80)", () => {
@@ -358,7 +300,7 @@ describe("buildLoadRows", () => {
     expect(rows.map((r) => r.partialLabel)).toEqual([null, "partial"]);
   });
 
-  it("keeps the week's own fields for the tooltip", () => {
+  it("keeps the week's own fields for the panel", () => {
     const [row] = buildLoadRows([complete]);
     expect(row).toMatchObject({
       warning: true,
@@ -366,6 +308,18 @@ describe("buildLoadRows", () => {
       loadByType: { Run: 240 },
       distanceKm: 30,
     });
+  });
+});
+
+describe("loadTypes", () => {
+  it("lists each type of the weeks once, the runs first", () => {
+    expect(
+      loadTypes([
+        { loadByType: { Ride: 60, Run: 210 } },
+        { loadByType: {} },
+        { loadByType: { TrailRun: 90, Swim: 20, Ride: 40 } },
+      ]),
+    ).toEqual(["Run", "TrailRun", "Ride", "Swim"]);
   });
 });
 
@@ -380,7 +334,7 @@ describe("buildLoadBreakdown", () => {
     ]);
   });
 
-  it("orders equal loads by type so the tooltip does not shuffle", () => {
+  it("orders equal loads by type so the list does not shuffle", () => {
     expect(buildLoadBreakdown({ loadByType: { Run: 50, Ride: 50 } })).toEqual([
       { type: "Ride", load: 50 },
       { type: "Run", load: 50 },
@@ -415,26 +369,20 @@ describe("countWarningWeeks", () => {
 });
 
 describe("buildLoadSubtitle", () => {
-  it("spans the charted weeks", () => {
+  it("gives the weeks charted, their last day and the totals", () => {
     expect(buildLoadSubtitle(mockTrainingLoadData)).toBe(
-      `${mockTrainingLoadData.weeks.length} weeks · ${formatShortDate(
-        mockTrainingLoadData.weeks[0]!.weekStarting,
-      )} – ${formatShortDate(
-        mockTrainingLoadData.weeks[mockTrainingLoadData.weeks.length - 1]!
-          .weekStarting,
-      )}`,
+      "13 weeks to 24 Jun · 49 runs · 382.6 km",
     );
   });
 
-  it("collapses a single week to one date and singular noun", () => {
-    const oneWeek = {
-      ...mockTrainingLoadData,
-      weeks: [mockTrainingLoadData.weeks[0]!],
-    };
-
-    expect(buildLoadSubtitle(oneWeek)).toBe(
-      `1 week · ${formatShortDate(mockTrainingLoadData.weeks[0]!.weekStarting)}`,
-    );
+  it("uses the singular", () => {
+    expect(
+      buildLoadSubtitle({
+        ...mockTrainingLoadData,
+        weeks: mockTrainingLoadData.weeks.slice(-1),
+        totals: { ...mockTrainingLoadData.totals, runs: 1, distanceKm: 8 },
+      }),
+    ).toBe("1 week to 24 Jun · 1 run · 8.0 km");
   });
 
   it("falls back to the requested window when no weeks came back", () => {
@@ -443,24 +391,15 @@ describe("buildLoadSubtitle", () => {
     ).toBe("Last 84 days");
   });
 
-  it("ends a past window on its last day, year included", () => {
-    expect(buildLoadSubtitle(mockPastTrainingLoadData)).toBe(
-      `${mockPastTrainingLoadData.weeks.length} weeks · ${formatShortDate(
-        mockPastTrainingLoadData.weeks[0]!.weekStarting,
-      )} – 24 Jun 2026`,
-    );
+  it("leaves the last day out when the payload has none", () => {
+    expect(
+      buildLoadSubtitle({ ...mockTrainingLoadData, endDate: undefined }),
+    ).toBe("13 weeks · 49 runs · 382.6 km");
   });
 
-  it("names the start's year when a past window crosses one", () => {
-    const crossing = {
-      ...mockPastTrainingLoadData,
-      weeks: [
-        { ...mockPastTrainingLoadData.weeks[0]!, weekStarting: "2025-12-29" },
-        ...mockPastTrainingLoadData.weeks.slice(1),
-      ],
-    };
-    expect(buildLoadSubtitle(crossing)).toBe(
-      `${crossing.weeks.length} weeks · 29 Dec 2025 – 24 Jun 2026`,
+  it("ends a past window on its last day, year included", () => {
+    expect(buildLoadSubtitle(mockPastTrainingLoadData)).toBe(
+      "13 weeks to 24 Jun 2026 · 49 runs · 382.6 km",
     );
   });
 

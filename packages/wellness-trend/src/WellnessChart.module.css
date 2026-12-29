@@ -1,0 +1,65 @@
+/*
+ * The plots are equal, whatever the headings take: a panel starts at the height
+ * of its content, and the rest is shared.
+ */
+.slot {
+  --dates: 24px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The date axis has its own room under the last plot. */
+.slot[data-dates] {
+  padding-bottom: var(--dates);
+}
+
+.chart {
+  height: 100%;
+}
+
+.slot[data-dates] .chart {
+  height: calc(100% + var(--dates));
+}
+
+/* The average stays beside the name, and the range goes under it where one
+ * line cannot hold both. */
+.slot h3 > :has(.usual) {
+  flex: 1 1 0;
+}
+
+.usual {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  justify-content: flex-end;
+}
+
+.average {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}
+
+/* A phone on its side: the headings are beside the plots. */
+[data-fill="wide"] .slot > section {
+  flex-direction: row;
+  gap: var(--space-3);
+}
+
+[data-fill="wide"] .slot h3 {
+  flex-direction: column;
+  align-content: flex-start;
+  align-items: flex-start;
+  justify-content: center;
+  width: 240px;
+}
+
+[data-fill="wide"] .usual {
+  justify-content: flex-start;
+}
+
+[data-fill="wide"] .slot h3 > :has(.usual) {
+  flex: none;
+  margin-left: 0;
+}

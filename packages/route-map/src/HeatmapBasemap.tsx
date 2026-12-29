@@ -17,15 +17,21 @@ import {
   type MapMouseEvent,
 } from "maplibre-gl";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type CameraFrame, createBasemapCamera } from "./basemapCamera";
+import {
+  type CameraFrame,
+  type CameraReport,
+  createBasemapCamera,
+} from "./basemapCamera";
 import {
   type Basemap,
-  type BasemapOverlays,
   createBasemap,
   STYLE_URLS,
+  useFullscreenGestures,
 } from "./basemapMap";
+import { type BasemapOverlays } from "./basemapOverlays";
 import { type HeatTheme, linesToGeoJson } from "./heatmapLayers";
-import styles from "./RouteMap.module.css";
+import mapStyles from "./RouteMap.module.css";
+import styles from "./RunHeatmap.module.css";
 
 type Path = Array<[number, number]>;
 
@@ -83,12 +89,15 @@ export function HeatmapBasemap({
   mode,
   bounds,
   frame,
+  onCamera,
   onFail,
 }: HeatmapViewProps & {
   /** What the map opens on. */
   bounds: HeatBounds;
   /** An area to move to; a new nonce moves again. */
   frame: CameraFrame | null;
+  /** Every camera move, the user's own included. */
+  onCamera: (camera: CameraReport) => void;
   onFail: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -110,10 +119,20 @@ export function HeatmapBasemap({
     theme,
     mode,
     onPoint,
+    onCamera,
+    onFail,
   });
-  latest.current = { bounds, lines, corridors, picked, theme, mode, onPoint };
-  const onFailRef = useRef(onFail);
-  onFailRef.current = onFail;
+  latest.current = {
+    bounds,
+    lines,
+    corridors,
+    picked,
+    theme,
+    mode,
+    onPoint,
+    onCamera,
+    onFail,
+  };
 
   useEffect(() => {
     const container = containerRef.current;
@@ -183,11 +202,16 @@ export function HeatmapBasemap({
       container,
       styleUrl: STYLE_URLS[latest.current.theme],
       bounds: latest.current.bounds,
+      foldCredit: latest.current.mode === "mobile",
       onCreate: (map) => {
-        cameraRef.current = createBasemapCamera(map, () => {});
+        cameraRef.current = createBasemapCamera(
+          map,
+          (camera) => latest.current.onCamera(camera),
+          latest.current.bounds,
+        );
       },
       addOverlays,
-      onFail: () => onFailRef.current(),
+      onFail: () => latest.current.onFail(),
     });
     basemapRef.current = basemap;
     const { map } = basemap;
@@ -220,6 +244,8 @@ export function HeatmapBasemap({
     };
     // The map is created once per mount; new data remounts it.
   }, []);
+
+  useFullscreenGestures(basemapRef);
 
   useEffect(() => {
     if (theme === shownTheme.current) return;
@@ -255,15 +281,11 @@ export function HeatmapBasemap({
 
   const containerWidth = containerRef.current?.clientWidth ?? 0;
   return (
-    <div className={styles.basemapWrap}>
-      <div
-        ref={containerRef}
-        className={styles.basemap}
-        data-compact={mode === "mobile" || undefined}
-      />
+    <>
+      <div ref={containerRef} className={mapStyles.basemap} />
       {tip && tipPoint && (
         <div
-          className={styles.scrubTip}
+          className={styles.tipAt}
           data-flip={
             (containerWidth > 0 && tipPoint.x > containerWidth / 2) || undefined
           }
@@ -272,6 +294,6 @@ export function HeatmapBasemap({
           {tip}
         </div>
       )}
-    </div>
+    </>
   );
 }

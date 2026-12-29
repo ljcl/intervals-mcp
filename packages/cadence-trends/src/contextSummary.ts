@@ -9,13 +9,12 @@ import {
 } from "./types";
 
 export const VIEW_LABELS: Record<ViewId, string> = {
-  trend: "trend timeline",
-  scatter: "cadence vs pace scatter",
-  zones: "pace zones",
-  overlay: "per-run overlay",
+  trend: "cadence over time",
+  pace: "cadence by pace",
+  compare: "run comparison",
 };
 
-/** How the summary heads the selected runs the overlay does not draw. */
+/** How the summary heads the selected runs the comparison does not draw. */
 const NOT_DRAWN_HEADINGS: ReadonlyArray<
   [Exclude<OverlayRunStatus, "drawn">, string]
 > = [
@@ -30,10 +29,12 @@ export interface CadenceContextInput {
   days: number;
   activeView: ViewId;
   selectedRuns: RunSummary[];
-  /** The overlay's x-axis; reported only while the overlay is showing. */
+  /** The two halves of the window (`halvesText`), which the card leads with. */
+  halves?: string | null;
+  /** The comparison's x-axis; reported only while it is showing. */
   overlayAxis?: OverlayXMode;
-  /** Each selected run's place in the overlay, read only while the overlay
-   * shows; a run missing from it counts as loading, as the overlay does. */
+  /** Each selected run's place in the comparison, read only while that
+   * shows; a run missing from it counts as loading, as the view does. */
   overlayStatus?: ReadonlyMap<string, OverlayRunStatus>;
   /** Run-type activities in the window with no recorded cadence, left out
    * of the chart entirely; mentioned so the model knows the average isn't
@@ -42,9 +43,9 @@ export interface CadenceContextInput {
   /** Runs under 1 km, left out of the chart like the cadence-less ones. */
   excludedShort?: number;
   /** Runs with cadence but no recorded speed, excluded from pace-based
-   * views (pace zones, scatter) only. */
+   * views only. */
   noPaceCount?: number;
-  /** Whose pace zones the zone view uses; absent from an older feed. */
+  /** Whose pace zones the by-pace view uses; absent from an older feed. */
   paceZoneSource?: CadenceTrendData["paceZoneSource"];
 }
 
@@ -61,6 +62,7 @@ export function buildCadenceContextSummary(
     days,
     activeView,
     selectedRuns,
+    halves,
     overlayAxis,
     overlayStatus,
     excludedNoCadence,
@@ -74,8 +76,9 @@ export function buildCadenceContextSummary(
     `Cadence trends, last ${windowLabel(days)}.`,
     `View: ${VIEW_LABELS[activeView] ?? activeView}.`,
   ];
-  if (activeView === "overlay" && overlayAxis) {
-    parts.push(`Overlay x-axis: ${overlayAxis}.`);
+  if (halves) parts.push(halves);
+  if (activeView === "compare" && overlayAxis) {
+    parts.push(`X-axis: ${overlayAxis}.`);
   }
   const withCadence = (runs: RunSummary[]) =>
     runs
@@ -84,14 +87,14 @@ export function buildCadenceContextSummary(
           `${overlayRunLabel(r, selectedRuns)} (${Math.round(r.averageCadence)} spm)`,
       )
       .join(", ");
-  if (selectedRuns.length && activeView === "overlay") {
+  if (selectedRuns.length && activeView === "compare") {
     // Only a drawn run is compared on screen; the rest are named by why not.
     const statusOf = (r: RunSummary) => overlayStatus?.get(r.id) ?? "loading";
     const drawn = selectedRuns.filter((r) => statusOf(r) === "drawn");
     parts.push(
       drawn.length > 0
         ? `Comparing: ${withCadence(drawn)}.`
-        : "No run is drawn in the overlay.",
+        : "No run is drawn.",
     );
     for (const [status, heading] of NOT_DRAWN_HEADINGS) {
       const these = selectedRuns.filter((r) => statusOf(r) === status);
@@ -116,7 +119,7 @@ export function buildCadenceContextSummary(
       `${excludedShort} run${excludedShort === 1 ? "" : "s"} under 1 km excluded.`,
     );
   }
-  if (activeView === "zones" && paceZoneSource) {
+  if (activeView === "pace" && paceZoneSource) {
     parts.push(PACE_ZONE_TEXT[paceZoneSource]);
   }
   if (noPaceCount) {

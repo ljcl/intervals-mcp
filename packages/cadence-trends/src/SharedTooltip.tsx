@@ -4,106 +4,71 @@ import {
   formatShortDate,
 } from "@intervals-mcp/data";
 import { Tooltip, TooltipEntry } from "@intervals-mcp/ui";
-import { Fragment } from "react";
 import styles from "./SharedTooltip.module.css";
-
-/** The run fields a tooltip reads from a chart row. */
-export interface TooltipRun {
-  id?: string;
-  name?: string;
-  date?: string;
-  distance?: number;
-  averageCadence?: number;
-  averagePace?: number | null;
-  duration?: number;
-}
-
-interface RunTooltipPayloadItem {
-  name?: string;
-  value?: number;
-  payload?: TooltipRun;
-}
+import { type RunSummary } from "./types";
 
 interface SharedTooltipProps {
   active?: boolean;
-  payload?: RunTooltipPayloadItem[];
+  payload?: Array<{ payload?: RunSummary }>;
   /**
    * Every run drawn at the hovered run's x, the hovered one included. The
    * trend's day axis puts a day's runs at one x and Recharts' axis tooltip
    * picks one row for all of them, so the trend passes the whole day here;
    * left out, the tooltip names the hovered run alone.
    */
-  runsAt?: (run: TooltipRun) => TooltipRun[];
+  runsAt?: (run: RunSummary) => RunSummary[];
 }
 
-function CadenceEntry({ run }: { run: TooltipRun }) {
-  if (run.averageCadence === undefined || run.averageCadence <= 0) return null;
+/** Only cadence has a mark on the chart, so only it has a key. */
+function RunEntries({ run }: { run: RunSummary }) {
   return (
-    <TooltipEntry
-      color="var(--chart-cadence)"
-      label="Cadence"
-      value={`${run.averageCadence}`}
-      unit="spm"
-    />
-  );
-}
-
-function PaceEntry({ run }: { run: TooltipRun }) {
-  if (run.averagePace == null || run.averagePace <= 0) return null;
-  return (
-    <TooltipEntry
-      color="var(--chart-pace)"
-      label="Pace"
-      value={formatPace(run.averagePace)}
-      unit="/km"
-    />
+    <>
+      <div className={styles.heading}>{run.name}</div>
+      <TooltipEntry
+        color="var(--chart-cadence)"
+        shape="dot"
+        label="cadence"
+        value={`${Math.round(run.averageCadence)}`}
+        unit="spm"
+      />
+      {run.averagePace != null && run.averagePace > 0 && (
+        <TooltipEntry
+          label="pace"
+          value={formatPace(run.averagePace)}
+          unit="/km"
+        />
+      )}
+    </>
   );
 }
 
 export function SharedTooltip({ active, payload, runsAt }: SharedTooltipProps) {
-  if (!active || !payload?.length) return null;
-  const run = payload[0]?.payload;
+  const run = active ? payload?.[0]?.payload : undefined;
   if (!run) return null;
-
-  const date = run.date ? formatShortDate(run.date, "short") : "";
   const runs = runsAt?.(run) ?? [run];
 
-  // Several runs at one x: name, cadence and pace each, so the tooltip stays
-  // short enough for a compact card.
-  if (runs.length > 1) {
-    return (
-      <Tooltip timestamp={date}>
-        {runs.map((r, i) => (
-          <Fragment key={r.id ?? i}>
-            {r.name && <div className={styles.heading}>{r.name}</div>}
-            <CadenceEntry run={r} />
-            <PaceEntry run={r} />
-          </Fragment>
-        ))}
-      </Tooltip>
-    );
-  }
-
   return (
-    <Tooltip timestamp={date}>
-      {run.name && <div className={styles.heading}>{run.name}</div>}
-      <CadenceEntry run={run} />
-      <PaceEntry run={run} />
-      {run.distance !== undefined && (
-        <TooltipEntry
-          color="var(--color-text-tertiary)"
-          label="Distance"
-          value={`${run.distance}`}
-          unit="km"
-        />
-      )}
-      {run.duration !== undefined && (
-        <TooltipEntry
-          color="var(--color-text-tertiary)"
-          label="Duration"
-          value={formatDurationShort(run.duration)}
-          unit=""
-        />
+    <Tooltip timestamp={formatShortDate(run.date, "short")}>
+      {runs.map((r) => (
+        <RunEntries key={r.id} run={r} />
+      ))}
+      {/* For one run only: the tooltip of a day with several stays short. */}
+      {runs.length === 1 && (
+        <>
+          {run.distance > 0 && (
+            <TooltipEntry
+              label="distance"
+              value={run.distance.toFixed(2)}
+              unit="km"
+            />
+          )}
+          {run.duration > 0 && (
+            <TooltipEntry
+              label="time"
+              value={formatDurationShort(run.duration)}
+            />
+          )}
+        </>
       )}
     </Tooltip>
   );

@@ -43,7 +43,7 @@ describe("RouteMap accessibility wiring", () => {
       <RouteMap data={loopActivity} basemapEnabled={true} />,
     );
     expect(markup).toMatch(
-      /<p class="[^"]*srOnly[^"]*">Map of Run activity &quot;Harbour Loop&quot;\./,
+      /<span class="[^"]*hidden[^"]*">Map of Run activity &quot;Harbour Loop&quot;\./,
     );
   });
 
@@ -55,7 +55,7 @@ describe("RouteMap accessibility wiring", () => {
         <RouteMap data={loopActivity} basemapEnabled={basemapEnabled} />,
       );
       expect(markup).toMatch(
-        /<p class="[^"]*srOnly[^"]*" aria-live="polite"><\/p>/,
+        /<p class="[^"]*live[^"]*" aria-live="polite"><\/p>/,
       );
     }
   });
@@ -78,7 +78,7 @@ describe("RouteMap accessibility wiring", () => {
       ) ?? [];
     expect(stripDescribedBy).toBeTruthy();
     expect(markup).toContain(
-      `<desc id="${stripDescribedBy}">Altitude ranges from 10 m to ${10 + loopActivity.coordinates.length - 1} m over 8.2 km.</desc>`,
+      `<span id="${stripDescribedBy}">Altitude ranges from 10 m to ${10 + loopActivity.coordinates.length - 1} m over 8.2 km.</span>`,
     );
   });
 });

@@ -1,240 +1,254 @@
-import { Pill, PillGroup } from "@intervals-mcp/ui";
-import { type FormEvent, useId, useState } from "react";
-import styles from "./RouteDetails.module.css";
-import { type AmendOperation } from "./routeEdit";
+import {
+  Note,
+  type NoteTone,
+  Pill,
+  PillButton,
+  PillGroup,
+  SectionHeading,
+} from "@intervals-mcp/ui";
+import { type FormEvent, type ReactNode, useState } from "react";
+import styles from "./RouteEditPanel.module.css";
 import { type RouteMapRoute } from "./types";
 import { type EditNotice } from "./useRouteAmend";
-
-interface RouteEditPanelProps {
-  route: RouteMapRoute;
-  /** Length of the shown version, km: the replace range must fit in it. */
-  routeKm: number;
-  busy: boolean;
-  notice: EditNotice | null;
-  addMode: boolean;
-  onAddModeChange: (on: boolean) => void;
-  selectedViaId: string | null;
-  onSelectVia: (id: string | null) => void;
-  onAmend: (op: AmendOperation) => void;
-  compact: boolean;
-}
+import { type RouteEditor, viaName } from "./useRouteEditor";
 
 /** Slack on the route's end, so "to the finish" typed as its rounded km fits. */
 const END_SLACK_KM = 0.05;
 
-function viaLabel(via: RouteMapRoute["vias"][number]): string {
-  const what = via.kind === "turnaround" ? "Turnaround" : via.label;
-  return `${via.id} · ${what} · ${via.km.toFixed(1)} km`;
+const NOTICE_TONES: Record<EditNotice["tone"], NoteTone> = {
+  info: "info",
+  success: "info",
+  warning: "care",
+  error: "danger",
+};
+
+/** Why a km range cannot be replaced, or null. */
+function rangeProblem(
+  fromKm: string,
+  toKm: string,
+  routeKm: number,
+): string | null {
+  if (fromKm === "" || toKm === "") return null;
+  const from = Number.parseFloat(fromKm);
+  const to = Number.parseFloat(toKm);
+  if (!Number.isFinite(from) || !Number.isFinite(to))
+    return "Give the km as numbers.";
+  if (from < 0 || to > routeKm + END_SLACK_KM)
+    return `The range must be inside 0–${routeKm.toFixed(1)} km.`;
+  return from >= to ? "The start km must be less than the end km." : null;
 }
 
 /**
- * The edit controls under a stored route's map, for the latest version
- * only. Each control makes one amend-route operation: add a point (tap the
- * map in add mode), remove or move the selected via point (or drag it on
- * the map), and replace a km range, directly or through a place. Every
- * control has a label, and the form paths work without a pointer. While a
- * change is with the server the fieldset is disabled.
+ * The edit controls of a stored route's latest version. Each one makes one
+ * amend-route operation: add a point (tap the map in add mode), remove or move
+ * the selected point, or replace a km range. The forms work without a pointer.
  */
 export function RouteEditPanel({
   route,
   routeKm,
-  busy,
-  notice,
-  addMode,
-  onAddModeChange,
-  selectedViaId,
-  onSelectVia,
-  onAmend,
-  compact,
-}: RouteEditPanelProps) {
-  const uid = useId();
-  const [moveTo, setMoveTo] = useState("");
-  const [fromKm, setFromKm] = useState("");
-  const [toKm, setToKm] = useState("");
-  const [through, setThrough] = useState("");
-
-  const selected = route.vias.find((v) => v.id === selectedViaId) ?? null;
-
-  const from = Number.parseFloat(fromKm);
-  const to = Number.parseFloat(toKm);
-  const rangeError =
-    fromKm === "" || toKm === ""
-      ? null
-      : !Number.isFinite(from) || !Number.isFinite(to)
-        ? "Give the km as numbers."
-        : from < 0 || to > routeKm + END_SLACK_KM
-          ? `The range must be inside 0–${routeKm.toFixed(1)} km.`
-          : from >= to
-            ? "The start km must be less than the end km."
-            : null;
-  const canReplace = fromKm !== "" && toKm !== "" && rangeError === null;
-
-  const submitReplace = (e: FormEvent) => {
-    e.preventDefault();
-    if (!canReplace) return;
-    const place = through.trim();
-    onAmend({
-      op: "replace_section",
-      from_km: from,
-      to_km: Math.min(to, routeKm),
-      ...(place.length >= 2 ? { through: place } : {}),
-    });
-  };
-
-  const submitMove = (e: FormEvent) => {
-    e.preventDefault();
-    const place = moveTo.trim();
-    if (!selected || place.length < 2) return;
-    onAmend({ op: "move_via", via_id: selected.id, to: place });
-    setMoveTo("");
-  };
-
+  editor,
+}: {
+  route: RouteMapRoute;
+  /** Length of the shown version, km: the replace range must fit in it. */
+  routeKm: number;
+  editor: RouteEditor;
+}) {
+  const { busy, notice, addMode, selectedVia } = editor;
   return (
-    <section
-      className={styles.edit}
-      aria-labelledby={`${uid}-edit-title`}
-      data-compact={compact || undefined}
-    >
-      <h3 id={`${uid}-edit-title`} className={styles.editTitle}>
-        Change this route
-      </h3>
+    <section className={styles.panel} aria-label="Edit route">
+      <div className={styles.heading}>
+        <SectionHeading>Edit route</SectionHeading>
+        <PillButton onClick={editor.hide}>Done</PillButton>
+      </div>
+      <div role={notice?.tone === "error" ? "alert" : "status"}>
+        {notice && (
+          <Note tone={NOTICE_TONES[notice.tone]}>
+            {/* The tool's text for the chat starts with its own sign. */}
+            {notice.text.replace(/^❌\s*/, "")}
+          </Note>
+        )}
+      </div>
       {/* A disabled fieldset disables every control in it, the toggles too. */}
       <fieldset
-        className={styles.fieldset}
+        className={styles.controls}
         disabled={busy}
         data-busy={busy || undefined}
       >
         <div className={styles.row}>
-          {/* In a group for the pill track behind it, as the other toggles. */}
           <PillGroup label="Map editing" multiple>
-            <Pill active={addMode} onClick={() => onAddModeChange(!addMode)}>
+            <Pill active={addMode} onClick={() => editor.setAddMode(!addMode)}>
               Add point
             </Pill>
           </PillGroup>
           <span className={styles.hint}>
             {addMode
               ? "Tap the map where the route must go. The point joins the route at the nearest km."
-              : "Drag a point on the map to move it."}
+              : "Or drag a point on the map to move it."}
           </span>
         </div>
 
         {route.vias.length > 0 && (
           <div className={styles.group}>
-            <fieldset className={styles.fieldset}>
-              <legend className={styles.groupLabel}>Points</legend>
-              <PillGroup label="Points">
-                {route.vias.map((via) => (
-                  <Pill
-                    key={via.id}
-                    active={via.id === selectedViaId}
-                    onClick={() =>
-                      onSelectVia(via.id === selectedViaId ? null : via.id)
-                    }
-                  >
-                    {viaLabel(via)}
-                  </Pill>
-                ))}
-              </PillGroup>
-            </fieldset>
-            {selected && (
-              <form className={styles.row} onSubmit={submitMove}>
-                <button
-                  type="button"
-                  className={styles.button}
-                  data-tone="danger"
-                  onClick={() => {
-                    onAmend({ op: "remove_via", via_id: selected.id });
-                    onSelectVia(null);
-                  }}
+            <PillGroup label="Points">
+              {route.vias.map((via) => (
+                <Pill
+                  key={via.id}
+                  active={via.id === selectedVia?.id}
+                  onClick={() =>
+                    editor.select(via.id === selectedVia?.id ? null : via.id)
+                  }
                 >
-                  Remove {selected.id}
-                </button>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>
-                    Move {selected.id} to
-                  </span>
-                  <input
-                    className={styles.input}
-                    type="text"
-                    value={moveTo}
-                    placeholder="A place, or lat,lng"
-                    onChange={(e) => setMoveTo(e.target.value)}
-                  />
-                </label>
-                <button
-                  type="submit"
-                  className={styles.button}
-                  disabled={moveTo.trim().length < 2}
-                >
-                  Move
-                </button>
-              </form>
+                  {via.kind === "turnaround" ? "Turnaround" : via.label} ·{" "}
+                  {via.km.toFixed(1)} km
+                </Pill>
+              ))}
+            </PillGroup>
+            {selectedVia && (
+              <MoveForm
+                key={selectedVia.id}
+                via={selectedVia}
+                editor={editor}
+              />
             )}
           </div>
         )}
 
-        <form className={styles.group} onSubmit={submitReplace}>
-          <span className={styles.groupLabel}>Replace a section</span>
-          <div className={styles.row}>
-            <label className={styles.field} data-size="km">
-              <span className={styles.fieldLabel}>From km</span>
-              <input
-                className={styles.input}
-                type="number"
-                inputMode="decimal"
-                min={0}
-                max={routeKm}
-                step={0.1}
-                value={fromKm}
-                onChange={(e) => setFromKm(e.target.value)}
-              />
-            </label>
-            <label className={styles.field} data-size="km">
-              <span className={styles.fieldLabel}>To km</span>
-              <input
-                className={styles.input}
-                type="number"
-                inputMode="decimal"
-                min={0}
-                max={routeKm}
-                step={0.1}
-                value={toKm}
-                onChange={(e) => setToKm(e.target.value)}
-              />
-            </label>
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>Through (optional)</span>
-              <input
-                className={styles.input}
-                type="text"
-                value={through}
-                placeholder="A place, or lat,lng"
-                onChange={(e) => setThrough(e.target.value)}
-              />
-            </label>
-            <button
-              type="submit"
-              className={styles.button}
-              disabled={!canReplace}
-            >
-              Replace section
-            </button>
-          </div>
-          {rangeError && (
-            <p className={styles.fieldError} role="alert">
-              {rangeError}
-            </p>
-          )}
-        </form>
+        <ReplaceForm routeKm={routeKm} editor={editor} />
       </fieldset>
-
-      <p
-        className={styles.notice}
-        data-tone={notice?.tone}
-        role={notice?.tone === "error" ? "alert" : "status"}
-      >
-        {notice?.text}
-      </p>
     </section>
+  );
+}
+
+function MoveForm({
+  via,
+  editor,
+}: {
+  via: RouteMapRoute["vias"][number];
+  editor: RouteEditor;
+}) {
+  const [place, setPlace] = useState("");
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (place.trim().length < 2) return;
+    editor.send({ op: "move_via", via_id: via.id, to: place.trim() });
+    setPlace("");
+  };
+  return (
+    <form className={styles.row} onSubmit={submit}>
+      <Field label={`Move ${viaName(via)} to`}>
+        <input
+          className={styles.input}
+          type="text"
+          value={place}
+          placeholder="A place, or lat,lng"
+          onChange={(e) => setPlace(e.target.value)}
+        />
+      </Field>
+      <button
+        type="submit"
+        className={styles.button}
+        disabled={place.trim().length < 2}
+      >
+        Move
+      </button>
+      <button
+        type="button"
+        className={styles.button}
+        onClick={() => {
+          editor.send({ op: "remove_via", via_id: via.id });
+          editor.select(null);
+        }}
+      >
+        Remove {viaName(via)}
+      </button>
+    </form>
+  );
+}
+
+function ReplaceForm({
+  routeKm,
+  editor,
+}: {
+  routeKm: number;
+  editor: RouteEditor;
+}) {
+  const [fromKm, setFromKm] = useState("");
+  const [toKm, setToKm] = useState("");
+  const [through, setThrough] = useState("");
+  const problem = rangeProblem(fromKm, toKm, routeKm);
+  const ready = fromKm !== "" && toKm !== "" && problem === null;
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!ready) return;
+    const place = through.trim();
+    editor.send({
+      op: "replace_section",
+      from_km: Number.parseFloat(fromKm),
+      to_km: Math.min(Number.parseFloat(toKm), routeKm),
+      ...(place.length >= 2 ? { through: place } : {}),
+    });
+  };
+  const kmField = (
+    label: string,
+    value: string,
+    onChange: (value: string) => void,
+  ) => (
+    <Field label={label} size="km">
+      <input
+        className={styles.input}
+        type="number"
+        inputMode="decimal"
+        min={0}
+        max={routeKm}
+        step={0.1}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </Field>
+  );
+
+  return (
+    <form className={styles.group} onSubmit={submit}>
+      <div className={styles.row}>
+        {kmField("From km", fromKm, setFromKm)}
+        {kmField("To km", toKm, setToKm)}
+        <Field label="Through (optional)">
+          <input
+            className={styles.input}
+            type="text"
+            value={through}
+            placeholder="A place, or lat,lng"
+            onChange={(e) => setThrough(e.target.value)}
+          />
+        </Field>
+        <button type="submit" className={styles.button} disabled={!ready}>
+          Replace section
+        </button>
+      </div>
+      {problem && (
+        <p className={styles.problem} role="alert">
+          {problem}
+        </p>
+      )}
+    </form>
+  );
+}
+
+function Field({
+  label,
+  size,
+  children,
+}: {
+  label: string;
+  size?: "km";
+  children: ReactNode;
+}) {
+  return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the control is the child
+    <label className={styles.field} data-size={size}>
+      <span>{label}</span>
+      {children}
+    </label>
   );
 }

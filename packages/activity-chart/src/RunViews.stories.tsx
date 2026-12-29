@@ -1,8 +1,9 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import {
+  desktopStory,
   type KeyedFetchState,
-  MobileCardShell,
   type ModelContextApp,
+  mobileStory,
   ViewToolRegistry,
   type ViewToolResult,
 } from "@intervals-mcp/ui";
@@ -50,19 +51,17 @@ const feedOf = (
   similar: RepsFeed["similar"],
 ): RepsFeed => ({ reps, similar, retryReps: fn(), retrySimilar: fn() });
 
-const mobile = {
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" as const },
-  render: (args: ComponentProps<typeof ActivityChart>) => (
-    <MobileCardShell>
-      <ActivityChart {...args} />
-    </MobileCardShell>
-  ),
+const mobile = mobileStory();
+const desktop = desktopStory();
+const dark = {
+  ...desktop,
+  globals: { ...desktop.globals, ...darkGlobals },
 };
 
 export const Splits = meta.story({
+  ...desktop,
   args: { ...argsOf(hillyTen), initialView: "splits" },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await expect(canvas.getAllByRole("listitem")).toHaveLength(10);
     // A tap shows that km on the streams chart.
     await userEvent.click(canvas.getByRole("button", { name: /^Km 5,/ }));
@@ -70,11 +69,28 @@ export const Splits = meta.story({
     await expect(streams).toBeChecked();
     // The pressed row is gone, so the focus moves to the view it opened.
     await expect(streams).toHaveFocus();
+
+    // It is named, with the server's own numbers for it.
+    const row = canvas.getByTestId("chart-window");
+    await expect(row).toHaveTextContent(/^Km 5 · 22:\d\d–2\d:\d\d$/);
+    await expect(canvas.getByText("avg 5:58 /km")).toBeVisible();
+    await expect(canvas.getByText("avg 159 bpm")).toBeVisible();
+    const ticks = () =>
+      [
+        ...canvasElement.querySelectorAll(".recharts-xAxis-tick-labels text"),
+      ].map((tick) => tick.textContent);
+    await waitFor(() => expect(ticks()[0]).toBe("23:00"));
+
+    // The way back gives the full axis.
+    await userEvent.click(canvas.getByRole("button", { name: "Show all" }));
+    await expect(row).toHaveTextContent("Whole run");
+    await waitFor(() => expect(ticks()).toContain("00:00"));
+    await waitFor(() => expect(ticks()).toContain("50:00"));
   },
 });
 
 export const SplitsDark = meta.story({
-  globals: darkGlobals,
+  ...dark,
   args: { ...argsOf(hillyTen), initialView: "splits" },
 });
 
@@ -85,13 +101,17 @@ export const SplitsMobile = meta.story({
 
 /** 43 km opens in 5 km groups, and each km is one press away. */
 export const MarathonSplits = meta.story({
+  ...desktop,
   args: { ...argsOf(marathon), initialView: "splits" },
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getAllByRole("listitem")).toHaveLength(9);
     await userEvent.click(
-      canvas.getByRole("button", { name: "Show all 43 km splits" }),
+      canvas.getByRole("button", { name: "Show all 43 km" }),
     );
     await expect(canvas.getAllByRole("listitem")).toHaveLength(43);
+    await expect(
+      canvas.getByRole("button", { name: "Show 5 km groups" }),
+    ).toHaveFocus();
   },
 });
 
@@ -105,6 +125,7 @@ export const TreadmillSplitsMobile = meta.story({
   ...mobile,
   args: { ...argsOf(treadmill), initialView: "splits", mode: "mobile" },
   play: async ({ canvas }) => {
+    await expect(canvas.getAllByRole("listitem")).toHaveLength(6);
     await expect(canvas.queryByText("Elev")).toBeNull();
     await expect(canvas.queryByText("grade-adjusted")).toBeNull();
     await expect(canvas.queryByText("bpm")).toBeNull();
@@ -112,6 +133,7 @@ export const TreadmillSplitsMobile = meta.story({
 });
 
 export const Reps = meta.story({
+  ...desktop,
   args: {
     ...argsOf(intervalRun),
     initialView: "reps",
@@ -126,7 +148,7 @@ export const Reps = meta.story({
 });
 
 export const RepsDark = meta.story({
-  globals: darkGlobals,
+  ...dark,
   args: {
     ...argsOf(intervalRun),
     initialView: "reps",
@@ -186,6 +208,7 @@ const expectReason = async (
 ) => expect(canvas.getByText(data.similar!.reason!)).toBeVisible();
 
 export const RepsNoneFound = meta.story({
+  ...desktop,
   args: {
     ...argsOf(intervalRun),
     initialView: "reps",
@@ -198,6 +221,7 @@ export const RepsNoneFound = meta.story({
 });
 
 export const RepsMixed = meta.story({
+  ...desktop,
   args: {
     ...argsOf(intervalRun),
     initialView: "reps",
@@ -210,6 +234,7 @@ export const RepsMixed = meta.story({
 });
 
 export const RepsSearchUnavailable = meta.story({
+  ...desktop,
   args: {
     ...argsOf(intervalRun),
     initialView: "reps",
@@ -223,6 +248,7 @@ export const RepsSearchUnavailable = meta.story({
 
 /** The search call itself failed: the bars stay, with a retry below them. */
 export const RepsSearchError = meta.story({
+  ...desktop,
   args: {
     ...argsOf(intervalRun),
     initialView: "reps",
@@ -236,6 +262,7 @@ export const RepsSearchError = meta.story({
 });
 
 export const RepsLoading = meta.story({
+  ...desktop,
   args: {
     ...argsOf(intervalRun),
     initialView: "reps",
@@ -244,6 +271,7 @@ export const RepsLoading = meta.story({
 });
 
 export const RepsError = meta.story({
+  ...desktop,
   args: {
     ...argsOf(intervalRun),
     initialView: "reps",
@@ -257,6 +285,7 @@ export const RepsError = meta.story({
 
 /** A steady run has no reps, and a ride has the streams alone. */
 export const RideHasNoViews = meta.story({
+  ...desktop,
   args: {
     ...argsOf({ ...hillyTen, activityType: "Ride", splits: undefined }),
     initialView: "splits",
@@ -308,6 +337,7 @@ function ModelDriven(props: ComponentProps<typeof ActivityChart>) {
 }
 
 export const ModelSwitchesViews = meta.story({
+  ...desktop,
   args: argsOf(hillyTen),
   render: (args) => <ModelDriven {...args} />,
   play: async ({ canvas, userEvent }) => {

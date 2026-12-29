@@ -1,117 +1,24 @@
-/* ── Layout ───────────────────────────────────── */
-.compareActivities {
-  font-family: var(--font-sans);
+.body,
+.view {
+  display: contents;
 }
 
-.vs {
-  font-size: var(--font-text-sm-size);
-  font-weight: var(--font-weight-normal);
-  color: var(--color-text-tertiary);
+/* A phone on its side: the table beside the chart, so that both fit. */
+[data-fill="wide"] .body {
+  display: grid;
+  flex: 1 0 auto;
+  grid-template-columns: minmax(260px, 4fr) minmax(0, 5fr);
+  gap: var(--space-4);
+  align-items: start;
 }
 
-/* ── Delta summary bar ────────────────────────── */
-.deltaBar {
+[data-fill="wide"] .view {
+  /* Under the usual share: the pills take two rows beside the table. */
+  --fill-share: 0.4;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
-  padding: var(--space-2);
-  margin-bottom: var(--space-2);
-  background: var(--color-background-tertiary);
-  border-radius: var(--border-radius-md);
-}
-
-.tile {
-  min-width: 0;
-}
-
-.tileLabel {
-  font-size: var(--font-text-xs-size);
-  color: var(--color-text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
-}
-
-.tileValues {
-  display: flex;
-  gap: var(--space-1);
-  align-items: baseline;
-  font-size: var(--font-text-sm-size);
-  color: var(--color-text-primary);
-  white-space: nowrap;
-}
-
-.tileArrow {
-  color: var(--color-text-tertiary);
-}
-
-.tileDelta {
-  font-size: var(--font-text-xs-size);
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-}
-
-.tileDelta[data-trend="better"] {
-  color: var(--color-text-success);
-}
-
-.tileDelta[data-trend="worse"] {
-  color: var(--color-text-danger);
-}
-
-.note {
-  padding: 0 var(--space-2);
-  margin-bottom: var(--space-2);
-  font-size: var(--font-text-xs-size);
-  color: var(--color-text-secondary);
-}
-
-.warning {
-  padding: 0 var(--space-2);
-  margin-bottom: var(--space-2);
-  font-size: var(--font-text-xs-size);
-  color: var(--color-text-danger);
-}
-
-/* ── Footer ───────────────────────────────────── */
-.footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: center;
-  justify-content: space-between;
-  min-width: 0;
-  padding: 0 var(--space-2);
-  margin-top: var(--space-2);
-}
-
-.footerControls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  min-width: 0;
-}
-
-/* Compact mode: stack footer vertically and let the legend fill the
-   full card width so long activity names can wrap. */
-.compareActivities[data-compact] .footer {
   flex-direction: column;
   gap: var(--space-2);
   align-items: stretch;
-}
-
-.compareActivities[data-compact] .footerControls {
-  justify-content: flex-start;
-}
-
-.compareActivities[data-compact] .deltaBar {
-  gap: var(--space-2) var(--space-3);
-}
-
-/* A phone on its side: one row, so that the chart keeps the height. */
-[data-fill="wide"] .compareActivities[data-compact] .footer {
-  flex-direction: row;
-  gap: var(--space-1) var(--space-3);
-  align-items: center;
-  margin-top: 0;
+  align-self: stretch;
+  min-width: 0;
 }

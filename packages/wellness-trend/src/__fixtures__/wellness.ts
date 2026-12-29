@@ -19,7 +19,7 @@ const dailyPoints: WellnessTrendPoint[] = Array.from({ length: 30 }, (_, i) =>
     : {
         date: day(i),
         hrv: Math.round((48 + i * 0.4 + ((i * 7) % 5) - 2) * 10) / 10,
-        restingHr: 54 - Math.floor(i / 8) + ((i * 3) % 3) - 1,
+        restingHr: 53 - Math.floor(i / 8) + (((i * 3) % 7) % 3) - 1,
         sleepHours: NO_SLEEP.has(i)
           ? null
           : Math.round((7.2 + (((i * 5) % 7) - 3) * 0.25) * 10) / 10,
@@ -44,7 +44,7 @@ export const dailyData: WellnessTrendData = {
       status: "above",
     },
     restingHr: {
-      avg7d: 50.1,
+      avg7d: 50,
       days7d: 7,
       avg60d: 50.8,
       days60d: 57,
@@ -64,6 +64,34 @@ export const dailyData: WellnessTrendData = {
     },
   },
   points: dailyPoints,
+  takeaway: {
+    text: "Over the last 7 days resting heart rate averaged in your usual range and HRV above it.",
+    level: "info",
+  },
+};
+
+/** The last day of the fixture, as the athlete's own date. */
+export const TODAY = dailyData.newest;
+
+/** The feed before it had a takeaway. */
+export const oldFeedData: WellnessTrendData = {
+  ...dailyData,
+  takeaway: undefined,
+};
+
+/** The morning before the watch has synced: today is a gap in every series. */
+export const notSyncedData: WellnessTrendData = {
+  ...dailyData,
+  count: 26,
+  baseline: {
+    hrv: { ...dailyData.baseline!.hrv!, avg7d: 58, days7d: 6 },
+    restingHr: { ...dailyData.baseline!.restingHr, avg7d: 50.2, days7d: 6 },
+    sleepHours: { ...dailyData.baseline!.sleepHours, avg7d: 7, days7d: 5 },
+  },
+  points: [
+    ...dailyPoints.slice(0, -1),
+    { date: TODAY, hrv: null, restingHr: null, sleepHours: null },
+  ],
 };
 
 /** A device that records SDNN and no sleep: two panels. */

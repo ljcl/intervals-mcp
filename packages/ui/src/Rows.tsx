@@ -28,14 +28,23 @@ export interface RowGridProps {
   head?: ReactNode[];
   /** The list's accessible name: "Kilometre splits". */
   label: string;
+  /** Lower rows, for a long list that is read and not tapped. */
+  dense?: boolean;
   children: ReactNode;
 }
 
 /** A list of rows on one grid: splits, reps, zones, weeks. */
-export function RowGrid({ columns, head, label, children }: RowGridProps) {
+export function RowGrid({
+  columns,
+  head,
+  label,
+  dense,
+  children,
+}: RowGridProps) {
   return (
     <div
       className={styles.grid}
+      data-dense={dense || undefined}
       style={{ "--columns": columns } as CSSProperties}
     >
       {head && (

@@ -150,7 +150,7 @@ describe("toChartData", () => {
     expect(points[1]?.altitude).toBe(12);
   });
 
-  it("maps a real fixture end to end", () => {
+  it("maps a whole feed end to end", () => {
     const points = toChartData(tempoRun);
 
     expect(points).toHaveLength(tempoRun.streams.time!.length);
@@ -251,8 +251,8 @@ describe("toLapData", () => {
       }),
     );
 
-    expect(laps[0]?.name).toBe("300m"); // generic "Lap N" replaced
-    expect(laps[1]?.name).toBe("Kick set · 300m"); // meaningful name kept
+    expect(laps[0]?.name).toBe("300 m"); // generic "Lap N" replaced
+    expect(laps[1]?.name).toBe("Kick set · 300 m"); // meaningful name kept
   });
 
   it("flags rest laps by band type, not name or distance", () => {
@@ -327,7 +327,7 @@ describe("toLapData", () => {
     expect(laps.map((l) => l.distance)).toEqual(
       poolSwim.laps!.map((l) => l.distance),
     );
-    expect(laps[0]?.name).toBe("500m");
+    expect(laps[0]?.name).toBe("500 m");
   });
 
   it("returns empty without laps or a time stream", () => {

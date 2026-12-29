@@ -1,59 +1,43 @@
-import {
-  cadenceLabel,
-  formatDistance,
-  formatTime,
-  percentileRange,
-} from "@intervals-mcp/data";
-import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
+import { formatTime } from "@intervals-mcp/data";
 import {
   CardHeader,
+  CardStack,
   EmptyState,
-  FillChart,
   FillTop,
   type KeyedFetchState,
-  Legend,
-  LegendItem,
   type ModelContextApp,
   Pill,
+  PillButton,
   PillGroup,
-  TooltipEntry,
-  Tooltip as UiTooltip,
-  useFill,
+  StatStrip,
+  Takeaway,
   useModelContextSync,
   useViewTool,
   type ViewToolRegistry,
 } from "@intervals-mcp/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Area,
-  Brush,
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  ReferenceArea,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import styles from "./ActivityChart.module.css";
-import {
-  buildChartA11yDescription,
-  buildChartA11yTitle,
-  describeDynamicsSeries,
-  seriesAverage,
-} from "./a11y";
+import { describeDynamicsSeries, seriesAverage } from "./a11y";
+import { xKeyOf } from "./axis";
 import {
   describeZoomWindow,
   indexRangeForValues,
-  type ZoomAxis,
+  resolveZoomRequest,
+  type Zoom,
 } from "./brushWindow";
 import { buildChartContextSummary } from "./contextSummary";
-import { selectLapLabels } from "./lapLabels";
+import {
+  DYNAMICS_METRICS,
+  hiddenBy,
+  metricsWithData,
+  presetsFor,
+} from "./metrics";
 import { type ChartLap, smoothData } from "./normalize";
-import { repsSummary, splitsSummary } from "./paceRows";
+import { repsSummary, sentence, splitsSummary } from "./paceRows";
 import { RepsView } from "./RepsView";
-import { MAX_INLINE_SPLITS, SplitsView } from "./SplitsView";
+import { SplitsView } from "./SplitsView";
+import { StreamsView } from "./StreamsView";
+import { cardSubtitle, summaryStats } from "./summary";
 import {
   type ActivityMeta,
   CHART_VIEWS,
@@ -61,124 +45,9 @@ import {
   type ChartSplitRow,
   type ChartSplits,
   type ChartView,
-  type DynamicsMetricKey,
   type MetricKey,
   type RepsData,
 } from "./types";
-
-/** Running-dynamics metrics, in the order the "Form" preset and legend draw them. */
-const DYNAMICS_METRICS: DynamicsMetricKey[] = [
-  "stanceTime",
-  "verticalOscillation",
-  "verticalRatio",
-  "stepLength",
-];
-
-interface Series {
-  key: MetricKey;
-  /** Null for pace: "Pace" or "Speed", with its unit, comes from the sport. */
-  label: string | null;
-  /** Unset where the sport decides it (pace, cadence). */
-  unit?: string;
-  color: string;
-  /** For the CSS legend-hover dimming: hover state is applied as a
-   * `data-hovered` attribute on the chart wrapper and resolved in CSS, so
-   * hovering the legend never re-renders the memoized Recharts tree. */
-  className: string | undefined;
-  /** The left axis when unset. */
-  axis?: string;
-  /** The chart token for the line's width; 1 px when unset. */
-  stroke?: "strokeWidth" | "secondaryStrokeWidth";
-}
-
-/** Drawn as a filled area behind the lines. */
-const ALTITUDE: Series = {
-  key: "altitude",
-  label: "Altitude",
-  unit: "m",
-  color: "var(--chart-altitude)",
-  className: styles.seriesAltitude,
-};
-
-/** Every series, in legend and draw order. */
-const SERIES: Series[] = [
-  {
-    key: "heartrate",
-    label: "Heart Rate",
-    unit: "bpm",
-    color: "var(--chart-heartrate)",
-    className: styles.seriesHeartrate,
-    stroke: "strokeWidth",
-  },
-  {
-    key: "power",
-    label: "Power",
-    unit: "W",
-    color: "var(--chart-power)",
-    className: styles.seriesPower,
-    stroke: "strokeWidth",
-  },
-  {
-    key: "pace",
-    label: null,
-    color: "var(--chart-pace)",
-    className: styles.seriesPace,
-    axis: "pace",
-    stroke: "strokeWidth",
-  },
-  ALTITUDE,
-  {
-    key: "cadence",
-    label: "Cadence",
-    color: "var(--chart-cadence)",
-    className: styles.seriesCadence,
-    stroke: "secondaryStrokeWidth",
-  },
-  {
-    key: "grade",
-    label: "Grade",
-    unit: "%",
-    color: "var(--chart-grade)",
-    className: styles.seriesGrade,
-  },
-  {
-    key: "stanceTime",
-    label: "Ground Contact Time",
-    unit: "ms",
-    color: "var(--chart-stance-time)",
-    className: styles.seriesStanceTime,
-    axis: "stanceTime",
-    stroke: "secondaryStrokeWidth",
-  },
-  {
-    key: "verticalOscillation",
-    label: "Vertical Oscillation",
-    unit: "mm",
-    color: "var(--chart-vertical-oscillation)",
-    className: styles.seriesVerticalOscillation,
-    axis: "verticalOscillation",
-    stroke: "secondaryStrokeWidth",
-  },
-  {
-    key: "verticalRatio",
-    label: "Vertical Ratio",
-    unit: "%",
-    color: "var(--chart-vertical-ratio)",
-    className: styles.seriesVerticalRatio,
-    axis: "verticalRatio",
-    stroke: "secondaryStrokeWidth",
-  },
-  {
-    key: "stepLength",
-    label: "Step Length",
-    unit: "mm",
-    color: "var(--chart-step-length)",
-    className: styles.seriesStepLength,
-    axis: "stepLength",
-    stroke: "secondaryStrokeWidth",
-  },
-];
-const ALL_METRICS = SERIES.map((s) => s.key);
 
 const VIEW_LABELS: Record<ChartView, string> = {
   streams: "Streams",
@@ -186,200 +55,9 @@ const VIEW_LABELS: Record<ChartView, string> = {
   reps: "Reps",
 };
 
-/* ── Preset system ────────────────────────────────────────────── */
-
-interface ViewPreset {
-  id: string;
-  label: string;
-  metrics: MetricKey[];
-  /** All of these must be available for the preset to show */
-  requires: MetricKey[];
-}
-
-const RUNNING_PRESETS: ViewPreset[] = [
-  {
-    id: "effort",
-    label: "Effort",
-    metrics: ["heartrate", "pace", "altitude"],
-    requires: ["heartrate"],
-  },
-  {
-    id: "power",
-    label: "Power",
-    metrics: ["power", "pace", "altitude"],
-    requires: ["power"],
-  },
-  {
-    id: "form",
-    label: "Form",
-    // Cadence, pace, and heart rate alongside the four running-dynamics
-    // metrics (ground contact time, vertical oscillation, vertical ratio,
-    // step length): the dynamics simply have nothing to show when the
-    // activity never recorded them (gated by `availableMetrics` like every
-    // other metric).
-    metrics: ["cadence", "pace", "heartrate", ...DYNAMICS_METRICS],
-    requires: ["cadence"],
-  },
-  {
-    id: "terrain",
-    label: "Terrain",
-    metrics: ["altitude", "grade", "pace"],
-    requires: ["altitude", "grade"],
-  },
-  { id: "all", label: "All", metrics: ALL_METRICS, requires: [] },
-];
-
-const CYCLING_PRESETS: ViewPreset[] = [
-  {
-    id: "effort",
-    label: "Effort",
-    metrics: ["power", "heartrate", "altitude"],
-    requires: ["heartrate"],
-  },
-  {
-    id: "speed",
-    label: "Speed",
-    metrics: ["pace", "heartrate", "altitude"],
-    requires: ["pace"],
-  },
-  {
-    id: "form",
-    label: "Form",
-    metrics: ["cadence", "power", "heartrate"],
-    requires: ["cadence"],
-  },
-  {
-    id: "terrain",
-    label: "Terrain",
-    metrics: ["altitude", "grade", "pace"],
-    requires: ["altitude", "grade"],
-  },
-  { id: "all", label: "All", metrics: ALL_METRICS, requires: [] },
-];
-
-const SWIMMING_PRESETS: ViewPreset[] = [
-  {
-    id: "effort",
-    label: "Effort",
-    metrics: ["heartrate", "pace"],
-    requires: ["heartrate"],
-  },
-  { id: "all", label: "All", metrics: ALL_METRICS, requires: [] },
-];
-
-function getAvailablePresets(
-  meta: ActivityMeta,
-  availableMetrics: Set<MetricKey>,
-): ViewPreset[] {
-  const base = meta.isRunning
-    ? RUNNING_PRESETS
-    : meta.isSwimming
-      ? SWIMMING_PRESETS
-      : CYCLING_PRESETS;
-  return base.filter((p) => p.requires.every((k) => availableMetrics.has(k)));
-}
-
-function computeHiddenSet(
-  preset: ViewPreset,
-  availableMetrics: Set<MetricKey>,
-): Set<string> {
-  const hidden = new Set<string>();
-  for (const key of availableMetrics) {
-    if (!preset.metrics.includes(key)) hidden.add(key);
-  }
-  return hidden;
-}
-
-/* ── PresetSelector component ─────────────────────────────────── */
-
-interface PresetSelectorProps {
-  presets: ViewPreset[];
-  activePresetId: string | null;
-  onSelect: (preset: ViewPreset) => void;
-}
-
-function PresetSelector({
-  presets,
-  activePresetId,
-  onSelect,
-}: PresetSelectorProps) {
-  if (presets.length <= 1) return null;
-  return (
-    <PillGroup label="Chart view">
-      {presets.map((preset) => (
-        <Pill
-          key={preset.id}
-          active={preset.id === activePresetId}
-          onClick={() => onSelect(preset)}
-        >
-          {preset.label}
-        </Pill>
-      ))}
-    </PillGroup>
-  );
-}
-
-/* ── Tooltip ──────────────────────────────────────────────────── */
-
-interface ChartTooltipProps {
-  active?: boolean;
-  payload?: Array<{
-    name: string;
-    dataKey: string;
-    value: number | null;
-    color: string;
-  }>;
-  label?: number;
-  meta: ActivityMeta;
-  xIsDistance?: boolean;
-}
-
-export function ChartTooltip({
-  active,
-  payload,
-  label,
-  meta,
-  xIsDistance,
-}: ChartTooltipProps) {
-  if (!active || !payload?.length) return null;
-  // Keep zeros: 0 W (coasting), 0% grade, and cadence 0 are real readings.
-  const filtered = payload.filter(
-    (e): e is { name: string; dataKey: string; value: number; color: string } =>
-      e.value != null,
-  );
-  if (!filtered.length) return null;
-
-  const unitFor = (key: string) =>
-    key === "pace"
-      ? meta.speed.unit
-      : key === "cadence"
-        ? cadenceLabel(meta.activityType)
-        : SERIES.find((s) => s.key === key)?.unit;
-
-  const timestamp = xIsDistance
-    ? formatDistance(label ?? 0)
-    : formatTime(label ?? 0);
-
-  return (
-    <UiTooltip timestamp={timestamp}>
-      {filtered.map((entry) => (
-        <TooltipEntry
-          key={entry.name}
-          color={entry.color}
-          label={entry.name}
-          value={
-            entry.dataKey === "pace"
-              ? meta.speed.format(entry.value)
-              : entry.value.toFixed(1)
-          }
-          unit={unitFor(entry.dataKey)}
-        />
-      ))}
-    </UiTooltip>
-  );
-}
-
-/* ── Main chart ───────────────────────────────────────────────── */
+/** With more km than this, the list opens in 5 km groups: Claude clips a tall
+ * card, and a row that takes a tap is higher on a phone. */
+const MAX_INLINE_SPLITS = { desktop: 12, mobile: 10 };
 
 /** The Reps view's data, fetched when the view first opens. */
 export interface RepsFeed {
@@ -419,71 +97,26 @@ export function ActivityChart({
   app,
 }: ActivityChartProps) {
   const isMobile = mode === "mobile";
-  // Compact flag used by the CSS module for header/footer spacing.
-  const isCompact = isMobile;
-  const fills = useFill() !== null;
-  const tokens = useMemo(() => {
-    const chartTokens = getChartTokens(mode);
-    return {
-      ...chartTokens,
-      // activity-chart is a hero chart and reclaims YAxis space with negative outer margin.
-      chartMarginX: isMobile ? -20 : -30,
-      // Slight top margin to separate the header from the chart plot area.
-      chartMarginTop: isMobile ? 8 : 5,
-    };
-  }, [mode, isMobile]);
-
-  // Which series have data — one memoized scan instead of six per render.
-  const availableMetrics = useMemo(() => {
-    const s = new Set<MetricKey>();
-    for (const metric of ALL_METRICS) {
-      // != null: a metric that is present but null (gap) at every sample has
-      // no data to show, same as never having recorded it at all.
-      if (data.some((d) => d[metric] != null)) s.add(metric);
-    }
-    return s;
-  }, [data]);
-
-  // Pace axis domain: the 2nd to 98th percentile, so a slow walking stretch or
-  // a sprint does not squash the rest of the run flat. Outliers clip at the
-  // plot edge (`allowDataOverflow`) rather than stretching the axis.
-  const paceDomain = useMemo(
-    () => percentileRange(data.map((p) => p.pace)),
-    [data],
-  );
-
-  const presets = useMemo(
-    () => getAvailablePresets(meta, availableMetrics),
-    [meta, availableMetrics],
-  );
-
-  // Initialize hidden from the default "Effort" preset
-  const [hidden, setHidden] = useState<Set<string>>(() => {
-    const defaultPreset = presets.find((p) => p.id === "effort") ?? presets[0];
-    return defaultPreset
-      ? computeHiddenSet(defaultPreset, availableMetrics)
-      : new Set();
+  const available = useMemo(() => metricsWithData(data), [data]);
+  const [hidden, setHidden] = useState<Set<MetricKey>>(() => {
+    const presets = presetsFor(meta, available);
+    const first = presets.find((p) => p.id === "effort") ?? presets[0];
+    return first ? hiddenBy(first, available) : new Set();
   });
-
-  const [hoveredLegendKey, setHoveredLegendKey] = useState<string | null>(null);
-  // Mobile is always smoothed because the Smooth toggle is hidden there —
-  // the raw traces are too noisy to read at small sizes anyway. Derived, not
-  // initial state, so a card that narrows after mount is smoothed too.
-  const [smooth, setSmooth] = useState(isMobile);
+  // Derived for a phone, so that a card that narrows is smoothed too.
+  const [smooth, setSmooth] = useState(false);
   const smoothed = isMobile || smooth;
-
-  // X-axis brush window. Controlled so the zoom survives preset,
-  // legend, and smooth toggles (those rebuild the memoized tree, and an
-  // uncontrolled Brush would reset to the full range). Indexes stay valid
-  // across the Smooth toggle because smoothing preserves point count.
-  const [zoomRange, setZoomRange] = useState<{
-    startIndex?: number;
-    endIndex?: number;
-  }>({});
+  const displayData = useMemo(
+    () => (smoothed ? smoothData(data) : data),
+    [data, smoothed],
+  );
+  // One window for every panel, the handles, a split and the model's tool. Its
+  // indexes stay valid with smoothing, which keeps the number of points.
+  const [zoom, setZoom] = useState<Zoom | null>(null);
 
   // A chart with nothing to plot shows the EmptyState instead of axes: a
   // manual entry (`data` empty), or a time stream with no metric on it.
-  const hasNothingToChart = data.length === 0 || availableMetrics.size === 0;
+  const hasNothingToChart = data.length === 0 || available.size === 0;
 
   // The views this activity has. One it does not have opens on the streams.
   const views: ChartView[] = hasNothingToChart
@@ -495,9 +128,9 @@ export function ActivityChart({
       ];
   const [askedView, setView] = useState<ChartView>(initialView);
   const view = views.includes(askedView) ? askedView : "streams";
-  const [grouped, setGrouped] = useState(
-    (splits?.rows.length ?? 0) > MAX_INLINE_SPLITS,
-  );
+  const isLong = (splits?.rows.length ?? 0) > MAX_INLINE_SPLITS[mode];
+  const [askedGrouped, setGrouped] = useState(true);
+  const grouped = isLong && askedGrouped;
 
   useEffect(() => {
     if (view === "reps") onRepsOpen?.();
@@ -533,7 +166,7 @@ export function ActivityChart({
       base + row.startM,
       base + row.endM,
     );
-    if (range) setZoomRange(range);
+    if (range) setZoom({ range, split: row });
     setView("streams");
     // The pressed row goes away with its view: the focus goes to the pill of
     // the one that opens, which also says so to a screen reader.
@@ -546,8 +179,8 @@ export function ActivityChart({
    * user to drag the handles there. Installed rather than declared here: the
    * tool is registered before `connect()`, long before this component mounts.
    *
-   * It writes the same controlled `zoomRange` the handles do, so a
-   * model-driven zoom survives preset, legend, and smooth toggles exactly as
+   * It writes the same `zoom` the handles do, so a
+   * model-driven zoom survives preset, metric, and smooth toggles exactly as
    * a dragged one does.
    */
   useViewTool(viewToolRegistry, "set-brush-window", (args) => {
@@ -559,82 +192,24 @@ export function ActivityChart({
         isError: true,
       };
     }
-    if (args.reset === true) {
-      setZoomRange({});
-      setView("streams");
-      return { text: `Showing all of ${meta.name}.` };
-    }
-
-    const wantsKm = args.fromKm !== undefined || args.toKm !== undefined;
-    const wantsSeconds =
-      args.fromSeconds !== undefined || args.toSeconds !== undefined;
-    if (wantsKm && wantsSeconds) {
-      return {
-        text: "Pass either fromKm/toKm or fromSeconds/toSeconds, not both.",
-        isError: true,
-      };
-    }
-    // A time window maps through the time values on every sport, including a
-    // swim whose axis is distance: Brush is index-based (#65).
-    const byDistance = wantsKm || (!wantsSeconds && meta.isSwimming);
-    const axis: ZoomAxis = byDistance ? "distance" : "time";
-    const values = data.map((p) => p[axis]);
-
-    if (byDistance && values.every((v) => v === undefined)) {
-      return {
-        text: "This activity has no distance stream, so the chart can only be zoomed by time (fromSeconds / toSeconds).",
-        isError: true,
-      };
-    }
-
-    const scale = byDistance ? 1000 : 1;
-    const lo = byDistance ? args.fromKm : args.fromSeconds;
-    const hi = byDistance ? args.toKm : args.toSeconds;
-    const first = values.find((v) => v !== undefined) ?? 0;
-    const last = [...values].reverse().find((v) => v !== undefined) ?? 0;
-
-    const range = indexRangeForValues(
-      values,
-      typeof lo === "number" ? lo * scale : first,
-      typeof hi === "number" ? hi * scale : last,
-    );
-    if (!range) {
-      const unit = byDistance ? "km" : "s";
-      const extent = byDistance ? (last / 1000).toFixed(1) : String(last);
-      return {
-        text: `That window is outside this activity, which runs to ${extent} ${unit}.`,
-        isError: true,
-      };
-    }
-
-    setZoomRange(range);
+    const request = resolveZoomRequest(args, data, meta);
+    if ("error" in request) return { text: request.error, isError: true };
+    setZoom(request.range && { range: request.range });
     setView("streams");
-    // Read back on the axis the model asked in. A window that spans the whole
-    // activity is not a zoom, which `describeZoomWindow` reports as null.
-    const shown = describeZoomWindow(data, axis, range, formatTime);
-    return {
-      text: shown
-        ? `Zoomed the chart to ${shown} of ${meta.name}.`
-        : `Showing all of ${meta.name}.`,
-    };
+    return { text: request.text };
   });
 
-  // Running-dynamics averages for the model-facing context summary: the
-  // activity's recorded dynamics regardless of the legend's show/hide
-  // state, since this is "what did the run look like", not "what's drawn
-  // right now". Empty when the activity recorded none of the four. Contrast
-  // with `a11yDescription`'s dynamics narration below (see the DYNAMICS_KEYS
-  // comment in a11y.ts), which only describes the currently visible metrics,
-  // same as the rest of the SVG <desc> text.
+  // For the model: what the run looked like, so also the dynamics that are not
+  // on screen. The narration of the chart (a11y.ts) has only those that are.
   const dynamicsSummary = useMemo(() => {
-    const parts = DYNAMICS_METRICS.filter((key) => availableMetrics.has(key))
+    const parts = DYNAMICS_METRICS.filter((key) => available.has(key))
       .map((key) => {
         const average = seriesAverage(data, key);
         return average === null ? null : describeDynamicsSeries(key, average);
       })
       .filter((text): text is string => text !== null);
     return parts.length ? parts.join(" ") : null;
-  }, [availableMetrics, data]);
+  }, [available, data]);
 
   const viewSummary =
     view === "splits" && splits
@@ -652,15 +227,15 @@ export function ActivityChart({
     () =>
       buildChartContextSummary({
         activityName: meta.name,
-        availableMetrics: [...availableMetrics],
+        availableMetrics: [...available],
         hidden,
         smooth: smoothed,
         paceLabel: meta.speed.label.toLowerCase(),
         // The brush's own axis, so the summary matches the tick labels.
         zoomWindow: describeZoomWindow(
           data,
-          meta.isSwimming ? "distance" : "time",
-          zoomRange,
+          xKeyOf(meta, data),
+          zoom?.range ?? {},
           formatTime,
         ),
         dynamicsSummary,
@@ -670,44 +245,16 @@ export function ActivityChart({
       meta,
       hidden,
       smoothed,
-      availableMetrics,
+      available,
       data,
-      zoomRange,
+      zoom,
       dynamicsSummary,
       viewSummary,
     ],
   );
 
-  const displayData = useMemo(
-    () => (smoothed ? smoothData(data) : data),
-    [data, smoothed],
-  );
-
-  // Rendered plot width, used to decide how many lap/segment band labels fit
-  // without overlapping. Bucketed so minor reflows don't churn the memoized
-  // chart tree; starts at a mode-based estimate so labels are sensible
-  // before the observer fires (and in non-DOM renders).
-  const chartAreaRef = useRef<HTMLDivElement>(null);
-  const [plotWidth, setPlotWidth] = useState(isMobile ? 340 : 720);
-  // The chart area is mounted only in the streams view.
-  const showsStreams = view === "streams";
-  useEffect(() => {
-    const el = showsStreams ? chartAreaRef.current : null;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width ?? 0;
-      // Ignore implausibly small transient measurements (pre-layout ticks) so
-      // a rounding artifact never zeroes the width and drops every label.
-      if (w < 24) return;
-      const bucketed = Math.round(w / 24) * 24;
-      setPlotWidth((prev) => (prev === bucketed ? prev : bucketed));
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [showsStreams]);
-
-  // Bands drawn behind the chart (skip swim rests at the wall, which cover
-  // no distance; older feeds carry no RECOVERY type, only a 0 m lap).
+  // Rests at the wall of a pool cover no distance, so they have no band.
+  // Older feeds carry no RECOVERY type, only a 0 m lap.
   const bandLaps = useMemo(
     () =>
       (laps ?? []).filter(
@@ -716,323 +263,17 @@ export function ActivityChart({
     [laps, meta.isSwimming],
   );
 
-  // Derive active preset by matching current hidden state
-  const activePresetId = useMemo(() => {
-    for (const preset of presets) {
-      const presetHidden = computeHiddenSet(preset, availableMetrics);
-      if (
-        presetHidden.size === hidden.size &&
-        [...presetHidden].every((k) => hidden.has(k))
-      ) {
-        return preset.id;
-      }
-    }
-    return null;
-  }, [presets, hidden, availableMetrics]);
-
-  const handlePresetSelect = (preset: ViewPreset) => {
-    setHidden(computeHiddenSet(preset, availableMetrics));
-  };
-
-  const toggle = (key: string) => {
-    setHidden((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-
-  const legendItems = SERIES.filter(
-    ({ key }) => availableMetrics.has(key) && (key !== "grade" || !isMobile),
-  );
-
-  // Screen-reader narration, computed outside the chart memo so the
-  // memo's dependency is the resulting string, not the smoothing flag.
-  const a11yDescription = useMemo(() => {
-    const drawn = (key: MetricKey) =>
-      availableMetrics.has(key) &&
-      !hidden.has(key) &&
-      (key !== "grade" || !isMobile);
-    return buildChartA11yDescription({
-      meta,
-      data: displayData,
-      visibleMetrics: ALL_METRICS.filter(drawn),
-      // Recorded but deliberately not drawn at this size: without
-      // this the same activity reads as having different data on mobile.
-      omittedMetrics:
-        isMobile && availableMetrics.has("grade") && !hidden.has("grade")
-          ? ["grade"]
-          : [],
-      lapCount: bandLaps.length,
-      smoothed,
-    });
-  }, [
-    meta,
-    displayData,
-    availableMetrics,
-    hidden,
-    isMobile,
-    bandLaps,
-    smoothed,
-  ]);
-
-  // The Recharts tree is memoized WITHOUT the hover state: hovering the
-  // legend only flips a data attribute on the wrapper div (dimming is CSS),
-  // so the element below stays referentially stable and React bails out of
-  // re-rendering the chart over per-second stream data.
-  const chart = useMemo(() => {
-    const show = (key: MetricKey) =>
-      availableMetrics.has(key) && !hidden.has(key);
-
-    // Band-label overlap avoidance: decide which lap/segment labels fit
-    // against the currently visible axis window (full range, or the brush
-    // zoom slice) so a dense run of short bands doesn't stack labels.
-    const getStart = (l: ChartLap) =>
-      meta.isSwimming ? l.startDistance : l.startTime;
-    const getEnd = (l: ChartLap) =>
-      meta.isSwimming ? l.endDistance : l.endTime;
-    const xKey = meta.isSwimming ? "distance" : "time";
-    const startIdx = zoomRange.startIndex ?? 0;
-    const endIdx = zoomRange.endIndex ?? displayData.length - 1;
-    const fallbackMin = bandLaps.length ? getStart(bandLaps[0]!) : 0;
-    const fallbackMax = bandLaps.length
-      ? getEnd(bandLaps[bandLaps.length - 1]!)
-      : 0;
-    const visibleMin =
-      (displayData[startIdx]?.[xKey] as number | undefined) ?? fallbackMin;
-    const visibleMax =
-      (displayData[endIdx]?.[xKey] as number | undefined) ?? fallbackMax;
-    const labelFlags = selectLapLabels(
-      bandLaps.map((lap) => ({
-        name: lap.name,
-        start: getStart(lap),
-        end: getEnd(lap),
-      })),
-      visibleMin,
-      visibleMax,
-      plotWidth,
-    );
-
-    return (
-      <ResponsiveContainer
-        width="100%"
-        {...(fills ? { height: "100%" } : { aspect: tokens.chartAspect })}
-      >
-        <ComposedChart
-          accessibilityLayer
-          title={buildChartA11yTitle(meta)}
-          desc={a11yDescription}
-          data={displayData}
-          margin={{
-            bottom: 5,
-            left: tokens.chartMarginX,
-            right: tokens.chartMarginX,
-            top: tokens.chartMarginTop,
-          }}
-        >
-          <defs>
-            <linearGradient id="gradAltitude" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={ALTITUDE.color} stopOpacity={0.2} />
-              <stop
-                offset="100%"
-                stopColor={ALTITUDE.color}
-                stopOpacity={0.03}
-              />
-            </linearGradient>
-          </defs>
-          <CartesianGrid
-            horizontal={true}
-            vertical={false}
-            strokeDasharray={GRID_DASHARRAY}
-            stroke="var(--color-border-tertiary)"
-          />
-          <XAxis
-            dataKey={meta.isSwimming ? "distance" : "time"}
-            tickFormatter={meta.isSwimming ? formatDistance : formatTime}
-            stroke="var(--color-text-tertiary)"
-            fontSize={tokens.axisFont}
-            interval="preserveStartEnd"
-            minTickGap={40}
-            axisLine={false}
-            tickLine={false}
-          />
-          {/* Left Y-axis: HR / Power / Cadence */}
-          <YAxis
-            yAxisId="left"
-            domain={["auto", "auto"]}
-            // A short window has a narrow range: "152.4" does not fit.
-            allowDecimals={false}
-            stroke="var(--color-text-tertiary)"
-            fontSize={tokens.axisFont}
-            tickCount={isMobile ? 4 : 5}
-            axisLine={false}
-            tickLine={false}
-          />
-          {/* Right Y-axis: Altitude (floor at 0 for real-world proportions) */}
-          <YAxis
-            yAxisId="right"
-            orientation="right"
-            domain={[0, "auto"]}
-            stroke="var(--color-text-tertiary)"
-            fontSize={tokens.axisFont}
-            tickCount={isMobile ? 4 : 5}
-            axisLine={false}
-            tickLine={false}
-          />
-          {/* Hidden Y-axis for pace/speed — independent scaling */}
-          <YAxis
-            yAxisId="pace"
-            hide
-            domain={paceDomain ?? ["auto", "auto"]}
-            allowDataOverflow
-            reversed={meta.speed.reversed}
-          />
-          {/* Hidden Y-axes for running dynamics: ground contact time (ms),
-              vertical oscillation (mm), vertical ratio (%), and step length
-              (mm) sit on wildly different scales from each other and from
-              the left/right axes, so each gets its own independent,
-              unrendered axis. */}
-          <YAxis yAxisId="stanceTime" hide domain={["auto", "auto"]} />
-          <YAxis yAxisId="verticalOscillation" hide domain={["auto", "auto"]} />
-          <YAxis yAxisId="verticalRatio" hide domain={["auto", "auto"]} />
-          <YAxis yAxisId="stepLength" hide domain={["auto", "auto"]} />
-          <Tooltip
-            content={<ChartTooltip meta={meta} xIsDistance={meta.isSwimming} />}
-            isAnimationActive={false}
-            allowEscapeViewBox={{ x: false, y: false }}
-            wrapperStyle={{ pointerEvents: "none", zIndex: 10 }}
-          />
-          {/* Lap bands */}
-          {bandLaps.map((lap, i) => {
-            const label = labelFlags[i] ? lap.name : "";
-
-            return (
-              <ReferenceArea
-                key={`lap-${lap.name}-${getStart(lap)}`}
-                yAxisId="left"
-                x1={getStart(lap)}
-                x2={getEnd(lap)}
-                fill={
-                  lap.isRest
-                    ? "var(--color-border-tertiary)"
-                    : i % 2 === 0
-                      ? "var(--chart-pace)"
-                      : "transparent"
-                }
-                fillOpacity={lap.isRest ? 0.3 : 0.06}
-                stroke="none"
-                label={{
-                  value: label,
-                  position: "insideTopLeft",
-                  style: {
-                    fontSize: 10,
-                    fill: "var(--color-text-tertiary)",
-                    fontFamily: "var(--font-sans)",
-                  },
-                }}
-              />
-            );
-          })}
-
-          {/* Altitude area fill */}
-          {show("altitude") && (
-            <Area
-              yAxisId="right"
-              type="monotone"
-              dataKey="altitude"
-              className={`${styles.series} ${ALTITUDE.className}`}
-              fill="url(#gradAltitude)"
-              stroke={ALTITUDE.color}
-              strokeWidth={1}
-              connectNulls={false}
-              name="Altitude"
-              fillOpacity={0.25}
-            />
-          )}
-
-          {/* Altitude is the area above. Grade is hidden on mobile because it
-              crowds the altitude axis and its info value is low at a glance. */}
-          {SERIES.filter(
-            ({ key }) =>
-              key !== "altitude" && show(key) && (key !== "grade" || !isMobile),
-          ).map((s) => (
-            <Line
-              key={s.key}
-              yAxisId={s.axis ?? "left"}
-              type="monotone"
-              dataKey={s.key}
-              name={s.label ?? meta.speed.label}
-              className={`${styles.series} ${s.className}`}
-              stroke={s.color}
-              dot={false}
-              strokeWidth={s.stroke ? tokens[s.stroke] : 1}
-              connectNulls={false}
-            />
-          ))}
-
-          {/* X-axis zoom window: drag the handles (touch works) to zoom
-              into a segment; overlays and the tooltip follow. */}
-          <Brush
-            className={styles.brush}
-            dataKey={meta.isSwimming ? "distance" : "time"}
-            tickFormatter={meta.isSwimming ? formatDistance : formatTime}
-            height={isMobile ? 44 : 20}
-            travellerWidth={isMobile ? 12 : 8}
-            startIndex={zoomRange.startIndex}
-            endIndex={zoomRange.endIndex}
-            onChange={(range) =>
-              setZoomRange({
-                startIndex: range.startIndex,
-                endIndex: range.endIndex,
-              })
-            }
-            stroke="var(--color-border-secondary)"
-            fill="transparent"
-          />
-        </ComposedChart>
-      </ResponsiveContainer>
-    );
-  }, [
-    displayData,
-    tokens,
-    meta,
-    bandLaps,
-    plotWidth,
-    isMobile,
-    fills,
-    availableMetrics,
-    hidden,
-    a11yDescription,
-    zoomRange,
-    paceDomain,
-  ]);
-
-  // Manual entries (the server's `noStreams` payload), treadmill uploads, and
-  // activities with device data stripped parse into a valid-but-plottable-
-  // nothing payload. Without this guard the card renders bare axes, an empty
-  // legend, and an empty preset selector, which reads as a broken app rather
-  // than "nothing to chart". Placed after the hooks above so the branch
-  // cannot reorder them.
-  if (hasNothingToChart) {
-    return (
-      <div
-        className={styles.activityChart}
-        data-compact={isCompact || undefined}
-      >
-        <CardHeader title={meta.name} subtitle={meta.activityType} />
-        <EmptyState>
-          This activity has no recorded streams, so there is nothing to chart.
-        </EmptyState>
-      </div>
-    );
-  }
+  const fade = view === "reps" ? repsFeed?.reps?.data?.fade?.summary : null;
+  const takeaway = fade ? sentence(fade) : splits?.verdict;
 
   return (
-    <div className={styles.activityChart} data-compact={isCompact || undefined}>
+    <CardStack>
       <FillTop>
-        <CardHeader title={meta.name} subtitle={meta.activityType} />
-
+        <CardHeader title={meta.name} subtitle={cardSubtitle(meta)} />
+        <div className={styles.summary} data-view={view}>
+          {takeaway && <Takeaway>{takeaway}</Takeaway>}
+          <StatStrip stats={summaryStats(meta)} />
+        </div>
         {views.length > 1 && (
           <div ref={viewsRef} className={styles.views}>
             <PillGroup label="View">
@@ -1042,16 +283,27 @@ export function ActivityChart({
                 </Pill>
               ))}
             </PillGroup>
+            {view === "splits" && isLong && (
+              <PillButton onClick={() => setGrouped(!grouped)}>
+                {grouped
+                  ? `Show all ${splits?.rows.length} km`
+                  : "Show 5 km groups"}
+              </PillButton>
+            )}
           </div>
         )}
       </FillTop>
 
-      {view === "splits" && splits ? (
+      {hasNothingToChart ? (
+        <EmptyState>
+          This activity has no recorded streams, so there is nothing to chart.
+        </EmptyState>
+      ) : view === "splits" && splits ? (
         <SplitsView
           splits={splits}
           speed={meta.speed}
           grouped={grouped}
-          onGroupedChange={setGrouped}
+          mode={mode}
           onSelect={zoomToSplit}
         />
       ) : view === "reps" && repsFeed ? (
@@ -1063,53 +315,20 @@ export function ActivityChart({
           speed={meta.speed}
         />
       ) : (
-        <>
-          <FillChart
-            ref={chartAreaRef}
-            className={styles.chartArea}
-            data-hovered={hoveredLegendKey ?? undefined}
-          >
-            {chart}
-          </FillChart>
-
-          {/* Footer: presets + smooth (left) | legend (right) */}
-          <div className={styles.footer}>
-            <div className={styles.footerControls}>
-              <PresetSelector
-                presets={presets}
-                activePresetId={activePresetId}
-                onSelect={handlePresetSelect}
-              />
-              {/* Smooth toggle only on desktop — mobile defaults to smoothed
-              and hides the control to save footer width */}
-              {!isMobile && (
-                <PillGroup label="Smoothing" multiple>
-                  <Pill active={smooth} onClick={() => setSmooth((s) => !s)}>
-                    Smooth
-                  </Pill>
-                </PillGroup>
-              )}
-            </div>
-            <Legend size={tokens.legendSize}>
-              {legendItems.map(({ key, color, label }) => (
-                <LegendItem
-                  key={key}
-                  color={color}
-                  label={label ?? meta.speed.label}
-                  hidden={hidden.has(key)}
-                  onClick={() => toggle(key)}
-                  onMouseEnter={() => setHoveredLegendKey(key)}
-                  onMouseLeave={() => setHoveredLegendKey(null)}
-                  // Same setter on focus/blur: tabbing the legend isolates
-                  // the series exactly as hovering it does.
-                  onFocus={() => setHoveredLegendKey(key)}
-                  onBlur={() => setHoveredLegendKey(null)}
-                />
-              ))}
-            </Legend>
-          </div>
-        </>
+        <StreamsView
+          data={displayData}
+          meta={meta}
+          laps={bandLaps}
+          mode={mode}
+          available={available}
+          hidden={hidden}
+          onHiddenChange={setHidden}
+          smooth={smoothed}
+          onSmoothChange={setSmooth}
+          zoom={zoom}
+          onZoom={setZoom}
+        />
       )}
-    </div>
+    </CardStack>
   );
 }

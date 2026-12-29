@@ -1,13 +1,21 @@
 import {
-  axisTick,
-  GRID_DASHARRAY,
+  barCursor,
+  CHART_MARGIN,
   getChartTokens,
-  yAxisTitle,
+  gridProps,
+  xAxisProps,
+  yAxisProps,
 } from "@intervals-mcp/design-system";
-import { EmptyState } from "@intervals-mcp/ui";
-import { useMemo } from "react";
+import {
+  ChartFrame,
+  ChartPanel,
+  EmptyState,
+  type PanelSeries,
+} from "@intervals-mcp/ui";
+import { type MouseEvent, useMemo } from "react";
 import {
   Bar,
+  BarStack,
   CartesianGrid,
   Cell,
   ComposedChart,
@@ -19,39 +27,102 @@ import {
   YAxis,
 } from "recharts";
 import { buildLoadA11y } from "./a11y";
-import styles from "./chartView.module.css";
+import styles from "./LoadChart.module.css";
 import { LoadTooltip } from "./LoadTooltip";
-import { buildLoadRows, isPastWindow } from "./normalize";
+import {
+  buildLoadRows,
+  countWarningWeeks,
+  isPastWindow,
+  isRunType,
+  type LoadRow,
+  loadTypes,
+} from "./normalize";
 import { type TrainingLoadData } from "./types";
 
-/**
- * The right axis lists load ticks from the axis line outward, so its title
- * needs a gutter of its own past the widest tick or it lands on the ticks.
- * Tick width is estimated from the tick font (a digit is about 0.62em) for
- * four digits, so a 1,000+ load still clears the title.
- */
-const LOAD_TICK_CHARS = 4;
-const DIGIT_EM = 0.62;
-/** The rotated title (about 13px), its inset from the edge, and a gap. */
-const LOAD_TITLE_GUTTER = 24;
+/** Cross-training: load's own hue, lighter, on the same scale as the runs. */
+const OTHER_SPORTS =
+  "color-mix(in srgb, var(--chart-load) 55%, var(--color-background-primary))";
 
-/** The partial week's fill, as on the legend key and the partial bar. */
-const PARTIAL_FILL = "color-mix(in srgb, var(--chart-power) 35%, transparent)";
+/** Room for the sign above a spike bar that reaches the top of the plot. */
+const DISTANCE_MARGIN = { ...CHART_MARGIN, top: 16 };
 
-interface LoadChartProps {
+/** A partial week: its days so far, not a drop. */
+const PARTIAL = { fillOpacity: 0.35, strokeDasharray: "3 2" } as const;
+
+export interface LoadChartProps {
   data: TrainingLoadData;
   /** Draw the rolling-average trend line. */
   showTrend: boolean;
-  /** Highlight volume-spike weeks in the warning color. */
+  /** Mark volume-spike weeks. */
   showWarnings: boolean;
-  /** Draw weekly training load as a line on its own right-hand axis. */
+  /** Draw the panel of weekly training load. */
   showLoad: boolean;
   mode?: "mobile" | "desktop";
-  /** Monday of the week the mobile panel shows. Desktop has the tooltip. */
+  /** Monday of the week that the panel under the chart shows. */
   selectedWeek?: string | null;
   onSelectWeek?: (weekStarting: string) => void;
 }
 
+/**
+ * The week whose column was pressed, its date label included. Measured here:
+ * for a press outside the plot, Recharts reports the week of the press before
+ * it.
+ */
+function pressedWeek(
+  event: MouseEvent<Element>,
+  rows: LoadRow[],
+): LoadRow | undefined {
+  const plot = event.currentTarget
+    .querySelector(".recharts-cartesian-grid")
+    ?.getBoundingClientRect();
+  if (!plot?.width) return undefined;
+  const across = (event.clientX - plot.left) / plot.width;
+  return rows[Math.floor(across * rows.length)];
+}
+
+/** One `Cell` per week, so that a partial week is light and dashed. */
+const weekCells = (
+  rows: LoadRow[],
+  fillOf: (row: LoadRow) => string,
+  strokeOf = fillOf,
+) =>
+  rows.map((row) => (
+    <Cell
+      key={row.weekStarting}
+      fill={fillOf(row)}
+      stroke={row.inProgress ? strokeOf(row) : undefined}
+      {...(row.inProgress && PARTIAL)}
+    />
+  ));
+
+/** The sign above a spike week, so that color is not alone. */
+function spikeSign(rows: LoadRow[]) {
+  return ({
+    index = -1,
+    x,
+    y,
+    width,
+  }: {
+    index?: number;
+    x?: number | string;
+    y?: number | string;
+    width?: number | string;
+  }) => {
+    if (!rows[index]?.warning) return null;
+    const left = Number(x) + Number(width) / 2;
+    return (
+      <path
+        className={styles.spike}
+        d={`M${left} ${Number(y) - 13}l5.5 10h-11zM${left} ${Number(y) - 9.5}v3`}
+      />
+    );
+  };
+}
+
+/**
+ * Two panels on one week axis: how far, and how hard. The distance counts runs
+ * only, so it is the load panel that follows the scope.
+ */
 export function LoadChart({
   data,
   showTrend,
@@ -63,187 +134,198 @@ export function LoadChart({
 }: LoadChartProps) {
   const { weeks } = data;
   const isMobile = mode === "mobile";
-  const tokens = getChartTokens(mode);
-
-  const loadAxisWidth =
-    Math.ceil(LOAD_TICK_CHARS * DIGIT_EM * tokens.axisFont) +
-    (isMobile ? 0 : LOAD_TITLE_GUTTER);
-
-  const endsToday = !isPastWindow(data);
-  const chartData = useMemo(
-    () => buildLoadRows(weeks, endsToday),
-    [weeks, endsToday],
-  );
-  const selectedLabel = chartData.find(
-    (row) => row.weekStarting === selectedWeek,
-  )?.weekLabel;
-  const hasWeekInProgress = chartData.some((row) => row.inProgress);
-
+  const past = isPastWindow(data);
+  const rows = useMemo(() => buildLoadRows(weeks, !past), [weeks, past]);
+  const types = useMemo(() => loadTypes(weeks), [weeks]);
   const a11y = useMemo(
     () =>
       buildLoadA11y(data, { showTrend, showWarnings, showLoad }, selectedWeek),
     [data, showTrend, showWarnings, showLoad, selectedWeek],
   );
 
-  if (chartData.length === 0) {
+  if (rows.length === 0) {
     return <EmptyState>No runs in this period.</EmptyState>;
   }
 
+  const selectedLabel = rows.find(
+    (row) => row.weekStarting === selectedWeek,
+  )?.weekLabel;
+  const chart = {
+    // With no tooltip its arrow keys would move dots that nothing explains.
+    accessibilityLayer: !isMobile,
+    data: rows,
+    syncId: "training-load",
+    onClick: (_: unknown, event: MouseEvent<Element>) => {
+      const week = pressedWeek(event, rows);
+      if (week) onSelectWeek?.(week.weekStarting);
+    },
+  };
+  // The column, not the bar: a week with no run has no bar.
+  const selection = selectedLabel && (
+    <ReferenceArea
+      x1={selectedLabel}
+      x2={selectedLabel}
+      fill="var(--color-text-primary)"
+      fillOpacity={0.08}
+      // The last column ends at the plot's edge, where a rounding error of the
+      // default ("discard") drops it.
+      ifOverflow="visible"
+    />
+  );
+  const distanceSeries: PanelSeries[] = [
+    {
+      label: "Run distance, km",
+      color: "var(--chart-distance)",
+      shape: "bar",
+    },
+  ];
+  if (showTrend)
+    distanceSeries.push({ label: "3-week trend", color: "var(--chart-trend)" });
+  if (showWarnings && countWarningWeeks(weeks) > 0)
+    distanceSeries.push({
+      label: "Spike",
+      color: "var(--chart-warning)",
+      shape: "bar",
+    });
+  const loadSeries: PanelSeries[] = [
+    { label: "Run load", color: "var(--chart-load)", shape: "bar" },
+  ];
+  if (types.some((type) => !isRunType(type)))
+    loadSeries.push({
+      label: "Other sports",
+      color: OTHER_SPORTS,
+      shape: "bar",
+    });
+
   return (
-    <div className={styles.container}>
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart
-          // With no tooltip its arrow keys would move dots that nothing explains.
-          accessibilityLayer={!isMobile}
-          title={a11y.title}
-          desc={a11y.desc}
-          data={chartData}
-          // A press anywhere in a week's column counts, its date label
-          // included. Measured here: for a press outside the plot, Recharts
-          // reports the week of the press before it.
-          onClick={(_, event) => {
-            const plot = event.currentTarget
-              .querySelector(".recharts-cartesian-grid")
-              ?.getBoundingClientRect();
-            if (!plot?.width) return;
-            const across = (event.clientX - plot.left) / plot.width;
-            const row = chartData[Math.floor(across * chartData.length)];
-            if (row) onSelectWeek?.(row.weekStarting);
-          }}
-          margin={{
-            top: 8,
-            // The load axis sits on the right and carries its own width, so the
-            // margin only needs to keep its last tick off the card edge.
-            right: isMobile ? 4 : 8,
-            // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
-            bottom: 24,
-            left: 0,
-          }}
+    <div className={styles.chart}>
+      <ChartFrame>
+        <ChartPanel
+          share={3}
+          series={distanceSeries}
+          value={
+            // A phone has no room for it: the panel under the chart says it.
+            !isMobile && rows.some((row) => row.inProgress)
+              ? `Dashed: ${past ? "partial week" : "this week so far"}`
+              : undefined
+          }
         >
-          <CartesianGrid
-            yAxisId="distance"
-            strokeDasharray={GRID_DASHARRAY}
-            stroke="var(--color-border-tertiary)"
-            vertical={false}
-          />
-          <XAxis
-            dataKey="weekLabel"
-            tick={axisTick(mode)}
-            tickLine={false}
-            axisLine={{ stroke: "var(--color-border-secondary)" }}
-            interval={isMobile ? "preserveStartEnd" : "preserveEnd"}
-            minTickGap={isMobile ? 32 : 20}
-          />
-          <YAxis
-            yAxisId="distance"
-            domain={[0, "auto"]}
-            tick={axisTick(mode)}
-            tickLine={false}
-            axisLine={false}
-            width={isMobile ? "auto" : 40}
-            label={yAxisTitle(mode, "km")}
-          />
-          {/* Load is on its own scale: a hard week's load is in the hundreds
-           * against a few tens of km, and sharing an axis would flatten one
-           * of them. The axis hides with the line so the plot widens back. */}
-          <YAxis
-            yAxisId="load"
-            orientation="right"
-            domain={[0, "auto"]}
-            tick={axisTick(mode)}
-            tickLine={false}
-            axisLine={false}
-            width={loadAxisWidth}
-            hide={!showLoad}
-            label={yAxisTitle(mode, "Load", "right")}
-          />
-          {selectedLabel && (
-            // The column, not the bar: a week with no run has no bar.
-            <ReferenceArea
-              yAxisId="distance"
-              x1={selectedLabel}
-              x2={selectedLabel}
-              fill="var(--color-text-primary)"
-              fillOpacity={0.08}
-              stroke="var(--color-text-primary)"
-              radius={4}
-            />
-          )}
-          {!isMobile && <RechartsTooltip content={<LoadTooltip />} />}
-          <Bar yAxisId="distance" dataKey="distanceKm" radius={[4, 4, 0, 0]}>
-            {chartData.map((entry) => {
-              const fill =
-                showWarnings && entry.warning
-                  ? "var(--chart-heartrate)"
-                  : "var(--chart-pace)";
-              // The week in progress holds only the days so far: a light,
-              // dashed bar, so it does not read as a drop in volume.
-              return (
-                <Cell
-                  key={entry.weekStarting}
-                  fill={fill}
-                  fillOpacity={entry.inProgress ? 0.35 : 0.85}
-                  stroke={entry.inProgress ? fill : undefined}
-                  strokeDasharray={entry.inProgress ? "3 2" : undefined}
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart
+              {...chart}
+              title={a11y.title}
+              desc={a11y.desc}
+              // Without dates below it, half of the "0" hangs under the plot.
+              margin={
+                showLoad ? { ...DISTANCE_MARGIN, bottom: 8 } : DISTANCE_MARGIN
+              }
+            >
+              <CartesianGrid {...gridProps} />
+              <XAxis
+                {...xAxisProps(mode)}
+                dataKey="weekLabel"
+                hide={showLoad}
+              />
+              <YAxis
+                {...yAxisProps}
+                domain={[0, "auto"]}
+                tickCount={4}
+                interval={0}
+              />
+              {selection}
+              {!isMobile && (
+                <RechartsTooltip
+                  cursor={barCursor}
+                  // One tooltip has both panels' values.
+                  content={
+                    <LoadTooltip
+                      showWarnings={showWarnings}
+                      showLoad={showLoad}
+                    />
+                  }
                 />
-              );
-            })}
-          </Bar>
-          {showTrend && (
-            <Line
-              yAxisId="distance"
-              type="monotone"
-              dataKey="trendKm"
-              stroke="var(--chart-cadence)"
-              strokeWidth={tokens.strokeWidth}
-              dot={false}
-            />
-          )}
-          {showLoad && (
-            // Linear, not a spline: weeks are discrete points, and a curve
-            // would overshoot between a hard week and a rest week. Complete
-            // weeks only: the week in progress is drawn apart, below.
-            <Line
-              yAxisId="load"
-              type="linear"
-              dataKey="loadComplete"
-              stroke="var(--chart-power)"
-              strokeWidth={tokens.secondaryStrokeWidth}
-              dot={{
-                r: 2.5 * tokens.dotScale,
-                fill: "var(--chart-power)",
-                stroke: "var(--chart-power)",
-              }}
-              activeDot={{ r: 4 * tokens.dotScale }}
-            />
-          )}
-          {showLoad && hasWeekInProgress && (
-            // The week in progress holds only the days so far, so its load is
-            // a hollow point beside the light dashed bar, not the line's last
-            // point plunging. A line with one point draws no stroke, only its
-            // dot, and none is wanted (`stroke="none"`: the dot carries its
-            // own colors).
-            <Line
-              yAxisId="load"
-              type="linear"
-              dataKey="loadSoFar"
-              stroke="none"
-              dot={{
-                r: 3.5 * tokens.dotScale,
-                fill: PARTIAL_FILL,
-                stroke: "var(--chart-power)",
-                strokeWidth: 1.5,
-              }}
-              activeDot={{
-                r: 4.5 * tokens.dotScale,
-                fill: PARTIAL_FILL,
-                stroke: "var(--chart-power)",
-                strokeWidth: 1.5,
-              }}
-            />
-          )}
-        </ComposedChart>
-      </ResponsiveContainer>
+              )}
+              <Bar
+                dataKey="distanceKm"
+                radius={[3, 3, 0, 0]}
+                isAnimationActive={false}
+                label={showWarnings ? spikeSign(rows) : false}
+              >
+                {weekCells(rows, (row) =>
+                  showWarnings && row.warning
+                    ? "var(--chart-warning)"
+                    : "var(--chart-distance)",
+                )}
+              </Bar>
+              {showTrend && (
+                <Line
+                  type="monotone"
+                  dataKey="trendKm"
+                  stroke="var(--chart-trend)"
+                  strokeWidth={getChartTokens(mode).strokeWidth}
+                  dot={false}
+                  activeDot={false}
+                  isAnimationActive={false}
+                />
+              )}
+            </ComposedChart>
+          </ResponsiveContainer>
+        </ChartPanel>
+        {showLoad && (
+          <ChartPanel
+            share={2}
+            series={loadSeries}
+            value={
+              data.weeklyAverage
+                ? `average ${data.weeklyAverage.load.toLocaleString()} a week`
+                : undefined
+            }
+          >
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart
+                {...chart}
+                title="Weekly training load"
+                desc="The load bars of the chart described above."
+                margin={CHART_MARGIN}
+              >
+                <CartesianGrid {...gridProps} />
+                <XAxis {...xAxisProps(mode)} dataKey="weekLabel" />
+                <YAxis
+                  {...yAxisProps}
+                  domain={[0, "auto"]}
+                  tickCount={3}
+                  interval={0}
+                />
+                {selection}
+                {!isMobile && (
+                  <RechartsTooltip cursor={barCursor} content={() => null} />
+                )}
+                <BarStack stackId="load" radius={[3, 3, 0, 0]}>
+                  {types.map((type) => {
+                    const fill = isRunType(type)
+                      ? "var(--chart-load)"
+                      : OTHER_SPORTS;
+                    return (
+                      <Bar
+                        key={type}
+                        dataKey={(row: LoadRow) => row.loadByType[type] ?? 0}
+                        name={type}
+                        isAnimationActive={false}
+                      >
+                        {weekCells(
+                          rows,
+                          () => fill,
+                          () => "var(--chart-load)",
+                        )}
+                      </Bar>
+                    );
+                  })}
+                </BarStack>
+              </ComposedChart>
+            </ResponsiveContainer>
+          </ChartPanel>
+        )}
+      </ChartFrame>
     </div>
   );
 }

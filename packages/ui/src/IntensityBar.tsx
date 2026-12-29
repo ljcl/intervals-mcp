@@ -46,7 +46,7 @@ export function IntensityBar({ split }: IntensityBarProps) {
         ))}
       </dl>
       <p className={styles.rule}>
-        Easy: zones 1-2. Moderate: zone 3. Hard: zone 4 and up.
+        Easy is zones 1-2, moderate 3, hard 4 and up.
       </p>
     </div>
   );

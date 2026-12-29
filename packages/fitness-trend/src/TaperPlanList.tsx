@@ -1,54 +1,41 @@
-import { formatShortDate, formatSignedTsb } from "@intervals-mcp/data";
-import styles from "./TaperPlanList.module.css";
-import { type TaperPlan } from "./types";
-
-interface TaperPlanListProps {
-  plan: TaperPlan;
-  compact?: boolean;
-}
+import { formatShortDate } from "@intervals-mcp/data";
+import { Note, RowGrid, RowGridRow, SectionHeading } from "@intervals-mcp/ui";
+import { cardText, taperTarget } from "./normalize";
+import { type FitnessTrendData, type TaperPlan } from "./types";
 
 /**
  * The solved plan in words, under the chart. The dashed curves show the shape;
- * this says what to actually do each week — and the same numbers the
- * get-fitness-trend text prints, since both read one server-side solve.
+ * this says what to do each week, with the numbers that get-fitness-trend
+ * prints, since both read one server-side solve.
  */
-export function TaperPlanList({ plan, compact }: TaperPlanListProps) {
+export function TaperPlanList({
+  data,
+  plan,
+}: {
+  data: FitnessTrendData;
+  plan: TaperPlan;
+}) {
+  const title = `Plan to ${formatShortDate(plan.targetDate)}`;
   return (
-    <div className={styles.plan} data-compact={compact || undefined}>
-      <div className={styles.header}>
-        <span className={styles.title}>
-          Plan to {formatShortDate(plan.targetDate)}
-        </span>
-        <span className={styles.target}>
-          target form {formatSignedTsb(plan.targetTsb)}
-          {Math.abs(plan.achievedTsb - plan.targetTsb) >= 0.1 &&
-            ` · lands ${formatSignedTsb(plan.achievedTsb)}`}
-        </span>
-      </div>
-      <ol className={styles.weeks}>
+    <>
+      <SectionHeading note={taperTarget(data, plan)}>{title}</SectionHeading>
+      <RowGrid label={title} columns="minmax(0, 1fr) auto">
         {plan.weeks.map((week) => (
-          <li key={week.startDate} className={styles.week}>
-            <span className={styles.weekLabel}>
-              Week {week.week}
-              <span className={styles.weekDates}>
-                {formatShortDate(week.startDate)} –{" "}
-                {formatShortDate(week.endDate)}
-              </span>
+          <RowGridRow key={week.startDate}>
+            <span>
+              {formatShortDate(week.startDate)} –{" "}
+              {formatShortDate(week.endDate)}
             </span>
-            <span className={styles.weekLoad}>
-              {week.dailyLoad}/day
-              {week.pctOfRecent !== null && (
-                <span className={styles.weekPct}>
-                  {week.pctOfRecent}% of recent
-                </span>
-              )}
+            <span>
+              {Math.round(week.weekLoad)} load
+              {week.pctOfRecent !== null && ` · ${week.pctOfRecent}% of recent`}
             </span>
-          </li>
+          </RowGridRow>
         ))}
-      </ol>
+      </RowGrid>
       {!plan.feasible && plan.note && (
-        <p className={styles.note}>⚠ {plan.note}</p>
+        <Note tone="care">{cardText(data, plan.note)}</Note>
       )}
-    </div>
+    </>
   );
 }

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildCompareA11yDescription, buildCompareA11yTitle } from "./a11y";
-import { type AlignedPoint } from "./types";
+import {
+  buildCompareA11yDescription,
+  buildCompareA11yTitle,
+  describeKmRow,
+} from "./a11y";
+import { runSides } from "./runSides";
+import { type AlignedPoint, type KmRow } from "./types";
 
 const data: AlignedPoint[] = [
   { x: 0, aHeartrate: 120, bHeartrate: 130, aPace: 5.5, bPace: 5.2 },
@@ -111,5 +116,55 @@ describe("buildCompareA11yDescription", () => {
       axis: "distance",
     });
     expect(text).toBe("Overlay of heart rate.");
+  });
+});
+
+describe("describeKmRow", () => {
+  const sides = runSides(
+    { name: "A", type: "Run" },
+    { name: "B", type: "Run" },
+  );
+  const row: KmRow = {
+    km: 3,
+    pace_1_min_per_km: "5:32",
+    pace_2_min_per_km: "5:14",
+    pace_delta_sec_per_km: -18,
+    hr_1: 161,
+    hr_2: 170,
+    hr_delta_bpm: 9,
+    efficiency_delta_pct: 0.2,
+  };
+
+  it("says which run was faster and whose heart rate was higher", () => {
+    expect(describeKmRow(row, sides)).toBe(
+      "Km 3: run 2 is 18 seconds per km faster, 5:14 against 5:32. Heart rate 9 bpm higher, 170 against 161.",
+    );
+    expect(
+      describeKmRow(
+        { ...row, pace_delta_sec_per_km: 7, hr_delta_bpm: -4 },
+        sides,
+      ),
+    ).toMatch(/7 seconds per km slower.*4 bpm lower/);
+  });
+
+  it("says that a level km is level, and that a value is missing", () => {
+    expect(
+      describeKmRow(
+        { ...row, pace_delta_sec_per_km: 0, hr_delta_bpm: 0 },
+        sides,
+      ),
+    ).toMatch(/run 2 is at the same pace.*Heart rate the same/);
+    expect(
+      describeKmRow(
+        {
+          ...row,
+          pace_2_min_per_km: null,
+          pace_delta_sec_per_km: null,
+          hr_1: null,
+          hr_delta_bpm: null,
+        },
+        sides,
+      ),
+    ).toBe("Km 3: no pace in both. No heart rate in both.");
   });
 });

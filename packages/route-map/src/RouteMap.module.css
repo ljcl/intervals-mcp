@@ -1,260 +1,122 @@
-.container {
-  width: 100%;
-  font-family: var(--font-sans);
-}
-
-/* ── Map ──────────────────────────────────────── */
-
-/* Screen-reader-only narration of the basemap view (the canvas itself has no
- * accessible representation). Standard visually-hidden pattern. */
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  white-space: nowrap;
-  border: 0;
-  clip-path: inset(50%);
-}
-
-/* Positioning context for the scrub tooltip, so it can overhang the map's
- * rounded border instead of being clipped by .mapWrap's overflow: hidden. */
-.mapArea {
+/* The map's box. In fullscreen FillChart gives it the height that is left. */
+.map {
+  --chart-height: 380px;
   position: relative;
-  width: 100%;
-}
-
-.mapWrap {
-  width: 100%;
+  box-sizing: border-box;
+  height: var(--chart-height);
   overflow: hidden;
+  background: var(--color-background-secondary);
   border: var(--border-width-regular) solid var(--color-border-tertiary);
   border-radius: var(--border-radius-lg);
 }
 
-.svg {
-  display: block;
-  width: 100%;
+[data-app-mode="mobile"] .map {
+  --chart-height: 260px;
+}
+
+[data-fill] .map {
   height: auto;
-  /* Horizontal touch drags scrub the track (and two-finger pinch zooms);
-   * vertical drags keep scrolling the conversation. */
-  touch-action: pan-y;
 }
 
-/* Once zoomed in, a single-finger drag pans the map instead, so the browser
- * must not consume the gesture. Reset view (or pinch out) restores page
- * scrolling over the map. */
-.svg[data-zoomed] {
-  touch-action: none;
-  cursor: grab;
+/* A phone on its side has the height for the map; the profile is under it. */
+[data-fill="wide"] .map {
+  --fill-share: 0.6;
 }
 
-/* Keyboard focus ring for the map region (arrow-key pan, +/- zoom). Inset so
- * .mapWrap's overflow: hidden and border-radius don't clip it. */
-.svg:focus-visible {
-  outline: 2px solid var(--color-text-primary);
-  outline-offset: -2px;
-}
-
-/* ── Zoom controls (grid view) ────────────────── */
-
-/* Stacked +/-/reset buttons overlaid on the map corner. Live outside
- * .mapWrap so they escape its overflow clip; the grid view's only pointerless
- * zoom path and a visible affordance for keyboard/no-wheel users. */
-.zoomControls {
+.live {
   position: absolute;
-  right: var(--space-2);
-  bottom: var(--space-2);
-  z-index: 4;
-  display: inline-flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
 }
 
-.zoomButton {
+/* ── Buttons on the map ───────────────────────── */
+
+.mapButton {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  min-width: var(--control-height);
+  height: var(--control-height);
   padding: 0;
-  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--font-text-xs-size);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
   cursor: pointer;
   background: var(--color-background-primary);
-  border: var(--border-width-regular) solid var(--color-border-tertiary);
+  border: var(--border-width-regular) solid var(--color-border-secondary);
   border-radius: var(--border-radius-md);
   box-shadow: var(--shadow-sm);
 }
 
-.container[data-compact] .zoomButton {
-  width: 44px;
-  height: 44px;
-}
-
-.zoomButton:hover:not(:disabled) {
-  color: var(--color-text-primary);
-  background: var(--color-background-secondary);
-}
-
-.zoomButton:focus-visible {
-  outline: 2px solid var(--color-text-primary);
-  outline-offset: 2px;
-}
-
-.zoomButton:disabled {
-  color: var(--color-text-tertiary);
-  cursor: default;
-  opacity: 0.5;
-}
-
-.scrubTip {
+.mapButton[data-whole] {
   position: absolute;
-  z-index: 5;
-  pointer-events: none;
-  transform: translate(var(--space-3), -50%);
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 3;
+  padding-inline: var(--space-3);
 }
 
-.scrubTip[data-flip] {
-  transform: translate(-100%, -50%) translateX(calc(-1 * var(--space-3)));
-}
-
-/* ── Basemap (MapLibre) ───────────────────────── */
-
-/* Positioning context for the scrub tooltip over the map canvas. */
-.basemapWrap {
-  position: relative;
-  width: 100%;
-}
-
-/* Same frame as the SVG map; MapLibre needs an explicit box, which the
- * aspect-ratio (matching the SVG viewBox) provides. */
-.basemap {
-  width: 100%;
-  aspect-ratio: 640 / 380;
-  overflow: hidden;
-  border: var(--border-width-regular) solid var(--color-border-tertiary);
-  border-radius: var(--border-radius-lg);
-}
-
-.basemap[data-compact] {
-  aspect-ratio: 340 / 300;
-}
-
-/* MapLibre's attribution button is 24px. The extra tap area goes upward, over
- * the map, because the attribution links open beside and below it. */
-.basemap[data-compact] :global(.maplibregl-ctrl-attrib-button)::after {
+/* A 44px tap area around the button. */
+[data-app-mode="mobile"] .mapButton[data-whole]::after {
   position: absolute;
-  inset: -20px 0 0;
+  inset: calc(-1 * var(--space-2));
   content: "";
 }
 
-/* ── Elevation strip ──────────────────────────── */
-.strip {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin-top: var(--space-2);
+.mapButton:hover {
+  background: var(--color-background-secondary);
 }
 
-.strip[data-scrub] {
+.mapButton[aria-disabled="true"] {
+  color: var(--color-text-tertiary);
+  cursor: default;
+}
+
+.zoomControls {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  z-index: 3;
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* ── The grid view ────────────────────────────── */
+
+.grid {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+
+  /* A sideways drag scrubs the track and two fingers zoom; up and down still
+   * scrolls the conversation. */
   touch-action: pan-y;
 }
 
-/* ── Metric controls / footer ─────────────────── */
-
-/* One flex bar shared by the metric controls row and the stats/legend
- * footer — they were previously two identical rule blocks. */
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: center;
-  justify-content: space-between;
-  min-width: 0;
-  padding: var(--space-3) var(--space-2) 0;
+/* Zoomed in, one finger pans the map, so the browser must not take it. */
+.grid[data-zoomed] {
+  touch-action: none;
+  cursor: grab;
 }
 
-.footer {
-  composes: controls;
+.grid:focus-visible {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: -2px;
 }
 
-/* Five metric pills can exceed a narrow card's width; wrap inside the group
- * rather than clipping at the card edge. */
-.controls > [role="group"] {
-  flex-wrap: wrap;
-}
-
-.stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-6);
-}
-
-.container[data-compact] .stats {
-  gap: var(--space-4);
-}
-
-.stat {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
-}
-
-.label {
-  font-size: var(--font-text-xs-size);
+.markNumber {
   font-weight: var(--font-weight-medium);
-  color: var(--color-text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
+  pointer-events: none;
+  fill: var(--color-text-primary);
 }
-
-.value {
-  font-size: var(--font-text-md-size);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-}
-
-.container[data-compact] .value {
-  font-size: var(--font-text-sm-size);
-}
-
-/* ── Legend ───────────────────────────────────── */
-.legend {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-}
-
-.legendItem {
-  display: inline-flex;
-  gap: var(--space-1);
-  align-items: center;
-  font-size: var(--font-text-xs-size);
-  color: var(--color-text-secondary);
-}
-
-.dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: var(--border-radius-full);
-}
-
-.dot[data-marker="start"] {
-  background: var(--color-text-success);
-}
-
-.dot[data-marker="end"] {
-  background: var(--color-text-danger);
-}
-
-/* Add-point mode: a tap on the map adds a point, so show a crosshair. */
-.basemap[data-adding] :global(.maplibregl-canvas) {
-  cursor: crosshair;
-}
-
-/* ── Stored route: via points on the grid ─────── */
 
 /* A finger must be able to drag a point without the page scrolling. */
 .via[data-editable] {
@@ -262,6 +124,25 @@
   cursor: grab;
 }
 
-.svg[data-adding] {
+/* Add-point mode: a tap on the map adds a point. */
+.grid[data-adding],
+.basemap[data-adding] :global(.maplibregl-canvas) {
   cursor: crosshair;
+}
+
+/* ── The basemap ──────────────────────────────── */
+
+.basemap {
+  position: absolute;
+  inset: 0;
+}
+
+/* MapLibre's credit button is 24px. The extra tap area goes upward, over the
+ * map, because the credit's links open beside and below it. */
+[data-app-mode="mobile"]
+  .basemap
+  :global(.maplibregl-ctrl-attrib-button)::after {
+  position: absolute;
+  inset: -20px 0 0;
+  content: "";
 }

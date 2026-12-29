@@ -1,8 +1,8 @@
 import preview from "@intervals-mcp/design-system/preview";
-import { mobileStory } from "@intervals-mcp/ui";
+import { desktopStory, mobileStory } from "@intervals-mcp/ui";
 import {
   mockFitnessTrendData,
-  mockNoLoadData,
+  mockFreshData,
   mockRestProjectionData,
 } from "./__fixtures__/trend";
 import { TrendChart } from "./TrendChart";
@@ -14,41 +14,37 @@ const allOn = {
   showAtl: true,
   showTsb: true,
   showPlan: true,
-  hiddenBandKinds: [],
 };
 
 export const Default = meta.story({
+  ...desktopStory(),
   args: { data: mockFitnessTrendData, ...allOn },
 });
 
 export const RestProjection = meta.story({
+  ...desktopStory(),
   args: { data: mockRestProjectionData, ...allOn },
 });
 
 /** Fitness and form only — the shape most athletes read first. */
 export const FatigueHidden = meta.story({
+  ...desktopStory(),
   args: { data: mockFitnessTrendData, ...allOn, showAtl: false },
 });
 
 /** Recorded history alone, with the forward half switched off. */
 export const PlanHidden = meta.story({
+  ...desktopStory(),
   args: { data: mockFitnessTrendData, ...allOn, showPlan: false },
 });
 
-/** Fatigue shading off, ramp shading on — the two overlap in this window. */
-export const FatigueBandsHidden = meta.story({
-  args: {
-    data: mockFitnessTrendData,
-    ...allOn,
-    hiddenBandKinds: ["deep-fatigue"],
-  },
-});
-
-export const NoRecordedLoad = meta.story({
-  args: { data: mockNoLoadData, ...allOn },
+/** The three kinds of band, each named in the panel that it is about. */
+export const Bands = meta.story({
+  ...desktopStory(),
+  args: { data: mockFreshData, ...allOn },
 });
 
 export const Mobile = meta.story({
+  ...mobileStory(),
   args: { data: mockFitnessTrendData, ...allOn, mode: "mobile" },
-  ...mobileStory({ height: 260 }),
 });

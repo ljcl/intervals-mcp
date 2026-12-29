@@ -9,9 +9,9 @@ import {
 } from "./__fixtures__/zones";
 import {
   buildEmptyMessage,
-  buildSummaryStats,
   buildZoneRows,
   buildZonesSubtitle,
+  formatShare,
   formatZoneRange,
 } from "./normalize";
 
@@ -42,65 +42,91 @@ describe("formatZoneRange", () => {
 });
 
 describe("buildZoneRows", () => {
-  it("labels zones and converts seconds to minutes", () => {
+  it("gives each zone its range, time and share, with bars against the longest", () => {
     const rows = buildZoneRows(hrZoneSet, "Run");
     expect(rows).toHaveLength(5);
     expect(rows[0]).toEqual({
       label: "Z1",
       range: "up to 120 bpm",
-      minutes: 10,
-      seconds: 600,
-      pct: 15,
+      time: "10:00",
+      share: "15%",
+      barShare: 1 / 3,
+      intensity: "easy",
     });
-    expect(rows[1]!.minutes).toBe(30);
+    expect(rows[1]!.barShare).toBe(1);
   });
 
-  it("gives a pace set one row per zone with the same seconds and percentages", () => {
+  it("colors a zone by the part of the split that its time counts in", () => {
+    expect(
+      buildZoneRows(paceZoneSet, "Run").map((row) => row.intensity),
+    ).toEqual(["easy", "easy", "moderate", "hard", "hard", "hard", "hard"]);
+  });
+
+  it("gives a pace set one row per zone with its own seconds and shares", () => {
     const rows = buildZoneRows(paceZoneSet, "Run");
-    expect(rows.map((r) => r.seconds)).toEqual([
-      177, 704, 347, 281, 82, 71, 54,
+    expect(rows.map((r) => r.time)).toEqual([
+      "06:47",
+      "26:59",
+      "13:18",
+      "10:46",
+      "03:09",
+      "02:43",
+      "02:04",
     ]);
-    expect(rows.map((r) => r.pct)).toEqual([
-      10.3, 41, 20.2, 16.4, 4.8, 4.1, 3.1,
+    expect(rows.map((r) => r.share)).toEqual([
+      "10%",
+      "41%",
+      "20%",
+      "16%",
+      "5%",
+      "4%",
+      "3%",
+    ]);
+  });
+
+  it("draws no bar for a set with no time", () => {
+    const empty = {
+      ...hrZoneSet,
+      buckets: hrZoneSet.buckets.map((b) => ({ ...b, seconds: 0, pct: 0 })),
+    };
+    expect(buildZoneRows(empty, "Run").map((r) => r.barShare)).toEqual([
+      0, 0, 0, 0, 0,
     ]);
   });
 });
 
-describe("buildSummaryStats", () => {
-  it("summarises time, dominant zone, and the split", () => {
-    const stats = buildSummaryStats(hrZoneSet);
-    expect(stats.map((s) => s.label)).toEqual([
-      "Time",
-      "Mostly",
-      "Easy Z1–2",
-      "Hard Z4+",
-    ]);
-    expect(stats[0]!.value).toBe("1h 07m");
-    expect(stats[1]!.value).toBe("Z2");
-    expect(stats[2]!.value).toBe("60%");
+describe("formatShare", () => {
+  it("prints whole percents, and never 0% for a zone with time in it", () => {
+    expect(formatShare(22.5)).toBe("23%");
+    expect(formatShare(0.4)).toBe("<1%");
+    expect(formatShare(0)).toBe("0%");
   });
 });
 
 describe("buildZonesSubtitle", () => {
-  it("names the sport, date, and the set being charted", () => {
+  it("names the sport, date, time and the set on screen", () => {
     expect(buildZonesSubtitle(mockZonesData, hrZoneSet)).toBe(
-      "Run · 10 Jul · Heart rate zones",
+      "Run · 10 Jul · 1h 07m in heart rate zones",
     );
   });
 
   it("names the pace set and its basis", () => {
     expect(buildZonesSubtitle(mockZonesData, paceZoneSet)).toBe(
-      "Run · 10 Jul · Pace zones (GAP)",
+      "Run · 10 Jul · 1h 06m in pace zones (GAP)",
     );
     expect(
       buildZonesSubtitle(mockZonesData, { ...paceZoneSet, basis: "pace" }),
-    ).toBe("Run · 10 Jul · Pace zones (pace)");
+    ).toBe("Run · 10 Jul · 1h 06m in pace zones (pace)");
   });
 
   it("names the power set when power is active", () => {
     expect(buildZonesSubtitle(mockZonesData, powerZoneSet)).toBe(
-      "Run · 10 Jul · Power zones",
+      "Run · 10 Jul · 1h 07m in power zones",
     );
+  });
+
+  it("names no set when there is none", () => {
+    expect(buildZonesSubtitle(emptyZonesData)).toBe("Yoga · 10 Jul");
   });
 
   describe("in a time zone other than UTC", () => {
@@ -123,7 +149,7 @@ describe("buildZonesSubtitle", () => {
       // Proves the zone applies: parsed as a Date, the day moves.
       expect(new Date(data.date).getUTCDate()).not.toBe(10);
       expect(buildZonesSubtitle(data, hrZoneSet)).toBe(
-        "Run · 10 Jul · Heart rate zones",
+        "Run · 10 Jul · 1h 07m in heart rate zones",
       );
     });
   });

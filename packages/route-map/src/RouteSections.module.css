@@ -1,0 +1,10 @@
+.name,
+.detail {
+  display: block;
+}
+
+.detail {
+  font-size: var(--font-text-xs-size);
+  line-height: var(--font-text-xs-line-height);
+  color: var(--color-text-secondary);
+}

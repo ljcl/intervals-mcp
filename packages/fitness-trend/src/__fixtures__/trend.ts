@@ -272,9 +272,24 @@ const mockFlags: string[] = [
   "CTL climbed 5.3 in the last 7 days: a steep ramp; sustained rates above ~5/week carry injury and illness risk.",
 ];
 
+/** The standing sentences of the whole-body scope, on every call. */
+const mockAbout = [
+  "Load counts every sport. Some, such as strength training, can count toward fatigue only; your intervals.icu settings decide that.",
+  "Fitness is an average of your daily load over about 42 days, and fatigue the same over 7. Form is fitness minus fatigue.",
+];
+const ATL_ONLY_WARNING =
+  "Some activity types (e.g. strength/weight training) may count toward fatigue (ATL) only, not fitness (CTL), depending on this athlete's intervals.icu settings.";
+
 /** The default payload: recorded series plus a solved taper. */
 export const mockFitnessTrendData: FitnessTrendData = {
   days: 90,
+  formUnit: "points",
+  takeaway: {
+    text: "Steep ramp: fitness rose 5.3 in the last 7 days.",
+    level: "care",
+  },
+  notices: [],
+  about: mockAbout,
   series: mockSeries,
   projection: mockProjection,
   taper: {
@@ -300,7 +315,7 @@ export const mockFitnessTrendData: FitnessTrendData = {
   source: "intervals.icu",
   runOnly: false,
   activityTypesIncluded: ["Run", "Ride", "WeightTraining"],
-  warnings: [],
+  warnings: [ATL_ONLY_WARNING],
 };
 
 /** Args the fixtures above were "fetched" with, shared by both scope stories. */
@@ -352,6 +367,9 @@ export const mockPlanThenRestData: FitnessTrendData = {
   tsbPositiveDate: null,
   calendarPlanEnd: { date: "2026-07-03", certain: true },
   restPositiveDate: "2026-07-05",
+  notices: [
+    "The intervals.icu calendar has planned workouts up to 3 Jul. Later projected days (to 12 Jul) count as rest because no workout is planned there yet. Form turns positive on 5 Jul only if those days are rest; it is not a result of the plan.",
+  ],
   warnings: [
     "The intervals.icu calendar has planned workouts up to 2026-07-03. Later projected days (to 2026-07-12) count as rest because no workout is planned there yet. Form turns positive on 2026-07-05 only if those days are rest; it is not a result of the plan.",
   ],
@@ -383,6 +401,9 @@ export const mockPlanThenLoadsData: FitnessTrendData = {
   tsbPositiveDate: "2026-07-07",
   tsbPositiveSource: "plannedLoads",
   plannedLoadsAfter: "2026-07-03",
+  notices: [
+    "The intervals.icu calendar has planned workouts up to 3 Jul. The days after it to 12 Jul are an estimate from the planned loads, and a day with none is rest.",
+  ],
   warnings: [
     "The intervals.icu calendar has planned workouts up to 2026-07-03. The days after it to 2026-07-12 are an estimate: they follow plannedLoads, each read as running load, and a day with no entry is rest.",
   ],
@@ -397,6 +418,7 @@ export const mockPlannedLoadsData: FitnessTrendData = {
   })),
   projectionSource: null,
   plannedLoadsAfter: null,
+  notices: [],
   warnings: [],
 };
 
@@ -406,6 +428,9 @@ export const mockEmptyCalendarData: FitnessTrendData = {
   tsbPositiveDate: null,
   calendarPlanEnd: { date: null, certain: true },
   restPositiveDate: "2026-07-02",
+  notices: [
+    "The intervals.icu calendar has no planned workouts in the projection (to 12 Jul), so all of it counts as rest. Form turns positive on 2 Jul only if those days are rest; it is not a result of the plan.",
+  ],
   warnings: [
     "The intervals.icu calendar has no planned workouts in the projection (to 2026-07-12), so all of it counts as rest. Form turns positive on 2026-07-02 only if those days are rest; it is not a result of the plan.",
   ],
@@ -452,6 +477,16 @@ export const mockRunOnlyFitnessTrendData: FitnessTrendData = {
   source: "computed",
   runOnly: true,
   activityTypesIncluded: ["Run", "TrailRun", "VirtualRun"],
+  formUnit: "points",
+  takeaway: {
+    text: "Steep ramp: fitness rose 3.8 in the last 7 days.",
+    level: "care",
+  },
+  notices: [],
+  about: [
+    "These numbers are computed here from the load of runs only. The fitness page of intervals.icu counts every sport, so it shows other values.",
+    mockAbout[1]!,
+  ],
   warnings: [
     "Run-only CTL/ATL is computed locally from Run/TrailRun/VirtualRun " +
       "training load, zero-seeded 150 days before the window so the " +
@@ -481,6 +516,11 @@ export const mockNoLoadData: FitnessTrendData = {
   flags: [],
   activitiesIncluded: 12,
   activitiesMissingLoad: 12,
+  ctl7dDelta: 0,
+  takeaway: { text: "Form is 0: fitness and fatigue level.", level: "info" },
+  notices: [
+    'Activities with no training load count as 0: "Easy lap" on 27 Jun, "Track" on 25 Jun and 10 more. Load totals, fatigue and fitness are too low.',
+  ],
 };
 
 /** The past-window ramp reason, dated to the window's last day as the server words it. */
@@ -503,7 +543,109 @@ export const mockPastFitnessTrendData: FitnessTrendData = {
     band.endDate === "2026-06-28" ? { ...band, reason: pastRampReason } : band,
   ),
   flags: [pastRampReason],
+  takeaway: {
+    text: "Steep ramp: fitness rose 5.3 in the 7 days to 28 Jun.",
+    level: "care",
+  },
+  notices: [
+    "This window ends on 28 Jun, before today, so it has no projection.",
+  ],
   warnings: [
     "This window ends on 2026-06-28, before today (2026-10-08). It is a past block: CTL/ATL/TSB are as of its last day with data, and there is no projection or taper plan.",
+  ],
+};
+
+const GAP_DAYS = ["2026-05-06", "2026-05-07", "2026-06-15"];
+
+/**
+ * What a call with no arguments gives on an ordinary day: the rest
+ * projection, three days with no wellness record, and the standing sentences.
+ */
+export const mockTypicalData: FitnessTrendData = {
+  ...mockRestProjectionData,
+  series: mockSeries.filter((day) => !GAP_DAYS.includes(day.date)),
+  notices: [
+    "3 of 90 days have no fitness or fatigue, so the lines have a gap there.",
+  ],
+  warnings: [
+    "3 of 90 days in the window have no wellness CTL/ATL recorded; those are gaps, not zero load, and are left out of the series.",
+    ATL_ONLY_WARNING,
+  ],
+};
+
+/** The same call answered by a server from before the card sentences. */
+export const mockOldFeedData: FitnessTrendData = (() => {
+  const { formUnit, takeaway, notices, about, ...old } = mockPlanThenRestData;
+  return { ...old, warnings: [...old.warnings!, ATL_ONLY_WARNING] };
+})();
+
+/** The server's `formPercent`, from the rounded values of the fixture. */
+const withPercent = <T extends TrendDay>(day: T): T => ({
+  ...day,
+  formPercent: day.ctl > 0 ? Math.round((day.tsb * 1000) / day.ctl) / 10 : null,
+});
+
+/**
+ * An athlete whose intervals.icu shows form as a percentage of fitness. The
+ * bands use the percent limits: deep fatigue is -30% or less for five days.
+ */
+export const mockPercentData: FitnessTrendData = {
+  ...mockFitnessTrendData,
+  days: 60,
+  series: mockSeries.slice(30).map(withPercent),
+  projection: mockProjection.map(withPercent),
+  taper: {
+    ...mockFitnessTrendData.taper!,
+    days: mockTaperDays.map(withPercent),
+  },
+  current: withPercent(mockSeries.at(-1)!),
+  formUnit: "percent",
+  about: [
+    mockAbout[0]!,
+    `${mockAbout[1]!.replace(/\.$/, "")}, as a percentage of fitness.`,
+  ],
+  bands: [
+    ...(
+      [
+        ["2026-04-30", "2026-06-04", 36],
+        ["2026-06-20", "2026-06-24", 5],
+      ] as const
+    ).map(([startDate, endDate, days]) => ({
+      kind: "deep-fatigue" as const,
+      startDate,
+      endDate,
+      days,
+      reason: `Form was at or below -30% of fitness for ${days} consecutive days (${startDate} to ${endDate}): deep fatigue, since eased.`,
+    })),
+    ...mockBands.filter(
+      (band) => band.kind === "steep-ramp" && band.startDate > "2026-05-01",
+    ),
+  ],
+};
+
+/** Two weeks of rest after the block, recorded, with no days ahead asked for. */
+export const mockFreshData: FitnessTrendData = {
+  ...mockRestProjectionData,
+  series: [...mockSeries.slice(14), ...mockProjection],
+  projection: [],
+  current: mockProjection.at(-1)!,
+  tsbPositiveDate: "2026-07-12",
+  endDate: "2026-07-12",
+  ctl7dDelta: -6.3,
+  takeaway: { text: "Form is +24.8, fresh since 6 Jul.", level: "info" },
+  bands: [
+    ...mockBands.slice(0, 3),
+    {
+      kind: "fresh",
+      startDate: "2026-07-06",
+      endDate: "2026-07-12",
+      days: 7,
+      reason:
+        "TSB at +24.8 (fresh since 2026-07-06, peak +24.8): fresh and race-ready now, but fitness decays if this holds for long.",
+    },
+    ...mockBands.slice(4),
+  ],
+  flags: [
+    "TSB at +24.8 (fresh since 2026-07-06, peak +24.8): fresh and race-ready now, but fitness decays if this holds for long.",
   ],
 };

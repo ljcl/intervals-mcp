@@ -15,7 +15,8 @@ export interface RouteMapA11yInput {
   name: string;
   activityType: string | null;
   distanceKm: number;
-  elevationGain: number;
+  /** Null when it is not known: then nothing is said about it. */
+  elevationGain: number | null;
   /** Ordered `[lat, lng]` pairs; empty when there is no geometry. */
   coordinates: Array<[number, number]>;
   /** Metres above sea level, index-aligned with `coordinates`. */
@@ -93,6 +94,18 @@ function endpointSeparationKm(coordinates: Array<[number, number]>): number {
   return Math.hypot(dLatKm, dLngKm);
 }
 
+/** The route ends about where it starts, so one mark shows both. */
+export function isLoop(
+  coordinates: Array<[number, number]>,
+  distanceKm: number,
+): boolean {
+  const threshold = Math.max(
+    LOOP_MIN_THRESHOLD_KM,
+    distanceKm * LOOP_DISTANCE_FRACTION,
+  );
+  return endpointSeparationKm(coordinates) <= threshold;
+}
+
 /** 8-way compass label of the net start-to-finish direction. */
 function bearingLabel(coordinates: Array<[number, number]>): string | null {
   const start = coordinates[0];
@@ -117,11 +130,7 @@ function describeShape(
 ): string | null {
   const spans = extentSpansKm(coordinates);
   if (!spans) return null;
-  const loopThresholdKm = Math.max(
-    LOOP_MIN_THRESHOLD_KM,
-    distanceKm * LOOP_DISTANCE_FRACTION,
-  );
-  const loop = endpointSeparationKm(coordinates) <= loopThresholdKm;
+  const loop = isLoop(coordinates, distanceKm);
   const direction = loop ? null : bearingLabel(coordinates);
   const shape = loop
     ? "A loop returning to its start"
@@ -223,7 +232,7 @@ export function buildRouteMapA11yDescription(input: RouteMapA11yInput): string {
   }
 
   const climb =
-    input.elevationGain > 0
+    input.elevationGain !== null && input.elevationGain > 0
       ? ` with ${Math.round(input.elevationGain)} m of climbing`
       : "";
   parts.push(`${input.distanceKm.toFixed(1)} km${climb}.`);

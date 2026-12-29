@@ -46,12 +46,7 @@ function AppContent({
           onRetry={retry}
         />
       ) : (
-        <App
-          app={app}
-          data={data}
-          mode={mode}
-          viewToolRegistry={viewToolRegistry}
-        />
+        <App app={app} data={data} viewToolRegistry={viewToolRegistry} />
       )}
     </AppShell>
   );

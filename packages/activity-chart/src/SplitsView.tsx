@@ -1,6 +1,6 @@
 import { type SpeedDisplay } from "@intervals-mcp/data";
-import { PillButton } from "@intervals-mcp/ui";
-import { type CSSProperties } from "react";
+import { type ChartMode } from "@intervals-mcp/design-system";
+import { BarTrack, Note, RowGrid, RowGridRow, Swatch } from "@intervals-mcp/ui";
 import styles from "./PaceRows.module.css";
 import {
   describeSplit,
@@ -13,15 +13,12 @@ import {
 } from "./paceRows";
 import { type ChartSplitRow, type ChartSplits } from "./types";
 
-/** Past this many km the list opens in 5 km groups: Claude clips a tall card. */
-export const MAX_INLINE_SPLITS = 12;
-
 interface SplitsViewProps {
   splits: ChartSplits;
   speed: SpeedDisplay;
   /** Show the 5 km groups in place of each km. */
   grouped: boolean;
-  onGroupedChange: (grouped: boolean) => void;
+  mode: ChartMode;
   /** Show this stretch on the streams chart. */
   onSelect: (row: ChartSplitRow) => void;
 }
@@ -31,7 +28,7 @@ export function SplitsView({
   splits,
   speed,
   grouped,
-  onGroupedChange,
+  mode,
   onSelect,
 }: SplitsViewProps) {
   const rows = grouped ? splits.groups : splits.rows;
@@ -51,85 +48,75 @@ export function SplitsView({
         : index + 1 === splits.slowest
           ? "slowest"
           : null;
-  const extremes = extremesText(splits, speed);
+  // A phone has the height for each km or for this line. The bars show it too.
+  const extremes =
+    mode === "mobile" && !grouped ? null : extremesText(splits, speed);
 
   return (
-    <div
-      className={styles.rows}
-      data-hr={hasHr || undefined}
-      data-last={hasElevation || undefined}
-    >
-      {splits.verdict && <p className={styles.verdict}>{splits.verdict}</p>}
-      {extremes && <p className={styles.note}>{extremes}</p>}
-      <div className={styles.head} aria-hidden="true">
-        <span>Km</span>
-        <span>Pace</span>
-        <span className={styles.key}>
-          {hasGap && (
-            <>
-              <span className={styles.keyMark} /> grade-adjusted
-            </>
-          )}
-        </span>
-        {hasHr && <span>bpm</span>}
-        {hasElevation && <span>Elev</span>}
-      </div>
-      <ol
-        className={styles.list}
-        aria-label={grouped ? "5 km groups" : "Km splits"}
+    <>
+      {extremes && <Note>{extremes}</Note>}
+      <RowGrid
+        label={grouped ? "5 km groups" : "Km splits"}
+        columns={[
+          "auto auto minmax(60px, 1fr)",
+          hasHr && "auto",
+          hasElevation && "auto",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        head={[
+          "Km",
+          "Pace",
+          hasGap && (
+            <span className={styles.key}>
+              <Swatch color="var(--color-text-primary)" shape="mark" />
+              grade-adjusted
+            </span>
+          ),
+          ...(hasHr ? ["bpm"] : []),
+          ...(hasElevation ? ["Elev"] : []),
+        ]}
       >
-        {rows.map((row, i) => {
-          const mark = markOf(i);
-          const bar = scale(row.paceSecPerKm);
-          const gap = scale(row.gapPaceSecPerKm);
-          return (
-            <li key={row.startM}>
-              <button
-                type="button"
-                className={styles.row}
-                data-interactive=""
-                onClick={() => onSelect(row)}
-                aria-label={`${describeSplit(row, speed, mark)}. Show on the chart`}
-              >
-                <span className={styles.label}>{splitLabel(row)}</span>
-                <span className={styles.pace}>
-                  {paceText(row.paceSecPerKm, speed)}
-                </span>
-                <span className={styles.track}>
-                  {bar !== null && (
-                    <span
-                      className={styles.bar}
-                      data-partial={row.partial || undefined}
-                      style={{ "--bar": `${bar}%` } as CSSProperties}
-                    >
-                      {mark ?? (isPartKm(row) ? "partial" : null)}
-                    </span>
-                  )}
-                  {gap !== null && (
-                    <span
-                      className={styles.mark}
-                      style={{ "--at": `${gap}%` } as CSSProperties}
-                    />
-                  )}
-                </span>
-                {hasHr && <span>{row.avgHr ?? "—"}</span>}
-                {hasElevation && (
-                  <span>{signedMetres(row.elevationChangeM)}</span>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-      {splits.rows.length > MAX_INLINE_SPLITS && (
-        <div className={styles.more}>
-          <PillButton onClick={() => onGroupedChange(!grouped)}>
-            {grouped
-              ? `Show all ${splits.rows.length} km splits`
-              : "Show 5 km groups"}
-          </PillButton>
-        </div>
-      )}
-    </div>
+        {rows.map((row, i) => (
+          <RowGridRow
+            key={row.startM}
+            label={`${describeSplit(row, speed, markOf(i))}. Show on the chart`}
+            onClick={() => onSelect(row)}
+          >
+            <span className={styles.label}>{splitLabel(row)}</span>
+            <span className={styles.pace}>
+              {paceText(row.paceSecPerKm, speed)}
+            </span>
+            <PaceBar
+              to={scale(row.paceSecPerKm)}
+              mark={scale(row.gapPaceSecPerKm)}
+              faint={isPartKm(row)}
+            />
+            {hasHr && <span>{row.avgHr ?? "—"}</span>}
+            {hasElevation && <span>{signedMetres(row.elevationChangeM)}</span>}
+          </RowGridRow>
+        ))}
+      </RowGrid>
+    </>
+  );
+}
+
+/** The bar of a pace: the faster, the longer. No pace has no bar. */
+export function PaceBar({
+  to,
+  mark,
+  faint,
+}: {
+  to: number | null;
+  mark: number | null;
+  faint?: boolean;
+}) {
+  return (
+    <BarTrack
+      to={to ?? 0}
+      mark={mark ?? undefined}
+      faint={faint}
+      color="var(--chart-pace)"
+    />
   );
 }

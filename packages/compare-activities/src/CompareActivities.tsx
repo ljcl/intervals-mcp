@@ -1,24 +1,17 @@
+import { speedDisplayForSport } from "@intervals-mcp/data";
 import {
-  formatTime,
-  percentileRange,
-  type SpeedDisplay,
-  type SpeedSport,
-  speedDisplayForSport,
-} from "@intervals-mcp/data";
-import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
-import {
+  type AppMode,
   CardHeader,
+  CardRow,
+  CardStack,
   EmptyState,
-  FillChart,
-  FillTop,
-  Legend,
-  LegendItem,
   type ModelContextApp,
+  Note,
   Pill,
   PillGroup,
   Skeleton,
-  TooltipEntry,
-  Tooltip as UiTooltip,
+  SourceNote,
+  Takeaway,
   useFill,
   useModelContextSync,
   useViewTool,
@@ -26,19 +19,7 @@ import {
 } from "@intervals-mcp/ui";
 import { useMemo, useState } from "react";
 import {
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { buildCompareA11yDescription, buildCompareA11yTitle } from "./a11y";
-import {
-  alignedKey,
   alignSeries,
-  type PairCadenceUnit,
   paceCategory,
   pairCadenceUnit,
   sharedAxes,
@@ -46,7 +27,12 @@ import {
   toMetricSeries,
 } from "./align";
 import styles from "./CompareActivities.module.css";
+import { CompareTable } from "./CompareTable";
+import { compareRows } from "./compareRows";
 import { buildCompareContextSummary } from "./contextSummary";
+import { KmRows } from "./KmRows";
+import { metricLabel, OverlayChart } from "./OverlayChart";
+import { comparisonTitle, runSides } from "./runSides";
 import {
   describeSetMetric,
   NOTHING_TO_CHOOSE,
@@ -57,312 +43,23 @@ import {
   type ActivityStreamData,
   type AxisKey,
   type CompareData,
-  type CompareSide,
   type MetricKey,
+  type ViewKey,
 } from "./types";
-
-/** Activity 1 = blue, activity 2 = orange: a colorblind-safe category pair. */
-const COLOR_A = "var(--chart-pace)";
-const COLOR_B = "var(--chart-cadence)";
-
-function metricLabel(metric: MetricKey, display: SpeedDisplay): string {
-  switch (metric) {
-    case "pace":
-      return display.label;
-    case "heartrate":
-      return "Heart Rate";
-    case "power":
-      return "Power";
-    case "cadence":
-      return "Cadence";
-    case "altitude":
-      return "Altitude";
-  }
-}
-
-function metricUnit(
-  metric: MetricKey,
-  display: SpeedDisplay,
-  cadenceUnit: PairCadenceUnit,
-): string {
-  switch (metric) {
-    case "pace":
-      return display.unit;
-    case "heartrate":
-      return "bpm";
-    case "power":
-      return "W";
-    case "cadence":
-      return cadenceUnit;
-    case "altitude":
-      return "m";
-  }
-}
-
-function formatMetricValue(
-  value: number,
-  metric: MetricKey,
-  display: SpeedDisplay,
-): string {
-  if (metric === "pace") return display.format(value);
-  if (metric === "heartrate" || metric === "cadence") {
-    return String(Math.round(value));
-  }
-  return value.toFixed(1);
-}
-
-/** Km ticks for the distance axis (streams carry metres). */
-function formatKm(metres: number): string {
-  const km = metres / 1000;
-  return `${km >= 10 ? Math.round(km) : Math.round(km * 10) / 10}km`;
-}
-
-/* ── Tooltip ──────────────────────────────────────────────────── */
-
-interface TooltipPayloadEntry {
-  dataKey: string;
-  name: string;
-  value: number | null;
-  color: string;
-}
-
-interface CompareTooltipProps {
-  active?: boolean;
-  payload?: TooltipPayloadEntry[];
-  label?: number;
-  metric: MetricKey;
-  category: SpeedSport;
-  cadenceUnit: PairCadenceUnit;
-  axis: AxisKey;
-}
-
-export function CompareTooltip({
-  active,
-  payload,
-  label,
-  metric,
-  category,
-  cadenceUnit,
-  axis,
-}: CompareTooltipProps) {
-  if (!active || !payload?.length) return null;
-  const entries = payload.filter(
-    (e): e is TooltipPayloadEntry & { value: number } => e.value != null,
-  );
-  if (!entries.length) return null;
-
-  const display = speedDisplayForSport(category);
-  const unit = metricUnit(metric, display, cadenceUnit);
-  const aEntry = entries.find((e) => e.dataKey === alignedKey("a", metric));
-  const bEntry = entries.find((e) => e.dataKey === alignedKey("b", metric));
-
-  // Δ = activity 2 − activity 1 at this point. Pace deltas read best in
-  // seconds per km or per 100 m; everything else in the metric's own unit.
-  let delta: { value: string; unit: string } | null = null;
-  if (aEntry && bEntry) {
-    const diff = bEntry.value - aEntry.value;
-    delta =
-      metric === "pace" && display.reversed
-        ? {
-            value: `${diff > 0 ? "+" : ""}${Math.round(diff * 60)}`,
-            unit: display.unit === "min/km" ? "s/km" : "s/100m",
-          }
-        : {
-            value: `${diff > 0 ? "+" : ""}${
-              metric === "heartrate" || metric === "cadence"
-                ? Math.round(diff)
-                : diff.toFixed(1)
-            }`,
-            unit,
-          };
-  }
-
-  return (
-    <UiTooltip
-      timestamp={
-        axis === "distance" ? formatKm(label ?? 0) : formatTime(label ?? 0)
-      }
-    >
-      {entries.map((entry) => (
-        <TooltipEntry
-          key={entry.dataKey}
-          color={entry.color}
-          label={entry.name}
-          value={formatMetricValue(entry.value, metric, display)}
-          unit={unit}
-        />
-      ))}
-      {delta && (
-        <TooltipEntry
-          color="var(--color-text-tertiary)"
-          label="Δ 2−1"
-          value={delta.value}
-          unit={delta.unit}
-        />
-      )}
-    </UiTooltip>
-  );
-}
-
-/* ── Delta summary bar ────────────────────────────────────────── */
-
-interface DeltaTile {
-  key: string;
-  label: string;
-  a: string;
-  b: string;
-  delta: string;
-  /** Colors the delta: better = success, worse = danger. */
-  trend?: "better" | "worse";
-}
-
-function signed(value: number, digits = 0): string {
-  const rounded = digits === 0 ? Math.round(value) : value.toFixed(digits);
-  return `${value > 0 ? "+" : ""}${rounded}`;
-}
-
-/**
- * One side's speed in the pair's unit: the server's own `/100m` pace or km/h
- * when it sent one, else km/h from distance over moving time, which a mixed
- * pair's run or swim side needs (the overlay draws that pair in km/h too).
- */
-function sideSpeed(side: CompareSide, sport: SpeedSport): string | null {
-  if (sport === "swim") {
-    return side.pace_min_per_100m && `${side.pace_min_per_100m}/100m`;
-  }
-  const display = speedDisplayForSport("other");
-  const kmh =
-    side.speed_kmh ??
-    display.fromMps(
-      side.moving_time_s > 0
-        ? (side.distance_km * 1000) / side.moving_time_s
-        : null,
-    );
-  return kmh == null ? null : `${display.format(kmh)}km/h`;
-}
-
-export function buildDeltaTiles(compare: CompareData): DeltaTile[] {
-  const { activity_1: a1, activity_2: a2, differences, efficiency } = compare;
-  const tiles: DeltaTile[] = [
-    {
-      key: "distance",
-      label: "Distance",
-      a: `${a1.distance_km}km`,
-      b: `${a2.distance_km}km`,
-      delta: `${signed(differences.distance_km, 2)}km`,
-    },
-    {
-      key: "time",
-      label: "Time",
-      a: formatTime(a1.moving_time_s),
-      b: formatTime(a2.moving_time_s),
-      delta: "",
-    },
-  ];
-
-  if (
-    a1.pace_min_per_km &&
-    a2.pace_min_per_km &&
-    differences.pace_delta_min_per_km
-  ) {
-    tiles.push({
-      key: "pace",
-      label: "Pace",
-      a: a1.pace_min_per_km,
-      b: a2.pace_min_per_km,
-      delta: `${differences.pace_delta_min_per_km}/km`,
-      trend:
-        differences.pace_delta_interpretation === "faster"
-          ? "better"
-          : differences.pace_delta_interpretation === "slower"
-            ? "worse"
-            : undefined,
-    });
-  } else {
-    const sport = paceCategory(a1.type, a2.type);
-    const speedA = sport === "run" ? null : sideSpeed(a1, sport);
-    const speedB = sport === "run" ? null : sideSpeed(a2, sport);
-    if (speedA && speedB) {
-      tiles.push({
-        key: "speed",
-        label: speedDisplayForSport(sport).label,
-        a: speedA,
-        b: speedB,
-        delta: "",
-      });
-    }
-  }
-  if (
-    a1.average_hr != null &&
-    a2.average_hr != null &&
-    differences.avg_hr != null
-  ) {
-    tiles.push({
-      key: "hr",
-      label: "Avg HR",
-      a: `${a1.average_hr}`,
-      b: `${a2.average_hr}`,
-      delta: `${signed(differences.avg_hr)}bpm`,
-    });
-  }
-  if (
-    a1.cadence_spm != null &&
-    a2.cadence_spm != null &&
-    differences.cadence_spm != null
-  ) {
-    tiles.push({
-      key: "cadence",
-      label: "Cadence",
-      a: `${a1.cadence_spm}`,
-      b: `${a2.cadence_spm}`,
-      delta: `${signed(differences.cadence_spm)}spm`,
-    });
-  }
-  // An activity with no elevation data (an indoor run) has no gain, not 0 m.
-  if (
-    a1.elevation_gain_m != null &&
-    a2.elevation_gain_m != null &&
-    differences.elevation_gain_m != null
-  ) {
-    tiles.push({
-      key: "elevation",
-      label: "Elevation",
-      a: `${Math.round(a1.elevation_gain_m)}m`,
-      b: `${Math.round(a2.elevation_gain_m)}m`,
-      delta: `${signed(differences.elevation_gain_m)}m`,
-    });
-  }
-  if (efficiency) {
-    tiles.push({
-      key: "efficiency",
-      label: "Efficiency",
-      a: efficiency.activity_1.toFixed(2),
-      b: efficiency.activity_2.toFixed(2),
-      delta: `${signed(efficiency.change_percent, 1)}%`,
-      trend:
-        efficiency.interpretation === "improved"
-          ? "better"
-          : efficiency.interpretation === "declined"
-            ? "worse"
-            : undefined,
-    });
-  }
-  return tiles;
-}
-
-/* ── Main view ────────────────────────────────────────────────── */
 
 interface CompareActivitiesProps {
   a: ActivityStreamData;
   b: ActivityStreamData;
-  /** Aggregate summary; the overlay still renders without it. */
+  /** The server's comparison; the overlay still renders without it. */
   compare: CompareData | null;
-  /** The summary is still loading: a skeleton holds the delta bar's place. */
+  /** The comparison is still loading: a skeleton holds its place. */
   compareLoading?: boolean;
-  mode?: "mobile" | "desktop";
+  mode?: AppMode;
   app?: ModelContextApp;
   viewToolRegistry?: ViewToolRegistry | null;
 }
+
+const NONE_HIDDEN = { a: false, b: false };
 
 export function CompareActivities({
   a,
@@ -374,11 +71,10 @@ export function CompareActivities({
   viewToolRegistry = null,
 }: CompareActivitiesProps) {
   const isMobile = mode === "mobile";
-  const isCompact = isMobile;
-  const fills = useFill() !== null;
-  const tokens = useMemo(() => getChartTokens(mode), [mode]);
+  const fill = useFill();
 
   const category = paceCategory(a.activityType, b.activityType);
+  const isRunPair = category === "run";
   const display = speedDisplayForSport(category);
   const cadenceUnit = pairCadenceUnit(a.activityType, b.activityType);
 
@@ -392,10 +88,15 @@ export function CompareActivities({
 
   const [metric, setMetric] = useState<MetricKey | null>(metrics[0] ?? null);
   const [axis, setAxis] = useState<AxisKey>(axes[0] ?? "time");
-  const [hidden, setHidden] = useState<{ a: boolean; b: boolean }>({
-    a: false,
-    b: false,
-  });
+  const [hidden, setHidden] = useState(NONE_HIDDEN);
+  /** Null until someone chooses, so that the view can follow the data. */
+  const [chosenView, setView] = useState<ViewKey | null>(null);
+
+  const km = compare?.km_comparison;
+  const kmLoading = compareLoading && isRunPair && metric !== null;
+  const hasKm = kmLoading || Boolean(km?.rows.length);
+  const view: ViewKey = hasKm ? (chosenView ?? "km") : "overlay";
+  const hasOverlay = metric !== null;
 
   const aligned = useMemo(
     () => alignSeries(seriesA, seriesB, axis),
@@ -404,8 +105,8 @@ export function CompareActivities({
 
   /**
    * `set-metric`: the model chooses the overlay metric and axis from what
-   * both activities recorded. Installed here rather than declared here (see
-   * `viewToolDeclarations.ts`).
+   * both activities recorded, and the card shows the overlay. Installed here
+   * rather than declared here (see `viewToolDeclarations.ts`).
    */
   useViewTool(viewToolRegistry, "set-metric", (args) => {
     const labelOf = (key: MetricKey) => metricLabel(key, display);
@@ -426,6 +127,7 @@ export function CompareActivities({
 
     setMetric(nextMetric);
     setAxis(nextAxis);
+    setView("overlay");
     return { text: describeSetMetric(nextMetric, nextAxis, labelOf) };
   });
 
@@ -434,266 +136,133 @@ export function CompareActivities({
     () =>
       buildCompareContextSummary({
         compare,
+        view,
         metric,
         axis,
         paceLabel: display.label.toLowerCase(),
       }),
-    [compare, metric, axis, display],
+    [compare, view, metric, axis, display],
   );
 
-  const tiles = useMemo(
-    () => (compare ? buildDeltaTiles(compare) : []),
-    [compare],
-  );
+  const dateA = compare?.activity_1.date ?? a.summary?.date;
+  const dateB = compare?.activity_2.date ?? b.summary?.date;
+  const [sides, title] = useMemo(() => {
+    const first = { name: a.name, type: a.activityType, date: dateA };
+    const second = { name: b.name, type: b.activityType, date: dateB };
+    return [runSides(first, second), comparisonTitle(first, second)];
+  }, [a.name, a.activityType, dateA, b.name, b.activityType, dateB]);
+  const rows = useMemo(() => (compare ? compareRows(compare) : []), [compare]);
 
-  const toggleLine = (side: "a" | "b") =>
-    setHidden((prev) => ({ ...prev, [side]: !prev[side] }));
+  const verdict = km?.verdict ? km.interpretation : null;
+  const takeaway =
+    compare?.takeaway ?? (verdict && { text: verdict, level: "info" as const });
+  // With a short takeaway the full verdict, with its numbers, is in the notes.
+  const about = [
+    compare?.takeaway && verdict,
+    compare?.efficiency?.note,
+  ].filter((line) => line != null);
 
-  // Screen-reader narration, computed outside the chart memo so the
-  // memo's dependency is the resulting string.
-  const a11yDescription = useMemo(
-    () =>
-      metric
-        ? buildCompareA11yDescription({
-            nameA: a.name,
-            nameB: b.name,
-            metric,
-            axis,
-            category,
-            cadenceUnit,
-            data: aligned,
-            hidden,
-          })
-        : "",
-    [a.name, b.name, metric, axis, category, cadenceUnit, aligned, hidden],
-  );
+  const controls = [
+    hasKm && (
+      <PillGroup key="view" label="View">
+        <Pill active={view === "km"} onClick={() => setView("km")}>
+          By km
+        </Pill>
+        <Pill active={view === "overlay"} onClick={() => setView("overlay")}>
+          Overlay
+        </Pill>
+      </PillGroup>
+    ),
+    view === "overlay" && axes.length > 1 && hasOverlay && (
+      <PillGroup key="axis" label="X-axis">
+        {axes.map((key) => (
+          <Pill key={key} active={key === axis} onClick={() => setAxis(key)}>
+            {key === "distance" ? "Distance" : "Time"}
+          </Pill>
+        ))}
+      </PillGroup>
+    ),
+    view === "overlay" && metrics.length > 1 && (
+      <PillGroup key="metric" label="Metric">
+        {metrics.map((key) => (
+          <Pill
+            key={key}
+            active={key === metric}
+            onClick={() => setMetric(key)}
+          >
+            {/* Short on a phone, so that the pills fit one row. */}
+            {isMobile && key === "heartrate" ? "HR" : metricLabel(key, display)}
+          </Pill>
+        ))}
+      </PillGroup>
+    ),
+  ].filter(Boolean);
 
-  // Pace axis domain: 2nd to 98th percentile across both lines, so a stop or
-  // a sprint does not squash the rest flat. Outliers clip at the plot edge.
-  const paceDomain = useMemo(
-    () =>
-      metric === "pace"
-        ? percentileRange(aligned.flatMap((p) => [p.aPace, p.bPace]))
-        : null,
-    [aligned, metric],
-  );
-
-  const chart = useMemo(() => {
-    if (!metric || aligned.length === 0) return null;
-    const reversed = metric === "pace" && display.reversed;
-    return (
-      <ResponsiveContainer
-        width="100%"
-        {...(fills ? { height: "100%" } : { aspect: tokens.chartAspect })}
-      >
-        <ComposedChart
-          accessibilityLayer
-          title={buildCompareA11yTitle(a.name, b.name)}
-          desc={a11yDescription}
-          data={aligned}
-          margin={{
-            top: isMobile ? 8 : 5,
-            right: isMobile ? 24 : 12,
-            // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
-            bottom: 24,
-            left: isMobile ? 0 : -8,
-          }}
-        >
-          <CartesianGrid
-            horizontal={true}
-            vertical={false}
-            strokeDasharray={GRID_DASHARRAY}
-            stroke="var(--color-border-tertiary)"
-          />
-          <XAxis
-            dataKey="x"
-            type="number"
-            domain={[0, "dataMax"]}
-            tickFormatter={axis === "distance" ? formatKm : formatTime}
-            stroke="var(--color-text-tertiary)"
-            fontSize={tokens.axisFont}
-            interval="preserveStartEnd"
-            minTickGap={40}
-            axisLine={false}
-            tickLine={false}
-          />
-          <YAxis
-            domain={paceDomain ?? ["auto", "auto"]}
-            allowDataOverflow={paceDomain !== null}
-            reversed={reversed}
-            stroke="var(--color-text-tertiary)"
-            fontSize={tokens.axisFont}
-            tickCount={isMobile ? 4 : 5}
-            tickFormatter={(v: number) =>
-              metric === "pace" && display.reversed
-                ? display.format(v)
-                : String(Math.round(v))
-            }
-            axisLine={false}
-            tickLine={false}
-            width={isMobile ? "auto" : 48}
-          />
-          <Tooltip
-            content={
-              <CompareTooltip
-                metric={metric}
-                category={category}
-                cadenceUnit={cadenceUnit}
-                axis={axis}
-              />
-            }
-            isAnimationActive={false}
-            allowEscapeViewBox={{ x: false, y: false }}
-            wrapperStyle={{ pointerEvents: "none", zIndex: 10 }}
-          />
-          {!hidden.a && (
-            <Line
-              type="monotone"
-              dataKey={alignedKey("a", metric)}
-              name={a.name}
-              stroke={COLOR_A}
-              dot={false}
-              strokeWidth={tokens.strokeWidth}
-              connectNulls={false}
-            />
-          )}
-          {!hidden.b && (
-            <Line
-              type="monotone"
-              dataKey={alignedKey("b", metric)}
-              name={b.name}
-              stroke={COLOR_B}
-              dot={false}
-              strokeWidth={tokens.strokeWidth}
-              connectNulls={false}
-            />
-          )}
-        </ComposedChart>
-      </ResponsiveContainer>
-    );
-  }, [
-    aligned,
-    metric,
-    axis,
-    category,
-    display,
-    cadenceUnit,
-    hidden,
-    isMobile,
-    fills,
-    paceDomain,
-    tokens,
-    a.name,
-    b.name,
-    a11yDescription,
-  ]);
-
-  const subtitle = compare
-    ? `${compare.activity_1.date} vs ${compare.activity_2.date} · ${compare.activity_2.type}`
-    : b.activityType;
+  // Pace, heart rate and efficiency; over a fullscreen chart the first two.
+  const isTallChart = fill === "tall" && view === "overlay" && hasOverlay;
+  const foldedRows =
+    isMobile && fill !== "wide" ? (isTallChart ? 2 : 3) : undefined;
 
   return (
-    <div
-      className={styles.compareActivities}
-      data-compact={isCompact || undefined}
-    >
-      <FillTop>
-        <CardHeader
-          title={
-            <>
-              {a.name} <span className={styles.vs}>vs</span> {b.name}
-            </>
+    <CardStack>
+      <CardHeader title={title} subtitle={a.name === b.name ? a.name : null} />
+      {takeaway && <Takeaway level={takeaway.level}>{takeaway.text}</Takeaway>}
+
+      <div className={styles.body}>
+        <CompareTable
+          sides={sides}
+          rows={rows}
+          loading={compareLoading}
+          foldedRows={foldedRows}
+          short={isMobile}
+          hidden={view === "overlay" && hasOverlay ? hidden : undefined}
+          onToggle={(side) =>
+            setHidden((prev) => ({ ...prev, [side]: !prev[side] }))
           }
-          subtitle={subtitle}
         />
 
-        {compareLoading && <Skeleton variant="bar" />}
+        <div className={styles.view}>
+          {controls.length > 0 && <CardRow>{controls}</CardRow>}
 
-        {tiles.length > 0 && (
-          <div className={styles.deltaBar}>
-            {tiles.map((tile) => (
-              <div key={tile.key} className={styles.tile}>
-                <div className={styles.tileLabel}>{tile.label}</div>
-                <div className={styles.tileValues}>
-                  <span className={styles.tileA}>{tile.a}</span>
-                  <span className={styles.tileArrow}>→</span>
-                  <span className={styles.tileB}>{tile.b}</span>
-                </div>
-                {tile.delta && (
-                  <div className={styles.tileDelta} data-trend={tile.trend}>
-                    {tile.delta}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </FillTop>
-
-      {compare?.weather_note && (
-        <div className={styles.note}>{compare.weather_note}</div>
-      )}
-
-      {compare?.warnings?.length ? (
-        <div className={styles.warning}>{compare.warnings.join(" ")}</div>
-      ) : null}
-
-      {chart ? (
-        <FillChart>{chart}</FillChart>
-      ) : (
-        <EmptyState>
-          These activities have no overlapping streams to overlay.
-        </EmptyState>
-      )}
-
-      <div className={styles.footer}>
-        <div className={styles.footerControls}>
-          {metrics.length > 1 && (
-            <PillGroup label="Metric">
-              {metrics.map((key) => (
-                <Pill
-                  key={key}
-                  active={key === metric}
-                  onClick={() => setMetric(key)}
-                >
-                  {/* Short in fullscreen, so that a phone shows one row. The
-                      row this saves is spare room for the tiles. */}
-                  {fills && key === "heartrate"
-                    ? "HR"
-                    : metricLabel(key, display)}
-                </Pill>
-              ))}
-            </PillGroup>
-          )}
-          {axes.length > 1 && (
-            <PillGroup label="X-axis">
-              {axes.map((key) => (
-                <Pill
-                  key={key}
-                  active={key === axis}
-                  onClick={() => setAxis(key)}
-                >
-                  {key === "distance" ? "Distance" : "Time"}
-                </Pill>
-              ))}
-            </PillGroup>
+          {view === "km" ? (
+            km ? (
+              <KmRows rows={km.rows} sides={sides} wide={!isMobile} />
+            ) : (
+              <Skeleton variant="chart" />
+            )
+          ) : metric ? (
+            <OverlayChart
+              sides={sides}
+              data={aligned}
+              metric={metric}
+              axis={axis}
+              category={category}
+              cadenceUnit={cadenceUnit}
+              hidden={hidden}
+              mode={mode}
+            />
+          ) : (
+            <EmptyState>
+              These activities have no overlapping streams to overlay.
+            </EmptyState>
           )}
         </div>
-        <Legend size={tokens.legendSize}>
-          <LegendItem
-            color={COLOR_A}
-            label={a.name}
-            hidden={hidden.a}
-            onClick={() => toggleLine("a")}
-          />
-          <LegendItem
-            color={COLOR_B}
-            label={b.name}
-            hidden={hidden.b}
-            onClick={() => toggleLine("b")}
-          />
-        </Legend>
       </div>
-    </div>
+
+      {compare?.warnings?.map((warning) => (
+        <Note key={warning} tone="care">
+          {warning}
+        </Note>
+      ))}
+      {compare?.weather_note && <Note>{compare.weather_note}</Note>}
+      {compare?.elevation_note && <Note>{compare.elevation_note}</Note>}
+      {km && view === "km" && km.basis_note && <Note>{km.basis_note}</Note>}
+      {km && !km.verdict && <Note>{km.interpretation}</Note>}
+      {/* A pair that is not two runs has a warning that says so already. */}
+      {isRunPair && !km && compare?.km_comparison_note && (
+        <Note>No table by km: {compare.km_comparison_note}.</Note>
+      )}
+      {about.length > 0 && <SourceNote about={about} />}
+    </CardStack>
   );
 }

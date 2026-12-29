@@ -1,0 +1,7 @@
+/* Readable where a line or a band's edge goes behind the text. */
+.plotText {
+  stroke: var(--color-background-primary);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}

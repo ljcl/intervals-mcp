@@ -1,0 +1,55 @@
+.plot {
+  position: relative;
+  height: 48px;
+
+  /* Sideways drags move the point; up and down still scrolls the page. */
+  touch-action: pan-y;
+  cursor: crosshair;
+  border-bottom: var(--border-width-regular) solid var(--color-border-secondary);
+}
+
+.plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.waypoint,
+.dot,
+.cursor {
+  position: absolute;
+  pointer-events: none;
+}
+
+.waypoint {
+  width: 7px;
+  height: 7px;
+  outline: 1.5px solid var(--color-background-primary);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  background: var(--color-text-primary);
+  border: 1.5px solid var(--color-background-primary);
+  border-radius: var(--border-radius-full);
+  transform: translate(-50%, -50%);
+}
+
+.cursor {
+  inset-block: 0;
+  width: 1px;
+  background: var(--color-border-primary);
+}
+
+.scale {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+  padding-top: var(--space-0-5);
+  font-size: var(--font-text-xs-size);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--font-text-xs-line-height);
+  color: var(--color-text-secondary);
+}

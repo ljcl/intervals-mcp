@@ -15,7 +15,8 @@
 }
 
 /* A pill group is as wide as its pills. */
-.stack > :where([role="radiogroup"], [role="group"]) {
+.stack > :where([role="radiogroup"], [role="group"]),
+.stack > div > :where([role="radiogroup"], [role="group"]) {
   align-self: flex-start;
 }
 

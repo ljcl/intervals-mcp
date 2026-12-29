@@ -10,8 +10,8 @@ interface TooltipProps {
 export function Tooltip({ timestamp, children }: TooltipProps) {
   return (
     <div className={styles.tooltip}>
-      {children}
       {timestamp && <div className={styles.timestamp}>{timestamp}</div>}
+      {children}
     </div>
   );
 }

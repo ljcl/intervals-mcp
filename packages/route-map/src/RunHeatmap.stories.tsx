@@ -1,6 +1,11 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { ErrorState, mobileStory } from "@intervals-mcp/ui";
-import { expect } from "storybook/test";
+import {
+  desktopStory,
+  ErrorState,
+  fullscreenStory,
+  mobileStory,
+} from "@intervals-mcp/ui";
+import { expect, waitFor } from "storybook/test";
 import {
   cappedHeatmap,
   denseHeatmap,
@@ -8,19 +13,22 @@ import {
   partialHeatmap,
   yearHeatmap,
 } from "./__fixtures__/heatmap";
+import { stubBasemap } from "./__fixtures__/stubBasemap";
 import { LoadingSkeleton } from "./LoadingSkeleton";
 import { RunHeatmap } from "./RunHeatmap";
 
 /**
- * `basemapEnabled: false` pins a story to the offline grid, so the story
- * tests read no tiles; the Basemap stories show the default view.
+ * `basemapEnabled: false` pins a story to the grid; the Basemap stories draw
+ * MapLibre on a style that needs no network (`stubBasemap`).
  */
 const meta = preview.meta({ component: RunHeatmap });
 
 /** What the host puts round the card on a phone. */
 const mobile = mobileStory();
+const desktop = desktopStory();
 
 export const Year = meta.story({
+  ...desktop,
   args: { data: yearHeatmap, basemapEnabled: false },
   play: async ({ canvas, userEvent }) => {
     await expect(
@@ -39,6 +47,13 @@ export const Year = meta.story({
       ),
     ).toBeInTheDocument();
     await expect(canvas.getByText("Corridor: River path")).toBeVisible();
+    await expect(canvas.getByText("Unnamed path")).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: /^Show Unnamed path near / }),
+    ).toBeVisible();
+    await expect(
+      canvas.getByText("9 runs had no GPS and are not drawn."),
+    ).toBeVisible();
     await userEvent.click(canvas.getByRole("radio", { name: "Everywhere" }));
     await expect(
       canvas.getByRole("radio", { name: "Everywhere" }),
@@ -47,8 +62,9 @@ export const Year = meta.story({
 });
 
 export const DarkYear = meta.story({
+  ...desktop,
   args: { data: yearHeatmap, basemapEnabled: false },
-  globals: darkGlobals,
+  globals: { ...desktop.globals, ...darkGlobals },
 });
 
 export const MobileYear = meta.story({
@@ -57,6 +73,7 @@ export const MobileYear = meta.story({
 });
 
 export const NotTheWholeRange = meta.story({
+  ...desktop,
   args: { data: partialHeatmap, basemapEnabled: false },
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/TRACK_INDEX=on/)).toBeVisible();
@@ -70,14 +87,18 @@ export const NotTheWholeRange = meta.story({
 });
 
 export const NoRuns = meta.story({
+  ...desktop,
   args: { data: emptyHeatmap, basemapEnabled: false },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByText(/3 runs had none/)).toBeVisible();
-    await expect(canvas.queryByRole("button")).toBeNull();
+    await expect(
+      canvasElement.querySelector("[data-card-stack] button"),
+    ).toBeNull();
   },
 });
 
 export const LoadingWithProgress = meta.story({
+  ...desktop,
   args: { data: yearHeatmap },
   render: () => (
     <LoadingSkeleton
@@ -88,6 +109,7 @@ export const LoadingWithProgress = meta.story({
 });
 
 export const LoadFailed = meta.story({
+  ...desktop,
   args: { data: yearHeatmap },
   render: () => (
     <ErrorState
@@ -97,26 +119,65 @@ export const LoadFailed = meta.story({
   ),
 });
 
-export const Basemap = meta.story({ args: { data: yearHeatmap } });
+export const Basemap = meta.story({
+  ...desktop,
+  ...stubBasemap,
+  args: { data: yearHeatmap },
+});
 
 export const DarkBasemap = meta.story({
+  ...desktop,
+  ...stubBasemap,
   args: { data: yearHeatmap },
-  globals: darkGlobals,
+  globals: { ...desktop.globals, ...darkGlobals },
 });
 
 export const MobileBasemap = meta.story({
-  args: { data: yearHeatmap, mode: "mobile" },
   ...mobile,
+  ...stubBasemap,
+  args: { data: yearHeatmap, mode: "mobile" },
 });
 
 /** The size of the measured synthetic year, 102 KB: the drawing time is measured on this one (docs/mcp-apps.md). */
 export const MobileFullYearBasemap = meta.story({
-  args: { data: denseHeatmap, mode: "mobile" },
   ...mobile,
+  ...stubBasemap,
+  args: { data: denseHeatmap, mode: "mobile" },
 });
 
 /** Just under the 250 KB payload cap, timed as the one above. */
 export const MobilePayloadCapBasemap = meta.story({
-  args: { data: cappedHeatmap, mode: "mobile" },
   ...mobile,
+  ...stubBasemap,
+  args: { data: cappedHeatmap, mode: "mobile" },
+});
+
+export const FullscreenPanel = meta.story({
+  ...fullscreenStory("panel", { scrolls: true }),
+  ...stubBasemap,
+  args: { data: yearHeatmap, mode: "mobile" },
+});
+
+/** The tooltip stays on its line where the frame is not the box's shape. */
+export const FullscreenGrid = meta.story({
+  ...fullscreenStory("portrait", { scrolls: true }),
+  args: { data: yearHeatmap, mode: "mobile", basemapEnabled: false },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: /Reservoir Street/ }),
+    );
+    const picked = await waitFor(() => {
+      const path = canvasElement.querySelector(
+        "path[stroke='var(--color-text-primary)']",
+      );
+      if (!path) throw new Error("no picked line");
+      return path.getBoundingClientRect();
+    });
+    const at = canvasElement
+      .querySelector("[data-framed]")!
+      .getBoundingClientRect();
+    const middle = at.top + at.height / 2;
+    await expect(middle).toBeGreaterThan(picked.top - 2);
+    await expect(middle).toBeLessThan(picked.bottom + 2);
+  },
 });

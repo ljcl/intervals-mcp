@@ -14,6 +14,9 @@ export interface ElevationProfileOptions {
   height: number;
   /** Headroom above the highest point. */
   padTop: number;
+  /** The least metres that the height stands for, so that a flat route looks
+   * flat. */
+  minSpanM?: number;
 }
 
 export interface ElevationProfile {
@@ -58,7 +61,7 @@ export function buildElevationProfile(
   const n = altitude.length;
   if (n < 2) return null;
 
-  const { width, height, padTop } = opts;
+  const { width, height, padTop, minSpanM = 0 } = opts;
 
   let xs: number[];
   const d0 = distance?.[0] ?? 0;
@@ -74,7 +77,8 @@ export function buildElevationProfile(
   if (!range) return null;
   const { min, max } = range;
 
-  const span = max - min;
+  const span = Math.max(max - min, minSpanM);
+  const top = (max + min) / 2 + span / 2;
   const drawable = height - padTop;
   // `null` for a gap sample: no fabricated altitude to place a marker at,
   // so `ys` carries the gap through to callers instead of a midline guess.
@@ -83,7 +87,7 @@ export function buildElevationProfile(
       ? null
       : // A flat profile sits on a midline rather than collapsing to the floor.
         span > 1e-9
-        ? padTop + ((max - a) / span) * drawable
+        ? padTop + ((top - a) / span) * drawable
         : height / 2,
   );
 

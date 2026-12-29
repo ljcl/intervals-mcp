@@ -1,104 +1,7 @@
-/* One grid for the splits and the reps: label, pace, bar, HR, last column. */
-.rows {
-  --columns: minmax(44px, auto) 46px minmax(60px, 1fr);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-2) 0;
-  font-size: var(--font-text-sm-size);
-  color: var(--color-text-primary);
-}
-
-.rows[data-hr] {
-  --columns: 58px 42px minmax(60px, 1fr) 34px;
-}
-
-.rows[data-last] {
-  --columns: 58px 42px minmax(60px, 1fr) 52px;
-}
-
-.rows[data-hr][data-last] {
-  --columns: 58px 42px minmax(60px, 1fr) 34px 52px;
-}
-
-.verdict,
-.note {
-  margin: 0;
-}
-
-.note {
-  font-size: var(--font-text-xs-size);
-  color: var(--color-text-secondary);
-}
-
-.heading {
-  margin: var(--space-3) 0 0;
-  font-size: var(--font-text-xs-size);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-secondary);
-}
-
-/* Out of the grid's flow, so it takes no column. */
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  white-space: nowrap;
-  clip-path: inset(50%);
-}
-
-.head,
-.row {
-  display: grid;
-  grid-template-columns: var(--columns);
-  column-gap: var(--space-1-5);
+.key {
+  display: inline-flex;
+  gap: var(--space-1-5);
   align-items: center;
-}
-
-.head {
-  padding-top: var(--space-1);
-  font-size: var(--font-text-xs-size);
-  color: var(--color-text-secondary);
-}
-
-.list {
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.row {
-  position: relative;
-  width: 100%;
-  min-height: 28px;
-  padding: 0;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  color: inherit;
-  text-align: left;
-  white-space: nowrap;
-  background: none;
-  border: none;
-}
-
-.row[data-interactive] {
-  min-height: 32px;
-  cursor: pointer;
-  border-top: var(--border-width-regular) solid var(--color-border-tertiary);
-}
-
-[data-app-mode="mobile"] .row[data-interactive] {
-  min-height: 44px;
-}
-
-.row[data-interactive]:hover {
-  background: var(--color-background-secondary);
-}
-
-.row[data-interactive]:focus-visible {
-  outline: 2px solid var(--color-text-primary);
-  outline-offset: -2px;
 }
 
 .label {
@@ -109,57 +12,12 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.track {
-  position: relative;
-  height: 18px;
-}
-
-.bar {
-  position: absolute;
-  inset: 0 auto 0 0;
-  box-sizing: border-box;
-  width: var(--bar);
-  padding-left: var(--space-1-5);
-  font-size: var(--font-text-xs-size);
-  line-height: 18px;
-  background: color-mix(in srgb, var(--chart-pace) 30%, transparent);
-  border-left: 3px solid var(--chart-pace);
-  border-radius: var(--border-radius-xs);
-}
-
-/* A part km has a pace, but not one to rank against a full km. */
-.bar[data-partial] {
-  background: color-mix(in srgb, var(--chart-pace) 12%, transparent);
-}
-
-.mark {
-  position: absolute;
-  inset: -3px auto -3px calc(var(--at) - 1px);
-  width: 2px;
-  background: var(--color-text-primary);
-}
-
-.key {
+.similar {
   display: flex;
-  gap: var(--space-1);
-  align-items: center;
-  white-space: nowrap;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
-.keyMark {
-  width: 2px;
-  height: 12px;
-  background: var(--color-text-primary);
-}
-
-.more {
-  display: flex;
-  justify-content: center;
-  padding-top: var(--space-2);
-}
-
-/* The number columns after the bar line up on the right. */
-.track ~ span,
-.key ~ span {
-  text-align: right;
+[data-fill] .similar {
+  order: 1;
 }

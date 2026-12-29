@@ -1,112 +1,119 @@
-@import "@intervals-mcp/design-system/tokens.css";
-
-.wrapper {
+.picker {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1-5);
-  padding-top: var(--space-3);
-  font-family: var(--font-sans);
-}
-
-.wrapper[data-compact] {
-  gap: var(--space-1);
-  padding-top: var(--space-2);
-}
-
-.header {
-  display: flex;
   gap: var(--space-2);
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: flex-start;
+  container-type: inline-size;
 }
 
-.heading {
-  font-size: var(--font-text-xs-size);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-secondary);
-  text-transform: uppercase;
-  letter-spacing: var(--letter-spacing-wide);
+/* Fullscreen: under the chart and its legend, where the card scrolls. */
+[data-fill] .picker {
+  order: 1;
 }
 
-.count {
-  font-size: var(--font-text-xs-size);
-  color: var(--color-text-tertiary);
+/* A section heading in there has that order too: keep the rest level with it. */
+.picker > * {
+  order: inherit;
 }
 
-/* Horizontal scroll keeps a long run list from growing the card's height. */
 .list {
   display: flex;
-  gap: var(--space-1-5);
-  padding-bottom: var(--space-1);
-  overflow-x: auto;
-  scrollbar-width: thin;
+  flex-direction: column;
+  width: 100%;
 }
 
-.chip {
-  display: flex;
-  flex-shrink: 0;
-  gap: var(--space-1-5);
+.run {
+  display: grid;
+  grid-template-areas:
+    "mark name cadence"
+    "mark facts cadence";
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
   align-items: center;
-  max-width: 160px;
-  padding: var(--space-1) var(--space-2);
+  width: 100%;
+  min-height: var(--control-tap);
+  padding: var(--space-0-5) 0;
   font: inherit;
-  font-size: var(--font-text-xs-size);
-  color: var(--color-text-secondary);
-  white-space: nowrap;
+  font-size: var(--font-text-sm-size);
+  line-height: var(--font-text-sm-line-height);
+  color: var(--color-text-primary);
+  text-align: left;
   cursor: pointer;
-  user-select: none;
-  background: var(--color-background-secondary);
-  border: var(--border-width-regular) solid var(--color-border-secondary);
-  border-radius: var(--border-radius-full);
+  background: none;
+  border: none;
 }
 
-.chip:focus-visible {
-  outline: 2px solid var(--color-text-primary);
+.run + .run {
+  border-top: var(--border-width-regular) solid var(--color-border-tertiary);
+}
+
+.run:hover {
+  background: var(--color-background-secondary);
+}
+
+.run:focus-visible {
   outline-offset: 2px;
 }
 
-.chip:disabled {
+.run:disabled {
+  color: var(--color-text-secondary);
   cursor: not-allowed;
+  background: none;
+}
+
+/* Empty, or filled with the colour of the run's line. */
+.mark {
+  grid-area: mark;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--color-text-tertiary);
+  border-radius: var(--border-radius-full);
+}
+
+.run:disabled .mark {
   opacity: 0.4;
 }
 
-/* Touch: a 32px chip with a 44px tap area. The list clips what is outside
- * its padding, so the padding holds the extra area. */
-.list[data-size="touch"] {
-  padding-block: var(--space-1-5);
-}
-
-.list[data-size="touch"] .chip {
-  position: relative;
-  box-sizing: border-box;
-  min-height: 32px;
-  padding: var(--space-1) var(--space-3);
-  font-size: var(--font-text-sm-size);
-}
-
-.list[data-size="touch"] .chip::after {
-  position: absolute;
-  inset: -7px 0;
-  content: "";
-}
-
-.chip[data-selected] {
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-primary);
-  background: var(--color-background-primary);
-  border-color: var(--chart-cadence);
-  box-shadow: var(--shadow-sm);
+.run[data-pressed] .mark {
+  background: var(--run);
+  border-color: var(--run);
 }
 
 .name {
+  grid-area: name;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* text-secondary (not --chart-cadence orange, which fails AA on the light chip);
- * the cadence orange stays the selected-border accent. */
-.cadence {
-  flex-shrink: 0;
+.run[data-pressed] .name {
+  font-weight: var(--font-weight-semibold);
+}
+
+.facts {
+  grid-area: facts;
+  font-size: var(--font-text-xs-size);
   font-variant-numeric: tabular-nums;
+  line-height: var(--font-text-xs-line-height);
   color: var(--color-text-secondary);
+}
+
+.cadence {
+  grid-area: cadence;
+  font-variant-numeric: tabular-nums;
+}
+
+@container (min-width: 480px) {
+  .run {
+    grid-template-areas: "mark name facts cadence";
+    grid-template-columns: auto minmax(0, 1fr) auto 64px;
+  }
+
+  [data-app-mode="desktop"] .run {
+    min-height: 36px;
+  }
+
+  .cadence {
+    text-align: right;
+  }
 }

@@ -13,6 +13,8 @@ export interface SplitMarker {
   index: number;
   /** Marker title, e.g. "Lap 2" or "5 km". */
   label: string;
+  /** A km mark's number, drawn in it. */
+  km?: number;
 }
 
 export interface WaypointMarker {
@@ -36,11 +38,18 @@ export const WAYPOINT_COLORS: Record<WaypointKind, string> = {
   custom: "#14b8a6",
 };
 
-/** Keep split dots readable: thin km marks beyond this count. */
-const MAX_SPLIT_MARKERS = 24;
+/** Numbered marks stay readable on a phone up to this count. */
+const MAX_KM_MARKERS = 15;
 
 /** Candidate km steps, coarsest last. */
 const KM_STEPS = [1, 2, 5, 10, 20, 50];
+
+/** The km between two marks of a route this long. */
+export function kmStep(kmTotal: number): number {
+  return (
+    KM_STEPS.find((s) => kmTotal / s <= MAX_KM_MARKERS) ?? KM_STEPS.at(-1)!
+  );
+}
 
 /**
  * Kilometre markers from the cumulative distance stream, thinned to a 1/2/5…
@@ -55,9 +64,7 @@ export function buildKmSplits(distanceStream: number[]): SplitMarker[] {
   const kmTotal = Math.floor(total / 1000);
   if (kmTotal < 1) return [];
 
-  const step =
-    KM_STEPS.find((s) => kmTotal / s <= MAX_SPLIT_MARKERS) ??
-    KM_STEPS[KM_STEPS.length - 1]!;
+  const step = kmStep(kmTotal);
 
   const markers: SplitMarker[] = [];
   let searchFrom = 0;
@@ -70,7 +77,7 @@ export function buildKmSplits(distanceStream: number[]): SplitMarker[] {
     }
     // Skip a mark that collapses onto the finish.
     if (searchFrom >= n - 1) break;
-    markers.push({ index: searchFrom, label: `${km} km` });
+    markers.push({ index: searchFrom, label: `${km} km`, km });
   }
   return markers;
 }

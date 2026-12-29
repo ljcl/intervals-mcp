@@ -76,7 +76,7 @@ function AnatomyCard({ mode }: { mode: "mobile" | "desktop" }) {
             <ComposedChart data={WEEKS} margin={CHART_MARGIN}>
               <CartesianGrid {...gridProps} />
               <XAxis {...xAxisProps(mode)} dataKey="date" hide />
-              <YAxis {...yAxisProps(mode)} />
+              <YAxis {...yAxisProps} />
               <Bar dataKey="km" fill="var(--chart-distance)" />
             </ComposedChart>
           </ResponsiveContainer>
@@ -89,7 +89,7 @@ function AnatomyCard({ mode }: { mode: "mobile" | "desktop" }) {
             <ComposedChart data={WEEKS} margin={CHART_MARGIN}>
               <CartesianGrid {...gridProps} />
               <XAxis {...xAxisProps(mode)} dataKey="date" scale="band" />
-              <YAxis {...yAxisProps(mode)} />
+              <YAxis {...yAxisProps} />
               <Line dataKey="load" stroke="var(--chart-load)" strokeWidth={2} />
             </ComposedChart>
           </ResponsiveContainer>

@@ -34,6 +34,24 @@ describe("buildElevationProfile", () => {
     expect(profile.max).toBe(50);
   });
 
+  it("keeps a small climb small with a least span", () => {
+    // 8 m on a 30 m scale, in the middle of it.
+    const profile = buildElevationProfile([4, 12], undefined, {
+      ...OPTS,
+      minSpanM: 30,
+    })!;
+    const drawn = profile.ys[0]! - profile.ys[1]!;
+    expect(drawn / (OPTS.height - OPTS.padTop)).toBeCloseTo(8 / 30);
+    // The labels keep the true heights.
+    expect([profile.min, profile.max]).toEqual([4, 12]);
+    // A true hill has its own scale.
+    const hill = { ...OPTS, minSpanM: 30 };
+    expect(buildElevationProfile([5, 50], undefined, hill)!.ys).toEqual([
+      OPTS.height,
+      OPTS.padTop,
+    ]);
+  });
+
   it("draws a flat profile on the midline instead of the floor", () => {
     const profile = buildElevationProfile([25, 25, 25], undefined, OPTS)!;
     for (const y of profile.ys) {

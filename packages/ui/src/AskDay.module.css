@@ -15,6 +15,7 @@
 /* The next arrow stays in place when the date's width changes. */
 .heading {
   min-width: 7.5em;
+  padding-inline: var(--space-1);
   font-size: var(--font-text-sm-size);
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-primary);

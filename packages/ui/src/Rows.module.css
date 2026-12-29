@@ -59,6 +59,11 @@
   padding: var(--space-1) 0;
 }
 
+.grid[data-dense] .row {
+  min-height: 24px;
+  padding-block: var(--space-0-5);
+}
+
 /* Numbers of different lengths end at one edge. */
 .head > :last-child,
 .row > :last-child {

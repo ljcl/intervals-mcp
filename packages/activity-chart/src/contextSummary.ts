@@ -1,21 +1,11 @@
-const METRIC_LABELS: Record<string, string> = {
-  heartrate: "heart rate",
-  power: "power",
-  pace: "pace",
-  altitude: "altitude",
-  cadence: "cadence",
-  grade: "grade",
-  stanceTime: "ground contact time",
-  verticalOscillation: "vertical oscillation",
-  verticalRatio: "vertical ratio",
-  stepLength: "step length",
-};
+import { METRICS } from "./metrics";
 
 /** Human name for a metric key, shared with the a11y narration so the
  * model context and the screen reader agree. The pace key reads "pace" or
  * "speed" by sport, so the caller supplies it (`meta.speed.label`, lowercased). */
 export function metricLabel(key: string, paceLabel: string): string {
-  return key === "pace" ? paceLabel : (METRIC_LABELS[key] ?? key);
+  const label = METRICS.find((metric) => metric.key === key)?.label;
+  return label?.toLowerCase() ?? paceLabel;
 }
 
 export interface ChartContextInput {

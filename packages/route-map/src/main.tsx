@@ -38,7 +38,7 @@ function ActivityContent({
     });
 
   return (
-    <AppShell hostCtx={hostCtx} mode={mode} app={app}>
+    <AppShell hostCtx={hostCtx} mode={mode} app={app} fill>
       {loading ? (
         <LoadingSkeleton progress={progress} />
       ) : error || !data ? (
@@ -71,7 +71,7 @@ function SuggestionContent({
     });
 
   return (
-    <AppShell hostCtx={hostCtx} mode={mode} app={app}>
+    <AppShell hostCtx={hostCtx} mode={mode} app={app} fill>
       {loading ? (
         <LoadingSkeleton
           label="Loading route suggestions"
@@ -105,7 +105,7 @@ function HeatmapContent({
     useServerToolData<RunHeatmapData>(app, "get-run-heatmap-data", { ...args });
 
   return (
-    <AppShell hostCtx={hostCtx} mode={mode} app={app}>
+    <AppShell hostCtx={hostCtx} mode={mode} app={app} fill>
       {loading ? (
         <LoadingSkeleton label="Loading run heatmap" progress={progress} />
       ) : error || !data ? (

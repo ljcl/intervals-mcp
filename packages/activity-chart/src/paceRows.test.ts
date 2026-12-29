@@ -14,7 +14,9 @@ import {
   extremesText,
   paceScale,
   repsSummary,
+  sentence,
   splitLabel,
+  splitName,
   splitsSummary,
 } from "./paceRows";
 import { deltaText } from "./SimilarSessions";
@@ -33,14 +35,14 @@ const row = (startM: number, endM: number, partial = false) =>
 describe("paceScale", () => {
   it("draws the fastest pace longest and keeps the slowest visible", () => {
     const at = paceScale([240, 300, 480]);
-    expect(at(240)).toBe(100);
-    expect(at(480)).toBe(30);
-    expect(at(300)).toBeGreaterThan(30);
+    expect(at(240)).toBe(1);
+    expect(at(480)).toBeCloseTo(0.3);
+    expect(at(300)).toBeGreaterThan(0.3);
   });
 
   it("does not stretch an even run over the whole track", () => {
     const at = paceScale([300, 303]);
-    expect(at(303)).toBeGreaterThan(90);
+    expect(at(303)).toBeGreaterThan(0.9);
   });
 
   it("has no length for a missing pace", () => {
@@ -62,6 +64,21 @@ describe("splitLabel", () => {
     [row(40000, 41000, true), "41"],
   ])("labels %o as %s", (r, label) => {
     expect(splitLabel(r)).toBe(label);
+  });
+});
+
+describe("splitName", () => {
+  it("names a km, a group and what is left at the end", () => {
+    expect(splitName(row(4000, 5000))).toBe("Km 5");
+    expect(splitName(row(5000, 10000))).toBe("Km 6–10");
+    expect(splitName(row(9000, 9600, true))).toBe("Last 0.6 km");
+  });
+});
+
+describe("sentence", () => {
+  it("starts and ends a server clause as a sentence, and only once", () => {
+    expect(sentence("rep 5 was slower")).toBe("Rep 5 was slower.");
+    expect(sentence("Pace held.")).toBe("Pace held.");
   });
 });
 
@@ -115,7 +132,7 @@ describe("model context", () => {
   it("describes the reps and the search below them", () => {
     expect(repsSummary(null, null, run)).toContain("still loading");
     expect(repsSummary(fiveReps, fiveRepsWithSimilar.similar!, run)).toBe(
-      `On screen: 5 reps, average 4:11 per km. Pace held across the reps while HR drifted up 8 bpm. Below them, 5 earlier sessions with the same reps.`,
+      `On screen: 5 reps, average 4:11 per km. Rep 5 was 0.8% slower, at 8 bpm higher HR than rep 1. Below them, 5 earlier sessions with the same reps.`,
     );
     expect(repsSummary(fiveReps, noneFound.similar!, run)).toContain(
       noneFound.similar!.reason,

@@ -12,7 +12,7 @@ export const VIEW_TOOLS: ViewToolDefinition[] = [
     name: "show-chart-view",
     title: "Switch the view",
     description:
-      "Switch the activity chart between its views: streams (the overlay chart), splits (one bar per km of a run, with its grade-adjusted pace) and reps (the reps of an interval session, beside earlier sessions like it). Splits exists for runs only, and reps for interval sessions only.",
+      "Switch the activity chart between its views: streams (the recorded lines, one plot for each metric), splits (one bar per km of a run, with its grade-adjusted pace) and reps (the reps of an interval session, beside earlier sessions like it). Splits exists for runs only, and reps for interval sessions only.",
     inputSchema: z
       .object({
         view: z.enum(CHART_VIEWS).nullish().describe("The view to show."),

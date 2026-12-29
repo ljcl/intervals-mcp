@@ -21,7 +21,7 @@
 .shares {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--space-4);
+  gap: 0 var(--space-3);
   font-size: var(--font-text-sm-size);
 }
 

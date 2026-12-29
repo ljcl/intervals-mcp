@@ -7,6 +7,7 @@ import {
   pairCadenceUnit,
   sharedAxes,
   sharedMetrics,
+  speedTicks,
   toMetricSeries,
 } from "./align";
 import { type ActivityStreamData } from "./types";
@@ -233,5 +234,28 @@ describe("alignSeries", () => {
     };
     const points = alignSeries(withGap, withGap, "time", 5);
     expect(points[2]?.aHeartrate).toBeUndefined();
+  });
+});
+
+describe("speedTicks", () => {
+  const pace = (ticks: number[]) => ticks.map((t) => Math.round(t * 60));
+
+  it("puts whole pace ticks round the range", () => {
+    // 4:41 to 5:42 /km: 4:30, 4:45, 5:00, 5:15, 5:30, 5:45.
+    expect(pace(speedTicks([4 + 41 / 60, 5 + 42 / 60], true))).toEqual([
+      270, 285, 300, 315, 330, 345,
+    ]);
+    expect(pace(speedTicks([5, 5.1], true))).toEqual([300, 305, 310]);
+  });
+
+  it("keeps a decimal for speeds that are close", () => {
+    expect(speedTicks([4.7, 5.3], false)).toEqual([4.6, 4.8, 5, 5.2, 5.4]);
+    expect(speedTicks([26.4, 29.2], false)).toEqual([26, 27, 28, 29, 30]);
+  });
+
+  it("holds a very wide range with the largest step", () => {
+    const ticks = speedTicks([0, 130], false);
+    expect(ticks[0]).toBe(0);
+    expect(ticks.at(-1)).toBe(140);
   });
 });

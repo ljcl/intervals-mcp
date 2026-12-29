@@ -27,7 +27,8 @@ const nameOf = (el: Element) =>
 
 const isShown = (el: Element) => {
   const box = el.getBoundingClientRect();
-  return box.width > 0 && box.height > 0;
+  // What a closed `details` holds has a box and cannot be tapped.
+  return box.width > 0 && box.height > 0 && el.checkVisibility();
 };
 
 function cutTicks(root: HTMLElement): string[] {

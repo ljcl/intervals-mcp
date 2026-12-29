@@ -4,6 +4,7 @@ import {
   mockEmptyCalendarData,
   mockFitnessTrendData,
   mockPastFitnessTrendData,
+  mockPercentData,
   mockPlanThenLoadsData,
   mockPlanThenRestData,
   mockRestProjectionData,
@@ -47,6 +48,12 @@ describe("buildFitnessTrendContextSummary", () => {
     expect(summary).not.toContain("Taper plan");
     expect(summary).toContain(
       `Notes: ${mockPastFitnessTrendData.warnings![0]}`,
+    );
+  });
+
+  it("gives form in the card's unit too when that is a percentage", () => {
+    expect(buildFitnessTrendContextSummary(mockPercentData)).toContain(
+      "form (TSB) -22.4 (-47% of fitness, as the card shows it).",
     );
   });
 

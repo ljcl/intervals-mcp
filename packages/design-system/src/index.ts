@@ -1,7 +1,6 @@
 export {
   activeDot,
   annotationText,
-  axisTick,
   barCursor,
   CHART_MARGIN,
   type ChartMode,
@@ -14,5 +13,4 @@ export {
   xAxisProps,
   Y_AXIS_WIDTH,
   yAxisProps,
-  yAxisTitle,
 } from "./chart-tokens";

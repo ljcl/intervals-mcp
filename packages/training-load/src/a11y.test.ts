@@ -60,7 +60,7 @@ describe("buildLoadA11y", () => {
     expect(a11y.desc).toBe(
       "2 weeks of running volume from 1 Jun 2026 to 8 Jun 2026. " +
         "Weekly distance ranges from 20 to 30 km; a line shows the 3-week rolling average. " +
-        "A second line shows weekly training load on the right axis, from 200 to 300. " +
+        "A second panel has weekly training load, from 200 to 300. " +
         "Total training load 500, whole body (Run). " +
         "No run has HR zone times. " +
         "As of 10 Jun 2026: CTL 52, ATL 61, TSB -9 (from intervals.icu). " +
@@ -92,7 +92,7 @@ describe("buildLoadA11y", () => {
     );
   });
 
-  it("ranges the load line over complete weeks and names the hollow point for the week in progress", () => {
+  it("ranges the load over complete weeks and names the dashed bars of the week in progress", () => {
     // The partial week's few days of load would otherwise read as the low.
     const a11y = buildLoadA11y(
       data([
@@ -102,8 +102,9 @@ describe("buildLoadA11y", () => {
       ]),
     );
     expect(a11y.desc).toContain(
-      "from 200 to 300 across complete weeks; a hollow point marks the week in progress.",
+      "weekly training load, from 200 to 300 across complete weeks.",
     );
+    expect(a11y.desc).toContain("Dashed bars mark the week in progress.");
   });
 
   it("calls a past window's last week partial, cut off at the window's end (#80)", () => {
@@ -119,7 +120,7 @@ describe("buildLoadA11y", () => {
     expect(a11y.desc).toContain(
       "The week of 6 Apr 2026 is partial: the window ends on 8 Apr 2026, so its distance and load count only the days up to then.",
     );
-    expect(a11y.desc).toContain("; a hollow point marks the partial week.");
+    expect(a11y.desc).toContain("Dashed bars mark the partial week.");
     expect(a11y.desc).not.toContain("in progress");
   });
 
@@ -132,12 +133,12 @@ describe("buildLoadA11y", () => {
     expect(a11y.desc).not.toContain("rolling average");
   });
 
-  it("drops the load line clause, but keeps the total, when the load line is hidden", () => {
+  it("drops the load clause, but keeps the total, when the load panel is hidden", () => {
     const a11y = buildLoadA11y(
       data([week("2026-06-01", 20), week("2026-06-08", 30)]),
       { showTrend: true, showWarnings: true, showLoad: false },
     );
-    expect(a11y.desc).not.toContain("right axis");
+    expect(a11y.desc).not.toContain("second panel");
     expect(a11y.desc).toContain("Total training load 500");
   });
 

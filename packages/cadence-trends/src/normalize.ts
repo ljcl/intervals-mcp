@@ -1,12 +1,13 @@
 import {
   formatShortDate,
   isRunning,
-  type PaceZone,
   smooth,
   windowLabel,
   type ZoneStat,
 } from "@intervals-mcp/data";
+import { type Stat } from "@intervals-mcp/ui";
 import {
+  type CadenceTrendData,
   COMPARISON_COLORS,
   type OverlayPoint,
   type OverlayRunStatus,
@@ -14,7 +15,10 @@ import {
   type OverlayXMode,
   type RunStreamState,
   type RunSummary,
+  type ViewId,
 } from "./types";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * "18 runs · last 6 weeks" — the header subtitle. Counts the feed's runs,
@@ -26,12 +30,29 @@ export function buildCadenceSubtitle(runCount: number, days: number): string {
 }
 
 /**
+ * The day (UTC timestamp) after which a run is in the later half of the
+ * window. Whole days, the viewer's today against each run's own calendar date,
+ * so the split does not change with the time of day.
+ */
+export function laterHalfStart(days: number, now = Date.now()): number {
+  const local = new Date(now);
+  const today = Date.UTC(
+    local.getFullYear(),
+    local.getMonth(),
+    local.getDate(),
+  );
+  return today - (days / 2) * DAY_MS;
+}
+
+/** True for a run in the later half that {@link laterHalfStart} opens. */
+export function isLaterHalf(run: Pick<RunSummary, "date">, start: number) {
+  return dayTimestamp(run.date) > start;
+}
+
+/**
  * Compute summary stats: the all-runs average (the text tool's "Average
  * cadence"), each half-window's average, and their delta, null when either
  * half has no runs. `now` is injectable so tests are deterministic.
- *
- * The halves are cut in whole days, the viewer's today against each run's
- * own calendar date, so the split does not change with the time of day.
  */
 export function computeSummaryStats(
   activities: RunSummary[],
@@ -44,17 +65,10 @@ export function computeSummaryStats(
   delta: number | null;
   runCount: number;
 } {
-  const halfWindow = (days / 2) * 24 * 60 * 60 * 1000;
-  const local = new Date(now);
-  const today = Date.UTC(
-    local.getFullYear(),
-    local.getMonth(),
-    local.getDate(),
-  );
-  const isRecent = (a: RunSummary) => today - dayTimestamp(a.date) < halfWindow;
-
-  const recent = activities.filter((a) => isRecent(a) && a.averageCadence > 0);
-  const older = activities.filter((a) => !isRecent(a) && a.averageCadence > 0);
+  const start = laterHalfStart(days, now);
+  const withCadence = activities.filter((a) => a.averageCadence > 0);
+  const recent = withCadence.filter((a) => isLaterHalf(a, start));
+  const older = withCadence.filter((a) => !isLaterHalf(a, start));
 
   const avg = (arr: RunSummary[]) =>
     arr.length > 0
@@ -64,7 +78,7 @@ export function computeSummaryStats(
   const currentAvg = avg(recent);
   const previousAvg = avg(older);
   return {
-    average: avg([...recent, ...older]),
+    average: avg(withCadence),
     currentAvg,
     previousAvg,
     delta:
@@ -73,58 +87,161 @@ export function computeSummaryStats(
   };
 }
 
-/** One drawn bar of the pace-zone chart. */
-export interface ZoneRow {
-  zone: string;
-  mean: number;
-  min: number;
-  max: number;
-  count: number;
-  /** Position in the feed's zones, so a zone keeps its shade when another is empty. */
-  zoneIndex: number;
-  /** [mean - min, max - mean]: Recharts draws an asymmetric whisker from a pair. */
-  error: [number, number];
-}
-
-/** The non-empty zones as bars, each keeping its own index into the zones. */
-export function buildZoneRows(stats: ZoneStat[]): ZoneRow[] {
-  return stats.flatMap((s, zoneIndex) =>
-    s.count > 0
-      ? [
-          {
-            zone: s.zone.label,
-            mean: s.mean,
-            min: s.min,
-            max: s.max,
-            count: s.count,
-            zoneIndex,
-            error: [s.mean - s.min, s.max - s.mean] as [number, number],
-          },
-        ]
-      : [],
-  );
+/** The two halves of the window by name: "Last 3 weeks", "the 3 weeks before". */
+export function halfLabels(days: number): { later: string; earlier: string } {
+  const later = Math.ceil(days / 2);
+  const name = (n: number) => windowLabel(n).replace(/^1 /, "");
+  return {
+    later: `Last ${name(later)}`,
+    earlier: `the ${name(days - later)} before`,
+  };
 }
 
 /**
- * One bar shade per zone, in the zones' order: the fastest zone darkest,
- * the slowest lightest. The athlete's zones come slowest first and the
- * fixed ones fastest first, so the shade follows each zone's pace, not its
- * position.
+ * The card's numbers. A change has no good or bad colour: cadence rises with
+ * pace, so more is not better by itself. A number that needs runs the window
+ * does not have is left out.
  */
-export function zoneOpacities(zones: readonly PaceZone[]): number[] {
-  // A zone's place from fastest: by its fast limit, open (null) first.
-  const order = zones
-    .map((zone, index) => ({ index, pace: zone.minPace ?? -1 }))
-    .sort((a, b) => a.pace - b.pace);
-  const opacities = new Array<number>(zones.length).fill(1);
-  const steps = Math.max(zones.length - 1, 1);
-  order.forEach(({ index }, rank) => {
-    opacities[index] = Math.round((1 - (0.6 * rank) / steps) * 100) / 100;
+export function buildStats(
+  {
+    average,
+    currentAvg,
+    previousAvg,
+    delta,
+  }: ReturnType<typeof computeSummaryStats>,
+  days: number,
+  slope: number | null,
+): Stat[] {
+  if (average <= 0) return [];
+  const stats: Stat[] = [];
+  if (delta !== null) {
+    stats.push({
+      label: halfLabels(days).later,
+      value: String(currentAvg),
+      unit: "spm",
+      lead: true,
+      delta: {
+        text:
+          delta === 0
+            ? "same as before"
+            : `${delta > 0 ? "+" : ""}${delta} spm, was ${previousAvg}`,
+      },
+    });
+  }
+  stats.push({
+    label: "Average",
+    value: String(average),
+    unit: "spm",
+    lead: delta === null,
   });
-  return opacities;
+  if (slope !== null) {
+    // Spm per min/km: a faster pace is a smaller number, so the sign turns.
+    const gain = Math.round(-slope * 10) / 10 || 0;
+    stats.push({
+      label: "1:00 /km faster",
+      value: `${gain > 0 ? "+" : ""}${gain}`,
+      unit: "spm",
+    });
+  }
+  return stats;
 }
 
-/** "Zone 5a" reads "Z5a" on the axis, so seven zones fit a phone. */
+/** The two halves for the model, which cannot see the card's numbers. */
+export function halvesText(
+  { currentAvg, previousAvg, delta }: ReturnType<typeof computeSummaryStats>,
+  days: number,
+): string | null {
+  if (delta === null) return null;
+  const { later, earlier } = halfLabels(days);
+  return `${later}: ${currentAvg} spm on average, against ${previousAvg} spm in ${earlier}.`;
+}
+
+/** The newest run that the comparison can draw. */
+export function newestRunId(runs: readonly RunSummary[]): string | null {
+  let newest: RunSummary | null = null;
+  for (const run of runs) {
+    if (run.averageCadence <= 0) continue;
+    if (!newest || dayTimestamp(run.date) > dayTimestamp(newest.date))
+      newest = run;
+  }
+  return newest?.id ?? null;
+}
+
+/** "A", "A and B", "A, B and C". */
+export function listNames(names: readonly string[]): string {
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+const countRuns = (n: number) => `${n} run${n === 1 ? "" : "s"}`;
+
+/** "Left out: 2 runs with no cadence, 1 run under 1 km.", or null for none. */
+export function leftOutText(
+  data: Pick<
+    CadenceTrendData,
+    "excludedNoCadence" | "excludedShort" | "noPaceCount"
+  >,
+  view: ViewId,
+): string | null {
+  const parts = [
+    data.excludedNoCadence &&
+      `${countRuns(data.excludedNoCadence)} with no cadence`,
+    data.excludedShort && `${countRuns(data.excludedShort)} under 1 km`,
+    view === "pace" &&
+      data.noPaceCount &&
+      `${countRuns(data.noPaceCount)} with no pace`,
+  ].filter(Boolean);
+  return parts.length > 0 ? `Left out: ${parts.join(", ")}.` : null;
+}
+
+/** Why the card has no run to show. */
+export function emptyText(data: CadenceTrendData): string {
+  const window = `the last ${windowLabel(data.days)}`;
+  const leftOut = leftOutText(data, "trend");
+  if (data.excludedNoCadence)
+    return `Nothing to show from ${window}. ${leftOut} Cadence needs a watch or a foot pod that records it.`;
+  return [`No runs with cadence in ${window}.`, leftOut]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Whose zones the rows are, beside their heading. */
+export function zoneSourceText(
+  source: CadenceTrendData["paceZoneSource"],
+): string {
+  switch (source) {
+    case "athlete":
+      return "your Run pace zones";
+    case "default":
+      return "fixed zones: no threshold pace in your Run settings";
+    case "unavailable":
+      return "fixed zones: your Run settings could not be read";
+    default:
+      return "fixed zones";
+  }
+}
+
+/**
+ * The zones that hold a run, slowest first, and the names of the empty ones.
+ * The athlete's zones come slowest first and the fixed ones fastest first; the
+ * rows follow the pace, as the chart above them does from left to right.
+ */
+export function paceZoneRows(stats: readonly ZoneStat[]): {
+  rows: ZoneStat[];
+  empty: string[];
+} {
+  const slowFirst = [...stats].sort(
+    (a, b) => (b.zone.minPace ?? -1) - (a.zone.minPace ?? -1),
+  );
+  return {
+    rows: slowFirst.filter((s) => s.count > 0),
+    empty: slowFirst
+      .filter((s) => s.count === 0)
+      .map((s) => shortZoneLabel(s.zone.label)),
+  };
+}
+
+/** "Zone 5a" reads "Z5a", so that a row fits a phone. */
 export function shortZoneLabel(label: string): string {
   return label.replace(/^zone\s*/i, "Z");
 }
@@ -155,8 +272,6 @@ export function runsByDay<T extends Pick<RunSummary, "date">>(
   }
   return byDay;
 }
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Days the trend's rolling average reaches back, the run's own day included. */
 export const TREND_WINDOW_DAYS = 14;
@@ -238,6 +353,34 @@ export function trendTimeAxis(timestamps: number[]): {
   const ticks: number[] = [];
   for (let tick = first; tick <= last; tick += step) ticks.push(tick);
   return { domain: [first, last], ticks };
+}
+
+/**
+ * The pace axis, in minutes per km: ticks on whole steps of 15 s, 30 s, or
+ * 1, 2 or 5 minutes. Recharts divides in decimals, which gives 5:51 and 5:12.
+ */
+export function paceAxis(paces: readonly number[]): {
+  domain: [number, number];
+  ticks: number[];
+} {
+  const fastest = Math.min(...paces);
+  const slowest = Math.max(...paces);
+  const step = [0.25, 0.5, 1, 2].find((s) => (slowest - fastest) / s <= 4) ?? 5;
+  const first = Math.floor(fastest / step);
+  const last = Math.max(Math.ceil(slowest / step), first + 1);
+  const ticks = Array.from(
+    { length: last - first + 1 },
+    (_, i) => (first + i) * step,
+  );
+  return { domain: [first * step, last * step], ticks };
+}
+
+/** The axis label of a day: with the year once the window is near one long. */
+export function trendTickLabel(ts: number, domain: [number, number]): string {
+  return formatShortDate(
+    new Date(ts).toISOString(),
+    domain[1] - domain[0] > 300 * DAY_MS ? "short" : "none",
+  );
 }
 
 /** Convert raw stream data to overlay points for a single run */
@@ -377,13 +520,6 @@ export function overlayPoints(data: OverlayStreamData): OverlayPoint[] {
     smoothedOverlays.set(data, points);
   }
   return points;
-}
-
-/** Dot size based on distance: min 4px, max 12px, scaled linearly */
-export function dotSize(distanceKm: number, maxDistanceKm: number): number {
-  if (maxDistanceKm <= 0) return 6;
-  const ratio = Math.min(distanceKm / maxDistanceKm, 1);
-  return 4 + ratio * 8;
 }
 
 /**

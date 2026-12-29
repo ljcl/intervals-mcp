@@ -1,5 +1,5 @@
 import { VIEW_LABELS } from "./contextSummary";
-import { overlayRunLabel } from "./normalize";
+import { listNames, overlayRunLabel } from "./normalize";
 import {
   type OverlayRunStatus,
   type OverlayXMode,
@@ -7,9 +7,23 @@ import {
   type ViewId,
 } from "./types";
 
+/** Names that `set-view` had before two views became one, still accepted. */
+const VIEW_ALIASES = {
+  scatter: "pace",
+  zones: "pace",
+  overlay: "compare",
+} as const satisfies Record<string, ViewId>;
+
+export type ViewName = ViewId | keyof typeof VIEW_ALIASES;
+
+const viewOf = (name: ViewName): ViewId =>
+  name in VIEW_ALIASES
+    ? VIEW_ALIASES[name as keyof typeof VIEW_ALIASES]
+    : (name as ViewId);
+
 /** `set-view` arguments after the registry has dropped the nulls. */
 export interface SetViewArgs {
-  view?: ViewId;
+  view?: ViewName;
   runIds?: string[];
   xAxis?: OverlayXMode;
 }
@@ -26,10 +40,9 @@ export type SetViewResult = SetViewOk | { kind: "error"; text: string };
 
 /**
  * Settle a `set-view` call against the chart's runs, before anything on
- * screen changes. The overlay is where a selection or an axis shows, so
+ * screen changes. The comparison is where a selection or an axis shows, so
  * either one without a view moves there; an empty `runIds` only clears the
- * selection, since an overlay with nothing in it is not somewhere to send
- * anyone.
+ * selection.
  */
 export function resolveSetView(
   args: SetViewArgs,
@@ -44,6 +57,13 @@ export function resolveSetView(
     return { kind: "error", text: "Pass view, runIds or xAxis." };
   }
 
+  if (runs.length === 0) {
+    return {
+      kind: "error",
+      text: "The chart has no runs with cadence in its window, so it has no view to show. Nothing was changed.",
+    };
+  }
+
   let runIds: string[] | undefined;
   if (args.runIds) {
     const byKey = new Map(runs.map((run) => [idKey(run.id), run]));
@@ -53,8 +73,8 @@ export function resolveSetView(
     for (const id of args.runIds) {
       const key = idKey(id);
       const run = byKey.get(key);
-      // The overlay plots a cadence stream, so a run without cadence cannot
-      // be overlaid even though the chart has it.
+      // The comparison plots a cadence stream, so a run without cadence cannot
+      // be in it even though the chart has it.
       if (!run) setOnce(unknown, key, id);
       else if (run.averageCadence > 0) setOnce(chosen, key, run.id);
       else setOnce(noCadence, key, run.id);
@@ -68,9 +88,11 @@ export function resolveSetView(
     runIds = [...chosen.values()];
   }
 
-  const view =
-    args.view ??
-    (runIds?.length || args.xAxis !== undefined ? "overlay" : currentView);
+  const view = args.view
+    ? viewOf(args.view)
+    : runIds?.length || args.xAxis !== undefined
+      ? "compare"
+      : currentView;
   return { kind: "ok", view, runIds, xAxis: args.xAxis };
 }
 
@@ -89,7 +111,7 @@ function setOnce(map: Map<string, string>, key: string, value: string) {
 }
 
 /** Why a selection was refused, telling ids the chart lacks from runs it
- * cannot overlay, and where the right ids come from. */
+ * cannot compare, and where the right ids come from. */
 function badIdsText(unknown: string[], noCadence: string[]): string {
   const parts: string[] = [];
   if (unknown.length > 0) {
@@ -99,17 +121,11 @@ function badIdsText(unknown: string[], noCadence: string[]): string {
   }
   if (noCadence.length > 0) {
     parts.push(
-      `No recorded cadence, so nothing to overlay: ${noCadence.join(", ")}.`,
+      `No recorded cadence, so nothing to compare: ${noCadence.join(", ")}.`,
     );
   }
   parts.push("Nothing was changed.");
   return parts.join(" ");
-}
-
-/** "A", "A and B", "A, B and C". */
-function listNames(names: readonly string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 /** What each status a run is not drawn in says about it, in reply order. */
@@ -124,11 +140,11 @@ const NOT_DRAWN: ReadonlyArray<
 
 /**
  * One line telling the model what the view now shows. What the call left
- * alone is read from `current`, so the line describes the overlay as it will
- * be, not only the part that changed. Runs are named the way the overlay
+ * alone is read from `current`, so the line describes the comparison as it will
+ * be, not only the part that changed. Runs are named the way the
  * legend names them: dated only where a name is shared.
  *
- * The overlay is claimed as showing only the runs `runStatus` says are drawn,
+ * The comparison is claimed as showing only the runs `runStatus` says are drawn,
  * the same rule `set-scope` follows: a run still loading, with no streams,
  * that failed or that the legend hides is named as such instead. The reply
  * goes out before a newly selected run's fetch starts, so it says "still
@@ -140,7 +156,7 @@ export function describeSetView(
   current: {
     selectedRunIds: Iterable<string>;
     xAxis: OverlayXMode;
-    /** Each selected run's place in the overlay once the call applies. */
+    /** Each selected run's place in the comparison once the call applies. */
     runStatus: (id: string) => OverlayRunStatus;
   },
 ): string {
@@ -155,10 +171,10 @@ export function describeSetView(
     selected.map((run) => overlayRunLabel(run, selected)),
   );
 
-  if (result.view === "overlay") {
+  if (result.view === "compare") {
     const axis = result.xAxis ?? current.xAxis;
     if (selected.length === 0) {
-      return `Showing the overlay by ${axis}, with no runs selected.`;
+      return `Showing the comparison by ${axis}, with no runs selected.`;
     }
     const label = (run: (typeof selected)[number]) =>
       overlayRunLabel(run, selected);
@@ -167,8 +183,8 @@ export function describeSetView(
     const drawn = withStatus("drawn");
     const parts = [
       drawn.length > 0
-        ? `Showing the overlay of ${listNames(drawn.map(label))} by ${axis}.`
-        : `Showing the overlay by ${axis}, with no run drawn.`,
+        ? `Showing the comparison of ${listNames(drawn.map(label))} by ${axis}.`
+        : `Showing the comparison by ${axis}, with no run drawn.`,
     ];
     for (const [status, says] of NOT_DRAWN) {
       const these = withStatus(status);
@@ -181,16 +197,16 @@ export function describeSetView(
     return parts.join(" ");
   }
 
-  const parts = [`Showing the ${VIEW_LABELS[result.view]}.`];
+  const parts = [`Showing ${VIEW_LABELS[result.view]}.`];
   if (result.runIds) {
     parts.push(
       selected.length > 0
-        ? `Selected ${names} for the overlay.`
-        : "Cleared the overlay selection.",
+        ? `Selected ${names} for the comparison.`
+        : "Cleared the comparison selection.",
     );
   }
   if (result.xAxis) {
-    parts.push(`The overlay x-axis is now ${result.xAxis}.`);
+    parts.push(`The comparison x-axis is now ${result.xAxis}.`);
   }
   return parts.join(" ");
 }

@@ -6,57 +6,30 @@
 
 export type ChartMode = "mobile" | "desktop";
 
+const AXIS_FONT = 12;
 /** The smallest text on a card: a name or a value inside the plot. */
 const ANNOTATION_FONT = 11;
 
 export function getChartTokens(mode: ChartMode) {
   const isMobile = mode === "mobile";
   return {
-    /** Recharts axis tick font size. */
-    axisFont: 12,
     /** Primary series stroke width. */
     strokeWidth: isMobile ? 2.25 : 2,
     /** Lighter secondary-series stroke (e.g. cadence overlay). */
     secondaryStrokeWidth: isMobile ? 1.75 : 1.5,
     /** Scatter/trend dot scaling factor. */
     dotScale: isMobile ? 0.75 : 1,
-    /** Bar chart error-bar whisker width. */
-    errorBarWidth: isMobile ? 6 : 8,
-    /** Font size of a value or a name inside the plot. */
-    labelFontSize: ANNOTATION_FONT,
     /** Legend size prop for the shared Legend component. */
     legendSize: (isMobile ? "touch" : "default") as "default" | "touch",
-    /**
-     * ResponsiveContainer aspect ratio — taller on narrow screens, where a
-     * wide chart collapses to an unreadable band. Layout comes from `mode`
-     * via these tokens; per-chart margins stay local to each chart.
-     */
-    chartAspect: isMobile ? 0.95 : 1.8,
   };
 }
 
 const AXIS_TEXT = "var(--color-text-tertiary)";
 
-/** Recharts `tick` of an axis. */
-export const axisTick = (mode: ChartMode) => ({
-  fontSize: getChartTokens(mode).axisFont,
+const axisTick = {
+  fontSize: AXIS_FONT,
   fill: AXIS_TEXT,
-});
-
-/** Recharts `label` of a Y axis: its unit, turned beside it; none on mobile. */
-export function yAxisTitle(
-  mode: ChartMode,
-  value: string,
-  side: "left" | "right" = "left",
-) {
-  if (mode === "mobile") return undefined;
-  return {
-    value,
-    angle: side === "left" ? -90 : 90,
-    position: side === "left" ? "insideLeft" : "insideRight",
-    style: annotationText,
-  } as const;
-}
+};
 
 /** Text drawn inside a plot: the name of a line, a band or a bar's value. */
 export const annotationText = {
@@ -81,7 +54,7 @@ export const CHART_MARGIN = { top: 8, right: 16, bottom: 4, left: 0 } as const;
 export const xAxisProps = (mode: ChartMode) =>
   ({
     height: 24,
-    tick: axisTick(mode),
+    tick: axisTick,
     tickLine: false,
     tickMargin: 4,
     axisLine: { stroke: "var(--color-border-secondary)" },
@@ -90,14 +63,13 @@ export const xAxisProps = (mode: ChartMode) =>
   }) as const;
 
 /** A Y axis. Its unit goes in the panel's heading, not beside the axis. */
-export const yAxisProps = (mode: ChartMode) =>
-  ({
-    width: Y_AXIS_WIDTH,
-    tick: axisTick(mode),
-    tickLine: false,
-    tickMargin: 2,
-    axisLine: false,
-  }) as const;
+export const yAxisProps = {
+  width: Y_AXIS_WIDTH,
+  tick: axisTick,
+  tickLine: false,
+  tickMargin: 2,
+  axisLine: false,
+} as const;
 
 /** CartesianGrid: horizontal hairlines only. */
 export const gridProps = {
