@@ -1,15 +1,13 @@
 import {
-  type AppMode,
   AppRoot,
   AppShell,
+  type ConnectedHostRoot,
   ErrorState,
-  type HostCtx,
   LoadingState,
   Skeleton,
   useServerToolData,
   windowToolArgs,
 } from "@intervals-mcp/ui";
-import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
@@ -22,14 +20,12 @@ const LoadingSkeleton = ({ progress }: { progress?: string | null }) => (
   </LoadingState>
 );
 
-interface AppContentProps {
-  app: ReturnType<typeof useApp>["app"];
-  toolArgs: WellnessToolArgs;
-  hostCtx: HostCtx;
-  mode: AppMode;
-}
-
-function AppContent({ app, toolArgs, hostCtx, mode }: AppContentProps) {
+function AppContent({
+  app,
+  toolArgs,
+  hostCtx,
+  mode,
+}: ConnectedHostRoot<WellnessToolArgs>) {
   const { data, loading, error, progress, retry } =
     useServerToolData<WellnessTrendData>(
       app,
@@ -53,8 +49,8 @@ function AppContent({ app, toolArgs, hostCtx, mode }: AppContentProps) {
   );
 }
 
-function Root() {
-  return (
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
     <AppRoot<WellnessToolArgs>
       appInfo={{ name: "Wellness Trend", version: "1.0.0" }}
       // Both arguments are optional (the range defaults to the last 30
@@ -64,20 +60,7 @@ function Root() {
       }
       loading={<LoadingSkeleton />}
     >
-      {({ app, toolArgs, hostCtx, mode }) => (
-        <AppContent
-          app={app}
-          toolArgs={toolArgs}
-          hostCtx={hostCtx}
-          mode={mode}
-        />
-      )}
+      {(root) => <AppContent {...root} />}
     </AppRoot>
-  );
-}
-
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Root />
   </StrictMode>,
 );

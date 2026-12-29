@@ -1,14 +1,11 @@
 import { type RunHeatmapData } from "@intervals-mcp/data";
 import {
-  type AppMode,
   AppRoot,
   AppShell,
+  type ConnectedHostRoot,
   ErrorState,
-  type HostCtx,
   useServerToolData,
-  type ViewToolRegistry,
 } from "@intervals-mcp/ui";
-import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { LoadingSkeleton } from "./LoadingSkeleton";
@@ -26,12 +23,7 @@ import {
 import { VIEW_TOOLS } from "./viewToolDeclarations";
 import "./global.css";
 
-interface ContentProps {
-  app: ReturnType<typeof useApp>["app"];
-  hostCtx: HostCtx;
-  mode: AppMode;
-  viewToolRegistry: ViewToolRegistry | null;
-}
+type ContentProps = Omit<ConnectedHostRoot<unknown>, "toolArgs">;
 
 function ActivityContent({
   app,
@@ -151,8 +143,8 @@ function AppContent({
 
 const pageView = document.documentElement.dataset.view as PageView;
 
-function Root() {
-  return (
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
     <AppRoot<AppArgs>
       appInfo={{ name: "Route Map", version: "1.0.0" }}
       parseToolInput={(raw) => parseToolArgs(raw, pageView)}
@@ -163,21 +155,7 @@ function Root() {
         />
       }
     >
-      {({ app, toolArgs, hostCtx, mode, viewToolRegistry }) => (
-        <AppContent
-          app={app}
-          toolArgs={toolArgs}
-          hostCtx={hostCtx}
-          viewToolRegistry={viewToolRegistry}
-          mode={mode}
-        />
-      )}
+      {(root) => <AppContent {...root} />}
     </AppRoot>
-  );
-}
-
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Root />
   </StrictMode>,
 );

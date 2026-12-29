@@ -23,7 +23,6 @@ import {
   buildTrendSubtitle,
   countBandKinds,
   finalRestAfter,
-  formatTaperWeek,
   handoverDate,
   hasRecordedLoad,
   isPastWindow,
@@ -469,23 +468,6 @@ describe("isPastWindow", () => {
     expect(isPastWindow({ endsToday: true })).toBe(false);
     // Older payloads carry no endsToday: they ended today.
     expect(isPastWindow({})).toBe(false);
-  });
-});
-
-describe("formatTaperWeek", () => {
-  it("reads as a daily load with its share of recent training", () => {
-    const week = mockFitnessTrendData.taper!.weeks[0]!;
-    expect(formatTaperWeek(week)).toBe(
-      `${week.dailyLoad}/day, ${week.pctOfRecent}% of recent`,
-    );
-  });
-
-  it("drops the share when there is no recent load to compare to", () => {
-    const week = {
-      ...mockFitnessTrendData.taper!.weeks[0]!,
-      pctOfRecent: null,
-    };
-    expect(formatTaperWeek(week)).toBe(`${week.dailyLoad}/day`);
   });
 });
 

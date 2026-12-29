@@ -10,7 +10,6 @@ import {
   type FitnessTrendData,
   type FitnessTrendToolArgs,
   type LoadSource,
-  type TaperPlan,
   type TrendBand,
   type TrendDay,
 } from "./types";
@@ -375,13 +374,6 @@ export function buildTrendSubtitle(data: FitnessTrendData): string {
   return data.taper
     ? `${base} · taper to ${formatShortDate(data.taper.targetDate)}`
     : base;
-}
-
-/** "35/day, 28% of recent" — one week of the plan, for the plan list. */
-export function formatTaperWeek(week: TaperPlan["weeks"][number]): string {
-  const recent =
-    week.pctOfRecent === null ? "" : `, ${week.pctOfRecent}% of recent`;
-  return `${week.dailyLoad}/day${recent}`;
 }
 
 /**

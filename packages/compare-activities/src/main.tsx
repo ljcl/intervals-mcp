@@ -1,15 +1,12 @@
 import {
-  type AppMode,
   AppRoot,
   AppShell,
+  type ConnectedHostRoot,
   ErrorState,
-  type HostCtx,
   LoadingState,
   Skeleton,
   useServerToolData,
-  type ViewToolRegistry,
 } from "@intervals-mcp/ui";
-import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { CompareActivities } from "./CompareActivities";
@@ -25,21 +22,13 @@ const LoadingSkeleton = () => (
   </LoadingState>
 );
 
-interface AppContentProps {
-  app: ReturnType<typeof useApp>["app"];
-  toolArgs: ToolArgs;
-  hostCtx: HostCtx;
-  mode: AppMode;
-  viewToolRegistry: ViewToolRegistry | null;
-}
-
 function AppContent({
   app,
   toolArgs,
   hostCtx,
   mode,
   viewToolRegistry,
-}: AppContentProps) {
+}: ConnectedHostRoot<ToolArgs>) {
   const streamsA = useServerToolData<ActivityStreamData>(
     app,
     "get-activity-streams-raw",
@@ -94,8 +83,8 @@ function AppContent({
   );
 }
 
-function Root() {
-  return (
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
     <AppRoot<ToolArgs>
       appInfo={{ name: "Compare Activities", version: "1.0.0" }}
       parseToolInput={parseToolArgs}
@@ -103,21 +92,7 @@ function Root() {
       viewTools={VIEW_TOOLS}
       loading={<LoadingSkeleton />}
     >
-      {({ app, toolArgs, hostCtx, mode, viewToolRegistry }) => (
-        <AppContent
-          app={app}
-          toolArgs={toolArgs}
-          hostCtx={hostCtx}
-          mode={mode}
-          viewToolRegistry={viewToolRegistry}
-        />
-      )}
+      {(root) => <AppContent {...root} />}
     </AppRoot>
-  );
-}
-
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Root />
   </StrictMode>,
 );

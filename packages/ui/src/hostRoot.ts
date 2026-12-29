@@ -52,8 +52,6 @@ export interface UseHostRootOptions<TArgs> {
    * on a permanent loading skeleton.
    */
   missingArgsMessage?: string;
-  /** Display modes the app advertises. Defaults to inline + fullscreen. */
-  capabilities?: McpUiAppCapabilities;
   /**
    * Tools this view exposes to the host and model. Declared here
    * rather than in the content component because `registerTool` only works
@@ -135,7 +133,6 @@ export function useHostRoot<TArgs>({
   appInfo,
   parseToolInput,
   missingArgsMessage,
-  capabilities = DEFAULT_CAPABILITIES,
   viewTools,
 }: UseHostRootOptions<TArgs>): HostRoot<TArgs> {
   const [parsedArgs, setParsedArgs] = useState<TArgs | null>(null);
@@ -152,7 +149,7 @@ export function useHostRoot<TArgs>({
 
   const { app, error: connectError } = useApp({
     appInfo,
-    capabilities,
+    capabilities: DEFAULT_CAPABILITIES,
     onAppCreated: (createdApp) => {
       // The only window where this works: `useApp` calls `onAppCreated`
       // before `connect()`, and `registerTool` cannot advertise a capability
