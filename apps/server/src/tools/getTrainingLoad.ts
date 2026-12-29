@@ -1,13 +1,20 @@
 import { z } from "zod";
 import {
   formatTemperatureAverage,
+  mostCommonTemperatureSource,
   SOURCE_TEXT,
   type TemperatureAverage,
   type TemperatureComparison,
+  temperatureReading,
 } from "../activityWeather";
 import { getTimeZone } from "../config";
 import { RUN_ONLY_RUNWAY_DAYS } from "../fitnessTrend";
-import { formatDuration, formatSigned, round } from "../formatters";
+import {
+  activityDisplayName,
+  formatDuration,
+  formatSigned,
+  round,
+} from "../formatters";
 import {
   isComparable,
   type LongRunHalf,
@@ -16,6 +23,12 @@ import {
   longRunTrend,
 } from "../longRunProgress";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
+import {
+  ABOVE_EASY_LIMIT_PCT,
+  MAX_LISTED_STEADY_RUNS,
+  MIN_LISTED_STEADY_RUNS,
+  steadyRunIntensity,
+} from "../steadyRunIntensity";
 import {
   aggregateWeeks,
   baselineWeeks,
@@ -53,13 +66,13 @@ Returns weekly running volume (distance, time, elevation, run count) with a
 trend and volume-spike warnings, each week's long run, time in HR zones
 (easy/moderate/hard), efficiency, weekly intervals.icu training load, and
 current CTL/ATL/TSB. Use it for "how is my volume trending?", "am I running
-my easy days easy?", "am I faster at the same HR, or is it the weather?",
-"how did my long runs progress?" or, with longRunDrift, "is my HR drift
-better?". newest reads a past block.
+my easy days easy?", "which easy runs were too hard?", "am I faster at the
+same HR, or is it the weather?", "how did my long runs progress?" or, with
+longRunDrift, "is my HR drift better?". newest reads a past block.
 
 For the day-by-day CTL/ATL/TSB trend, a projection or a taper, use
-get-fitness-trend. For plain totals (this week, month, year), use
-get-athlete-stats; to show weekly volume as a chart, view-training-load.
+get-fitness-trend. For plain totals, use get-athlete-stats; for a
+chart of weekly volume, view-training-load.
 
 Notes:
 - All but load and CTL/ATL/TSB count runs only (Run, TrailRun, VirtualRun).
@@ -67,17 +80,17 @@ Notes:
   runOnly's local "computed" figures will not match it.
 - days is rounded up to whole weeks (Monday start), and the current week so
   far is added. Averages and trends use complete weeks only.
-- Weeks with no runs count as zero weeks.
+- Weeks with no runs count as zero.
 - Zones 1-2 count as easy, 3 moderate, 4+ hard. Runs with no zone times, or
   another zone count than the newest run's, are left out and counted.
+- steady_runs names the runs mostly above zone 2, easy by intent or not.
 - Efficiency is whole-run grade-adjusted pace over average HR on steady
   runs of 20+ min, not get-aerobic-analysis's stream figure.
 - long_run_trend sets the earlier long runs against the later ones, without
   races and rep sessions. weather_note says when temperature (not humidity)
   may explain a trend.
 - A warning fires when a week's distance is over 1.5 times the average of
-  the 4 complete weeks before it (needs 3, and the 4 weeks before the
-  window count). It marks a sharp rise, not a measured injury risk.
+  the 4 complete weeks before it (needs 3). It marks a sharp rise, not a measured injury risk.
 `;
 
 const inputSchema = z.object({
@@ -314,6 +327,19 @@ export const getTrainingLoadTool = {
         longRunDetails.map(({ row, detail }) => [row.weekStarting, detail]),
       );
 
+      const steady = steadyRunIntensity(runActivities);
+      const steadyRows = steady.aboveEasy
+        .slice(0, MAX_LISTED_STEADY_RUNS)
+        .map((row) => ({
+          ...row,
+          reading: temperatureReading(row.activity, 1),
+        }));
+      // One source for the whole list, and the long runs' own when they have
+      // one, so a run in both never shows two temperatures.
+      const steadySource =
+        longRunSource ??
+        mostCommonTemperatureSource(steadyRows.map((row) => row.reading));
+
       // Undefined only once the size loop below has dropped it.
       const longRunOf = (week: string): LongRunDetail | null | undefined =>
         longRunByWeek.get(week) ?? null;
@@ -500,6 +526,34 @@ export const getTrainingLoadTool = {
           ...weatherFields(longTrend.weather),
         },
         long_run_temperature_source: longRunSource,
+        steady_runs: {
+          judged: steady.judged,
+          above_easy: steady.aboveEasy.length,
+          limit_pct: ABOVE_EASY_LIMIT_PCT,
+          left_out: {
+            races: steady.races,
+            rep_sessions: steady.repSessions,
+            no_zone_times: steady.noZones,
+            other_zone_count: steady.otherZoneCount,
+            heart_rate_ignored: steady.ignoredHr,
+          },
+          temperature_source: steadySource,
+          runs: steadyRows.map(({ activity, aboveEasyPct, reading }) => {
+            return {
+              id: activity.id,
+              date: localDay(activity.start_date_local),
+              name: activityDisplayName(activity),
+              distance_km: round((activity.distance ?? 0) / 1000, 2),
+              above_easy_pct: aboveEasyPct,
+              avg_hr: activity.average_heartrate ?? null,
+              pace_min_per_km: paceFromDistanceTime(
+                activity.distance,
+                activity.moving_time,
+              ),
+              temperature_c: steadySource && reading.temperatures[steadySource],
+            };
+          }),
+        },
         weekly_breakdown: sortedWeeks,
         warnings,
         units: {
@@ -651,6 +705,45 @@ export const getTrainingLoadTool = {
           output += `\n`;
         }
 
+        const { steady_runs: steadyRuns } = result;
+        const { left_out: leftOut } = steadyRuns;
+        const notJudged = [
+          leftOut.rep_sessions && plural(leftOut.rep_sessions, "rep session"),
+          leftOut.races && plural(leftOut.races, "marked race"),
+          leftOut.no_zone_times &&
+            `${plural(leftOut.no_zone_times, "run")} with too few zone times`,
+          leftOut.other_zone_count &&
+            `${plural(leftOut.other_zone_count, "run")} with another zone count`,
+          leftOut.heart_rate_ignored &&
+            `${plural(leftOut.heart_rate_ignored, "run")} with heart rate you marked to ignore`,
+        ].filter(Boolean);
+        output += `\nSteady Runs Over ${steadyRuns.limit_pct}% Above Zone 2 (by heart rate time)\n`;
+        output +=
+          steadyRuns.judged === 0
+            ? "  No steady run with HR zone times to judge."
+            : `  ${steadyRuns.above_easy} of ${plural(steadyRuns.judged, "steady run")}.`;
+        output += ` Not judged: ${notJudged.join(", ") || "none"}.\n`;
+        // Said beside the rows only: a long window can have none left.
+        if (steadyRuns.runs.length > 0) {
+          output +=
+            "  The data does not say which were meant to be easy. Heat raises heart rate at the same pace.\n";
+          if (steadySource)
+            output += `  Temperature: ${SOURCE_TEXT[steadySource]}.\n`;
+        }
+        for (const run of steadyRuns.runs) {
+          const parts = [
+            `${run.above_easy_pct}% above zone 2`,
+            `${run.distance_km} km`,
+            run.pace_min_per_km && `${run.pace_min_per_km} /km`,
+            run.avg_hr && `${run.avg_hr} bpm`,
+            run.temperature_c !== null && `${run.temperature_c} °C`,
+          ].filter(Boolean);
+          output += `  ${run.date} ${run.name}: ${parts.join(", ")} [${run.id}]\n`;
+        }
+        if (steadyRuns.above_easy > steadyRuns.runs.length) {
+          output += `  (${steadyRuns.above_easy - steadyRuns.runs.length} more with the same or a smaller share: use fewer days, with newest for the older ones.)\n`;
+        }
+
         if (longRuns.length > 0) {
           const source = longRunSource
             ? `; temperature: ${SOURCE_TEXT[longRunSource]}`
@@ -695,8 +788,16 @@ export const getTrainingLoadTool = {
       let output = render();
       let trimmedWeeks = 0;
       let trimWarningAt: number | null = null;
+      const steadyList = result.steady_runs.runs;
       while (responseSize(output, result) > RESPONSE_BUDGET_CHARS) {
         const week = sortedWeeks.find((w) => w.activities.length > 0);
+        // The list of runs goes to a few before any week loses its details,
+        // and to none only when no week has any left.
+        if (steadyList.length > (week ? MIN_LISTED_STEADY_RUNS : 0)) {
+          steadyList.pop();
+          output = render();
+          continue;
+        }
         if (!week) break; // Nothing left to trim: the weekly rows alone are over.
         week.activities = [];
         if (longRunDetails[0]?.row.weekStarting === week.week_starting) {

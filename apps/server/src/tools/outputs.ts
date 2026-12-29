@@ -486,6 +486,59 @@ export const TrainingLoadOutputSchema = z.object({
     .enum(["intervals.icu", "file"])
     .nullable()
     .describe("The one source of every long_run.temperature_c"),
+  steady_runs: z
+    .object({
+      judged: z
+        .number()
+        .int()
+        .describe(
+          "Steady runs with HR zone times for at least half of the run",
+        ),
+      above_easy: z
+        .number()
+        .int()
+        .describe("Those with over limit_pct of that time above zone 2"),
+      limit_pct: z.number(),
+      left_out: z.object({
+        races: z.number().int().describe("Marked as a race"),
+        rep_sessions: z.number().int(),
+        no_zone_times: z
+          .number()
+          .int()
+          .describe("No zone times, or for under half of the run"),
+        other_zone_count: z
+          .number()
+          .int()
+          .describe("Another zone count than the newest run's"),
+        heart_rate_ignored: z
+          .number()
+          .int()
+          .describe("Heart rate, or a part, marked to ignore in intervals.icu"),
+      }),
+      temperature_source: z.enum(["intervals.icu", "file"]).nullable(),
+      runs: z
+        .array(
+          z.object({
+            id: z.string(),
+            date: z.string(),
+            name: z.string(),
+            distance_km: z.number(),
+            above_easy_pct: z
+              .number()
+              .describe("Share of heart rate time in zones 3 and up, 0-100"),
+            avg_hr: z.number().nullable(),
+            pace_min_per_km: z.string().nullable(),
+            temperature_c: z
+              .number()
+              .nullable()
+              .describe("Heat raises heart rate at the same pace"),
+          }),
+        )
+        .describe("Largest share first, at most 15, fewer in a long window"),
+    })
+    .describe(
+      "Runs of the window that were mostly not easy. Not a fault: nothing here says which were meant to be easy",
+    ),
   weekly_breakdown: z.array(
     z.object({
       week_starting: z.string(),

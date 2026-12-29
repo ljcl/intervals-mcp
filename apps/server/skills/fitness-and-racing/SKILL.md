@@ -13,7 +13,7 @@ description: Use for questions about whether to run hard today, a morning brief,
 | `get-planned-workouts` | What am I running today? How is this week going against the plan? What did I do of last week's plan? | `oldest`, `newest` (default Monday of this week to 6 days after today, at most 42 days) |
 | `get-run-conditions` | When should I run tomorrow to beat the heat? Will it rain on my long run? Is it too smoky? | `date` (default today), `earliestStart`, `latestStart`, `durationMin` (default the next planned run's time) |
 | `get-fitness-trend` | Am I fresh or fatigued? What if I taper for a race? | `days`, `newest`, `runOnly`, `projectDays`/`plannedLoads`/`calendarPlan`, `targetDate`/`targetTsb` |
-| `get-training-load` | Weekly volume, volume-spike flags, long run, HR zone split, weekly load; am I faster at the same heart rate, or is it the weather? How did my long runs progress, and is my heart rate drift better? | `days`, `newest`, `runOnly`, `longRunDrift` |
+| `get-training-load` | Weekly volume, volume-spike flags, long run, HR zone split, which easy runs were too hard, weekly load; am I faster at the same heart rate, or is it the weather? How did my long runs progress, and is my heart rate drift better? | `days`, `newest`, `runOnly`, `longRunDrift` |
 | `get-athlete-stats` | Run totals with the longest run, and totals for every sport (strength sessions, swim distance), for this week, month and year to date, last year to date, and any date range | `oldest`, `newest` (an optional range) |
 | `get-running-recap` | How was my year (or month) of running? Biggest month or week, streaks, longest and hilliest run, races, best times set in it | `period` (`month` or `year` so far), or `oldest`/`newest` (at most 366 days) |
 | `compare-training-blocks` | How does this build compare with my last one? Am I where I was at this point before my last race? | `earlierEnd`, `laterEnd` (default today; can be a race still ahead), `days` (length of each block, default 84) |
@@ -377,6 +377,18 @@ and later weeks. Heat raises heart rate at the same pace.
 - It is temperature only, with no humidity, and the efficiency figures are not
   corrected for it. Look at `temperature_runs` against `runs` too: a few runs
   may not speak for the half.
+
+### Easy runs that were too hard
+
+`steady_runs` in `get-training-load` names the steady runs with more than half
+of their heart rate time above zone 2.
+
+- It cannot know which runs were meant to be easy. Use the names, or ask. A
+  tempo run or an unmarked race in the list is not a mistake.
+- Give the temperature beside a run on a hot day: heat raises heart rate at the
+  same pace.
+- When `above_easy` is close to `judged` (the list itself is cut), also check the zones themselves with
+  `get-athlete-zones` before you say that the athlete runs too hard.
 
 ### Long runs over a block
 
