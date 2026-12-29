@@ -28,6 +28,7 @@ import { dateInputSchema, todayLocal } from "../utils/localDate";
 import { READ_ONLY } from "./_annotations";
 import {
   errorResult,
+  messageOf,
   prefixedErrorText,
   toolErrorText,
   unavailableReason,
@@ -149,9 +150,7 @@ async function readBests(
   } catch (error) {
     // A cancelled call must stop here, not report missing bests.
     if (error instanceof CallCancelledError) throw error;
-    console.error(
-      `${name}: pace curve read failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    console.error(`${name}: pace curve read failed: ${messageOf(error)}`);
     return {
       bests: null,
       warnings: [

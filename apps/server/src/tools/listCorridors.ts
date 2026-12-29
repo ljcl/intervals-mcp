@@ -24,7 +24,7 @@ import { corridorEntry, corridorLine } from "./_corridors";
 import { notedErrorText, toolErrorText } from "./_errors";
 import { placeText } from "./_storedRoutes";
 import { CorridorListOutputSchema, warnOnSchemaDrift } from "./outputs";
-import { routeSuggestionEnv } from "./suggestRunRoute";
+import { coarsePlace, routeSuggestionEnv } from "./suggestRunRoute";
 
 const name = "list-corridors";
 
@@ -164,13 +164,7 @@ export const listCorridorsTool = {
       if (note) warnings.push(note);
       const structured = {
         count: corridors.length,
-        near: near
-          ? {
-              label: near.label,
-              lat: round(near.point[0], 3),
-              lng: round(near.point[1], 3),
-            }
-          : null,
+        near: near && coarsePlace(near),
         corridors,
         found,
         through,

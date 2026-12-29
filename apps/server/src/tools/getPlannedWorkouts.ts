@@ -29,6 +29,7 @@ import {
 import { READ_ONLY } from "./_annotations";
 import {
   errorResult,
+  messageOf,
   prefixedErrorText,
   toolErrorText,
   unavailableReason,
@@ -325,9 +326,7 @@ export const getPlannedWorkoutsTool = {
           );
         } catch (error) {
           if (error instanceof CallCancelledError) throw error;
-          const message =
-            error instanceof Error ? error.message : String(error);
-          console.error(`${name}: activities read failed: ${message}`);
+          console.error(`${name}: activities read failed: ${messageOf(error)}`);
           warnings.push(
             `The activities could not be read (${unavailableReason(error)}), so what was run is left out. "Done" still comes from the calendar.`,
           );

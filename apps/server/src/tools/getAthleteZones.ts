@@ -27,6 +27,7 @@ import { isPaceActivity } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
 import {
   errorResult,
+  messageOf,
   prefixedErrorText,
   toolErrorText,
   unavailableReason,
@@ -123,8 +124,7 @@ async function readHrCurves(
     });
     return { status: "read", curves };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`${name}: HR curve read failed: ${message}`);
+    console.error(`${name}: HR curve read failed: ${messageOf(error)}`);
     return { status: "failed", reason: unavailableReason(error) };
   }
 }
@@ -147,8 +147,7 @@ async function readPaceCurves(
     });
     return { status: "read", curves };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`${name}: pace curve read failed: ${message}`);
+    console.error(`${name}: pace curve read failed: ${messageOf(error)}`);
     return { status: "failed", reason: unavailableReason(error) };
   }
 }

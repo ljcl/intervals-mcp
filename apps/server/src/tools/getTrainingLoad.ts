@@ -347,7 +347,7 @@ export const getTrainingLoadTool = {
           runs: bucket.runs,
           distance_km: weekDistanceKm(bucket),
           time_s: Math.round(bucket.timeS),
-          time_hours: Math.round((bucket.timeS / 3600) * 100) / 100,
+          time_hours: round(bucket.timeS / 3600, 2),
           time_formatted: formatDuration(bucket.timeS),
           elevation_m: Math.round(bucket.elevationM),
           load: Math.round(bucket.load),
@@ -368,25 +368,9 @@ export const getTrainingLoadTool = {
         };
       });
 
-      // Calculate totals
-      const totalRuns = sortedWeeks.reduce((sum, w) => sum + w.runs, 0);
-      const totalDistanceKm = sortedWeeks.reduce(
-        (sum, w) => sum + w.distance_km,
-        0,
-      );
-      const totalTimeSeconds = sortedWeeks.reduce(
-        (sum, w) => sum + w.time_s,
-        0,
-      );
-      const totalTimeHours = sortedWeeks.reduce(
-        (sum, w) => sum + w.time_hours,
-        0,
-      );
-      const totalElevation = sortedWeeks.reduce(
-        (sum, w) => sum + w.elevation_m,
-        0,
-      );
-      const totalLoad = sortedWeeks.reduce((sum, w) => sum + w.load, 0);
+      type WeekRow = (typeof sortedWeeks)[number];
+      const sumOf = (rows: WeekRow[], pick: (w: WeekRow) => number) =>
+        rows.reduce((sum, w) => sum + pick(w), 0);
 
       // Averages, the trend verdict and the volume-spike warnings are
       // run-based, over the weeks selectRunWeeks picks: the same call the
@@ -406,8 +390,8 @@ export const getTrainingLoadTool = {
       const averageRows = sortedWeeks.filter((w) =>
         averaged.has(w.week_starting),
       );
-      const sumOf = (pick: (w: (typeof sortedWeeks)[number]) => number) =>
-        averageRows.reduce((sum, w) => sum + pick(w), 0);
+      const perWeek = (pick: (w: WeekRow) => number, dp: number) =>
+        round(sumOf(averageRows, pick) / numWeeks, dp);
 
       const trend = volumeTrend(runWeeks.complete);
       const efTrend = efficiencyTrend(runWeeks.complete);
@@ -487,22 +471,25 @@ export const getTrainingLoadTool = {
         current,
         activity_types_included: activityTypesIncluded,
         totals: {
-          runs: totalRuns,
-          distance_km: Math.round(totalDistanceKm * 100) / 100,
-          time_s: totalTimeSeconds,
-          time_hours: Math.round(totalTimeHours * 100) / 100,
-          elevation_m: totalElevation,
-          load: totalLoad,
+          runs: sumOf(sortedWeeks, (w) => w.runs),
+          distance_km: round(
+            sumOf(sortedWeeks, (w) => w.distance_km),
+            2,
+          ),
+          time_s: sumOf(sortedWeeks, (w) => w.time_s),
+          time_hours: round(
+            sumOf(sortedWeeks, (w) => w.time_hours),
+            2,
+          ),
+          elevation_m: sumOf(sortedWeeks, (w) => w.elevation_m),
+          load: sumOf(sortedWeeks, (w) => w.load),
           ...zoneFields(buckets),
           hr_zone_runs_left_out: hrZoneRunsLeftOut(buckets),
         },
         averages: {
-          runs_per_week:
-            Math.round((sumOf((w) => w.runs) / numWeeks) * 10) / 10,
-          distance_km_per_week:
-            Math.round((sumOf((w) => w.distance_km) / numWeeks) * 100) / 100,
-          time_hours_per_week:
-            Math.round((sumOf((w) => w.time_hours) / numWeeks) * 100) / 100,
+          runs_per_week: perWeek((w) => w.runs, 1),
+          distance_km_per_week: perWeek((w) => w.distance_km, 2),
+          time_hours_per_week: perWeek((w) => w.time_hours, 2),
         },
         trend: trend.label,
         efficiency_trend: efTrend && {
@@ -533,21 +520,19 @@ export const getTrainingLoadTool = {
             heart_rate_ignored: steady.ignoredHr,
           },
           temperature_source: steadySource,
-          runs: steadyRows.map(({ activity, aboveEasyPct, reading }) => {
-            return {
-              id: activity.id,
-              date: localDay(activity.start_date_local),
-              name: activityDisplayName(activity),
-              distance_km: round((activity.distance ?? 0) / 1000, 2),
-              above_easy_pct: aboveEasyPct,
-              avg_hr: activity.average_heartrate ?? null,
-              pace_min_per_km: paceFromDistanceTime(
-                activity.distance,
-                activity.moving_time,
-              ),
-              temperature_c: steadySource && reading.temperatures[steadySource],
-            };
-          }),
+          runs: steadyRows.map(({ activity, aboveEasyPct, reading }) => ({
+            id: activity.id,
+            date: localDay(activity.start_date_local),
+            name: activityDisplayName(activity),
+            distance_km: round((activity.distance ?? 0) / 1000, 2),
+            above_easy_pct: aboveEasyPct,
+            avg_hr: activity.average_heartrate ?? null,
+            pace_min_per_km: paceFromDistanceTime(
+              activity.distance,
+              activity.moving_time,
+            ),
+            temperature_c: steadySource && reading.temperatures[steadySource],
+          })),
         },
         weekly_breakdown: sortedWeeks,
         warnings,

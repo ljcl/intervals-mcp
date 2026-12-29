@@ -24,6 +24,7 @@ import { dateInputSchema, dayLabel, nowLocal } from "../utils/localDate";
 import { READ_ONLY } from "./_annotations";
 import {
   errorResult,
+  messageOf,
   prefixedErrorText,
   toolErrorText,
   unavailableReason,
@@ -269,9 +270,7 @@ export const getRunConditionsTool = {
           );
         } catch (error) {
           if (error instanceof CallCancelledError) throw error;
-          console.error(
-            `${name}: recent run read failed: ${error instanceof Error ? error.message : String(error)}`,
-          );
+          console.error(`${name}: recent run read failed: ${messageOf(error)}`);
           warnings.push(
             `No recent run to compare with: the activities could not be read (${unavailableReason(error)}).`,
           );
