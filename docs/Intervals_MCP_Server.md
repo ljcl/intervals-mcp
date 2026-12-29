@@ -424,6 +424,7 @@ flagged (`is_strava_stub`). Do not expect streams or laps for it.
 | `get-running-recap` | How was my year (or month) of running? Biggest month or week, streaks, longest and hilliest run, races, best times set in it | `period` (`month` or `year` so far), or `oldest`/`newest` (at most 366 days) |
 | `compare-training-blocks` | How does this build compare with my last one? Am I where I was at this point before my last race? | `earlierEnd`, `laterEnd` (default today; can be a race still ahead), `days` (length of each block, default 84) |
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
+| `get-running-breaks` | How long did it take to get back after my last break? | `days`, `minDays` |
 | `check-race-predictions` | How close were the predictions to my past races? | `activityIds`, `days` |
 | `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime`, `course` |
 | `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
@@ -685,6 +686,21 @@ before, and an average 14 days of the 4 weeks before that.
   app that writes it, such as RunFun.
 - Pain that lasts, gets worse or changes the stride needs a professional. Say so,
   and name no diagnosis.
+
+#### Breaks from running and the return
+
+Call `get-running-breaks` for "how long was I out?" and "how did I build up
+again?".
+
+- `weeks_to_level` is about distance only. Do not say that fitness or pace was
+  back then.
+- With `return_status` `no_level`, the weeks before the break were not normal
+  running. Say so, and give the weeks as they are.
+- Name other training in the break: a month of cycling is not a month of rest.
+- Wellness notes stand near the start of a break. Quote them, and ask, before you
+  call one the reason.
+- Show what the athlete did last time. Do not make a plan for the return from it,
+  and give no medical advice.
 
 #### Race prediction
 

@@ -176,6 +176,7 @@ import {
 import { getPlannedWorkoutsTool } from "./tools/getPlannedWorkouts";
 import { getRacePredictionTool } from "./tools/getRacePrediction";
 import { getRunConditionsTool } from "./tools/getRunConditions";
+import { getRunningBreaksTool } from "./tools/getRunningBreaks";
 import { getRunningDynamicsTool } from "./tools/getRunningDynamics";
 import { getRunningRecapTool } from "./tools/getRunningRecap";
 import { getRunningSummaryTool } from "./tools/getRunningSummary";
@@ -697,6 +698,7 @@ interface ToolDef {
 const TOOLS = [
   getAthleteStatsTool,
   getRunningRecapTool,
+  getRunningBreaksTool,
   compareTrainingBlocksTool,
   checkRacePredictionsTool,
   updateActivityTool,

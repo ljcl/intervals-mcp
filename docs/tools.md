@@ -120,6 +120,7 @@ descriptions.
 | `get-athlete-stats` | Run totals and totals for every sport (count, moving time, distance, whole-body load and calories per activity type) for this week, the last 4 weeks, this month and YTD, plus last year to date (totals only for all sports) and any `oldest`/`newest` range, each run set naming its longest run, aggregated from list-activities data |
 | `get-running-recap` | A month, a year or any range up to 366 days of running: totals against the period before, a row per calendar month, the biggest month and week, active days, streaks, the longest and hilliest run, races, and the best times set in the period |
 | `compare-training-blocks` | Two training blocks of the same length, lined up by the days before each last day (usually race day): run distance, time, climb, load, long runs, rep sessions, HR zone split, efficiency with its temperature, CTL at the start and end, the differences, and the weeks side by side. A later block that is not over is compared with the same first days of the earlier one |
+| `get-running-breaks` | Each break from running (10 or more days without a run by default) with the weekly distance before it, the return week by week, the weeks until that distance was back, the other training in it, and the wellness notes around its start |
 | `get-fitness-trend` | Fitness/fatigue/form (CTL/ATL/TSB), whole-body from intervals.icu wellness or run-only computed locally, with rest, planned-load or intervals.icu calendar projection and a solved taper to a target form on a target date; `newest` reads a past window, with no projection or taper |
 | `get-training-load` | Weekly running volume and volume-spike warnings, each week's long run with its pace, GAP, heart rate, efficiency and temperature, the earlier long runs against the later ones (with their heart rate drift when `longRunDrift` is set), the weekly HR zone split (easy/moderate/hard), the steady runs that were mostly above zone 2, weekly efficiency and its trend with the temperature behind it, weekly intervals.icu training load and the types it covers, plus current CTL/ATL/TSB; `newest` ends the weeks on a past date |
 | `get-planned-workouts` | Planned workouts from the intervals.icu calendar with their steps and targets, each done, to do or not done with the activity that completed it, the runs no planned workout covers, and run totals per week, planned against done; this week and the next 6 days by default |
@@ -2202,6 +2203,27 @@ because even slow runs there had 25 to 40% above zone 2. Over 50% means that
 the run was not mostly easy, which needs no other argument. Intent is not in
 the data, so the text says so and draws no verdict. The daily brief does not
 use this list.
+
+`get-running-breaks` (#699, `runningBreaks.ts`) lists the breaks from running that
+start in the last 676 days by default (two list requests with the 56 days read
+before them), and up to 3,650.
+
+- A break is `minDays` (10) or more days between two runs, or from the last run
+  to yesterday: today is not over. Days before the first known run are no break,
+  and a warning names that run when the period starts without one.
+- The level before is the weekly average of the 28 days up to the last run. When
+  another break lies in them, or no run is known from before them, it is not a
+  fair level: `before_note` says why, `return_status` is `no_level`, and no weeks
+  are counted. On a real account the first break had 1.3 km a week before it, and
+  the first week back would have "reached" that.
+- Weeks back count from the first run after the break. The level is back in the
+  first week with that distance: one week, distance only. The weeks stop at today
+  or at the last run before the next break.
+- Other training counts every activity in the break that is not a run. A Strava
+  stub in it is counted apart, because it can be a run.
+- `wellness_notes` quotes comments and injury scores of 2 (Niggle) or more, from 14
+  days before to 7 days after the last run, at most 4, scored days first. They are
+  not read for a cause.
 
 `get-training-load` reports weekly running volume (distance, time,
 elevation, run count) and volume-spike warnings (`computeWeekWarnings` in
