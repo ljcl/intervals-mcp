@@ -1151,6 +1151,19 @@ describe("computeHrSignal", () => {
     expect(signal!.assessment).toContain("hard workout");
   });
 
+  it("words a share that rounds up to the limit as the share it reports", () => {
+    // 539 of 3600 s is 14.97%, reported as 15%. The verdict's own check reads
+    // the reported share, so the two must not disagree.
+    const { hrSignal, reasoning } = computeIntervalAnalysis(
+      buildStreams([easy(3061, { hr: 140 }), easy(539, { hr: 180 })]),
+      [],
+      athlete,
+    );
+    expect(hrSignal!.highIntensityShare).toBe(HR_HIGH_INTENSITY_SHARE);
+    expect(reasoning).toContain("HR distribution suggests hard work");
+    expect(hrSignal!.assessment).toContain("hard workout");
+  });
+
   it("reads flat easy HR as continuous effort", () => {
     // Max is a brief spike; almost no time near it.
     const signal = computeHrSignal(
