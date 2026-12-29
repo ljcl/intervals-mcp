@@ -318,6 +318,10 @@ export function lineFollowers(
     });
 }
 
+/** The share (0-1) of {@link lineFollowers} samples with a follower; 0 for a track with none. */
+export const followedShare = (sets: Set<number>[]) =>
+  sets.length === 0 ? 0 : sets.filter((s) => s.size > 0).length / sets.length;
+
 /** A line followed by at least this many distinct runs is one the athlete runs often: full known-line points. */
 export const FREQUENT_RUNS = 6;
 

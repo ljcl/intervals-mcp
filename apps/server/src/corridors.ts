@@ -21,7 +21,12 @@ import {
   sliceTrack,
   trackLength,
 } from "./routeGeometry";
-import { KNOWN_RUNS, KNOWN_STEP_M, lineFollowers } from "./routeScore";
+import {
+  followedShare,
+  KNOWN_RUNS,
+  KNOWN_STEP_M,
+  lineFollowers,
+} from "./routeScore";
 import { type RunStart } from "./startClusters";
 
 /** Unknown stretch a found stretch is carried across (GPS noise at a junction). */
@@ -33,17 +38,11 @@ export const FOUND_OVERLAP = 0.8;
 /** Share of a line that follows another for the two to overlap. */
 export const OVERLAP_MARK = 0.2;
 
-function followedShare(track: RouteTrack, other: RouteTrack): number {
-  const sets = lineFollowers([other])(track, 1);
-  return sets.length === 0
-    ? 0
-    : sets.filter((s) => s.size > 0).length / sets.length;
-}
-
 /** Whether 20% or more of either line follows the other. */
 export function linesOverlap(a: RouteTrack, b: RouteTrack): boolean {
   return (
-    followedShare(a, b) >= OVERLAP_MARK || followedShare(b, a) >= OVERLAP_MARK
+    followedShare(lineFollowers([b])(a, 1)) >= OVERLAP_MARK ||
+    followedShare(lineFollowers([a])(b, 1)) >= OVERLAP_MARK
   );
 }
 export const MAX_FOUND = 10;
@@ -141,16 +140,6 @@ export interface FoundStretch {
   track: RouteTrack;
 }
 
-/** Whether FOUND_OVERLAP of a track's samples follow one of `others`. */
-function repeats(track: RouteTrack, others: RouteTrack[]): boolean {
-  if (others.length === 0) return false;
-  const sets = lineFollowers(others)(track, 1);
-  return (
-    sets.length > 0 &&
-    sets.filter((s) => s.size > 0).length >= FOUND_OVERLAP * sets.length
-  );
-}
-
 /**
  * Stretches run KNOWN_RUNS or more times and not saved: per loaded run,
  * newest first, its known stretches ({@link knownStretches}) cut where it
@@ -178,10 +167,8 @@ export function foundStretches(
       const track = sliceTrack(run.track, from_m, to_m);
       if (
         isLoop(track) ||
-        repeats(
-          track,
-          kept.map((k) => k.track),
-        )
+        followedShare(lineFollowers(kept.map((k) => k.track))(track, 1)) >=
+          FOUND_OVERLAP
       )
         continue;
       kept.push({
