@@ -93,6 +93,9 @@ const { getRacePredictionTool } = await import(
 const { getAthleteStatsTool } = await import(
   "../apps/server/src/tools/getAthleteStats"
 );
+const { compareTrainingBlocksTool } = await import(
+  "../apps/server/src/tools/compareTrainingBlocks"
+);
 const { getRunningRecapTool } = await import(
   "../apps/server/src/tools/getRunningRecap"
 );
@@ -161,6 +164,7 @@ for (const tool of [
   getRacePredictionTool,
   getAthleteStatsTool,
   getRunningRecapTool,
+  compareTrainingBlocksTool,
   getAthleteZonesTool,
   getFitnessTrendTool,
   getTrainingLoadTool,
@@ -988,6 +992,47 @@ async function checkGetRunningRecap(): Promise<void> {
   }
 }
 
+/** The last 8 weeks against the 8 before: weeks must add up to each block's totals. */
+async function checkCompareTrainingBlocks(): Promise<void> {
+  const name = "compare-training-blocks";
+  try {
+    const earlierEnd = new Date(Date.now() - 58 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const result = (await compareTrainingBlocksTool.execute(
+      { earlierEnd, days: 56 },
+      apiKey,
+      NO_PROGRESS,
+    )) as {
+      structuredContent?: Record<string, unknown>;
+      isError?: boolean;
+      content?: Array<{ text?: unknown }>;
+    };
+    if (result.isError || !result.structuredContent) {
+      fail(name, errorSummary(result));
+      return;
+    }
+    type Side = { runs: number; distance_km: number };
+    const d = result.structuredContent as {
+      earlier: Side;
+      later: Side;
+      weekly: Array<{ earlier: Side; later: Side }>;
+    };
+    for (const side of ["earlier", "later"] as const) {
+      const runs = d.weekly.reduce((acc, week) => acc + week[side].runs, 0);
+      if (runs !== d[side].runs) {
+        fail(name, `${side}: week sum ${runs} != total ${d[side].runs}`, {
+          athleteData: true,
+        });
+        return;
+      }
+    }
+    ok(name, `weeks=${d.weekly.length} week_sums_match=true`);
+  } catch (error) {
+    fail(name, throwSummary(error));
+  }
+}
+
 async function checkGetAthleteStats(): Promise<void> {
   const name = "get-athlete-stats";
   try {
@@ -1774,6 +1819,7 @@ await checkGetBestEffortsActivity();
 await checkGetRacePrediction();
 await checkGetAthleteStats();
 await checkGetRunningRecap();
+await checkCompareTrainingBlocks();
 await checkGetAthleteZones();
 await checkGetPlannedWorkouts();
 await checkGetRunConditions();

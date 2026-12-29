@@ -539,6 +539,174 @@ export const TrainingLoadOutputSchema = z.object({
   }),
 });
 
+// ---------- compare-training-blocks ----------
+const BlockFitnessSchema = z
+  .object({ date: z.string(), ctl: z.number() })
+  .nullable();
+const TrainingBlockSchema = z.object({
+  start: z.string(),
+  end: z.string().describe("The block's last day, which can be ahead"),
+  read_through: z.string().describe("Last day compared"),
+  runs: z.number().int(),
+  runs_per_week: z.number(),
+  distance_km: z.number(),
+  distance_km_per_week: z.number(),
+  moving_time_s: z.number().int(),
+  elevation_gain_m: z.number(),
+  average_pace_min_per_km: z.string().nullable(),
+  load: z.number().describe("Training load of every sport"),
+  run_load: z.number().describe("Training load of the runs only"),
+  longest_run: z
+    .object({ id: z.string(), date: z.string(), distance_km: z.number() })
+    .nullable()
+    .describe("Races included; null with no run"),
+  long_run_avg_km: z
+    .number()
+    .nullable()
+    .describe(
+      "Average of each week's longest run, over long_runs weeks. A week whose longest run is marked as a race, a week cut short, and the block's last week (race week) are left out. Null with none left",
+    ),
+  long_runs: z.number().int(),
+  rep_sessions: z.number().int(),
+  intensity: IntensitySchema,
+  hr_zone_runs_left_out: z
+    .number()
+    .int()
+    .describe(
+      "Runs not counted in intensity: no HR zone times, or a different zone count from the block's newest run",
+    ),
+  efficiency: EfficiencySchema.nullable().describe(
+    "Pooled over the block's steady runs; null with none",
+  ),
+  efficiency_runs: z.number().int(),
+  ctl_start: BlockFitnessSchema.describe(
+    "Whole-body CTL the day before the block, else its first day with one. Null with no CTL",
+  ),
+  ctl_end: BlockFitnessSchema.describe(
+    "Whole-body CTL on read_through, else the last day before it with one",
+  ),
+  race_count: z
+    .number()
+    .int()
+    .describe("Runs marked as a race in the days compared"),
+  races: z
+    .array(
+      z.object({
+        id: z.string(),
+        date: z.string(),
+        name: z.string(),
+        distance_km: z.number(),
+        moving_time_s: z.number().int(),
+      }),
+    )
+    .describe("The newest of them, at most 10, oldest first"),
+});
+const BlockWeekSchema = z.object({
+  start: z.string(),
+  runs: z.number().int(),
+  distance_km: z.number(),
+  long_run_km: z.number().nullable(),
+  load: z.number().describe("Training load of every sport"),
+});
+const changePctField = () =>
+  z.number().nullable().describe("%; null when the earlier block has 0");
+export const CompareTrainingBlocksOutputSchema = z.object({
+  weeks: z.number().int().describe("Length of each block"),
+  days_compared: z
+    .number()
+    .int()
+    .describe("Days read of each block, from its first day"),
+  finished: z
+    .boolean()
+    .describe(
+      "False when the later block ends after today: both are then cut to days_compared",
+    ),
+  earlier: TrainingBlockSchema,
+  later: TrainingBlockSchema,
+  change: z
+    .object({
+      runs: z.number().int(),
+      distance_km: z.number(),
+      distance_pct: changePctField(),
+      moving_time_s: z.number().int(),
+      moving_time_pct: changePctField(),
+      elevation_gain_m: z.number(),
+      load: z.number(),
+      load_pct: changePctField(),
+      run_load: z.number(),
+      run_load_pct: changePctField(),
+      long_run_avg_km: z.number().nullable(),
+      rep_sessions: z.number().int(),
+      easy_pts: z.number().nullable().describe("Percentage points"),
+      moderate_pts: z.number().nullable().describe("Percentage points"),
+      hard_pts: z.number().nullable().describe("Percentage points"),
+      efficiency_pct: z
+        .number()
+        .nullable()
+        .describe("%: above 0 is faster at the same HR"),
+      ctl_start: z
+        .number()
+        .nullable()
+        .describe(
+          "Null too when the two dates are not the same day of a block",
+        ),
+      ctl_end: z.number().nullable(),
+    })
+    .describe("later minus earlier; null when a block has no value"),
+  efficiency_temperature: z
+    .object({
+      earlier_c: z.number().nullable(),
+      earlier_runs: z
+        .number()
+        .int()
+        .describe("Runs behind earlier_c, out of earlier.efficiency_runs"),
+      earlier_source: z.enum(["intervals.icu", "file"]).nullable(),
+      later_c: z.number().nullable(),
+      later_runs: z.number().int(),
+      later_source: z.enum(["intervals.icu", "file"]).nullable(),
+      change_c: z
+        .number()
+        .nullable()
+        .describe("Null when no one source covers both blocks"),
+      not_compared: z
+        .string()
+        .nullable()
+        .describe("Why change_c is null; null when it is not"),
+      weather_note: z
+        .string()
+        .nullable()
+        .describe(
+          "Set when the blocks differ by more than 5 °C: how that can hide or flatter the efficiency change. Efficiency is not corrected for it",
+        ),
+    })
+    .describe("Temperature of the runs behind efficiency"),
+  weekly: z
+    .array(
+      z.object({
+        weeks_to_end: z
+          .number()
+          .int()
+          .describe("1 is the week that ends on the block's last day"),
+        days: z
+          .number()
+          .int()
+          .describe("Days read of the week: under 7 when it is cut short"),
+        earlier: BlockWeekSchema,
+        later: BlockWeekSchema,
+      }),
+    )
+    .describe("Oldest first. Weeks count back from each block's last day"),
+  warnings: z.array(z.string()),
+  units: z.object({
+    distance: z.literal("km"),
+    time: z.literal("s"),
+    elevation: z.literal("m"),
+    pace: z.literal("min/km"),
+    load: z.literal("intervals.icu training load"),
+    efficiency: z.literal("m/min per beat"),
+  }),
+});
+
 // get-running-summary's output schema is defined near the end of this file
 // (RunningSummaryOutputSchema), after ActivityDetailOutputSchema and
 // IntervalsLapEntrySchema, which it extends/reuses.

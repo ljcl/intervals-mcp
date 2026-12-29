@@ -664,12 +664,14 @@ function sumZones(zones: (number[] | null)[]): number[] | null {
  * activity at all the timeline is empty. The one home this timeline is
  * built through, so the text tool and the app feed can never disagree on a
  * week's load or volume (see AGENTS.md's "derived numbers have exactly one
- * home").
+ * home"). `weekStartOf` names the first day of a date's week: Monday, or for
+ * `trainingBlocks.ts` the weeks counted back from a block's last day.
  */
 export function aggregateWeeks(
   runs: TrainingLoadActivity[],
   loadActivities: TrainingLoadActivity[],
   lastWeekStart: string,
+  weekStartOf: (localDate: string) => string = getWeekStart,
 ): WeekBucket[] {
   const buckets = new Map<string, WeekBucket>();
 
@@ -686,7 +688,7 @@ export function aggregateWeeks(
   const zoneCount = newestZoned?.icu_hr_zones?.length;
 
   for (const activity of runs) {
-    const weekKey = getWeekStart(activity.start_date_local);
+    const weekKey = weekStartOf(activity.start_date_local);
     const bucket = buckets.get(weekKey) ?? emptyBucket(weekKey);
     bucket.runs += 1;
     bucket.distanceM += activity.distance || 0;
@@ -715,7 +717,7 @@ export function aggregateWeeks(
   }
 
   for (const activity of loadActivities) {
-    const weekKey = getWeekStart(activity.start_date_local);
+    const weekKey = weekStartOf(activity.start_date_local);
     const bucket = buckets.get(weekKey) ?? emptyBucket(weekKey);
     const load = activity.icu_training_load ?? 0;
     const type = activity.type ?? "Unknown";

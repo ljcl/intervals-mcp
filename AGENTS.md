@@ -132,7 +132,8 @@ breaking them has shipped bugs — do not work around them locally.
   `compare-activities`). Training-load weeks, warnings and trend:
   `trainingLoadWindow`/`aggregateWeeks`/`selectRunWeeks` in `trainingLoad.ts`
   (shared by `get-training-load` and its app feed); a week's long run and
-  HR zone seconds are summed there too. A block's long runs side by side and
+  HR zone seconds are summed there too. Two blocks side by side, and how their
+  days line up: `trainingBlocks.ts` (`compare-training-blocks`). A block's long runs side by side and
   their earlier half against the later: `longRunProgress.ts`. An activity whose training load is
   missing: `isLoadMissing`, and its warnings `missingLoadWarnings`, there too
   (both trend tools, the load line of `get-activity`). The easy/moderate/hard split of zone

@@ -202,6 +202,8 @@ const STITCHED_ID = makeRouteId(
 const CALLS: Array<[tool: string, args: Record<string, unknown>]> = [
   ["get-athlete-stats", {}],
   ["get-running-recap", {}],
+  ["compare-training-blocks", { earlierEnd: "2026-06-28" }],
+  ["compare-training-blocks", { earlierEnd: "2025-10-12", days: 182 }],
   ["get-running-recap", { oldest: "2026-01-01", newest: "2026-12-31" }],
   ["update-activity", { id: activity.id, name: "Renamed run" }],
   ["get-activity-zones", { id: activity.id }],
