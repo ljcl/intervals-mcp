@@ -19,6 +19,12 @@ const textSamples = [
     lineHeightVar: "--font-text-md-line-height",
     weight: "normal",
   },
+  {
+    label: "Text LG",
+    sizeVar: "--font-text-lg-size",
+    lineHeightVar: "--font-text-lg-line-height",
+    weight: "normal",
+  },
 ];
 
 const headingSamples = [
@@ -38,7 +44,6 @@ const weightSamples = [
   { label: "Normal (400)", var: "--font-weight-normal" },
   { label: "Medium (500)", var: "--font-weight-medium" },
   { label: "Semibold (600)", var: "--font-weight-semibold" },
-  { label: "Bold (700)", var: "--font-weight-bold" },
 ];
 
 function TypographyShowcase() {

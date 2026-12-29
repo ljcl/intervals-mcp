@@ -18,6 +18,35 @@ export const darkGlobals = {
   backgrounds: { value: "dark" },
 } as const;
 
+/**
+ * The day on which every story runs. Cadence trends reads the clock: it
+ * compares the two halves of its window, and this day has runs of its
+ * fixtures in both.
+ */
+const STORY_NOW = Date.parse("2026-03-03T09:00:00Z");
+
+/**
+ * Starts the clock of a window at `STORY_NOW`, so that a story looks the same
+ * on each day. It covers `Date` only and it runs on, because timers and waits
+ * use the time that passes. The returned function gives the real clock back.
+ */
+export function startStoryClock(
+  target: { Date: DateConstructor } = globalThis,
+): () => void {
+  const RealDate = target.Date;
+  const started = RealDate.now();
+  const now = () => STORY_NOW + RealDate.now() - started;
+  target.Date = new Proxy(RealDate, {
+    construct: (real, args, newTarget) =>
+      Reflect.construct(real, args.length ? args : [now()], newTarget),
+    apply: () => new RealDate(now()).toString(),
+    get: (real, key) => (key === "now" ? now : Reflect.get(real, key)),
+  });
+  return () => {
+    target.Date = RealDate;
+  };
+}
+
 /** Collect every CSS variable key used across all theme presets */
 const ALL_HOST_KEYS = new Set(
   Object.values(HOST_THEMES)
@@ -27,6 +56,10 @@ const ALL_HOST_KEYS = new Set(
 
 export default definePreview({
   addons: [addonA11y(), addonDocs()],
+  // Beside the same tag in apps/storybook/.storybook/preview.tsx, which only
+  // the index reads. A Docs page takes a story's tags from here, and shows the
+  // stories that opted out when no story has this one.
+  tags: ["autodocs"],
   parameters: {
     // Per-story axe checks: the addon panel reports violations in dev, and
     // the vitest story tests run the same checks in CI. Gated at "error"
@@ -76,9 +109,9 @@ export default definePreview({
         title: "Host Theme",
         icon: "paintbrush",
         items: [
-          { value: "none", title: "Default (no host)" },
-          { value: "claude", title: "Claude" },
+          { value: "claude", title: "Claude (default)" },
           { value: "chatgpt", title: "ChatGPT" },
+          { value: "none", title: "No host theme" },
         ],
         dynamicTitle: true,
       },
@@ -88,6 +121,7 @@ export default definePreview({
     backgrounds: { value: "light" },
     hostTheme: "claude",
   },
+  beforeEach: () => startStoryClock(),
   afterEach: async ({ canvasElement, globals, parameters }) => {
     const viewport = String(globals.viewport?.value);
     if (viewport === "claudeIosCard" || viewport.startsWith("fullscreen")) {

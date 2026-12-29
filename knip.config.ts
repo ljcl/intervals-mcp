@@ -75,6 +75,7 @@ export default {
         config: [".storybook/main.ts"],
         entry: [
           ".storybook/{manager,preview,index,vitest.setup}.{js,jsx,ts,tsx}",
+          "stories/**/*.stories.@(ts|tsx)",
           "../../packages/activity-chart/src/**/*.stories.@(ts|tsx)",
           "../../packages/activity-zones/src/**/*.stories.@(ts|tsx)",
           "../../packages/cadence-trends/src/**/*.stories.@(ts|tsx)",
@@ -86,7 +87,10 @@ export default {
           "../../packages/design-system/stories/**/*.stories.@(ts|tsx)",
           "../../packages/ui/src/**/*.stories.@(ts|tsx)",
         ],
-        project: [".storybook/**/*.{js,jsx,ts,tsx,mts}"],
+        project: [
+          ".storybook/**/*.{js,jsx,ts,tsx,mts}",
+          "stories/**/*.{ts,tsx}",
+        ],
       },
       // Consumed by Storybook's `stories` directory globs at build time (the
       // story files are co-located in each package and import relatively), so

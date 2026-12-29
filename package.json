@@ -31,6 +31,7 @@
     "storybook": "turbo run storybook --filter=@intervals-mcp/storybook",
     "build-storybook": "turbo run build:storybook --filter=@intervals-mcp/storybook",
     "coverage:summary": "bun scripts/coverage-summary.ts",
+    "cards": "bun scripts/cards.ts",
     "shots": "bun scripts/story-shots.ts"
   },
   "devDependencies": {

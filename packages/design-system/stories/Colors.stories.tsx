@@ -1,134 +1,37 @@
-import preview from "@intervals-mcp/design-system/preview";
+import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
+import tokensCss from "../src/tokens.css?raw";
+import { Chip } from "./Chip";
+import { isColor, readTokens } from "./readTokens";
+import styles from "./reference.module.css";
 
-type ColorToken = { var: string; label: string; note?: string };
+const COLOR_GROUPS = readTokens(tokensCss)
+  .map((group) => ({
+    ...group,
+    tokens: group.tokens.filter((token) => isColor(token.light)),
+  }))
+  .filter((group) => group.tokens.length > 0);
 
-const colorTokens: Record<string, ColorToken[]> = {
-  Background: [
-    { var: "--color-background-primary", label: "Primary" },
-    { var: "--color-background-secondary", label: "Secondary" },
-    { var: "--color-background-tertiary", label: "Tertiary" },
-    { var: "--color-background-inverse", label: "Inverse" },
-  ],
-  Text: [
-    { var: "--color-text-primary", label: "Primary" },
-    { var: "--color-text-secondary", label: "Secondary" },
-    { var: "--color-text-tertiary", label: "Tertiary" },
-    { var: "--color-text-danger", label: "Danger" },
-    { var: "--color-text-success", label: "Success" },
-    { var: "--color-text-info", label: "Info" },
-  ],
-  Border: [
-    { var: "--color-border-primary", label: "Primary" },
-    { var: "--color-border-secondary", label: "Secondary" },
-    { var: "--color-border-tertiary", label: "Tertiary" },
-  ],
-  Chart: [
-    { var: "--chart-heartrate", label: "Heart Rate" },
-    { var: "--chart-power", label: "Power" },
-    { var: "--chart-pace", label: "Pace" },
-    { var: "--chart-altitude", label: "Altitude" },
-    { var: "--chart-cadence", label: "Cadence" },
-    { var: "--chart-grade", label: "Grade" },
-    { var: "--chart-stance-time", label: "Ground Contact Time" },
-    { var: "--chart-vertical-oscillation", label: "Vertical Oscillation" },
-    { var: "--chart-vertical-ratio", label: "Vertical Ratio" },
-    { var: "--chart-step-length", label: "Step Length" },
-  ],
-};
-
-function Swatch({
-  variable,
-  label,
-  note,
-}: {
-  variable: string;
-  label: string;
-  note?: string;
-}) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: "12px",
-        marginBottom: "8px",
-      }}
-    >
-      <div
-        style={{
-          width: 40,
-          height: 40,
-          borderRadius: "var(--border-radius-sm)",
-          backgroundColor: `var(${variable})`,
-          border: "1px solid var(--color-border-secondary)",
-          flexShrink: 0,
-        }}
-      />
-      <div>
-        <div
-          style={{
-            fontSize: "var(--font-text-sm-size)",
-            color: "var(--color-text-primary)",
-          }}
-        >
-          {label}
-        </div>
-        <code
-          style={{
-            fontSize: "var(--font-text-xs-size)",
-            color: "var(--color-text-tertiary)",
-          }}
-        >
-          {variable}
-        </code>
-        {note ? (
-          <div
-            style={{
-              fontSize: "var(--font-text-xs-size)",
-              color: "var(--color-text-secondary)",
-              marginTop: "var(--space-0-5)",
-            }}
-          >
-            {note}
-          </div>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
+/**
+ * Every color of a card, with its meaning. One hue has one meaning: before you
+ * use a chart color for something new, find its role here or in "Colours" in
+ * docs/mcp-apps.md.
+ */
 function ColorGrid() {
   return (
-    <div style={{ fontFamily: "var(--font-sans)", padding: "24px" }}>
-      {Object.entries(colorTokens).map(([group, tokens]) => (
-        <div key={group} style={{ marginBottom: "32px" }}>
-          <h3
-            style={{
-              fontSize: "var(--font-heading-sm-size)",
-              fontWeight: "var(--font-weight-semibold)",
-              color: "var(--color-text-primary)",
-              marginBottom: "16px",
-            }}
-          >
-            {group}
-          </h3>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
-              gap: "8px",
-            }}
-          >
-            {tokens.map((t) => (
-              <Swatch
-                key={t.var}
-                variable={t.var}
-                label={t.label}
-                note={t.note}
-              />
+    <div className={styles.page}>
+      {COLOR_GROUPS.map(({ title, note, tokens }) => (
+        <section key={title} className={styles.group}>
+          <h3 className={styles.heading}>{title}</h3>
+          {note && <p className={styles.note}>{note}</p>}
+          <div className={styles.swatches}>
+            {tokens.map(({ name }) => (
+              <div key={name} className={styles.swatch}>
+                <Chip color={`var(${name})`} />
+                <code>{name}</code>
+              </div>
             ))}
           </div>
-        </div>
+        </section>
       ))}
     </div>
   );
@@ -140,3 +43,5 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({});
+
+export const Dark = meta.story({ globals: darkGlobals });

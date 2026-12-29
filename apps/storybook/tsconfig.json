@@ -1,4 +1,4 @@
 {
   "extends": "@intervals-mcp/tsconfig/react.json",
-  "include": [".storybook/**/*", "vite-env.d.ts"]
+  "include": [".storybook/**/*", "stories/**/*", "vite-env.d.ts"]
 }

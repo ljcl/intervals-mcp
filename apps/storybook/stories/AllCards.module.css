@@ -1,0 +1,48 @@
+.page {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(0, var(--card-width)));
+  gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-4);
+  font-family: var(--font-sans);
+  /* Behind the cards, as the chat is, so that each edge shows. */
+  background: var(--color-background-tertiary);
+}
+
+.card {
+  min-width: 0;
+  margin: 0;
+}
+
+.name {
+  padding-bottom: var(--space-1);
+  font-size: var(--font-text-xs-size);
+  color: var(--color-text-secondary);
+}
+
+.frame {
+  display: block;
+  width: 100%;
+  height: var(--card-height);
+  border: 0;
+}
+
+.frame[data-fullscreen] {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  height: 100%;
+}
+
+.missing,
+.sent,
+.problem {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-text-xs-size);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.problem {
+  color: var(--color-text-danger);
+}

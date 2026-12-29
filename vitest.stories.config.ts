@@ -17,7 +17,8 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
  * Deliberately NOT named vitest.config.ts: vitest searches parent directories
  * for a config, so a default-named root config would hijack every package's
  * bare `vitest run` (most packages run on defaults with no local config).
- * Only the explicit --config flag in the root test:stories script loads it.
+ * The --config flag of the root test:stories script loads it, and so does
+ * apps/storybook/vitest.config.ts, for `storybook tools test run`.
  */
 export default defineConfig({
   test: {
@@ -55,6 +56,8 @@ export default defineConfig({
         "**/*.test.{ts,tsx}",
         "**/__fixtures__/**",
         "**/.storybook/**",
+        "**/apps/storybook/stories/**",
+        "**/dist/**",
         // A storybook-builder virtual module whose sourcemap resolves to the
         // bare project root; it is not a real source file.
         "**/apps/storybook",
