@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getTimeZone } from "../config";
-import { formatDuration } from "../formatters";
+import { formatDuration, plural } from "../formatters";
 import { listActivities, MAX_WINDOW_DAYS } from "../intervalsClient";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import {
@@ -80,9 +80,6 @@ const inputSchema = z.object({
 type GetRunningBreaksInput = z.input<typeof inputSchema>;
 type Result = z.infer<typeof RunningBreaksOutputSchema>;
 type BreakRow = Result["breaks"][number];
-
-const plural = (n: number, word: string, many = `${word}s`) =>
-  `${n} ${n === 1 ? word : many}`;
 
 const breakFields = (b: RunningBreak): BreakRow => ({
   last_run_before: b.lastRun,

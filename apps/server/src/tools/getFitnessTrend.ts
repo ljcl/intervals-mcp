@@ -23,7 +23,7 @@ import {
   todayLocal,
 } from "../utils/localDate";
 import { READ_ONLY } from "./_annotations";
-import { prefixedErrorText, toolErrorText } from "./_errors";
+import { errorResult, prefixedErrorText, toolErrorText } from "./_errors";
 import { FitnessTrendOutputSchema, warnOnSchemaDrift } from "./outputs";
 
 const name = "get-fitness-trend";
@@ -190,12 +190,7 @@ export const getFitnessTrendTool = {
       // Refused before any fetch: wellness past today is a projection.
       const end = resolveWindowEnd(newest, todayLocal(tz));
       if ("error" in end) {
-        return {
-          content: [
-            { type: "text" as const, text: prefixedErrorText(end.error) },
-          ],
-          isError: true,
-        };
+        return errorResult(prefixedErrorText(end.error));
       }
       const { endDate, endsToday } = end;
       const windowStart = addDays(endDate, -(days - 1));
@@ -206,12 +201,7 @@ export const getFitnessTrendTool = {
           ? taperTargetDateError(targetDate, endDate)
           : null;
       if (targetError) {
-        return {
-          content: [
-            { type: "text" as const, text: prefixedErrorText(targetError) },
-          ],
-          isError: true,
-        };
+        return errorResult(prefixedErrorText(targetError));
       }
       const resolvedProjectDays = endsToday
         ? resolveProjectDays(

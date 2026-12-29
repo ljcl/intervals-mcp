@@ -22,7 +22,12 @@ import {
 } from "../runConditions";
 import { dateInputSchema, dayLabel, nowLocal } from "../utils/localDate";
 import { READ_ONLY } from "./_annotations";
-import { prefixedErrorText, toolErrorText, unavailableReason } from "./_errors";
+import {
+  errorResult,
+  prefixedErrorText,
+  toolErrorText,
+  unavailableReason,
+} from "./_errors";
 import { RunConditionsOutputSchema, warnOnSchemaDrift } from "./outputs";
 
 const name = "get-run-conditions";
@@ -240,10 +245,7 @@ export const getRunConditionsTool = {
     const date = input.date ?? today;
     const invalid = argumentError(input, date, today);
     if (invalid) {
-      return {
-        content: [{ type: "text" as const, text: prefixedErrorText(invalid) }],
-        isError: true,
-      };
+      return errorResult(prefixedErrorText(invalid));
     }
 
     try {

@@ -36,7 +36,7 @@ import {
 import { todayLocal } from "../utils/localDate";
 import { formatPaceSeconds, paceFromDistanceTime } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { prefixedErrorText, toolErrorText } from "./_errors";
+import { errorResult, prefixedErrorText, toolErrorText } from "./_errors";
 import { courseIdInput } from "./_ids";
 import { routeErrorResult } from "./_storedRoutes";
 import { RacePredictionOutputSchema, warnOnSchemaDrift } from "./outputs";
@@ -363,15 +363,9 @@ export const getRacePredictionTool = {
         : null;
     const goalSeconds = goal?.seconds ?? null;
     if (goalTime !== undefined && goal === null) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: `❌ Could not read "${goalTime}" as a race time. Use H:MM:SS ("1:45:00"), MM:SS ("45:30"), or shorthand ("1h45m").`,
-          },
-        ],
-        isError: true,
-      };
+      return errorResult(
+        `❌ Could not read "${goalTime}" as a race time. Use H:MM:SS ("1:45:00"), MM:SS ("45:30"), or shorthand ("1h45m").`,
+      );
     }
 
     let loadedCourse: LoadedRaceCourse | null = null;
@@ -392,12 +386,7 @@ export const getRacePredictionTool = {
         raceDistance,
       );
       if (mismatch) {
-        return {
-          content: [
-            { type: "text" as const, text: prefixedErrorText(mismatch) },
-          ],
-          isError: true,
-        };
+        return errorResult(prefixedErrorText(mismatch));
       }
     }
 

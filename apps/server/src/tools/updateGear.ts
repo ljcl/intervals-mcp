@@ -17,8 +17,10 @@ import { todayLocal } from "../utils/localDate";
 import { WRITE_DESTRUCTIVE } from "./_annotations";
 import { confirmWrite, type WriteConfirmContext } from "./_confirm";
 import {
+  errorResult,
   isDefiniteWriteRejection,
-  noteToolFailure,
+  messageOf,
+  notedErrorText,
   toolErrorText,
 } from "./_errors";
 import { type GearReminderEntry, mapGear, mapGearReminder } from "./listGear";
@@ -211,15 +213,9 @@ export const updateGearTool = {
       const beforeList = await listGear(apiKey, { skipCache: true });
       const before = findGear(gearId, beforeList);
       if (!before) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `❌ Unknown gear id "${gearId}". Available gear: ${describeGearOptions(beforeList)}.`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResult(
+          `❌ Unknown gear id "${gearId}". Available gear: ${describeGearOptions(beforeList)}.`,
+        );
       }
       const beforeReminders = before.reminders ?? [];
 
@@ -290,30 +286,18 @@ export const updateGearTool = {
             Math.round(r.distance ?? 0) === reminderMetres,
         );
         if (duplicate) {
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: `❌ Gear ${gearLabel(before)} already has the reminder ${describeReminder(mapGearReminder(duplicate))}. Nothing was added. To restart its count, use resetReminderId.`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResult(
+            `❌ Gear ${gearLabel(before)} already has the reminder ${describeReminder(mapGearReminder(duplicate))}. Nothing was added. To restart its count, use resetReminderId.`,
+          );
         }
         const reminder = { name: reminderName, distance: reminderMetres };
         send = () => createGearReminder(apiKey, gearId, reminder);
       } else {
         const id = resetReminderId as number;
         if (!beforeReminders.some((r) => r.id === id)) {
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: `❌ Gear ${gearLabel(before)} has no reminder ${id}: ${describeReminderOptions(beforeReminders)}.`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResult(
+            `❌ Gear ${gearLabel(before)} has no reminder ${id}: ${describeReminderOptions(beforeReminders)}.`,
+          );
         }
         send = () => resetGearReminder(apiKey, gearId, id);
       }
@@ -322,18 +306,12 @@ export const updateGearTool = {
         await send();
       } catch (writeError) {
         if (isDefiniteWriteRejection(writeError)) throw writeError;
-        const detail =
-          writeError instanceof Error ? writeError.message : String(writeError);
-        noteToolFailure(writeError);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `❌ The change to gear ${gearId} may already have been applied (${detail}). Check with list-gear before retrying; do not resend the same change blindly.`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResult(
+          notedErrorText(
+            writeError,
+            `The change to gear ${gearId} may already have been applied (${messageOf(writeError)}). Check with list-gear before retrying; do not resend the same change blindly.`,
+          ),
+        );
       }
       written = true;
 
@@ -432,27 +410,19 @@ export const updateGearTool = {
         structuredContent: structured,
       };
     } catch (error) {
-      if (written) {
-        const detail = error instanceof Error ? error.message : String(error);
-        noteToolFailure(error);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `❌ The change to gear ${gearId} was sent and may have been applied, but confirming it afterward failed: ${detail}. Check with list-gear before retrying; do not resend the same change blindly.`,
-            },
-          ],
-          isError: true,
-        };
-      }
       return {
         content: [
           {
             type: "text" as const,
-            text: toolErrorText(error, {
-              context: `update gear ${gearId}`,
-              notFound: `Gear ${gearId} was not found.`,
-            }),
+            text: written
+              ? notedErrorText(
+                  error,
+                  `The change to gear ${gearId} was sent and may have been applied, but confirming it afterward failed: ${messageOf(error)}. Check with list-gear before retrying; do not resend the same change blindly.`,
+                )
+              : toolErrorText(error, {
+                  context: `update gear ${gearId}`,
+                  notFound: `Gear ${gearId} was not found.`,
+                }),
           },
         ],
         isError: true,

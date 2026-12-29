@@ -25,8 +25,10 @@ import {
   type WriteConfirmContext,
 } from "./_confirm";
 import {
+  errorResult,
   isDefiniteWriteRejection,
-  noteToolFailure,
+  messageOf,
+  notedErrorText,
   toolErrorText,
 } from "./_errors";
 import { resolveActivityGearName } from "./getActivity";
@@ -242,12 +244,8 @@ export const logActivityTool = {
     _progress?: unknown,
     context?: WriteConfirmContext,
   ): Promise<Reply> => {
-    const refuse = (reason: string) => ({
-      content: [
-        { type: "text" as const, text: `❌ Nothing was logged. ${reason}` },
-      ],
-      isError: true as const,
-    });
+    const refuse = (reason: string) =>
+      errorResult(`❌ Nothing was logged. ${reason}`);
 
     const entry = toEntry(input);
 
@@ -343,19 +341,13 @@ export const logActivityTool = {
           return { id, unknownWarnings };
         } catch (postError) {
           if (isDefiniteWriteRejection(postError)) throw postError;
-          const detail =
-            postError instanceof Error ? postError.message : String(postError);
-          noteToolFailure(postError);
           return {
-            reply: {
-              content: [
-                {
-                  type: "text" as const,
-                  text: `❌ The run may already have been logged (${detail}). Check with list-activities for ${input.date}. It can take a minute to show, so if it is not there, check again after a minute. Do not send it again blindly, because a second one can be a duplicate.`,
-                },
-              ],
-              isError: true,
-            },
+            reply: errorResult(
+              notedErrorText(
+                postError,
+                `The run may already have been logged (${messageOf(postError)}). Check with list-activities for ${input.date}. It can take a minute to show, so if it is not there, check again after a minute. Do not send it again blindly, because a second one can be a duplicate.`,
+              ),
+            ),
           };
         }
       });
@@ -402,28 +394,21 @@ export const logActivityTool = {
         structuredContent: structured,
       };
     } catch (error) {
-      if (createdId !== undefined) {
-        const detail = error instanceof Error ? error.message : String(error);
-        noteToolFailure(error);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `❌ The run was sent and intervals.icu answered with activity ${createdId}, but reading it back failed: ${detail}. Check it with get-activity; do not send the run again, because a second one can be a duplicate.`,
-            },
-          ],
-          isError: true,
-        };
-      }
       return {
         content: [
           {
             type: "text" as const,
-            text: toolErrorText(error, {
-              context: `log the run on ${input.date}`,
-              notFound:
-                "intervals.icu did not find the athlete, so nothing was logged.",
-            }),
+            text:
+              createdId !== undefined
+                ? notedErrorText(
+                    error,
+                    `The run was sent and intervals.icu answered with activity ${createdId}, but reading it back failed: ${messageOf(error)}. Check it with get-activity; do not send the run again, because a second one can be a duplicate.`,
+                  )
+                : toolErrorText(error, {
+                    context: `log the run on ${input.date}`,
+                    notFound:
+                      "intervals.icu did not find the athlete, so nothing was logged.",
+                  }),
           },
         ],
         isError: true,

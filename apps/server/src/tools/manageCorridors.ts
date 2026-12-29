@@ -17,7 +17,7 @@ import {
 import { WRITE_DESTRUCTIVE } from "./_annotations";
 import { confirmWrite, type WriteConfirmContext } from "./_confirm";
 import { corridorEntry, corridorLine } from "./_corridors";
-import { prefixedErrorText } from "./_errors";
+import { errorResult, prefixedErrorText } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
 import {
   kmInput,
@@ -107,10 +107,7 @@ const inputSchema = z.object({
 
 type ManageCorridorsInput = z.infer<typeof inputSchema>;
 
-const refuse = (message: string) => ({
-  content: [{ type: "text" as const, text: prefixedErrorText(message) }],
-  isError: true as const,
-});
+const refuse = (message: string) => errorResult(prefixedErrorText(message));
 
 /** The first thing the action needs that the call lacks, or null. */
 function missing(a: ManageCorridorsInput): string | null {

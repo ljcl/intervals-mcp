@@ -25,7 +25,12 @@ import {
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import { isPaceActivity } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { prefixedErrorText, toolErrorText, unavailableReason } from "./_errors";
+import {
+  errorResult,
+  prefixedErrorText,
+  toolErrorText,
+  unavailableReason,
+} from "./_errors";
 import { AthleteZonesOutputSchema, warnOnSchemaDrift } from "./outputs";
 
 const name = "get-athlete-zones";
@@ -306,15 +311,7 @@ export const getAthleteZonesTool = {
       const groups = await listSportSettings(apiKey);
       const resolved = resolveSportGroup(groups, sport);
       if (!resolved) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: prefixedErrorText(noGroupText(groups, sport)),
-            },
-          ],
-          isError: true,
-        };
+        return errorResult(prefixedErrorText(noGroupText(groups, sport)));
       }
 
       const [hrCurve, paceCurve] = await Promise.all([

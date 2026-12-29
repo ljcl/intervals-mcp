@@ -28,8 +28,10 @@ import {
   type WriteConfirmContext,
 } from "./_confirm";
 import {
+  errorResult,
   isDefiniteWriteRejection,
-  noteToolFailure,
+  messageOf,
+  notedErrorText,
   toolErrorText,
 } from "./_errors";
 import { mapWellnessDay } from "./getWellness";
@@ -217,29 +219,17 @@ export const updateWellnessTool = {
     );
 
     if (requestedScores.length === 0 && comments === undefined) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: `❌ Nothing to update: provide at least one of ${WELLNESS_SCORE_NAMES.join(", ")} or comments.`,
-          },
-        ],
-        isError: true,
-      };
+      return errorResult(
+        `❌ Nothing to update: provide at least one of ${WELLNESS_SCORE_NAMES.join(", ")} or comments.`,
+      );
     }
 
     const today = todayLocal(getTimeZone());
     const date = rawDate ?? today;
     if (date > today) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: `❌ ${date} is after today (${today}). Log wellness for today or an earlier day.`,
-          },
-        ],
-        isError: true,
-      };
+      return errorResult(
+        `❌ ${date} is after today (${today}). Log wellness for today or an earlier day.`,
+      );
     }
 
     // Tracks whether the PUT itself resolved: once true, any later failure
@@ -258,15 +248,9 @@ export const updateWellnessTool = {
           ? discardedDescription(beforeFields.comments, comments)
           : null;
       if (unconfirmedLoss !== null) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `❌ Wellness for ${date} was not updated. The day already has comments that the new text would overwrite: ${formatCommentsPreview(unconfirmedLoss)}. Set commentsMode to "append" to keep them and add the new text below, or to "replace" to overwrite them.`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResult(
+          `❌ Wellness for ${date} was not updated. The day already has comments that the new text would overwrite: ${formatCommentsPreview(unconfirmedLoss)}. Set commentsMode to "append" to keep them and add the new text below, or to "replace" to overwrite them.`,
+        );
       }
 
       const requested: RequestedWellnessFields = {};
@@ -336,18 +320,12 @@ export const updateWellnessTool = {
         await putWellness(apiKey, date, patch);
       } catch (putError) {
         if (isDefiniteWriteRejection(putError)) throw putError;
-        const detail =
-          putError instanceof Error ? putError.message : String(putError);
-        noteToolFailure(putError);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `❌ The update to wellness for ${date} may already have been applied (${detail}). Check with get-wellness before retrying; do not resend the same update blindly.`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResult(
+          notedErrorText(
+            putError,
+            `The update to wellness for ${date} may already have been applied (${messageOf(putError)}). Check with get-wellness before retrying; do not resend the same update blindly.`,
+          ),
+        );
       }
       written = true;
 
@@ -390,26 +368,18 @@ export const updateWellnessTool = {
         structuredContent: structured,
       };
     } catch (error) {
-      if (written) {
-        const detail = error instanceof Error ? error.message : String(error);
-        noteToolFailure(error);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `❌ The update to wellness for ${date} was sent and may have been applied, but confirming it afterward failed: ${detail}. Check with get-wellness before retrying; do not resend the same update blindly.`,
-            },
-          ],
-          isError: true,
-        };
-      }
       return {
         content: [
           {
             type: "text" as const,
-            text: toolErrorText(error, {
-              context: `update wellness for ${date}`,
-            }),
+            text: written
+              ? notedErrorText(
+                  error,
+                  `The update to wellness for ${date} was sent and may have been applied, but confirming it afterward failed: ${messageOf(error)}. Check with get-wellness before retrying; do not resend the same update blindly.`,
+                )
+              : toolErrorText(error, {
+                  context: `update wellness for ${date}`,
+                }),
           },
         ],
         isError: true,

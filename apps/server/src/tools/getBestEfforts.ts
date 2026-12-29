@@ -25,7 +25,12 @@ import {
   sportSpeed,
 } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { noteToolFailure, prefixedErrorText, toolErrorText } from "./_errors";
+import {
+  errorResult,
+  noteToolFailure,
+  prefixedErrorText,
+  toolErrorText,
+} from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
 import { BestEffortsOutputSchema, warnOnSchemaDrift } from "./outputs";
 
@@ -229,73 +234,15 @@ const inputSchema = z
 
 type GetBestEffortsInput = z.infer<typeof inputSchema>;
 
-export interface BestEffortEntry {
-  rank: number;
-  time_seconds: number;
-  time_formatted: string;
-  pace_min_per_km: string | null;
-  /** Swim bests only (null pace_min_per_km): m:ss per 100 m. */
-  pace_min_per_100m?: string | null;
-  /** Metres the time covers: the requested distance with an id, the
-   * matched curve point over a window. */
-  distance_m: number;
-  date: string;
-  activity_id: string;
-  activity_name: string;
-  race: boolean;
-  /** With an id: km into the run, from its first distance sample. Null
-   * over a window. */
-  start_km: number | null;
-  end_km: number | null;
-  /** With an id: the stopped seconds inside `time_seconds`. Null over a
-   * window. */
-  stopped_seconds: number | null;
-}
+export type BestEffortEntry =
+  BestEffortsResponse["best_efforts"][string][number];
 
 /** One calendar period of a progression, read as its own `r.` curve. */
-interface ProgressionPeriodResult {
-  id: string;
-  oldest: string;
-  newest: string;
-  /** False when intervals.icu returned no curve for the period: it holds
-   * no runs (docs/api-notes.md). */
-  has_runs: boolean;
-  best_efforts: Record<string, BestEffortEntry[]>;
-  missing: string[];
-  critical_speed: { meters_per_sec: number; pace_min_per_km: string } | null;
-}
+type ProgressionPeriodResult = NonNullable<
+  BestEffortsResponse["progression"]
+>["periods"][number];
 
-interface BestEffortsResponse {
-  mode: "window" | "activity";
-  window: { id: string; oldest: string; newest: string } | null;
-  activity: {
-    id: string;
-    name: string;
-    date: string;
-    type: string;
-    covered_km: number;
-  } | null;
-  top_n: number;
-  /** Times and paces are grade-adjusted (`gap: true` over a window). */
-  grade_adjusted: boolean;
-  /** Set only for swim bests, so a run result is unchanged. */
-  sport?: "swim";
-  units: { time: "s"; pace: "min/km" };
-  note: string;
-  best_efforts: Record<string, BestEffortEntry[]>;
-  /** Requested distances with no result: over a window, no curve point
-   * within tolerance ({@link matchDistance}, 2% of the target or 50 m,
-   * whichever is larger); with an id, longer than the run (or only inside
-   * ignored parts). Each also has a matching entry in `warnings`. */
-  missing: string[];
-  warnings: string[];
-  progression?: {
-    unit: ProgressionUnit;
-    periods: ProgressionPeriodResult[];
-    /** Older periods of the window not reported (over {@link MAX_PERIODS}). */
-    left_out: number;
-  };
-}
+type BestEffortsResponse = z.infer<typeof BestEffortsOutputSchema>;
 
 interface EffortsResult {
   best_efforts: Record<string, BestEffortEntry[]>;
@@ -911,12 +858,7 @@ export const getBestEffortsTool = {
           progress,
         );
         if ("error" in outcome) {
-          return {
-            content: [
-              { type: "text" as const, text: prefixedErrorText(outcome.error) },
-            ],
-            isError: true,
-          };
+          return errorResult(prefixedErrorText(outcome.error));
         }
         distances = outcome.distances;
         response = {
@@ -948,12 +890,7 @@ export const getBestEffortsTool = {
     } else {
       const resolved = resolveWindow(window ?? "1y", getTimeZone());
       if ("error" in resolved) {
-        return {
-          content: [
-            { type: "text" as const, text: prefixedErrorText(resolved.error) },
-          ],
-          isError: true,
-        };
+        return errorResult(prefixedErrorText(resolved.error));
       }
       const swim = sport === "swim";
       distances = rawDistances ?? SPORT_DISTANCES[sport ?? "run"];

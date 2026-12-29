@@ -26,7 +26,12 @@ import {
 import { weekDistanceKm } from "../trainingLoad";
 import { dateInputSchema, todayLocal } from "../utils/localDate";
 import { READ_ONLY } from "./_annotations";
-import { prefixedErrorText, toolErrorText, unavailableReason } from "./_errors";
+import {
+  errorResult,
+  prefixedErrorText,
+  toolErrorText,
+  unavailableReason,
+} from "./_errors";
 import { fitListToBudget } from "./_responseBudget";
 import { curveEfforts, DEFAULT_DISTANCES } from "./getBestEfforts";
 import {
@@ -350,12 +355,7 @@ export const getRunningRecapTool = {
   ) => {
     const period = resolveRecapPeriod(input, todayLocal(getTimeZone()));
     if ("error" in period) {
-      return {
-        content: [
-          { type: "text" as const, text: prefixedErrorText(period.error) },
-        ],
-        isError: true,
-      };
+      return errorResult(prefixedErrorText(period.error));
     }
     const { previous } = period;
 

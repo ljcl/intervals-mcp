@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getHomeStart, getOrsApiKey, getTimeZone } from "../config";
+import { round } from "../formatters";
 import { type Place } from "../orsClient";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import { storeSuggestedRoute } from "../routeBuilder";
@@ -13,7 +14,7 @@ import {
 } from "../routeSuggestions";
 import { dateInputSchema, todayLocal } from "../utils/localDate";
 import { READ_ONLY } from "./_annotations";
-import { noteToolFailure, toolErrorText } from "./_errors";
+import { notedErrorText, toolErrorText } from "./_errors";
 import { RouteSuggestionsOutputSchema, warnOnSchemaDrift } from "./outputs";
 
 const name = "suggest-run-route";
@@ -138,13 +139,11 @@ function signedKm(meters: number): string {
   return `${meters >= 0 ? "+" : "-"}${km(Math.abs(meters))}`;
 }
 
-/** About 100 m: enough to place a start, not a front door. */
-const round3 = (value: number) => Math.round(value * 1e3) / 1e3;
-
+/** Rounded to about 100 m: enough to place a start, not a front door. */
 const place = (p: Place) => ({
   label: p.label,
-  lat: round3(p.point[0]),
-  lng: round3(p.point[1]),
+  lat: round(p.point[0], 3),
+  lng: round(p.point[1], 3),
 });
 
 /**
@@ -195,9 +194,7 @@ export function toStructured(
       distance_m: Math.round(run.distance_m),
       distance_source: run.distance_source,
       start: {
-        label: run.start.label,
-        lat: round3(run.start.point[0]),
-        lng: round3(run.start.point[1]),
+        ...place(run.start),
         source: run.start.source,
         history_runs: run.start.history_runs,
       },
@@ -381,18 +378,14 @@ export const suggestRunRouteTool = {
         structuredContent: structured,
       };
     } catch (error) {
-      if (error instanceof RouteSuggestionError) {
-        noteToolFailure(error);
-        return {
-          content: [{ type: "text" as const, text: `❌ ${error.message}` }],
-          isError: true,
-        };
-      }
       return {
         content: [
           {
             type: "text" as const,
-            text: toolErrorText(error, { context: "suggest a run route" }),
+            text:
+              error instanceof RouteSuggestionError
+                ? notedErrorText(error)
+                : toolErrorText(error, { context: "suggest a run route" }),
           },
         ],
         isError: true,

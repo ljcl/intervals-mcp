@@ -13,7 +13,9 @@ import {
   activityDisplayName,
   formatDuration,
   formatSigned,
+  plural,
   round,
+  roundOrNull,
 } from "../formatters";
 import {
   isComparable,
@@ -54,7 +56,7 @@ import {
 } from "../utils/localDate";
 import { metersPerSecToPace, paceFromDistanceTime } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { prefixedErrorText, toolErrorText } from "./_errors";
+import { errorResult, prefixedErrorText, toolErrorText } from "./_errors";
 import { DRIFT_NOT_READ, loadLongRunDrift } from "./_longRunDrift";
 import { RESPONSE_BUDGET_CHARS, responseSize } from "./_responseBudget";
 import { TrainingLoadOutputSchema, warnOnSchemaDrift } from "./outputs";
@@ -214,8 +216,6 @@ const longRunHalf = (h: LongRunHalf) => ({
   ...temperatureFields(h.temperature),
 });
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
 export const getTrainingLoadTool = {
   name,
   title: "Training load",
@@ -237,12 +237,7 @@ export const getTrainingLoadTool = {
       // Refused before any fetch: intervals.icu has no records after today.
       const end = resolveWindowEnd(newest, todayLocal(getTimeZone()));
       if ("error" in end) {
-        return {
-          content: [
-            { type: "text" as const, text: prefixedErrorText(end.error) },
-          ],
-          isError: true,
-        };
+        return errorResult(prefixedErrorText(end.error));
       }
 
       const {
@@ -313,7 +308,7 @@ export const getTrainingLoadTool = {
             ),
             gap_min_per_km: metersPerSecToPace(activity.gap)?.minPerKm ?? null,
             avg_hr: activity.average_heartrate ?? null,
-            efficiency: efficiency === null ? null : round(efficiency, 3),
+            efficiency: roundOrNull(efficiency, 3),
             temperature_c:
               longRunSource && row.temperature.temperatures[longRunSource],
             race: row.race,
