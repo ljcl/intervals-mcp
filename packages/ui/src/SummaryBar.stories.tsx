@@ -1,5 +1,5 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { MobileCardShell } from "./MobileCardShell";
+import { mobileStory } from "./MobileCardShell";
 import { SummaryBar } from "./SummaryBar";
 
 const meta = preview.meta({
@@ -57,15 +57,5 @@ export const Mobile = meta.story({
     ],
     compact: true,
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });

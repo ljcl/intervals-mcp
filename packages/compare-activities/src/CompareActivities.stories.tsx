@@ -1,12 +1,10 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import {
   fullscreenStory,
-  MobileCardShell,
-  type ModelContextApp,
-  ViewToolRegistry,
-  type ViewToolResult,
+  ModelDriven,
+  mobileStory,
+  modelDrivenProbes,
 } from "@intervals-mcp/ui";
-import { useState } from "react";
 import { expect, waitFor } from "storybook/test";
 import {
   baselineRun,
@@ -127,17 +125,7 @@ export const MobileWalkPair = meta.story({
     compare: compareDataWalks,
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 /** Treadmill pair: heart rate only, time axis, no axis/metric toggles. */
@@ -207,81 +195,43 @@ function ModelDrivenCompare({
   b: ActivityStreamData;
   compare: CompareData | null;
 }) {
-  // Stable across renders: a registry rebuilt each render would have the
-  // handler installed on an instance the buttons no longer hold.
-  const [registry] = useState(() => new ViewToolRegistry());
-  const [reply, setReply] = useState<ViewToolResult | null>(null);
-  const [summary, setSummary] = useState("");
-  const [app] = useState<ModelContextApp>(() => ({
-    getHostCapabilities: () => ({ updateModelContext: {} }),
-    updateModelContext: async ({ content }) => {
-      setSummary(content.map((c) => c.text).join(""));
-    },
-  }));
-  const call = (args: Record<string, unknown>) => {
-    void registry.invoke("set-metric", args).then(setReply);
-  };
   return (
-    <>
-      <CompareActivities
-        a={a}
-        b={b}
-        compare={compare}
-        app={app}
-        viewToolRegistry={registry}
-      />
-      <button
-        type="button"
-        data-testid="call-heart-rate-by-time"
-        onClick={() => call({ metric: "heartrate", axis: "time" })}
-      >
-        call set-metric with heart rate and time
-      </button>
-      <button
-        type="button"
-        data-testid="call-cadence"
-        onClick={() => call({ metric: "cadence" })}
-      >
-        call set-metric with cadence
-      </button>
-      <button
-        type="button"
-        data-testid="call-pace"
-        onClick={() => call({ metric: "pace" })}
-      >
-        call set-metric with pace
-      </button>
-      <button
-        type="button"
-        data-testid="call-power"
-        onClick={() => call({ metric: "power" })}
-      >
-        call set-metric with power
-      </button>
-      <p data-testid="tool-said" data-error={reply?.isError || undefined}>
-        {reply?.text}
-      </p>
-      <p data-testid="context-summary">{summary}</p>
-    </>
+    <ModelDriven
+      tool="set-metric"
+      calls={[
+        {
+          id: "call-heart-rate-by-time",
+          label: "call set-metric with heart rate and time",
+          args: { metric: "heartrate", axis: "time" },
+        },
+        {
+          id: "call-cadence",
+          label: "call set-metric with cadence",
+          args: { metric: "cadence" },
+        },
+        {
+          id: "call-pace",
+          label: "call set-metric with pace",
+          args: { metric: "pace" },
+        },
+        {
+          id: "call-power",
+          label: "call set-metric with power",
+          args: { metric: "power" },
+        },
+      ]}
+    >
+      {(app, registry) => (
+        <CompareActivities
+          a={a}
+          b={b}
+          compare={compare}
+          app={app}
+          viewToolRegistry={registry}
+        />
+      )}
+    </ModelDriven>
   );
-}
-
-/** The helpers both model-driven stories read the page through. */
-function modelDrivenProbes(canvasElement: HTMLElement) {
-  const text = (testId: string) =>
-    canvasElement.querySelector(`[data-testid='${testId}']`)?.textContent;
-  return {
-    said: () => text("tool-said"),
-    summary: () => text("context-summary"),
-    isError: () =>
-      canvasElement
-        .querySelector("[data-testid='tool-said']")
-        ?.hasAttribute("data-error"),
-    button: (testId: string) =>
-      canvasElement.querySelector<HTMLButtonElement>(
-        `[data-testid='${testId}']`,
-      )!,
-  };
 }
 
 /**
@@ -405,20 +355,7 @@ export const MobileCompare = meta.story({
     compare: compareData,
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  // layout: fullscreen removes Storybook's outer padding so the preview
-  // matches what actually ships: the card sits directly against the
-  // iframe edge, with only our 3px outer margin.
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 /** The chart takes the height that the rest of the card leaves (#625). */

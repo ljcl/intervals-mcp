@@ -2,8 +2,8 @@ import { formatTime } from "@intervals-mcp/data";
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import {
   fullscreenStory,
-  MobileCardShell,
   type ModelContextApp,
+  mobileStory,
   ViewToolRegistry,
   type ViewToolResult,
 } from "@intervals-mcp/ui";
@@ -148,17 +148,7 @@ export const GappyRunMobile = meta.story({
     laps: toLapData(gappyRun),
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 /**
@@ -200,17 +190,7 @@ export const HeartRateDropoutMobile = meta.story({
     laps: toLapData(hrDropoutRun),
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
   play: async ({ canvasElement }) => {
     await expectHeartRateGap(canvasElement);
   },
@@ -223,20 +203,7 @@ export const MobileRun = meta.story({
     laps: toLapData(tempoRun),
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  // layout: fullscreen removes Storybook's outer padding so the preview
-  // matches what actually ships: the card sits directly against the
-  // iframe edge, with only our 3px outer margin.
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 export const MobileSwim = meta.story({
@@ -246,17 +213,7 @@ export const MobileSwim = meta.story({
     laps: toLapData(poolSwim),
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 /**
@@ -293,17 +250,7 @@ export const DenseIntervalLabels = meta.story({
     laps: denseLaps,
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
   play: async ({ canvasElement }) => {
     await waitFor(() =>
       expect(
@@ -377,17 +324,7 @@ export const MobileNoStreams = meta.story({
     laps: toLapData(manualEntry),
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
   play: async ({ canvas }) => {
     await expect(
       canvas.getByText(
@@ -482,17 +419,7 @@ export const RunningDynamicsFormMobile = meta.story({
     laps: toLapData(dynamicsRun),
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await waitFor(() =>
       expect(canvas.getByRole("radio", { name: "Form" })).toBeInTheDocument(),

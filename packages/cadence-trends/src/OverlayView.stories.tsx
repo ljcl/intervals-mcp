@@ -1,5 +1,5 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { MobileCardShell } from "@intervals-mcp/ui";
+import { mobileStory } from "@intervals-mcp/ui";
 import { type ComponentProps, type CSSProperties, useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
 import {
@@ -366,34 +366,10 @@ export const Mobile = meta.story({
     retryStream: noop,
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={mobileChartHeight}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(mobileChartHeight),
 });
 
 export const DuplicateNamesMobile = DuplicateNames.extend({
   args: { mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={mobileChartHeight}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(mobileChartHeight),
 });

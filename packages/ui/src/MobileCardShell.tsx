@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { type CSSProperties, type ReactNode } from "react";
 import { AppShell } from "./AppShell";
 
 /**
@@ -39,6 +39,32 @@ function FullscreenCardShell({ children }: { children: ReactNode }) {
       {children}
     </AppShell>
   );
+}
+
+/**
+ * Story settings for a card on a phone: spread them into the story. `layout:
+ * fullscreen` removes Storybook's outer padding, so the card sits against the
+ * iframe edge with only our 3px outer margin, as it ships. `box` is the size
+ * the app gives a view that does not set its own height.
+ */
+export function mobileStory(box?: CSSProperties) {
+  return {
+    globals: { viewport: { value: "claudeIosCard" } },
+    parameters: { layout: "fullscreen" as const },
+    decorators: [
+      (StoryFn: () => ReactNode) => (
+        <MobileCardShell>
+          {box ? (
+            <div style={box}>
+              <StoryFn />
+            </div>
+          ) : (
+            <StoryFn />
+          )}
+        </MobileCardShell>
+      ),
+    ],
+  };
 }
 
 const FULLSCREEN_VIEWPORTS = {

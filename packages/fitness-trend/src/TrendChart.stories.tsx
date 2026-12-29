@@ -1,5 +1,5 @@
 import preview from "@intervals-mcp/design-system/preview";
-import { MobileCardShell } from "@intervals-mcp/ui";
+import { mobileStory } from "@intervals-mcp/ui";
 import {
   mockFitnessTrendData,
   mockNoLoadData,
@@ -50,17 +50,5 @@ export const NoRecordedLoad = meta.story({
 
 export const Mobile = meta.story({
   args: { data: mockFitnessTrendData, ...allOn, mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={{ height: 260 }}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory({ height: 260 }),
 });

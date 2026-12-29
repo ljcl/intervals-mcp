@@ -1,5 +1,5 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { MobileCardShell } from "@intervals-mcp/ui";
+import { mobileStory } from "@intervals-mcp/ui";
 import { expect } from "storybook/test";
 import {
   awaySuggestions,
@@ -32,15 +32,7 @@ export const AwayCandidates = meta.story({
 
 export const MobileAwayCandidates = meta.story({
   args: { data: awaySuggestions, mode: "mobile", basemapEnabled: false },
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 export const DarkAwayCandidates = meta.story({
@@ -65,15 +57,7 @@ export const WarningsBesideRoutes = meta.story({
 
 export const MobileWarningsBesideRoutes = meta.story({
   args: { data: warnedSuggestions, mode: "mobile", basemapEnabled: false },
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 export const PastRunsOnly = meta.story({

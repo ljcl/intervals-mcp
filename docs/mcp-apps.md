@@ -144,9 +144,11 @@ outside the card (#621):
   as the run dots in cadence-trends, are not measured: a list or a button beside
   the chart must give the same choice.
 
-Storybook mobile previews use `globals: { viewport: { value: "claudeIosCard" } }`,
-`parameters: { layout: "fullscreen" }`, and a `MobileCardShell` decorator —
-what renders inside the host iframe, not Storybook's padded canvas.
+Storybook mobile previews spread `...mobileStory()` from `packages/ui`: the
+`claudeIosCard` viewport, `layout: "fullscreen"`, and the story inside
+`MobileCardShell`, which is what renders inside the host iframe, not
+Storybook's padded canvas. A view that does not set its own height gets it as
+`mobileStory({ height: 260 })`.
 
 ## Fullscreen layout
 
@@ -299,6 +301,12 @@ unknown key is rejected. The same test pins the tool's field names, bounds and
 prose with `advertisedViewTools` and `viewToolFields`. A field missing
 `.nullish()` or an object missing `.strict()` otherwise fails only when a host
 calls the tool.
+
+A story drives a card the same way with `ModelDriven`
+(`packages/ui/src/storyHost.tsx`): a button for each call, then the reply and
+the context summary, which `modelDrivenProbes` reads. For a card that asks
+Claude, `askingApp()` there is the host, and `asked` holds what it was sent.
+Only stories import that file, so it is not in a built app.
 
 ## Asking Claude from a card
 

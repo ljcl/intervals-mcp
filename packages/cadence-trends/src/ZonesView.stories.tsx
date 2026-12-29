@@ -1,5 +1,5 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { MobileCardShell } from "@intervals-mcp/ui";
+import { mobileStory } from "@intervals-mcp/ui";
 import { expect, waitFor } from "storybook/test";
 import { athletePaceZones, mockRuns } from "./__fixtures__/runs";
 import { ZonesView } from "./ZonesView";
@@ -53,19 +53,7 @@ export const AthleteZones = meta.story({
 
 export const AthleteZonesMobile = AthleteZones.extend({
   args: { mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={{ height: 260 }}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory({ height: 260 }),
 });
 
 export const Dark = meta.story({
@@ -75,34 +63,10 @@ export const Dark = meta.story({
 
 export const Mobile = meta.story({
   args: { activities: mockRuns, mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={{ height: 260 }}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory({ height: 260 }),
 });
 
 export const WithEmptyZoneMobile = WithEmptyZone.extend({
   args: { mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={{ height: 260 }}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory({ height: 260 }),
 });

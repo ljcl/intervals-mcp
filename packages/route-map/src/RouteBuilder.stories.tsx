@@ -1,5 +1,5 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { MobileCardShell } from "@intervals-mcp/ui";
+import { mobileStory } from "@intervals-mcp/ui";
 import { useState } from "react";
 import { expect, waitFor } from "storybook/test";
 import {
@@ -62,15 +62,7 @@ export const DarkStoredRoute = meta.story({
 });
 
 export const MobileStoredRoute = meta.story({
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
   args: { data: storedRouteMap, mode: "mobile", basemapEnabled: false },
   render: ({ data }) => <EditableRoute data={data} mode="mobile" />,
 });
@@ -93,15 +85,7 @@ export const ComparedStoredRoute = meta.story({
 });
 
 export const MobileComparedStoredRoute = meta.story({
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
   args: { data: comparedStoredRouteMap, mode: "mobile", basemapEnabled: false },
   render: ({ data }) => <EditableRoute data={data} mode="mobile" />,
 });
