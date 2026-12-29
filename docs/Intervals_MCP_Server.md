@@ -990,8 +990,8 @@ logged run can take a minute to show in `list-activities`, so check twice.
    synced, and log only the day's scores.
 2. The day to log is the run's date, or today when today's run has not synced.
    Call `get-wellness` for that day's scores and comments, and, with a run,
-   `get-activity` for the RPE and feel it has now. `get-running-summary` has no
-   RPE or feel.
+   `get-activity` for the RPE and feel it has now. The text of
+   `get-running-summary` does not show them.
 3. Turn the words into values with
    Wellness scores (below), which also has RPE and
    feel. Leave out what was not said. Ask at most one question, and only when a
@@ -1132,24 +1132,29 @@ comment text before you send them.
 #### Effort and feel of a run, for update-activity
 
 These two are on other scales, and `feel` runs the other way from `rpe`: a low
-number is good.
+number is good. The names are the ones that intervals.icu shows.
 
 | The athlete says | `rpe`, 1 (easiest) to 10 (hardest) |
 | --- | --- |
 | "7 out of 10" | 7: always use a number they give |
+| "nothing at all" | 1 |
 | "very easy", "a jog" | 2 |
-| "easy", "comfortable" | 3 |
-| "steady", "moderate" | 5 |
-| "hard" | 7 or 8: ask which |
-| "all out", "nothing left" | 10 |
+| "easy" | 3 |
+| "comfortable": could hold a full conversation | 4 |
+| "slightly challenging", "steady", "moderate": could still talk easily | 5 |
+| "difficult": short sentences only | 6 |
+| "hard" | 7 |
+| "very hard": single words only | 8 |
+| "extremely hard" | 9 |
+| "max effort", "all out", "nothing left" | 10 |
 
 | The athlete says | `feel`, 1 (strongest) to 5 (weakest) |
 | --- | --- |
 | "strong", "great" | 1 |
 | "good" | 2 |
 | "OK", "normal" | 3 |
-| "flat", "heavy" | 4 |
-| "awful", "nothing there" | 5 |
+| "poor", "flat", "heavy" | 4 |
+| "weak", "awful", "nothing there" | 5 |
 
 How hard a run was and how the athlete felt are two facts. A hard race can feel
 strong. Do not work one out from the other.
@@ -1193,7 +1198,8 @@ Write my short training note for this morning. Nobody is here to answer you.
 Use my intervals.icu connector (Intervals Extra). Call get-daily-brief once,
 with no inputs. Call nothing else.
 
-Write at most 80 words, in plain sentences, with no table:
+Write at most 80 words in all, the closing line included. Count them before you
+send. Use plain sentences, with no table:
 1. Today's session and its target. If sessions_today is empty, say that no
    workout is on the calendar. If it is null, say that the plan could not be
    read.
@@ -1224,13 +1230,15 @@ summary:
 - a session with reps: get-interval-analysis
 - any other run: get-split-analysis
 
-Write at most 100 words, in plain sentences, with no table:
+Write at most 100 words in all, the closing question included. Count them before
+you send. Use plain sentences, with no table:
 1. The verdict in one sentence, against the planned workout when the summary
    has one. With no planned workout, do not guess what the run was for.
-2. At most three numbers behind it.
+2. At most three numbers behind it. A planned target counts as one.
 3. One thing to carry into the next run.
 
-End by asking how hard it felt from 1 to 10, so that I can reply later.
+End with one question that I can reply to later: how hard it felt from 1 to 10
+or, if the summary already has an RPE, how my legs feel.
 
 Rules: only read. Never call a tool that logs, updates, creates or deletes
 anything, and never call a tool whose name starts with view-. Use only numbers
@@ -1250,7 +1258,8 @@ others:
 2. get-planned-workouts with oldest set to this week's Monday and newest set to
    next Sunday: what was planned and done, and next week's sessions.
 
-Write at most 150 words, in plain sentences, with no table:
+Write at most 150 words in all, the closing line included. Count them before you
+send. Use plain sentences, with no table:
 1. The week in one sentence, then distance, long run and the split.
 2. Planned against done. Call a session that is not paired with a run "not
    done", never "missed" or "failed": it can have been moved.

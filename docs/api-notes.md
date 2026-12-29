@@ -377,6 +377,17 @@ was restored to its original value afterward. Also confirmed: setting `descripti
 setting Feel to "Strong" in the intervals.icu web UI reads back as `feel: 1`, so 1 is the
 strongest feeling and 5 the weakest, as `update-activity`'s tool description says.
 
+The words for both scales, read from the web app's public script (2026-12-29, #609):
+
+| Value | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| `feel` | Strong | Good | Normal | Poor | Weak |
+| `icu_rpe` 1 to 5 | Nothing at all | Very easy | Easy | Comfortable | Slightly challenging |
+| `icu_rpe` 6 to 10 | Difficult (6) | Hard (7) | Very hard (8) | Extremely hard (9) | Max effort (10) |
+
+The app explains four of them by talking: 4 is a full conversation, 5 still easy
+talk, 6 short sentences only, and 8 single words only.
+
 ## Race mark and tags (2026-12-28, #616, user-approved, one run)
 
 Three `PUT /activity/{id}` calls on one run that had `race: false`, `sub_type: null` and
@@ -1603,6 +1614,12 @@ outdoor runs. One watch model.
   moves `analyzed`; that a name, description, RPE or gear write leaves it; what
   a trim or a replaced file does; how a deleted activity appears (the index
   takes it to be missing from the list).
+- How soon a run is there (2026-12-29, #614): for 49 watch runs in three months,
+  `created` came 3 to 56 minutes after the run ended, with a median of 9 and 47
+  of them inside 25. For 44 of them `analyzed` was within 10 seconds of
+  `created`, so a listed run is as good as analysed; the other five were analysed
+  again later. One bulk import of older runs was left out. The delay is the
+  watch and the exporter, so another set-up can differ.
 - `distance` stepped back once, by up to 3.1 m, in about one run in seven.
 - Track size for a 9 km run with position, distance, altitude, elapsed and
   moving time: 61 KB as plain JSON at 5 m spacing, 21 KB as integer deltas (33
