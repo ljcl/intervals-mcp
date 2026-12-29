@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.9.0](https://github.com/ljcl/intervals-mcp/compare/v3.8.1...v3.9.0) (2026-12-29)
+
+
+### Features
+
+* compare past races with the prediction from the day before ([#704](https://github.com/ljcl/intervals-mcp/issues/704)) ([9ebdb70](https://github.com/ljcl/intervals-mcp/commit/9ebdb706fd2aab9a6b6aa6dd7248b002ddd39661))
+* compare two training blocks, lined up by the days before each race ([#700](https://github.com/ljcl/intervals-mcp/issues/700)) ([2c77c04](https://github.com/ljcl/intervals-mcp/commit/2c77c04d7a936fb9356a98f5e6073970df38acbc))
+* name the steady runs that were mostly above zone 2 ([#702](https://github.com/ljcl/intervals-mcp/issues/702)) ([5ca4fc6](https://github.com/ljcl/intervals-mcp/commit/5ca4fc633520c33d25100478d79bfe55c2589b40))
+* show the tapped day under the fitness and wellness charts on a phone ([#703](https://github.com/ljcl/intervals-mcp/issues/703)) ([46daa80](https://github.com/ljcl/intervals-mcp/commit/46daa800b660ca2683b3418af8ce69570a1c27ee))
+
+
+### Bug Fixes
+
+* use intervals.icu's own effort words, and keep scheduled messages short ([#705](https://github.com/ljcl/intervals-mcp/issues/705)) ([ae5c57e](https://github.com/ljcl/intervals-mcp/commit/ae5c57ef5a50b98a05f4c5659310d6d595da552a))
+
 ## [3.8.1](https://github.com/ljcl/intervals-mcp/compare/v3.8.0...v3.8.1) (2026-12-28)
 
 
