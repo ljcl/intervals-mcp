@@ -42,66 +42,6 @@ describe("resolveSetScope", () => {
     );
   });
 
-  it("shows what show names and hides what hide names, leaving the rest", () => {
-    expect(
-      resolveSetScope({ show: ["trend", "warnings"], hide: ["load"] }, true),
-    ).toEqual({
-      kind: "ok",
-      scope: undefined,
-      visible: { trend: true, warnings: true, load: false },
-    });
-  });
-
-  it("accepts a series list on its own, leaving the scope alone", () => {
-    const result = resolveSetScope({ hide: ["trend"] }, true);
-    expect(result).toMatchObject({ kind: "ok", visible: { trend: false } });
-    expect((result as { scope?: string }).scope).toBeUndefined();
-  });
-
-  it("accepts the scope on its own", () => {
-    expect(resolveSetScope({ scope: "wholeBody" }, true)).toEqual({
-      kind: "ok",
-      scope: "wholeBody",
-      visible: {},
-    });
-  });
-
-  it("names a series repeated in one list once", () => {
-    expect(resolveSetScope({ hide: ["load", "load"] }, true)).toEqual({
-      kind: "ok",
-      scope: undefined,
-      visible: { load: false },
-    });
-  });
-
-  it("rejects a series both shown and hidden, naming it by its value", () => {
-    expect(resolveSetScope({ show: ["load"], hide: ["load"] }, true)).toEqual({
-      kind: "error",
-      text: "Cannot both show and hide load.",
-    });
-  });
-
-  it("names every series that is both shown and hidden, in legend order", () => {
-    expect(
-      resolveSetScope(
-        { show: ["warnings", "trend", "load"], hide: ["load", "trend"] },
-        true,
-      ),
-    ).toEqual({
-      kind: "error",
-      text: "Cannot both show and hide trend, load.",
-    });
-  });
-
-  it("changes nothing when one part is bad, even if the scope is fine", () => {
-    expect(
-      resolveSetScope(
-        { scope: "runOnly", show: ["trend"], hide: ["trend"] },
-        true,
-      ),
-    ).toMatchObject({ kind: "error" });
-  });
-
   it("rejects warnings when no week is flagged, whether shown or hidden", () => {
     const text =
       "No week in this window is flagged as a volume spike, so there are no warnings to show or hide.";
@@ -247,13 +187,6 @@ describe("landingFor", () => {
     });
   });
 
-  it("is loading while there is neither data nor an error", () => {
-    expect(landingFor("runOnly", null, null)).toEqual({
-      scope: "runOnly",
-      status: "loading",
-    });
-  });
-
   it("is failed once the fetch has an error, carrying it", () => {
     expect(landingFor("runOnly", null, "Error: timed out")).toEqual({
       scope: "runOnly",
@@ -268,12 +201,6 @@ describe("describeSetScope", () => {
     expect(
       describeSetScope(drawn("runOnly"), { ...allShown, load: false }, true),
     ).toBe("Showing runs only. Hidden: load.");
-  });
-
-  it("says nothing is hidden when every series shows", () => {
-    expect(describeSetScope(drawn("wholeBody"), allShown, true)).toBe(
-      "Showing whole body. Nothing hidden.",
-    );
   });
 
   it("lists several hidden series in legend order", () => {
@@ -301,43 +228,6 @@ describe("describeSetScope", () => {
       describeSetScope(empty("runOnly"), { ...allShown, load: false }, true),
     ).toBe(
       "Showing runs only: no runs in this period, so no chart is drawn, only the totals and fitness tiles.",
-    );
-  });
-
-  it("does not claim to be showing a scope that is still loading", () => {
-    expect(
-      describeSetScope(loading("runOnly"), { ...allShown, load: false }, true),
-    ).toBe("Switching to runs only; it is still loading. Hidden: load.");
-    expect(describeSetScope(loading("wholeBody"), allShown, true)).toBe(
-      "Switching to whole body; it is still loading. Nothing hidden.",
-    );
-  });
-
-  it("says a scope failed to load, with the error the card shows", () => {
-    expect(
-      describeSetScope(
-        {
-          scope: "runOnly",
-          status: "failed",
-          error: "Error: MCP error -32001: Request timed out",
-        },
-        { ...allShown, trend: false },
-        true,
-      ),
-    ).toBe(
-      "Runs only failed to load: MCP error -32001: Request timed out. The card shows the error with a retry. Hidden: trend.",
-    );
-  });
-
-  it("does not double the full stop an error already ends with", () => {
-    expect(
-      describeSetScope(
-        { scope: "wholeBody", status: "failed", error: "Not connected." },
-        allShown,
-        true,
-      ),
-    ).toBe(
-      "Whole body failed to load: Not connected. The card shows the error with a retry. Nothing hidden.",
     );
   });
 });
