@@ -19,8 +19,8 @@ function TooltipDemo() {
       <TooltipEntry
         color="var(--chart-pace)"
         label="Pace"
-        value="4'32&quot;"
-        unit="min/km"
+        value="4:32"
+        unit="/km"
       />
     </Tooltip>
   );

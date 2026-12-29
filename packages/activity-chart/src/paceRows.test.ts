@@ -69,7 +69,7 @@ describe("narration", () => {
   it("reads a split with its mark, and says a part km is partial", () => {
     const rows = hillyTen.splits!.rows;
     expect(describeSplit(rows[4]!, run, "slowest")).toBe(
-      `Km 5, slowest, 5'58" per km, grade-adjusted 5'22", 159 bpm, elevation +31 m`,
+      `Km 5, slowest, 5:58 per km, grade-adjusted 5:22, 159 bpm, elevation +31 m`,
     );
     expect(describeSplit(rows[9]!, run, null)).toMatch(
       /^Last 0\.6 km, partial, /,
@@ -78,13 +78,13 @@ describe("narration", () => {
 
   it("leaves out what a treadmill run does not have", () => {
     expect(describeSplit(treadmill.splits!.rows[0]!, run, null)).toBe(
-      `Km 1, 5'30" per km`,
+      `Km 1, 5:30 per km`,
     );
   });
 
   it("reads a rep", () => {
     expect(describeRep(fiveReps.reps[0]!, run)).toBe(
-      `Rep 1, 1000 m, 4'12" per km, 162 bpm`,
+      `Rep 1, 1000 m, 4:12 per km, 162 bpm`,
     );
   });
 
@@ -99,7 +99,7 @@ describe("narration", () => {
 describe("model context", () => {
   it("names the fastest and slowest km", () => {
     expect(extremesText(hillyTen.splits!, run)).toBe(
-      `Fastest km 9 (5'18"), slowest km 5 (5'58").`,
+      `Fastest km 9 (5:18), slowest km 5 (5:58).`,
     );
     expect(
       extremesText({ ...hillyTen.splits!, fastest: 1, slowest: 1 }, run),
@@ -115,7 +115,7 @@ describe("model context", () => {
   it("describes the reps and the search below them", () => {
     expect(repsSummary(null, null, run)).toContain("still loading");
     expect(repsSummary(fiveReps, fiveRepsWithSimilar.similar!, run)).toBe(
-      `On screen: 5 reps, average 4'11" per km. Pace held across the reps while HR drifted up 8 bpm. Below them, 5 earlier sessions with the same reps.`,
+      `On screen: 5 reps, average 4:11 per km. Pace held across the reps while HR drifted up 8 bpm. Below them, 5 earlier sessions with the same reps.`,
     );
     expect(repsSummary(fiveReps, noneFound.similar!, run)).toContain(
       noneFound.similar!.reason,

@@ -9,7 +9,7 @@ const meta = preview.meta({
 
 const content = (
   <>
-    <CardHeader title="Morning Run" subtitle="Run · 10.2 km" compact />
+    <CardHeader title="Morning Run" subtitle="Run · 10.2 km" />
     <EmptyState>Story content renders here</EmptyState>
   </>
 );

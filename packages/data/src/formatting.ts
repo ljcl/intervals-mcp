@@ -67,16 +67,23 @@ export function formatDistance(metres: number): string {
   return `${Math.round(metres)}m`;
 }
 
+/** "5:16": minutes and seconds, as the text tools and the chat write a pace. */
 export function formatPace(minPerUnit: number): string {
-  const mins = Math.floor(minPerUnit);
-  const secs = Math.round((minPerUnit - mins) * 60);
-  if (secs === 60) return `${mins + 1}'00"`;
-  return `${mins}'${String(secs).padStart(2, "0")}"`;
+  const seconds = Math.round(minPerUnit * 60);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/**
+ * "9.98 km": one activity, two decimals. A total over several is too long a
+ * number for that, so it passes 1: "42.3 km".
+ */
+export function formatKm(metres: number, decimals: 1 | 2 = 2): string {
+  return `${(metres / 1000).toFixed(decimals)} km`;
 }
 
 /**
  * Below this speed a sample reads as stopped: a pace derived from it is a
- * nonsense number ("41'40 /km"), so pace sports draw it as a gap. Speed in
+ * nonsense number ("41:40 /km"), so pace sports draw it as a gap. Speed in
  * km/h needs no such floor, since 0 km/h is a true reading.
  */
 export const MIN_MOVING_SPEED_MPS = 0.3;

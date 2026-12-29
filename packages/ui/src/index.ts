@@ -17,6 +17,13 @@ export {
   useAskClaude,
 } from "./askClaude";
 export { CardHeader, type CardHeaderProps } from "./CardHeader";
+export { CardRow, CardStack } from "./CardStack";
+export {
+  ChartFrame,
+  ChartPanel,
+  type ChartPanelProps,
+  type PanelSeries,
+} from "./ChartFrame";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { ErrorState, type ErrorStateProps } from "./ErrorState";
 export {
@@ -33,6 +40,8 @@ export {
   type UseHostRootOptions,
   useHostRoot,
 } from "./hostRoot";
+export { IconButton, type IconButtonProps } from "./IconButton";
+export { IntensityBar, type IntensityBarProps } from "./IntensityBar";
 export {
   type KeyedFetch,
   type KeyedFetchState,
@@ -41,19 +50,32 @@ export {
 export { Legend, LegendItem } from "./Legend";
 export { LoadingState, type LoadingStateProps } from "./LoadingState";
 export {
+  desktopStory,
   fullscreenStory,
   MobileCardShell,
   mobileStory,
 } from "./MobileCardShell";
+export { Note, type NoteTone, SourceNote, Takeaway } from "./Note";
 export { Pill, PillButton, PillGroup } from "./Pill";
 export { pressedPoint } from "./pressedPoint";
 export { RampLegend, type RampLegendProps } from "./RampLegend";
+export {
+  BarTrack,
+  type BarTrackProps,
+  RowGrid,
+  type RowGridProps,
+  RowGridRow,
+  type RowGridRowProps,
+  SectionHeading,
+} from "./Rows";
 export { Skeleton } from "./Skeleton";
+export { type Stat, StatStrip } from "./StatStrip";
 export {
   SummaryBar,
   type SummaryBarProps,
   type SummaryStat,
 } from "./SummaryBar";
+export { Swatch, type SwatchProps, type SwatchShape } from "./Swatch";
 export {
   capitalised,
   describeLanding,
@@ -105,6 +127,7 @@ export {
   type ServerToolFetcher,
   useServerToolFetcher,
 } from "./useServerToolFetcher";
+export { VisuallyHidden } from "./VisuallyHidden";
 export {
   useViewTool,
   type ViewToolDefinition,

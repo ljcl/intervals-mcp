@@ -1020,11 +1020,7 @@ export function ActivityChart({
         className={styles.activityChart}
         data-compact={isCompact || undefined}
       >
-        <CardHeader
-          title={meta.name}
-          subtitle={meta.activityType}
-          compact={isCompact}
-        />
+        <CardHeader title={meta.name} subtitle={meta.activityType} />
         <EmptyState>
           This activity has no recorded streams, so there is nothing to chart.
         </EmptyState>
@@ -1035,11 +1031,7 @@ export function ActivityChart({
   return (
     <div className={styles.activityChart} data-compact={isCompact || undefined}>
       <FillTop>
-        <CardHeader
-          title={meta.name}
-          subtitle={meta.activityType}
-          compact={isCompact}
-        />
+        <CardHeader title={meta.name} subtitle={meta.activityType} />
 
         {views.length > 1 && (
           <div ref={viewsRef} className={styles.views}>

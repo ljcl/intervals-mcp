@@ -6,7 +6,7 @@
   font-family: var(--font-sans);
   font-size: var(--font-text-xs-size);
   color: var(--color-text-secondary);
-  border-bottom: 1px solid var(--color-border-secondary);
+  border-bottom: var(--border-width-regular) solid var(--color-border-secondary);
 }
 
 .bar[data-compact] {
@@ -32,7 +32,7 @@
 }
 
 .bar[data-compact] .label {
-  font-size: 10px;
+  font-size: var(--font-text-xs-size);
   letter-spacing: var(--letter-spacing-wide);
 }
 

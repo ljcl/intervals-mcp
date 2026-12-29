@@ -1,5 +1,7 @@
 import { type CSSProperties, type ReactNode } from "react";
-import { AppShell } from "./AppShell";
+import { AppShell, type DisplayModeApp } from "./AppShell";
+import { type AppMode } from "./hostRoot";
+import { type HostCtx } from "./useMobileMode";
 
 /**
  * Storybook decorator body for `claudeIosCard` mobile stories: renders the
@@ -14,8 +16,28 @@ import { AppShell } from "./AppShell";
  * the package boundary graph.
  */
 export function MobileCardShell({ children }: { children: ReactNode }) {
+  return <InlineCardShell mode="mobile">{children}</InlineCardShell>;
+}
+
+/** A host that offers fullscreen, as Claude does, so its button is there. */
+const canFullscreen = {
+  hostCtx: {
+    availableDisplayModes: ["inline", "fullscreen"],
+  } satisfies HostCtx,
+  app: {
+    requestDisplayMode: ({ mode }) => Promise.resolve({ mode }),
+  } satisfies DisplayModeApp,
+};
+
+function InlineCardShell({
+  mode,
+  children,
+}: {
+  mode: AppMode;
+  children: ReactNode;
+}) {
   return (
-    <AppShell hostCtx={{}} mode="mobile">
+    <AppShell {...canFullscreen} mode={mode}>
       {children}
     </AppShell>
   );
@@ -28,12 +50,9 @@ export function MobileCardShell({ children }: { children: ReactNode }) {
 function FullscreenCardShell({ children }: { children: ReactNode }) {
   return (
     <AppShell
-      hostCtx={{
-        displayMode: "fullscreen",
-        availableDisplayModes: ["inline", "fullscreen"],
-      }}
+      {...canFullscreen}
+      hostCtx={{ ...canFullscreen.hostCtx, displayMode: "fullscreen" }}
       mode="mobile"
-      app={{ requestDisplayMode: ({ mode }) => Promise.resolve({ mode }) }}
       fill
     >
       {children}
@@ -62,6 +81,25 @@ export function mobileStory(box?: CSSProperties) {
             <StoryFn />
           )}
         </MobileCardShell>
+      ),
+    ],
+  };
+}
+
+/**
+ * Story settings for a card in Claude on the web: the same shell and host at
+ * 760 px. Every desktop story of an app spreads them, so that it shows the
+ * card that ships and not the content on a bare canvas.
+ */
+export function desktopStory() {
+  return {
+    globals: { viewport: { value: "claudeWebCard" } },
+    parameters: { layout: "fullscreen" as const },
+    decorators: [
+      (StoryFn: () => ReactNode) => (
+        <InlineCardShell mode="desktop">
+          <StoryFn />
+        </InlineCardShell>
       ),
     ],
   };

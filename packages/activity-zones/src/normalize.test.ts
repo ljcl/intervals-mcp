@@ -35,9 +35,9 @@ describe("formatZoneRange", () => {
   it("reads pace ranges fastest limit first, with open ends at both extremes", () => {
     const range = (i: number) =>
       formatZoneRange(paceZoneSet.buckets[i]!, paceZoneSet, "Run");
-    expect(range(0)).toBe(`slower than 6'01" /km`);
-    expect(range(3)).toBe(`4'40"-4'57" /km`);
-    expect(range(6)).toBe(`faster than 4'11" /km`);
+    expect(range(0)).toBe(`slower than 6:01 /km`);
+    expect(range(3)).toBe(`4:40-4:57 /km`);
+    expect(range(6)).toBe(`faster than 4:11 /km`);
   });
 });
 

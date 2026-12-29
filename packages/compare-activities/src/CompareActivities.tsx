@@ -605,7 +605,6 @@ export function CompareActivities({
             </>
           }
           subtitle={subtitle}
-          compact={isCompact}
         />
 
         {compareLoading && <Skeleton variant="bar" />}

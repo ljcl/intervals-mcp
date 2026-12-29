@@ -119,7 +119,7 @@ export const AskAboutDayMobile = meta.story({
     asked.length = 0;
     const button = (name: string | RegExp) =>
       canvas.getByRole("button", { name });
-    const day = () => button(/^Ask Claude about/).textContent;
+    const day = () => button(/^Ask Claude about/).ariaLabel;
     const last = day();
     await userEvent.click(button("Previous day"));
     await expect(day()).not.toBe(last);
@@ -173,7 +173,9 @@ export const AskAboutWeekMobile = meta.story({
     );
     await waitFor(() => expect(asked[0]).toContain("in the week of"));
     // An average of few days must be seen as one.
-    await expect(canvas.getByText(/^Week of .* \(\d days?\)$/)).toBeVisible();
+    await expect(
+      canvas.getAllByText(/^Week of .* \(\d days?\)$/)[0]!,
+    ).toBeVisible();
   },
 });
 

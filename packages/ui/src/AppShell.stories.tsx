@@ -219,7 +219,7 @@ function QuietHost() {
       >
         <div>
           <FillTop>
-            <CardHeader title="Morning Run" subtitle="Run · 10.2 km" compact />
+            <CardHeader title="Morning Run" subtitle="Run · 10.2 km" />
           </FillTop>
           <FillChart>Chart</FillChart>
         </div>

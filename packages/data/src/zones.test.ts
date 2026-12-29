@@ -94,13 +94,13 @@ describe("paceZoneRangeText", () => {
 
   it("reads fastest limit first, open at the slow end of zone 1 and the fast end of the top zone", () => {
     expect(paceZoneRangeText({ min: 0, max: 2.768 }, run)).toBe(
-      `slower than 6'01" /km`,
+      `slower than 6:01 /km`,
     );
     expect(paceZoneRangeText({ min: 3.368, max: 3.571 }, run)).toBe(
-      `4'40"-4'57" /km`,
+      `4:40-4:57 /km`,
     );
     expect(paceZoneRangeText({ min: 3.982, max: null }, run)).toBe(
-      `faster than 4'11" /km`,
+      `faster than 4:11 /km`,
     );
   });
 

@@ -24,7 +24,7 @@ describe("toChartData", () => {
       }),
     );
 
-    expect(points[0]?.pace).toBeCloseTo(1000 / 4 / 60, 4); // 4'10"/km
+    expect(points[0]?.pace).toBeCloseTo(1000 / 4 / 60, 4); // 4:10/km
     expect(points[1]?.pace).toBeCloseTo(1000 / 3.33 / 60, 3);
     // Under the 0.3 m/s moving floor, and stopped, are gaps, never capped.
     expect(points[2]?.pace).toBeNull();
@@ -63,8 +63,8 @@ describe("toChartData", () => {
       }),
     );
 
-    expect(points[0]?.pace).toBeCloseTo(100 / 1 / 60, 4); // 1'40"/100m
-    expect(points[1]?.pace).toBeCloseTo(100 / 1.25 / 60, 4); // 1'20"/100m
+    expect(points[0]?.pace).toBeCloseTo(100 / 1 / 60, 4); // 1:40/100m
+    expect(points[1]?.pace).toBeCloseTo(100 / 1.25 / 60, 4); // 1:20/100m
     expect(points[2]?.pace).toBeNull();
   });
 

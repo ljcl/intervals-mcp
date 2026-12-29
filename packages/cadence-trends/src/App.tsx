@@ -235,7 +235,6 @@ export function App({
         <CardHeader
           title="Cadence trends"
           subtitle={buildCadenceSubtitle(stats.runCount, data.days)}
-          compact={isMobile}
         />
         <SummaryBar
           compact={isMobile}

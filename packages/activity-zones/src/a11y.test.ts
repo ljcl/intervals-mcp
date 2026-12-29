@@ -22,7 +22,7 @@ describe("buildZonesA11y", () => {
     expect(a11y.title).toBe("Time in pace zones for Easy Run");
     expect(a11y.desc).toContain("time by grade-adjusted pace (GAP)");
     expect(a11y.desc).toContain("Most time in Z2 at 41%");
-    expect(a11y.desc).toContain(`Z1 (slower than 6'01" /km) 10.3%`);
-    expect(a11y.desc).toContain(`Z7 (faster than 4'11" /km) 3.1%`);
+    expect(a11y.desc).toContain(`Z1 (slower than 6:01 /km) 10.3%`);
+    expect(a11y.desc).toContain(`Z7 (faster than 4:11 /km) 3.1%`);
   });
 });

@@ -1,0 +1,83 @@
+.box {
+  container-type: inline-size;
+  font-family: var(--font-sans);
+}
+
+.strip {
+  display: grid;
+  grid-template-rows: auto auto auto;
+  grid-auto-columns: max-content;
+  grid-auto-flow: column;
+  column-gap: var(--space-6);
+}
+
+/* Label, value and the line under it, each on the strip's own rows. */
+.stat {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  row-gap: 0;
+}
+
+.label {
+  align-self: end;
+  font-size: var(--font-text-xs-size);
+  line-height: var(--font-text-xs-line-height);
+  color: var(--color-text-secondary);
+}
+
+.value {
+  align-self: baseline;
+  font-size: var(--font-text-md-size);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--font-text-md-line-height);
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.stat[data-lead] .value {
+  font-size: var(--font-text-lg-size);
+  line-height: var(--font-text-lg-line-height);
+}
+
+.unit {
+  font-size: var(--font-text-xs-size);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-secondary);
+}
+
+.under {
+  font-size: var(--font-text-xs-size);
+  line-height: var(--font-text-xs-line-height);
+  color: var(--color-text-secondary);
+}
+
+.under[data-tone="good"] {
+  color: var(--color-text-success);
+}
+
+.under[data-tone="care"] {
+  color: var(--color-text-warning);
+}
+
+/* The width of the strip decides, not the mode: Claude's side panel gives a
+ * desktop card 320 px. */
+@container (max-width: 480px) {
+  .strip {
+    grid-auto-columns: minmax(0, 1fr);
+    column-gap: var(--space-2);
+  }
+}
+
+@container (max-width: 300px) {
+  .strip[data-count="4"] {
+    grid-template-rows: none;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: row;
+  }
+
+  .strip[data-count="4"] .stat:nth-child(n + 3) {
+    margin-top: var(--space-2);
+  }
+}

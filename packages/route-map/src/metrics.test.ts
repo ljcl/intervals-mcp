@@ -69,8 +69,8 @@ describe("buildMetricSeries", () => {
     const streams = { velocity_smooth: [2.5, 2.5, 2.5, 2.5] };
     const run = buildMetricSeries(makeData({ streams }))[0]!;
     expect(run.label).toBe("Pace");
-    expect(run.format(2.5)).toBe("6'40\" /km");
-    expect(run.format(4)).toBe("4'10\" /km");
+    expect(run.format(2.5)).toBe("6:40 /km");
+    expect(run.format(4)).toBe("4:10 /km");
 
     const ride = buildMetricSeries(
       makeData({ streams, activityType: "Ride" }),
@@ -89,7 +89,7 @@ describe("buildMetricSeries", () => {
     )[0]!;
     expect(swim.label).toBe("Pace");
     expect(swim.shortLabel).toBe("Pace");
-    expect(swim.format(1)).toBe("1'40\" /100m");
+    expect(swim.format(1)).toBe("1:40 /100m");
   });
 
   it("reads a walk as km/h, as the text tools give it (#172)", () => {

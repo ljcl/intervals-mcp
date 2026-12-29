@@ -1,9 +1,12 @@
 import addonA11y from "@storybook/addon-a11y";
 import addonDocs from "@storybook/addon-docs";
 import { definePreview } from "@storybook/react-vite";
+import { checkCohesion } from "./cohesion-checks";
 import { HOST_THEMES, type HostThemePreset } from "./host-themes";
 import { checkFill, checkMobileLayout } from "./mobile-checks";
-import "./tokens.css";
+// The reset too, as every app has it: without it a story shows default heading
+// margins and line heights that no athlete sees.
+import "./reset.css";
 
 /**
  * Globals for a dark-theme story variant. The preview decorator below derives
@@ -43,6 +46,11 @@ export default definePreview({
           styles: { width: "360px", height: "780px" },
           type: "mobile",
         },
+        claudeWebCard: {
+          name: "Claude web card",
+          styles: { width: "760px", height: "900px" },
+          type: "desktop",
+        },
         fullscreenPortrait: {
           name: "Fullscreen, portrait",
           styles: { width: "390px", height: "844px" },
@@ -78,7 +86,7 @@ export default definePreview({
   },
   initialGlobals: {
     backgrounds: { value: "light" },
-    hostTheme: "none",
+    hostTheme: "claude",
   },
   afterEach: async ({ canvasElement, globals, parameters }) => {
     const viewport = String(globals.viewport?.value);
@@ -88,12 +96,16 @@ export default definePreview({
     if (viewport.startsWith("fullscreen")) {
       checkFill(canvasElement, parameters.fillScrolls === true);
     }
+    checkCohesion(canvasElement, {
+      phone: viewport === "claudeIosCard",
+      tall: parameters.tallCard,
+    });
   },
   decorators: [
     (StoryFn, context) => {
       const isDark = context.globals?.backgrounds?.value === "dark";
       const dataTheme = isDark ? "dark" : "light";
-      const hostKey = (context.globals?.hostTheme as string) ?? "none";
+      const hostKey = (context.globals?.hostTheme as string) ?? "claude";
       const theme = HOST_THEMES[hostKey] ?? null;
       const vars = theme ? (isDark ? theme.dark : theme.light) : {};
 

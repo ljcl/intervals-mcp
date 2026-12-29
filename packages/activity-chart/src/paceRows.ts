@@ -93,7 +93,7 @@ export function describeRep(
     .join(", ");
 }
 
-/** "Fastest km 3 (5'01"), slowest km 9 (5'40").", or null with under 2 full km. */
+/** "Fastest km 3 (5:01), slowest km 9 (5:40).", or null with under 2 full km. */
 export function extremesText(
   splits: ChartSplits,
   speed: SpeedDisplay,

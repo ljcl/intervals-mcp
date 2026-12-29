@@ -48,7 +48,7 @@ function cardStyle(
     width: `calc(100% - ${outerMargin * 2}px)`,
     margin: outerMargin,
     background: "var(--color-background-primary)",
-    border: "1px solid var(--color-border-tertiary)",
+    border: "var(--border-width-regular) solid var(--color-border-tertiary)",
     borderRadius: "var(--border-radius-lg)",
     paddingBottom: `calc(${basePad.y}px + ${safeAreaInsets?.bottom ?? 0}px)`,
     paddingLeft: `calc(${basePad.x}px + ${safeAreaInsets?.left ?? 0}px)`,
@@ -187,6 +187,7 @@ export function AppShell({
       style={cardStyle(hostCtx, mode, fill, height)}
       data-app-mode={mode}
       data-fill={fill ?? undefined}
+      data-has-toggle={canFullscreen || undefined}
     >
       {canFullscreen && (
         <FullscreenToggle

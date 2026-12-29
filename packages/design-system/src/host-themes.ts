@@ -12,41 +12,86 @@ export interface HostThemePreset {
   dark: Record<string, string>;
 }
 
-/** Claude uses a warm off-white palette */
+/** Claude's typography, radii and shadows, the same in light and dark. */
+const CLAUDE_SHARED: Record<string, string> = {
+  "--font-sans": "'Anthropic Sans', system-ui, sans-serif",
+  "--font-mono": "ui-monospace, monospace",
+  "--font-weight-normal": "400",
+  "--font-weight-medium": "500",
+  "--font-weight-semibold": "600",
+  "--font-text-xs-size": "12px",
+  "--font-text-sm-size": "14px",
+  "--font-text-md-size": "16px",
+  "--font-text-lg-size": "20px",
+  "--font-text-xs-line-height": "1.4",
+  "--font-text-sm-line-height": "1.4",
+  "--font-text-md-line-height": "1.4",
+  "--font-text-lg-line-height": "1.25",
+  "--font-heading-sm-size": "14px",
+  "--font-heading-md-size": "16px",
+  "--font-heading-md-line-height": "1.4",
+  "--border-radius-xs": "4px",
+  "--border-radius-sm": "6px",
+  "--border-radius-md": "8px",
+  "--border-radius-lg": "10px",
+  "--border-radius-full": "9999px",
+  "--border-width-regular": "0.5px",
+  "--shadow-sm":
+    "0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1)",
+  "--shadow-md":
+    "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1)",
+};
+
+/**
+ * The values Claude publishes for the variables this repo reads:
+ * https://claude.com/docs/connectors/building/mcp-apps/design-guidelines#style-variables
+ * (read 2026-12-29). Every story renders with this theme unless it names
+ * another, so a story shows the card that ships.
+ */
 export const claudeTheme: HostThemePreset = {
   name: "Claude",
-  description: "Anthropic Claude (warm off-white)",
+  description: "Claude's published style variables",
   light: {
-    "--color-background-primary": "#faf9f5",
-    "--color-background-secondary": "#f0efe8",
-    "--color-background-tertiary": "#e8e7df",
-    "--color-text-primary": "#1a1915",
-    "--color-text-secondary": "#4a4940",
-    "--color-text-tertiary": "#7a7968",
-    "--color-border-primary": "rgba(31, 30, 29, 0.35)",
-    "--color-border-secondary": "rgba(31, 30, 29, 0.2)",
-    "--color-border-tertiary": "rgba(31, 30, 29, 0.1)",
-    "--border-radius-md": "12px",
-    "--border-radius-sm": "8px",
-    "--shadow-sm":
-      "0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.03)",
-    "--shadow-md": "0 4px 16px rgba(0, 0, 0, 0.06)",
+    ...CLAUDE_SHARED,
+    "--color-background-primary": "#ffffff",
+    "--color-background-secondary": "#f5f4ed",
+    "--color-background-tertiary": "#faf9f5",
+    "--color-background-inverse": "#141413",
+    "--color-background-warning": "#f6eedf",
+    "--color-background-danger": "#f7ecec",
+    "--color-text-primary": "#141413",
+    "--color-text-secondary": "#3d3d3a",
+    "--color-text-tertiary": "#73726c",
+    "--color-text-inverse": "#ffffff",
+    "--color-text-info": "#3266ad",
+    "--color-text-danger": "#7f2c28",
+    "--color-text-success": "#265b19",
+    "--color-text-warning": "#5a4815",
+    "--color-border-primary": "rgba(31, 30, 29, 0.4)",
+    "--color-border-secondary": "rgba(31, 30, 29, 0.3)",
+    "--color-border-tertiary": "rgba(31, 30, 29, 0.15)",
+    "--color-ring-primary": "rgba(20, 20, 19, 0.7)",
   },
   dark: {
-    "--color-background-primary": "#2a2a28",
-    "--color-background-secondary": "#1f1f1d",
-    "--color-background-tertiary": "#151514",
-    "--color-text-primary": "#f0efe8",
-    "--color-text-secondary": "#b5b4aa",
-    "--color-text-tertiary": "#8a897e",
-    "--color-border-primary": "rgba(222, 220, 209, 0.35)",
-    "--color-border-secondary": "rgba(222, 220, 209, 0.2)",
-    "--color-border-tertiary": "rgba(222, 220, 209, 0.1)",
-    "--border-radius-md": "12px",
-    "--border-radius-sm": "8px",
-    "--shadow-sm":
-      "0 1px 2px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.04)",
-    "--shadow-md": "0 4px 16px rgba(0, 0, 0, 0.4)",
+    ...CLAUDE_SHARED,
+    "--color-background-primary": "#30302e",
+    "--color-background-secondary": "#262624",
+    "--color-background-tertiary": "#141413",
+    "--color-background-inverse": "#faf9f5",
+    "--color-background-warning": "#483a0f",
+    "--color-background-danger": "#602a28",
+    "--color-text-primary": "#faf9f5",
+    "--color-text-secondary": "#c2c0b6",
+    "--color-text-tertiary": "#9c9a92",
+    "--color-text-inverse": "#141413",
+    "--color-text-info": "#80aadd",
+    "--color-text-danger": "#ee8884",
+    "--color-text-success": "#7ab948",
+    "--color-text-warning": "#d1a041",
+    "--color-border-primary": "rgba(222, 220, 209, 0.4)",
+    "--color-border-secondary": "rgba(222, 220, 209, 0.3)",
+    "--color-border-tertiary": "rgba(222, 220, 209, 0.15)",
+    "--color-ring-primary": "rgba(250, 249, 245, 0.7)",
   },
 };
 

@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import styles from "./Legend.module.css";
+import { Swatch, type SwatchShape } from "./Swatch";
 
 interface LegendProps {
   children: ReactNode;
@@ -41,6 +42,8 @@ export function Legend({ children, size = "default" }: LegendProps) {
 
 interface LegendItemProps {
   color: string;
+  /** The mark that the chart draws for it. */
+  shape?: SwatchShape;
   label: string;
   hidden?: boolean;
   faded?: boolean;
@@ -70,6 +73,7 @@ interface LegendItemProps {
 
 export function LegendItem({
   color,
+  shape,
   label,
   hidden,
   faded,
@@ -84,11 +88,7 @@ export function LegendItem({
   if (isStatic) {
     return (
       <span className={styles.legendButton} data-static="">
-        <span
-          className={styles.swatch}
-          style={{ backgroundColor: color }}
-          aria-hidden="true"
-        />
+        <Swatch color={color} shape={shape} />
         {label}
       </span>
     );
@@ -107,11 +107,9 @@ export function LegendItem({
       data-faded={faded || undefined}
       aria-label={`Toggle ${label}`}
     >
-      <div
-        className={styles.swatch}
-        style={{ backgroundColor: color }}
-        aria-hidden="true"
-      />
+      <span className={styles.key}>
+        <Swatch color={color} shape={shape} />
+      </span>
       <span>{label}</span>
     </Toggle>
   );

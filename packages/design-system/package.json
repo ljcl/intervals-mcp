@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./cohesion-checks": "./src/cohesion-checks.ts",
     "./host-themes": "./src/host-themes.ts",
     "./preview": "./src/preview.tsx",
     "./reset.css": "./src/reset.css",

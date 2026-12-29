@@ -99,6 +99,8 @@ export function Pill({ active, onClick, children, value, choice }: PillProps) {
 
 interface PillButtonProps {
   onClick: () => void;
+  /** The accessible name when it says more than the text, which it starts with. */
+  label?: string;
   children: ReactNode;
 }
 
@@ -106,13 +108,14 @@ interface PillButtonProps {
  * A one-shot action with the pill look. A plain button, not a Toggle: a
  * Toggle announces a pressed state the action never has.
  */
-export function PillButton({ onClick, children }: PillButtonProps) {
+export function PillButton({ onClick, label, children }: PillButtonProps) {
   return (
     <button
       type="button"
       onClick={onClick}
       className={styles.pill}
       data-action=""
+      aria-label={label}
     >
       <span className={styles.label}>{children}</span>
     </button>

@@ -7,6 +7,8 @@
 
 import {
   cadencePaceRegression,
+  cadencePaceZoneText,
+  cadenceSlopeText,
   computeZoneStats,
   PACE_ZONES,
   type PaceZone,
@@ -174,16 +176,6 @@ const PACE_ZONE_HEADINGS = {
  * names how many more there are. */
 export const MAX_CADENCE_RUN_LINES = 60;
 
-/** "faster than 4:20 /km", "5:31-5:08 /km", "slower than 6:14 /km":
- * slow limit first, as get-athlete-zones writes a zone. */
-function zoneRangeText(zone: PaceZone): string {
-  const pace = (minPerKm: number) => formatPaceSeconds(minPerKm * 60);
-  if (zone.minPace == null && zone.maxPace == null) return "any pace";
-  if (zone.minPace == null) return `faster than ${pace(zone.maxPace!)} /km`;
-  if (zone.maxPace == null) return `slower than ${pace(zone.minPace)} /km`;
-  return `${pace(zone.maxPace)}-${pace(zone.minPace)} /km`;
-}
-
 /**
  * The view-cadence-trends text: each run's cadence (with its id, which the
  * app's set-view takes), cadence by pace zone, and the cadence-against-pace
@@ -235,7 +227,7 @@ export function cadenceTrendLines(data: CadenceTrendData): string[] {
 
   lines.push("", PACE_ZONE_HEADINGS[data.paceZoneSource]);
   for (const stat of computeZoneStats(runs, data.paceZones)) {
-    const label = `  ${stat.zone.label} (${zoneRangeText(stat.zone)})`;
+    const label = `  ${stat.zone.label} (${cadencePaceZoneText(stat.zone)})`;
     lines.push(
       stat.count > 0
         ? `${label}: ${plural(stat.count, "run")}, mean ${stat.mean} spm (${stat.min} to ${stat.max})`
@@ -251,18 +243,9 @@ export function cadenceTrendLines(data: CadenceTrendData): string[] {
     );
     return lines;
   }
-  // The slope is spm per min/km. A faster pace is a smaller number, so
-  // cadence changes by -slope for each minute per km faster.
-  const perMinuteFaster = round(-fit.slope, 1);
-  const reading =
-    Math.abs(perMinuteFaster) < 1
-      ? "cadence hardly changes with pace"
-      : perMinuteFaster > 0
-        ? `cadence rises ${perMinuteFaster} spm for each 1:00 /km faster`
-        : `cadence falls ${-perMinuteFaster} spm for each 1:00 /km faster`;
   lines.push(
     "",
-    `Cadence against pace: slope ${formatSigned(round(fit.slope, 1), 1)} spm per min/km over ${plural(fit.runs, "run")}: ${reading}.`,
+    `Cadence against pace: slope ${formatSigned(round(fit.slope, 1), 1)} spm per min/km over ${plural(fit.runs, "run")}: ${cadenceSlopeText(fit.slope)}.`,
   );
   return lines;
 }

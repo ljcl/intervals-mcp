@@ -1,0 +1,35 @@
+.button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  height: var(--control-height);
+  font: inherit;
+  font-size: var(--font-text-md-size);
+  line-height: var(--line-height-tight);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: var(--border-radius-md);
+}
+
+[data-app-mode="mobile"] .button {
+  width: var(--control-tap);
+  height: var(--control-tap);
+}
+
+.button:hover:not([aria-disabled="true"]) {
+  color: var(--color-text-primary);
+  background: var(--color-background-secondary);
+}
+
+.button[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.button:focus-visible {
+  outline-offset: -2px;
+}

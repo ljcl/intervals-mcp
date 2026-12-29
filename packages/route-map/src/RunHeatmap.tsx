@@ -117,11 +117,7 @@ export function RunHeatmap({
   );
 
   const header = (
-    <CardHeader
-      title="Run heatmap"
-      subtitle={heatSubtitle(data)}
-      compact={mode === "mobile"}
-    />
+    <CardHeader title="Run heatmap" subtitle={heatSubtitle(data)} />
   );
   const warnings = data.warnings.map((warning) => (
     <p key={warning} className={styles.warning}>

@@ -8,6 +8,8 @@ export {
 export {
   type CadencePaceRun,
   cadencePaceRegression,
+  cadencePaceZoneText,
+  cadenceSlopeText,
   computeZoneStats,
   linearRegression,
   PACE_ZONES,
@@ -18,6 +20,7 @@ export { fitnessSourceLabel, formatSignedTsb } from "./fitness";
 export {
   formatDistance,
   formatDurationShort,
+  formatKm,
   formatPace,
   formatShortDate,
   formatTime,
@@ -61,7 +64,9 @@ export {
   MIN_USUAL_DAYS,
   RECENT_DAYS,
   USUAL_DAYS,
+  USUAL_STATUS_TEXT,
   type UsualRange,
+  usualRangeParts,
   usualRangeText,
   type WellnessTrendData,
   type WellnessTrendPoint,

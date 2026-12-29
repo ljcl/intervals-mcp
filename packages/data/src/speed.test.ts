@@ -46,9 +46,9 @@ describe("speedDisplay: run", () => {
     expect(run.fromMps(Number.NaN)).toBeNull();
   });
   it("formats values and raw speeds", () => {
-    expect(run.format(5.5)).toBe(`5'30"`);
-    expect(run.formatMps(4)).toBe(`4'10" /km`);
-    expect(run.formatMps(3.125)).toBe(`5'20" /km`);
+    expect(run.format(5.5)).toBe(`5:30`);
+    expect(run.formatMps(4)).toBe(`4:10 /km`);
+    expect(run.formatMps(3.125)).toBe(`5:20 /km`);
     expect(run.formatMps(0.2)).toBe("—");
     expect(run.formatMps(null)).toBe("—");
   });
@@ -66,7 +66,7 @@ describe("speedDisplay: swim", () => {
       });
       expect(swim.fromMps(1)).toBeCloseTo(100 / 60, 6);
       expect(swim.fromMps(0)).toBeNull();
-      expect(swim.formatMps(1)).toBe(`1'40" /100m`);
+      expect(swim.formatMps(1)).toBe(`1:40 /100m`);
     }
   });
 });

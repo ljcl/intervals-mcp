@@ -950,7 +950,7 @@ export const AskAboutDayMobile = meta.story({
     asked.length = 0;
     const button = (name: string | RegExp) =>
       canvas.getByRole("button", { name });
-    const day = () => button(/^Ask Claude about/).textContent;
+    const day = () => button(/^Ask Claude about/).ariaLabel;
     const last = day();
     await userEvent.click(button("Previous day"));
     await expect(day()).not.toBe(last);
@@ -1001,7 +1001,7 @@ export const AskWithPlanHiddenMobile = AskAboutDayMobile.extend({
     );
     await userEvent.click(canvas.getByRole("button", { name: "Previous day" }));
     const day = () =>
-      canvas.getByRole("button", { name: /^Ask Claude about/ }).textContent;
+      canvas.getByRole("button", { name: /^Ask Claude about/ }).ariaLabel;
     const chosen = day();
     const plot = canvasElement
       .querySelector(".recharts-cartesian-grid")!

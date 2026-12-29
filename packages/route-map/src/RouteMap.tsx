@@ -993,11 +993,7 @@ export function RouteMap({
 
   return (
     <div className={styles.container} data-compact={isMobile || undefined}>
-      <CardHeader
-        title={data.name}
-        subtitle={subtitle || undefined}
-        compact={isMobile}
-      />
+      <CardHeader title={data.name} subtitle={subtitle || undefined} />
 
       {beforeMap}
 

@@ -61,7 +61,7 @@ describe("buildScatterA11y", () => {
       "2 runs plotted by average cadence against average pace.",
     );
     expect(desc).toContain("Cadence ranges from 164 to 178 spm;");
-    expect(desc).toContain("pace between 4'30\" and 6'06\" min/km.");
+    expect(desc).toContain("pace between 4:30 and 6:06 min/km.");
     expect(desc).toContain("cadence increasing at faster paces");
   });
 
@@ -80,7 +80,7 @@ describe("buildScatterA11y", () => {
     const { desc } = buildScatterA11y(withNullPace, null);
     // Range stays bounded by the real values; a null would otherwise widen
     // it toward 0.
-    expect(desc).toContain("pace between 4'30\" and 6'06\" min/km.");
+    expect(desc).toContain("pace between 4:30 and 6:06 min/km.");
   });
 });
 

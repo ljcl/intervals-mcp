@@ -1,0 +1,57 @@
+.swatch {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.swatch[data-shape="line"] {
+  width: 14px;
+  height: 3px;
+  background: var(--swatch);
+  border-radius: var(--border-radius-full);
+}
+
+.swatch[data-shape="dash"] {
+  width: 14px;
+  height: 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--swatch) 0 4px,
+    transparent 4px 5px
+  );
+}
+
+.swatch[data-shape="bar"] {
+  width: 10px;
+  height: 10px;
+  background: var(--swatch);
+  border-radius: 2px;
+}
+
+.swatch[data-shape="band"] {
+  width: 14px;
+  height: 10px;
+  background: color-mix(in srgb, var(--swatch) 22%, transparent);
+  border-block: 1px dashed var(--swatch);
+}
+
+.swatch[data-shape="dot"] {
+  width: 8px;
+  height: 8px;
+  background: var(--swatch);
+  border-radius: var(--border-radius-full);
+}
+
+.swatch[data-shape="ring"] {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--swatch);
+  border-radius: var(--border-radius-full);
+}
+
+.swatch[data-shape="mark"] {
+  width: 2px;
+  height: 12px;
+  margin-inline: var(--space-0-5);
+  background: var(--swatch);
+}

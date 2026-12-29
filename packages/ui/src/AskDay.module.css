@@ -1,103 +1,74 @@
-.row {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
-  align-items: center;
-  max-width: 340px;
+.readout {
+  display: flex;
+  flex-direction: column;
   font-family: var(--font-sans);
 }
 
-/* The arrows stay in place when the label's width changes. */
-.ask {
+.bar {
   display: flex;
-  justify-content: center;
-  min-width: 0;
+  align-items: center;
+
+  /* The arrow's glyph, not its tap area, starts at the card's left edge. */
+  margin-left: calc(-1 * var(--space-2));
 }
 
+/* The next arrow stays in place when the date's width changes. */
 .heading {
+  min-width: 7.5em;
   font-size: var(--font-text-sm-size);
   font-weight: var(--font-weight-semibold);
   color: var(--color-text-primary);
+  text-align: center;
+}
+
+.ask {
+  margin-left: auto;
 }
 
 /* The tooltip's rows, two to a line. */
 .values {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  grid-column: 1 / -1;
-  column-gap: var(--space-1);
+  column-gap: var(--space-2);
 
   /* The first line's text reaches above its box, into the arrows' tap area. */
   padding-top: var(--space-1);
   font-size: var(--font-text-xs-size);
 }
 
-.step {
-  width: 44px;
-  height: 44px;
-  font: inherit;
-  font-size: var(--font-text-md-size);
-  color: var(--color-text-primary);
-  cursor: pointer;
-  background: none;
-  border: none;
-  border-radius: var(--border-radius-md);
-}
-
-.step[aria-disabled="true"] {
-  color: var(--color-text-tertiary);
-  cursor: default;
-  opacity: 0.4;
-}
-
-.step:focus-visible {
-  outline: 2px solid var(--color-text-primary);
-  outline-offset: -2px;
-}
-
 .note {
-  min-height: 1.5em;
-  margin: 0;
+  min-height: 1.4em;
   font-size: var(--font-text-xs-size);
+  line-height: var(--font-text-xs-line-height);
   color: var(--color-text-secondary);
-}
-
-.row .note {
-  grid-column: 1 / -1;
-  text-align: center;
 }
 
 /* Fullscreen: the legend stays with the chart. A low card has no height for a
  * line of its own under the button. */
-[data-fill] .row {
+[data-fill] .readout {
   order: 1;
-}
-
-[data-fill="wide"] .row {
-  grid-template-columns: 44px auto 44px minmax(0, 1fr);
-  max-width: none;
 }
 
 /* The values are the readout of the chart: they come before the legend, on the
  * first screen of a low card. */
-[data-fill="wide"] .row[data-values] {
-  grid-template-columns: 44px auto 44px minmax(0, 3fr) minmax(0, 1fr);
+[data-fill="wide"] .readout[data-values] {
   order: 0;
+}
+
+[data-fill="wide"] .readout {
+  flex-flow: row wrap;
+  gap: 0 var(--space-4);
+  align-items: center;
 }
 
 [data-fill="wide"] .values {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
-  grid-column: auto;
   column-gap: var(--space-4);
   align-items: center;
-  padding: 0;
 }
 
 [data-fill="wide"] .values > * {
   margin-bottom: 0;
-}
-
-[data-fill="wide"] .row .note {
-  grid-column: auto;
-  text-align: left;
 }

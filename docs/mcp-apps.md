@@ -79,8 +79,8 @@ than in each app.
 - **No-data is `EmptyState`, never a bare chart frame.** Test what the chart
   actually needs, not just the row count: an activity whose only stream is time
   parses into points that plot nothing.
-- **Layout comes from `mode`.** `getChartTokens(mode)` serves `chartAspect`
-  along with the other numeric tokens; per-chart margins stay local.
+- **Layout comes from `mode`** and from the card's width: see
+  [Card anatomy](#card-anatomy).
 
 Every app bundles as a single HTML file via `vite-plugin-singlefile`
 (`INPUT=app.html bunx vite build`) and is served as an MCP resource
@@ -98,6 +98,81 @@ arrow keys would move dots with no values, and the arrow buttons under the chart
 step the days. Host context sync goes through
 `useModelContextSync` (`src/contextSummary.ts`), reporting the view state the
 model should know about.
+
+## Card anatomy
+
+Eleven views, one card. A card answers a question first and shows how it knows
+after that. The parts are in `packages/ui`, always in this order; a card leaves
+out a part that it does not need. The story `UI/CardStack` draws all of them.
+
+| # | Part | Component | What it holds |
+| - | ---- | --------- | ------------- |
+| 1 | Header | `CardHeader` | What this is: title; then type, date or window |
+| 2 | Scope | `PillGroup` | Pills that change **which data** is read. All below follows them |
+| 3 | Takeaway | `Takeaway` | One sentence from the server. No sentence, no line |
+| 4 | Stats | `StatStrip` | Four numbers at most. A missing one is left out, never "-" or 0 |
+| 5 | View | `PillGroup` | Pills that change **how** the same data is drawn, directly above it |
+| 6 | Chart or map | `ChartFrame`, `ChartPanel` | One unit per plot. A second unit is a second panel |
+| 7 | Readout | `AskDay` | The chosen day, week or point, with its steps and the ask button |
+| 8 | Legend | `Legend` | Only the marks that no panel heading names |
+| 9 | Notices | `Note` | What changes how the card reads today: missing data, a plan that ends |
+| 10 | Details | `SectionHeading`, `RowGrid` | Rows and lists |
+| 11 | Source | `SourceNote` | Where the numbers are from. What is true of them on every call is folded away |
+| 12 | Actions | `PillButton` | Two at most |
+
+Rules, most of them checked after every story of a `CardStack` by
+`checkCohesion` (`packages/design-system/src/cohesion-checks.ts`):
+
+- **One root, one edge.** An app's root element is `CardStack`. `AppShell` alone
+  insets the content, and the stack alone sets the space between parts, so a
+  part has no outer margin and no side padding.
+- **Text** is 16 px for a title or a stat, 14 px for a sentence or a row, 12 px
+  for a label or a caption, and 11 px only inside a plot. 20 px is for the one
+  `lead` stat. Sentence case everywhere, no capitals. Body text is primary or
+  secondary; tertiary is for axis labels.
+- **Formats**: "10 Jul" (with the year when it is needed), "9.98 km",
+  "5:16 /km", "142 bpm". No ISO date, no `5'16"`, a space before the unit.
+  `formatShortDate`, `formatKm` and `speedDisplay` in `packages/data` write them.
+- **An inline phone card is 720 px high or less**, because the host clips a tall
+  card. A story that must be taller gives the reason in `parameters.tallCard`.
+  The takeaway and the stats end in the first 260 px.
+- **Width decides the layout**, not `displayMode`: Claude's side panel reports
+  `fullscreen` at about 320 px. Use a container query or a wrap.
+- **The card has no number of its own.** A takeaway, a verdict and a difference
+  come from the server, where the text tool reads them too.
+
+`takeaway`, `notices` and `about` are the names in every app-only feed. They are
+optional there: a host caches the app and the feed apart, so a card also draws an
+older feed that has none.
+
+### Colours
+
+One hue has one meaning on a card. The tokens are in
+`packages/design-system/src/tokens.css`; `chart-contrast.test.ts` holds each to
+3:1 on every host card and keeps the ones that share a plot apart.
+
+| Token | Meaning |
+| ----- | ------- |
+| `--chart-heartrate`, `-pace`, `-power`, `-cadence`, `-altitude`, `-grade` | What a sensor measured. The same in every card |
+| `--chart-distance`, `--chart-fitness`, `--chart-sleep` | Volume, and what is built slowly: blue |
+| `--chart-load`, `--chart-fatigue` | Strain: violet |
+| `--chart-form`, `--chart-hrv` | Readiness: teal |
+| `--chart-resting-hr` | Heart rate's red |
+| `--chart-trend` | An average over its own bars: neutral |
+| `--chart-warning` | A state that needs care: a spike week, deep fatigue, a steep ramp |
+| `--chart-intensity-easy`, `-moderate`, `-hard` | One hue, pale to dark, because hard is not bad |
+| `--chart-run-a`, `--chart-run-b` | The two runs of a comparison |
+| `--band-usual` | The athlete's usual range: neutral, because outside is not bad |
+
+Warning text and boxes use `--color-text-warning` and
+`--color-background-warning`. The danger tokens are for a failure (a message that
+was not sent), never for a training number. Do not colour a change green or red
+unless the server says that one direction is better. Color is never the only sign:
+a `Swatch` has the shape of its mark, and a warning has an icon.
+
+The host's variables win over `tokens.css`. The fallbacks and `claudeTheme` are
+the values that Claude publishes, and every story uses `claudeTheme` unless it
+names another theme.
 
 ## Targeting mobile
 
@@ -117,12 +192,9 @@ false-negative on mobile makes charts unreadable.
 
 Mobile token patterns: views take a `mode: "mobile" | "desktop"` prop and
 read `getChartTokens(mode)` (axis font, stroke widths, dot scale).
-`axisTick(mode)` is the `tick` of an axis, and `yAxisTitle(mode, "km")` gives a Y
-axis its turned title, and none on mobile.
-Per-chart layout values stay local, in the chart's own props — margins, narrower
-chart aspect, tighter YAxis width, drop dense overlays on mobile, hide
-secondary controls that cost footer width, `Legend size="touch"` for tappable
-vertical padding.
+Axes, margins and cursors are shared props ([Recharts specifics](#recharts-specifics)).
+A phone may drop a dense overlay or a secondary control; `Legend size="touch"`
+gives tappable vertical padding.
 
 On a phone, every control answers a tap over 44 px of height, and nothing ends
 outside the card (#621):
@@ -133,10 +205,8 @@ outside the card (#621):
   same treatment.
 - A `PillGroup` wraps to more rows. Do not put one in a strip that scrolls
   sideways.
-- A y axis whose labels are the only text in it takes `width="auto"` on
-  mobile, which measures the longest tick label, with no negative left margin.
-  Wellness keeps fixed widths, because its stacked panels must line up. A last
-  tick on a distance or date axis needs about 24 px of right margin.
+- A last tick on a distance or date axis needs room at the right:
+  `CHART_MARGIN` has it.
 - `packages/design-system/src/mobile-checks.ts` checks all this after every
   story in the `claudeIosCard` viewport: cut axis labels, controls off the
   card, and tap height. It asks the browser what is under each point, so an
@@ -148,7 +218,9 @@ Storybook mobile previews spread `...mobileStory()` from `packages/ui`: the
 `claudeIosCard` viewport, `layout: "fullscreen"`, and the story inside
 `MobileCardShell`, which is what renders inside the host iframe, not
 Storybook's padded canvas. A view that does not set its own height gets it as
-`mobileStory({ height: 260 })`.
+`mobileStory({ height: 260 })`. A desktop story spreads `...desktopStory()`: the
+same shell at 760 px, on a host that offers fullscreen. The preview loads
+`reset.css`, as every app does, so a story has the type and the margins that ship.
 
 ## Fullscreen layout
 
@@ -222,10 +294,14 @@ never a per-story decorator.
 
 ## Recharts specifics
 
-- **Tick label margins**: default `bottom: 24` exists because tick labels
-  render inside `margin.bottom` (4px tickMargin + 11px font + descender);
-  anything under ~16px clips descenders — very visible under the card's
-  `overflow: hidden`.
+- **Shared props.** Spread `CHART_MARGIN`, `xAxisProps(mode)`, `yAxisProps(mode)`
+  and `gridProps`, and pass `lineCursor` or `barCursor` to a tooltip: Recharts'
+  own cursor is `#ccc`, also in dark mode. The X axis has a height of its own
+  (24 px) and its labels are inside it, so `margin.bottom` is 4 and holds the
+  descenders. It was 24 on top of the axis for a long time, which left an empty
+  band under every chart.
+- **Every Y axis is `Y_AXIS_WIDTH` wide**, so the plots of stacked panels line up.
+  Its unit is in the panel's heading, not turned beside the axis.
 - **Highlight dots**: custom `dot` renderers beat extra `Scatter` series —
   Scatter draws a symbol for every row including nulls, so highlights arrive
   with phantom points attached.
@@ -326,10 +402,10 @@ never calls `sendMessage` itself.
   usable, but a second tap before the host answers sends nothing.
 - `AskDay` is the row for a chart of days or weeks (fitness, wellness): the
   arrows and a press on the chart choose the day (`pressedPoint`), and a line
-  on the chart marks it. On a phone these charts have no tooltip, because it hides
+  on the chart marks it. The date is between the arrows and "Ask Claude" at the
+  right. On a phone these charts have no tooltip, because it hides
   the chart: the row shows the chosen day's values (its `children`), and they
-  stay. It does so on a host that takes no messages too, with the date in place
-  of the button. The training load card asks from the week panel's runs.
+  stay. It does so on a host that takes no messages too, without the button. The training load card asks from the week panel's runs.
 - Not checked yet on a phone: whether Claude iOS advertises `message`, and
   whether it sends the text or only fills the message box.
 
@@ -830,7 +906,7 @@ One activity's time-in-zone distribution (ljcl/strava-mcp#34). Calls
   time dropped. Power zones are dropped for now (see docs/api-notes.md).
 - A pace set's bucket bounds are speeds in m/s; the app prints them as pace
   ranges with `paceZoneRangeText` and `speedDisplay(data.type)`, the same
-  helpers the text tool uses, so the two carry the same ranges (the app writes a pace as 6'01", the text as 6:01). The set's
+  helpers the text tool uses, so the two carry the same ranges. The set's
   `basis` says whether its seconds are GAP (the activity's
   `use_gap_zone_times`) or plain pace: the subtitle ("Pace zones (GAP)"), the
   footnote, the chart narration and the context summary all say so.

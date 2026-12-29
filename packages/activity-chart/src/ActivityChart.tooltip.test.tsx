@@ -184,15 +184,15 @@ describe("ChartTooltip", () => {
         />,
       );
 
-    it("reads a run as m'ss min/km", () => {
+    it("reads a run as m:ss min/km", () => {
       const markup = paceMarkup("Run", "Pace", 5.5);
-      expect(markup).toContain("5&#x27;30&quot;");
+      expect(markup).toContain("5:30");
       expect(markup).toContain("min/km Pace");
     });
 
     it("reads a slow run's pace as pace, not a capped value", () => {
       const markup = paceMarkup("Run", "Pace", 20);
-      expect(markup).toContain("20&#x27;00&quot;");
+      expect(markup).toContain("20:00");
       expect(markup).toContain("min/km Pace");
     });
 
@@ -202,9 +202,9 @@ describe("ChartTooltip", () => {
       expect(markup).toContain("km/h Speed");
     });
 
-    it("reads a swim as m'ss /100m", () => {
+    it("reads a swim as m:ss /100m", () => {
       const markup = paceMarkup("Swim", "Pace", 1 + 40 / 60);
-      expect(markup).toContain("1&#x27;40&quot;");
+      expect(markup).toContain("1:40");
       expect(markup).toContain("/100m Pace");
     });
 

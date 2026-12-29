@@ -22,7 +22,7 @@
   white-space: nowrap;
   cursor: pointer;
   background: none;
-  border: 1px solid transparent;
+  border: var(--border-width-regular) solid transparent;
   border-radius: var(--border-radius-md);
 }
 

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   formatDistance,
   formatDurationShort,
+  formatKm,
   formatPace,
   formatShortDate,
   formatTime,
@@ -105,13 +106,13 @@ describe("formatDistance", () => {
 
 describe("formatPace", () => {
   it("formats minutes and zero-padded seconds", () => {
-    expect(formatPace(5.5)).toBe(`5'30"`);
-    expect(formatPace(4.05)).toBe(`4'03"`);
+    expect(formatPace(5.5)).toBe(`5:30`);
+    expect(formatPace(4.05)).toBe(`4:03`);
   });
 
   it("rolls 60 seconds over into the next minute", () => {
-    // 4.9999 min → 4'60" without the rollover guard.
-    expect(formatPace(4.9999)).toBe(`5'00"`);
+    // 4.9999 min → 4:60 without the rollover guard.
+    expect(formatPace(4.9999)).toBe(`5:00`);
   });
 });
 
@@ -154,5 +155,12 @@ describe("lookbackLabel", () => {
 
   it("names a past window's last day with its year", () => {
     expect(lookbackLabel(84, "2019-04-14")).toBe("84 days to 14 Apr 2019");
+  });
+});
+
+describe("formatKm", () => {
+  it("has two decimals for one activity and one for a total", () => {
+    expect(formatKm(9984)).toBe("9.98 km");
+    expect(formatKm(42_260, 1)).toBe("42.3 km");
   });
 });

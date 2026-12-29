@@ -45,11 +45,7 @@ export function App({ app, data, mode = "desktop" }: AppProps) {
 
   return (
     <div className={styles.container} data-compact={isMobile || undefined}>
-      <CardHeader
-        title="Wellness trend"
-        subtitle={buildSubtitle(data)}
-        compact={isMobile}
-      />
+      <CardHeader title="Wellness trend" subtitle={buildSubtitle(data)} />
       {series.length === 0 || !point ? (
         <EmptyState>
           No HRV, resting heart rate or sleep recorded in this range.

@@ -85,11 +85,7 @@ export function SuggestionMap({
     // The warnings say why there is no route, so they stay.
     return (
       <div className={styles.suggestions}>
-        <CardHeader
-          title={data.name}
-          subtitle="Suggested route"
-          compact={mode === "mobile"}
-        />
+        <CardHeader title={data.name} subtitle="Suggested route" />
         {context}
         {routesNote}
         {warnings}

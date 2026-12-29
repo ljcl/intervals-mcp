@@ -76,7 +76,7 @@
 
 .brush :global(.recharts-brush-texts) {
   font-family: var(--font-sans);
-  font-size: 10px;
+  font-size: var(--font-text-xs-size);
   fill: var(--color-text-tertiary);
 }
 

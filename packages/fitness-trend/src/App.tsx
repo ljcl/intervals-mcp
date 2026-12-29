@@ -238,7 +238,6 @@ export function App({
               ? buildTrendSubtitle(data)
               : lookbackLabel(baseArgs.days, baseArgs.newest)
           }
-          compact={isMobile}
         />
         <div className={styles.scopeRow}>
           <PillGroup label="Load scope">

@@ -14,7 +14,7 @@ import { type ActivityZonesData, type ZoneBucket, type ZoneSet } from "./types";
 /** One chart row per zone bucket. */
 export interface ZoneRow {
   label: string;
-  /** "up to 120 bpm", "176-197 bpm", "400+ W" or "4'52"-5'08" /km". */
+  /** "up to 120 bpm", "176-197 bpm", "400+ W" or "4:52-5:08 /km". */
   range: string;
   minutes: number;
   seconds: number;

@@ -121,10 +121,10 @@ export function paceBasisNote(basis: PaceBasis): string {
 /**
  * The one home for a pace zone's range as text. A pace zone's bounds are
  * speeds (see {@link ZoneSet}); `display` turns them into pace or speed, so
- * a pace reads fastest limit first: "4'52\"-5'08\" /km". The slowest zone
- * has no slow limit ("slower than 5'30\""), and the open top zone no fast
- * limit ("faster than 3'40\""). A speed sport reads the other way round.
- * `format` defaults to the app's 5'30" style; the text tools pass m:ss.
+ * a pace reads fastest limit first: "4:52-5:08 /km". The slowest zone
+ * has no slow limit ("slower than 5:30"), and the open top zone no fast
+ * limit ("faster than 3:40"). A speed sport reads the other way round.
+ * `format` defaults to the display's own.
  */
 export function paceZoneRangeText(
   { min, max }: { min: number; max: number | null },

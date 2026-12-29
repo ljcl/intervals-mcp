@@ -1,33 +1,36 @@
 import { describe, expect, it } from "vitest";
 import {
   axisTick,
+  CHART_MARGIN,
   GRID_DASHARRAY,
   getChartTokens,
   MOBILE_BREAKPOINT_PX,
+  xAxisProps,
+  yAxisProps,
   yAxisTitle,
 } from "./chart-tokens";
 
 describe("getChartTokens", () => {
   it("returns desktop defaults for desktop mode", () => {
     const t = getChartTokens("desktop");
-    expect(t.axisFont).toBe(13);
+    expect(t.axisFont).toBe(12);
     expect(t.strokeWidth).toBe(2);
     expect(t.secondaryStrokeWidth).toBe(1.5);
     expect(t.dotScale).toBe(1);
     expect(t.errorBarWidth).toBe(8);
-    expect(t.labelFontSize).toBe(10);
+    expect(t.labelFontSize).toBe(11);
     expect(t.legendSize).toBe("default");
     expect(t.chartAspect).toBe(1.8);
   });
 
   it("returns mobile defaults for mobile mode", () => {
     const t = getChartTokens("mobile");
-    expect(t.axisFont).toBe(14);
+    expect(t.axisFont).toBe(12);
     expect(t.strokeWidth).toBe(2.25);
     expect(t.secondaryStrokeWidth).toBe(1.75);
     expect(t.dotScale).toBe(0.75);
     expect(t.errorBarWidth).toBe(6);
-    expect(t.labelFontSize).toBe(9);
+    expect(t.labelFontSize).toBe(11);
     expect(t.legendSize).toBe("touch");
     expect(t.chartAspect).toBe(0.95);
   });
@@ -36,7 +39,7 @@ describe("getChartTokens", () => {
 describe("axis text", () => {
   it("sizes the ticks as axisFont", () => {
     expect(axisTick("mobile")).toEqual({
-      fontSize: 14,
+      fontSize: 12,
       fill: "var(--color-text-tertiary)",
     });
   });
@@ -53,6 +56,20 @@ describe("axis text", () => {
       position: "insideRight",
     });
     expect(yAxisTitle("mobile", "km")).toBeUndefined();
+  });
+});
+
+describe("axis props", () => {
+  it("gives the X axis its own height, so the margin holds descenders only", () => {
+    expect(xAxisProps("mobile")).toMatchObject({ height: 24, tickLine: false });
+    expect(CHART_MARGIN.bottom).toBeLessThan(8);
+    expect(xAxisProps("mobile").minTickGap).toBeLessThan(
+      xAxisProps("desktop").minTickGap,
+    );
+  });
+
+  it("has one Y axis width, so stacked plots line up", () => {
+    expect(yAxisProps("mobile").width).toBe(yAxisProps("desktop").width);
   });
 });
 

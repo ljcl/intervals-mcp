@@ -14,7 +14,7 @@ export interface SpeedDisplay {
   reversed: boolean;
   /** Minutes per unit for pace sports, km/h otherwise; null is a gap. */
   fromMps(mps: number | null | undefined): number | null;
-  /** A converted value for ticks and tooltips: 5'30" or 28.4. */
+  /** A converted value for ticks and tooltips: 5:30 or 28.4. */
   format(value: number): string;
   /** A raw m/s sample as a labelled reading, "—" when it is a gap. */
   formatMps(mps: number | null | undefined): string;

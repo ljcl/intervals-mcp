@@ -75,7 +75,7 @@ export function App({
   if (!activeSet) {
     return (
       <div className={styles.container} data-compact={isMobile || undefined}>
-        <CardHeader title={data.name} subtitle={data.type} compact={isMobile} />
+        <CardHeader title={data.name} subtitle={data.type} />
         <EmptyState>{buildEmptyMessage(data)}</EmptyState>
       </div>
     );
@@ -87,7 +87,6 @@ export function App({
         <CardHeader
           title={data.name}
           subtitle={buildZonesSubtitle(data, activeSet)}
-          compact={isMobile}
         />
         <SummaryBar compact={isMobile} stats={stats} />
       </FillTop>

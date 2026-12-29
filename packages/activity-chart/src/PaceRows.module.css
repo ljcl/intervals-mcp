@@ -85,7 +85,7 @@
 .row[data-interactive] {
   min-height: 32px;
   cursor: pointer;
-  border-top: 1px solid var(--color-border-tertiary);
+  border-top: var(--border-width-regular) solid var(--color-border-tertiary);
 }
 
 [data-app-mode="mobile"] .row[data-interactive] {

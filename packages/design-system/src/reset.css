@@ -19,3 +19,10 @@ body,
   color: var(--color-text-primary);
   background: transparent;
 }
+
+/* One focus ring for every control. A control whose edge is clipped sets its
+ * own outline-offset. */
+:where(button, a, input, summary, [tabindex]):focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}

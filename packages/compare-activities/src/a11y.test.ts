@@ -44,7 +44,7 @@ describe("buildCompareA11yDescription", () => {
       axis: "time",
     });
     expect(text).toContain("Overlay of pace over 16:40, by time.");
-    expect(text).toContain('"Steady" ranges from 5\'00" to 5\'30" min/km.');
+    expect(text).toContain('"Steady" ranges from 5:00 to 5:30 min/km.');
   });
 
   it("narrates swim pace per 100 m", () => {
@@ -60,7 +60,7 @@ describe("buildCompareA11yDescription", () => {
       axis: "time",
     });
     expect(text).toContain("Overlay of pace over 01:40, by time.");
-    expect(text).toContain('"Steady" ranges from 1\'30" to 1\'45" per 100 m.');
+    expect(text).toContain('"Steady" ranges from 1:30 to 1:45 per 100 m.');
   });
 
   it("calls pace speed in km/h for mixed pairs", () => {

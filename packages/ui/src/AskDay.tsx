@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import styles from "./AskDay.module.css";
 import { type AskClaude } from "./askClaude";
+import { IconButton } from "./IconButton";
 import { PillButton } from "./Pill";
 
 /**
@@ -24,15 +25,18 @@ export interface AskDayProps {
   onSelect: (date: string) => void;
   /** The message for the chosen date. */
   message: (date: string) => string;
-  /** The button's text, which names the chosen date. */
+  /**
+   * The button's accessible name, which starts with "Ask Claude" and names the
+   * chosen date. The date is on screen beside it.
+   */
   label: string;
   /** What one step of the arrows is. */
   unit?: "day" | "week";
-  /** Names the chosen date where the button does not: a host that takes no messages. */
+  /** The chosen date, between the arrows. */
   heading: string;
   /**
-   * The chosen day's values, for a phone. There a tooltip hides the chart and
-   * goes away with the next touch, so the row shows them and they stay.
+   * The chosen day's values. On a phone a tooltip hides the chart and goes
+   * away with the next touch, so the row shows them and they stay.
    */
   children?: ReactNode;
 }
@@ -57,31 +61,31 @@ export function AskDay({
   if (!claude.available && !children) return null;
   const index = dates.indexOf(date);
   const step = (to: number, name: string, arrow: string) => (
-    <button
-      type="button"
-      className={styles.step}
-      aria-label={name}
-      // Not `disabled`: at the last day that takes the focus off the button.
-      aria-disabled={!dates[to]}
+    <IconButton
+      label={name}
+      inert={!dates[to]}
       onClick={() => dates[to] && onSelect(dates[to])}
     >
       {arrow}
-    </button>
+    </IconButton>
   );
   return (
-    <div className={styles.row} data-values={children ? true : undefined}>
-      {step(index - 1, `Previous ${unit}`, "‹")}
-      {/* Live, as the values are: an arrow keeps the focus when the day changes. */}
-      <span className={styles.ask} aria-live="polite">
-        {claude.available ? (
-          <PillButton onClick={() => claude.ask(message(date))}>
-            {label}
-          </PillButton>
-        ) : (
-          <span className={styles.heading}>{heading}</span>
+    <div className={styles.readout} data-values={children ? true : undefined}>
+      <div className={styles.bar}>
+        {step(index - 1, `Previous ${unit}`, "‹")}
+        {/* Live, as the values are: an arrow keeps the focus when the day changes. */}
+        <span className={styles.heading} aria-live="polite">
+          {heading}
+        </span>
+        {step(index + 1, `Next ${unit}`, "›")}
+        {claude.available && (
+          <span className={styles.ask}>
+            <PillButton label={label} onClick={() => claude.ask(message(date))}>
+              Ask Claude
+            </PillButton>
+          </span>
         )}
-      </span>
-      {step(index + 1, `Next ${unit}`, "›")}
+      </div>
       {children && (
         <div className={styles.values} aria-live="polite" aria-atomic="true">
           {children}

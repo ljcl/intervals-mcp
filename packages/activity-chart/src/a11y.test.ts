@@ -65,7 +65,7 @@ describe("buildChartA11yDescription", () => {
     expect(desc).toBe(
       "Chart over 30:00, by time. " +
         "Heart rate ranges from 120 to 176 bpm. " +
-        "Pace ranges between 4'12\" and 6'03\" min/km. " +
+        "Pace ranges between 4:12 and 6:03 min/km. " +
         "Altitude ranges from 12 to 96 m. " +
         "3 laps shaded as bands.",
     );
@@ -106,7 +106,7 @@ describe("buildChartA11yDescription", () => {
       visibleMetrics: ["pace"],
     });
     expect(desc).toContain("Chart over 1500 m, by distance.");
-    expect(desc).toContain("Pace ranges between 1'48\" and 2'06\" per 100 m.");
+    expect(desc).toContain("Pace ranges between 1:48 and 2:06 per 100 m.");
   });
 
   it("narrates a swim's cadence in strokes/min", () => {

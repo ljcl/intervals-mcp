@@ -28,7 +28,7 @@ describe("CompareTooltip pace delta", () => {
     expect(markup).toContain("+12");
     expect(markup).toContain("s/km");
     expect(markup).not.toContain("s min/km");
-    expect(markup).toContain("5&#x27;00&quot;");
+    expect(markup).toContain("5:00");
   });
 
   it("reads a swim delta in s/100m", () => {
@@ -36,7 +36,7 @@ describe("CompareTooltip pace delta", () => {
     expect(markup).toContain("+15");
     expect(markup).toContain("s/100m");
     expect(markup).not.toContain("s /100m");
-    expect(markup).toContain("1&#x27;30&quot;");
+    expect(markup).toContain("1:30");
   });
 
   it("reads a mixed pair as km/h with a one-decimal delta", () => {

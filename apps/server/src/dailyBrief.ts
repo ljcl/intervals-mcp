@@ -4,7 +4,11 @@
  * fetches. Nothing is derived here that another tool also gives; a change to
  * a number belongs in its own home.
  */
-import { intensitySeconds, intensitySplit } from "@intervals-mcp/data";
+import {
+  intensitySeconds,
+  intensitySplit,
+  USUAL_STATUS_TEXT,
+} from "@intervals-mcp/data";
 import { type z } from "zod";
 import { ctlDelta, tsbDelta } from "./fitnessTrend";
 import { STRAVA_STUB_NOTE } from "./formatters";
@@ -402,12 +406,6 @@ function planClause({ sessions_today: sessions }: DailyBrief): string {
     .join(", with ");
 }
 
-const STATUS_WORDS: Record<string, string> = {
-  below: "below your usual range",
-  within: "in your usual range",
-  above: "above your usual range",
-};
-
 function recoveryClause({ recovery }: DailyBrief): string {
   if (recovery === null) return "recovery could not be read";
   const hrv = [recovery.hrv_rmssd_ms, recovery.hrv_sdnn_ms];
@@ -416,7 +414,7 @@ function recoveryClause({ recovery }: DailyBrief): string {
     ["resting heart rate", recovery.resting_hr?.status],
     ["sleep", recovery.sleep_hours?.status],
   ];
-  const usual = Object.entries(STATUS_WORDS).flatMap(([status, words]) => {
+  const usual = Object.entries(USUAL_STATUS_TEXT).flatMap(([status, words]) => {
     const names = measures.flatMap(([name, s]) => (s === status ? [name] : []));
     return names.length > 0 ? [`${listed(names)} averaged ${words}`] : [];
   });

@@ -1,0 +1,126 @@
+.headingRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  font-family: var(--font-sans);
+}
+
+.heading {
+  font-size: var(--font-text-sm-size);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--font-text-sm-line-height);
+  color: var(--color-text-primary);
+}
+
+.headingNote {
+  font-size: var(--font-text-xs-size);
+  color: var(--color-text-secondary);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: var(--columns);
+  column-gap: var(--space-2);
+  align-items: center;
+  font-family: var(--font-sans);
+  font-size: var(--font-text-sm-size);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--font-text-sm-line-height);
+  color: var(--color-text-primary);
+}
+
+.head,
+.list,
+.item,
+.row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+}
+
+.head {
+  font-size: var(--font-text-xs-size);
+  color: var(--color-text-secondary);
+}
+
+.list {
+  padding: 0;
+  list-style: none;
+}
+
+.item + .item {
+  border-top: var(--border-width-regular) solid var(--color-border-tertiary);
+}
+
+.row {
+  min-height: 32px;
+  padding: var(--space-1) 0;
+}
+
+/* Numbers of different lengths end at one edge. */
+.head > :last-child,
+.row > :last-child {
+  text-align: right;
+}
+
+.row[data-interactive] {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+[data-app-mode="mobile"] .row[data-interactive] {
+  min-height: var(--control-tap);
+}
+
+.row[data-interactive]:hover,
+.row[data-selected] {
+  background: var(--color-background-secondary);
+}
+
+.row[data-interactive]:focus-visible {
+  outline-offset: -2px;
+}
+
+.track {
+  position: relative;
+  display: block;
+  height: 14px;
+}
+
+.bar {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 2px;
+}
+
+.bar[data-faint] {
+  opacity: 0.4;
+}
+
+.zero {
+  position: absolute;
+  inset-block: -4px;
+  width: 1px;
+  background: var(--color-border-primary);
+}
+
+.mark {
+  position: absolute;
+  inset-block: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-text-primary);
+  box-shadow: 0 0 0 1px var(--color-background-primary);
+}
+
+/* Fullscreen: the lists scroll under the chart. */
+[data-fill] .grid,
+[data-fill] .headingRow {
+  order: 1;
+}

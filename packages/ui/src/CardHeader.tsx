@@ -3,9 +3,8 @@ import styles from "./CardHeader.module.css";
 
 export interface CardHeaderProps {
   title: ReactNode;
+  /** What the title does not say: the type, the date, the window. */
   subtitle?: ReactNode;
-  /** Compact (mobile) type scale and padding. */
-  compact?: boolean;
 }
 
 /**
@@ -17,9 +16,9 @@ export interface CardHeaderProps {
  * to jump to the card's content. It is an `h2`, not an `h1`: the card is
  * embedded in the host's own chrome, which owns the page's h1.
  */
-export function CardHeader({ title, subtitle, compact }: CardHeaderProps) {
+export function CardHeader({ title, subtitle }: CardHeaderProps) {
   return (
-    <div className={styles.header} data-compact={compact || undefined}>
+    <div className={styles.header}>
       <h2 className={styles.title}>{title}</h2>
       {subtitle != null && <div className={styles.subtitle}>{subtitle}</div>}
     </div>

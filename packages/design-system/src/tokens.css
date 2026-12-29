@@ -1,69 +1,83 @@
-/* Design tokens from MCP Apps for Claude community Figma spec */
-/* Light theme defaults — overridden by host via useHostStyles() at runtime */
+/* Fallbacks for the host's style variables, then this repo's own tokens.
+ *
+ * The host sends its variables through useHostStyles() and they win. The
+ * fallbacks are the values that Claude publishes, so that a card looks the
+ * same before they arrive:
+ * https://claude.com/docs/connectors/building/mcp-apps/design-guidelines#style-variables
+ * (read 2026-12-29). `claudeTheme` in host-themes.ts holds the same table and
+ * host-tokens.test.ts keeps the two equal. Change both together. */
 
 :root {
-  /* Colors — Background */
+  /* Colors: background */
   --color-background-primary: #ffffff;
   --color-background-secondary: #f5f4ed;
   --color-background-tertiary: #faf9f5;
   --color-background-inverse: #141413;
+  --color-background-warning: #f6eedf;
+  --color-background-danger: #f7ecec;
 
-  /* Colors — Text */
-  --color-text-primary: #14141a;
+  /* Colors: text */
+  --color-text-primary: #141413;
   --color-text-secondary: #3d3d3a;
-  --color-text-tertiary: #6e6d67;
+  --color-text-tertiary: #73726c;
   --color-text-inverse: #ffffff;
-
-  /* Colors — Accent */
-  --color-text-danger: #7f2c28;
-  --color-text-success: #275b19;
   --color-text-info: #3266ad;
+  --color-text-danger: #7f2c28;
+  --color-text-success: #265b19;
+  --color-text-warning: #5a4815;
 
-  /* Colors — Border */
+  /* Colors: border */
   --color-border-primary: rgba(31, 30, 29, 0.4);
   --color-border-secondary: rgba(31, 30, 29, 0.3);
   --color-border-tertiary: rgba(31, 30, 29, 0.15);
+  --color-ring-primary: rgba(20, 20, 19, 0.7);
 
-  /* Typography — Fonts */
+  /* Typography: fonts. The one fallback that is not Claude's: its own font
+   * is served to its own cards only. */
   --font-sans: system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, monospace;
 
-  /* Typography — Weights */
+  /* Typography: weights. Text is normal or semibold; the rest is the host's. */
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
-  --font-weight-bold: 700;
 
-  /* Typography — Text sizes */
+  /* Typography: sizes. Captions are xs, body is sm, a card title is
+   * heading-md, and lg is for the one number a card leads with. */
   --font-text-xs-size: 12px;
   --font-text-sm-size: 14px;
   --font-text-md-size: 16px;
-
-  /* Typography — Text line-heights */
-  --font-text-xs-line-height: 1.5;
-  --font-text-sm-line-height: 1.5;
-  --font-text-md-line-height: 1.5;
-
-  /* Typography — Line-height variants for labels, pills, and multi-line tooltips */
-  --line-height-tight: 1;
-  --line-height-relaxed: 1.8;
-
-  /* Typography — Letter spacing */
-  --letter-spacing-wide: 0.05em;
-
-  /* Typography — Heading sizes */
-  --font-heading-sm-size: 16px;
-  --font-heading-md-size: 20px;
+  --font-text-lg-size: 20px;
+  --font-text-xs-line-height: 1.4;
+  --font-text-sm-line-height: 1.4;
+  --font-text-md-line-height: 1.4;
+  --font-text-lg-line-height: 1.25;
+  --font-heading-sm-size: 14px;
+  --font-heading-md-size: 16px;
+  --font-heading-md-line-height: 1.4;
 
   /* Border */
-  --border-radius-xs: 2px;
-  --border-radius-sm: 4px;
+  --border-radius-xs: 4px;
+  --border-radius-sm: 6px;
   --border-radius-md: 8px;
-  --border-radius-lg: 12px;
+  --border-radius-lg: 10px;
   --border-radius-full: 9999px;
-  --border-width-regular: 1px;
+  --border-width-regular: 0.5px;
 
-  /* Spacing — 4px grid with half-steps where real usage justifies them */
+  /* Shadows */
+  --shadow-sm:
+    0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+  --shadow-md:
+    0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+
+  /* ── This repo's own tokens. No host sends these. ─────────────── */
+
+  /* Line height of a label that never wraps. A sentence uses its size's own. */
+  --line-height-tight: 1;
+  --line-height-relaxed: 1.8;
+  --letter-spacing-wide: 0.05em;
+
+  /* Spacing: 4px grid with half-steps where real usage justifies them */
   --space-0-5: 2px;
   --space-1: 4px;
   --space-1-5: 6px;
@@ -72,13 +86,17 @@
   --space-4: 16px;
   --space-6: 24px;
 
-  /* Shadows */
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+  /* Controls */
+  --control-tap: 44px;
+  --control-height: 32px;
+  --focus-ring: 2px solid var(--color-ring-primary);
 
-  /* Chart colors (Strava activity metrics). Every --chart-* color clears
-   * 3:1 against each host card background (chart-contrast.test.ts);
-   * altitude and cadence are darkened in lightness only, keeping the hue. */
+  /* Chart colors. One hue has one meaning on a card: see "Colours" in
+   * docs/mcp-apps.md for the table. Every --chart-* color clears 3:1 against
+   * each host card background, and the pairs that share a plot are far enough
+   * apart (chart-contrast.test.ts). Hex only: that test and MapLibre parse it. */
+
+  /* What a sensor measured */
   --chart-heartrate: #ef4444;
   --chart-power: #8b5cf6;
   --chart-pace: #3b82f6;
@@ -86,54 +104,75 @@
   --chart-cadence: #e86306;
   --chart-grade: #6b7280;
 
-  /* Chart colors (cadence-trends overlay runs, in selection order) */
+  /* What a trend card counts: volume blue, load violet, recovery teal */
+  --chart-distance: #3b82f6;
+  --chart-fitness: #3b82f6;
+  --chart-sleep: #3b82f6;
+  --chart-load: #8b5cf6;
+  --chart-fatigue: #8b5cf6;
+  --chart-form: #0f8a80;
+  --chart-hrv: #0f8a80;
+  --chart-resting-hr: #ef4444;
+  /* A rolling average drawn over its own bars */
+  --chart-trend: #3d3d3a;
+  /* A state that needs care (spike week, deep fatigue, steep ramp) */
+  --chart-warning: #b45309;
+
+  /* Easy, moderate, hard: one hue, because hard is not bad */
+  --chart-intensity-easy: #8088d4;
+  --chart-intensity-moderate: #5257b5;
+  --chart-intensity-hard: #2b2f80;
+
+  /* The two runs of a comparison */
+  --chart-run-a: #3b82f6;
+  --chart-run-b: #e86306;
+
+  /* cadence-trends overlay runs, in selection order */
   --chart-overlay-1: #e11d48;
   --chart-overlay-2: #2563eb;
   --chart-overlay-3: #16a34a;
   --chart-overlay-4: #d97706;
 
-  /* Chart colors (running dynamics). Hues (100/160/293/325 deg) are each at
-   * least 30 degrees from every other chart series color and from each
-   * other (see fix round 1 report DELTA for the hue-distance/contrast
-   * script output); lightness is tuned per hue for >=3:1 contrast against
-   * --color-background-primary (green/teal need a darker L than the rest of
-   * the palette to clear 3:1 on white: green is an inherently high-luminance
-   * hue). */
+  /* Running dynamics. Hues (100/160/293/325 deg) are each at least 30 degrees
+   * from every other stream and from each other; lightness is tuned per hue
+   * for 3:1 (green needs a darker L than the rest of the palette). */
   --chart-stance-time: #3c9c0d;
   --chart-vertical-oscillation: #0c9769;
   --chart-vertical-ratio: #d052e0;
   --chart-step-length: #e052a5;
+
+  /* The athlete's usual range, behind a line. Neutral: outside is not bad. */
+  --band-usual: rgba(31, 30, 29, 0.09);
 }
 
-/* Dark theme overrides — applied explicitly via `.dark` class or
- * `data-theme="dark"` attribute. We intentionally do NOT wire up
- * `@media (prefers-color-scheme: dark)` because in an MCP App context
- * the host (e.g. Claude) injects its own theme vars via useHostStyles(),
- * and a media query on :root would fight partial host overrides (some
- * vars injected by the host, others falling through to the OS preference
- * and mixing light/dark tokens). Storybook simulates dark via the
- * `data-theme="dark"` attribute on its decorator. */
+/* Dark theme overrides, by the `.dark` class or `data-theme="dark"`. There is
+ * no `@media (prefers-color-scheme: dark)` on purpose: in an MCP App the host
+ * injects its own variables, and a media query on :root would fight a partial
+ * override, with some variables from the host and others from the OS
+ * preference. Storybook sets `data-theme="dark"` on its decorator. */
 .dark,
 [data-theme="dark"] {
   --color-background-primary: #30302e;
   --color-background-secondary: #262624;
   --color-background-tertiary: #141413;
   --color-background-inverse: #faf9f5;
+  --color-background-warning: #483a0f;
+  --color-background-danger: #602a28;
 
   --color-text-primary: #faf9f5;
   --color-text-secondary: #c2c0b6;
   --color-text-tertiary: #9c9a92;
   --color-text-inverse: #141413;
-
+  --color-text-info: #80aadd;
   --color-text-danger: #ee8884;
   --color-text-success: #7ab948;
-  --color-text-info: #80aadd;
+  --color-text-warning: #d1a041;
 
   --color-border-primary: rgba(222, 220, 209, 0.4);
   --color-border-secondary: rgba(222, 220, 209, 0.3);
   --color-border-tertiary: rgba(222, 220, 209, 0.15);
+  --color-ring-primary: rgba(250, 249, 245, 0.7);
 
-  /* Chart colors — brighter for dark backgrounds */
   --chart-heartrate: #f87171;
   --chart-power: #a78bfa;
   --chart-pace: #60a5fa;
@@ -141,21 +180,34 @@
   --chart-cadence: #fb923c;
   --chart-grade: #9ca3af;
 
+  --chart-distance: #60a5fa;
+  --chart-fitness: #60a5fa;
+  --chart-sleep: #60a5fa;
+  --chart-load: #a78bfa;
+  --chart-fatigue: #a78bfa;
+  --chart-form: #2dd4bf;
+  --chart-hrv: #2dd4bf;
+  --chart-resting-hr: #f87171;
+  --chart-trend: #c2c0b6;
+  --chart-warning: #fbbf24;
+
+  /* Dark reverses the ramp: hard stays the strongest against the card. */
+  --chart-intensity-easy: #7d84cf;
+  --chart-intensity-moderate: #a5abf0;
+  --chart-intensity-hard: #dfe1ff;
+
+  --chart-run-a: #60a5fa;
+  --chart-run-b: #fb923c;
+
   --chart-overlay-1: #fb7185;
   --chart-overlay-2: #60a5fa;
   --chart-overlay-3: #4ade80;
   --chart-overlay-4: #fbbf24;
 
-  /* Chart colors (running dynamics), brighter for dark backgrounds; same
-   * hues as the light variants above, so both themes keep the same
-   * >=30-degree separation from every other series and from each other. */
   --chart-stance-time: #8cf25a;
   --chart-vertical-oscillation: #5af2bf;
   --chart-vertical-ratio: #dc70eb;
   --chart-step-length: #eb70b8;
 
-  /* Shadows */
-  --shadow-sm:
-    0 1px 3px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
+  --band-usual: rgba(222, 220, 209, 0.13);
 }
