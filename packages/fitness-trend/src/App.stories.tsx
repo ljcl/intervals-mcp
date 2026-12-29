@@ -4,7 +4,6 @@ import {
   asked,
   askingApp,
   fullscreenStory,
-  MobileCardShell,
   ModelDriven,
   mobileStory,
   modelDrivenProbes,
@@ -655,17 +654,7 @@ export const CalendarPlanThenPlannedLoads = meta.story({
 export const CalendarPlanThenPlannedLoadsMobile =
   CalendarPlanThenPlannedLoads.extend({
     args: { mode: "mobile" },
-    globals: {
-      viewport: { value: "claudeIosCard" },
-    },
-    parameters: { layout: "fullscreen" },
-    decorators: [
-      (StoryFn) => (
-        <MobileCardShell>
-          <StoryFn />
-        </MobileCardShell>
-      ),
-    ],
+    ...mobileStory(),
   });
 
 /** The athlete's own loads only, with no calendar plan. */

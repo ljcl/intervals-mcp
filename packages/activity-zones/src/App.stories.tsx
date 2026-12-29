@@ -1,7 +1,6 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import {
   fullscreenStory,
-  MobileCardShell,
   ModelDriven,
   mobileStory,
   modelDrivenProbes,
@@ -162,17 +161,7 @@ export const PaceWithHeartRateZonesOmitted = meta.story({
 export const PaceWithHeartRateZonesOmittedMobile =
   PaceWithHeartRateZonesOmitted.extend({
     args: { mode: "mobile" },
-    globals: {
-      viewport: { value: "claudeIosCard" },
-    },
-    parameters: { layout: "fullscreen" },
-    decorators: [
-      (StoryFn) => (
-        <MobileCardShell>
-          <StoryFn />
-        </MobileCardShell>
-      ),
-    ],
+    ...mobileStory(),
   });
 
 /** The zones card, with a `set-zone-type` button per zone set. */

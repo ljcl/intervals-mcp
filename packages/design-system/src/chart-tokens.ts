@@ -2,8 +2,8 @@
  * Shared Recharts numeric tokens. These are JS, not CSS, because Recharts
  * takes numeric props for font sizes, stroke widths, margins, etc.
  *
- * Per-chart layout values (marginLeft, marginRight, marginTop, marginBottom)
- * intentionally stay local to each chart view. They express layout intent
+ * Per-chart layout values (the chart's `margin` prop) intentionally stay
+ * local to each chart view. They express layout intent
  * that differs between a hero chart (activity-chart pulls in with negative
  * margins) and dense analysis charts (cadence-trends uses positive margins).
  */

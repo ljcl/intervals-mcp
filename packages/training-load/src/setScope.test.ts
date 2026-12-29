@@ -55,6 +55,14 @@ describe("resolveSetScope", () => {
     });
   });
 
+  it("accepts warnings when a week is flagged", () => {
+    expect(resolveSetScope({ hide: ["warnings"] }, true)).toEqual({
+      kind: "ok",
+      scope: undefined,
+      visible: { warnings: false },
+    });
+  });
+
   it("accepts the other series when no week is flagged", () => {
     expect(resolveSetScope({ hide: ["trend", "load"] }, false)).toMatchObject({
       kind: "ok",

@@ -56,6 +56,14 @@ describe("resolveSetScope", () => {
     });
   });
 
+  it("accepts the plan when there is one", () => {
+    expect(resolveSetScope({ show: ["plan"] }, { hasPlan: true })).toEqual({
+      kind: "ok",
+      scope: undefined,
+      visible: { plan: true },
+    });
+  });
+
   it("accepts the other series when there is no plan", () => {
     expect(
       resolveSetScope({ hide: ["fatigue", "form"] }, { hasPlan: false }),
