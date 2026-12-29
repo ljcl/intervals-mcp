@@ -595,8 +595,8 @@ athlete's own thirds of climb per km, 8 and 20 m/km under 10 runs) and the
 3 m climb hysteresis for generated routes. `routeOsmStats` (`osmIndex.ts`)
 measures each candidate against the local OpenStreetMap index.
 `routeScore.ts` is the one home of the score: its weights, known lines
-(`knownLines`, built once per call from the loaded runs; its line-follower
-index is `lineFollowers`, its 10 m samples `knownSamples`) and the per-route
+(`lineShares`, built once per call from the loaded runs; its line-follower
+index is `lineFollowers`) and the per-route
 notes (`routeNotes`). `corridors.ts` is the one home of corridor names
 (`corridorKey`, `matchCorridor`), the stretches found in history
 (`foundStretches`), covering runs (`coveringRuns`), runs passing one or two

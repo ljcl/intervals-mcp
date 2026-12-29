@@ -254,10 +254,13 @@ const sampleCount = (track: RouteTrack) => {
   return n < 1 ? 0 : n + 1;
 };
 
+/** One key per cell; a number looks up faster than a string. Exact, since a cell index stays under 2^25 even across the whole earth. */
+const cellKey = (i: number, j: number) => i * 2 ** 26 + j;
+
 /** Samples of one origin, each with a tag, found by the one rule for "on the same line": within KNOWN_MATCH_M, heading within 30 degrees either way. */
 export class LineGrid {
   private readonly cells = new Map<
-    string,
+    number,
     Array<{ sample: LineSample; tag: number }>
   >();
 
@@ -266,7 +269,7 @@ export class LineGrid {
   }
 
   add(sample: LineSample, tag: number): void {
-    const key = `${LineGrid.cell(sample.x)},${LineGrid.cell(sample.y)}`;
+    const key = cellKey(LineGrid.cell(sample.x), LineGrid.cell(sample.y));
     const list = this.cells.get(key);
     if (list) list.push({ sample, tag });
     else this.cells.set(key, [{ sample, tag }]);
@@ -278,7 +281,7 @@ export class LineGrid {
     const cy = LineGrid.cell(s.y);
     for (let i = cx - 1; i <= cx + 1; i++)
       for (let j = cy - 1; j <= cy + 1; j++)
-        for (const { sample: o, tag } of this.cells.get(`${i},${j}`) ?? [])
+        for (const { sample: o, tag } of this.cells.get(cellKey(i, j)) ?? [])
           if (
             Math.hypot(o.x - s.x, o.y - s.y) <= KNOWN_MATCH_M &&
             Math.abs(o.dx * s.dx + o.dy * s.dy) >= KNOWN_HEADING_COS &&
@@ -313,25 +316,6 @@ export function lineFollowers(
       grid.some(s, (run) => seen.add(run).size >= cap);
       return seen;
     });
-}
-
-/** Per 10 m sample of a track: whether KNOWN_RUNS distinct loaded runs follow it. */
-export function knownSamples(
-  runs: RunStart[],
-): (track: RouteTrack) => boolean[] {
-  const followers = lineFollowers(runs.map((r) => r.track));
-  return (track) =>
-    followers(track, KNOWN_RUNS).map((s) => s.size >= KNOWN_RUNS);
-}
-
-/** Known lines from the loaded runs, built once per call: a track's share (0-1) of known samples ({@link knownSamples}). */
-export function knownLines(runs: RunStart[]): (track: RouteTrack) => number {
-  if (runs.length < KNOWN_RUNS) return () => 0;
-  const known = knownSamples(runs);
-  return (track) => {
-    const flags = known(track);
-    return flags.length === 0 ? 0 : flags.filter(Boolean).length / flags.length;
-  };
 }
 
 /** A line followed by at least this many distinct runs is one the athlete runs often: full known-line points. */

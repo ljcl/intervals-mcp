@@ -1405,7 +1405,7 @@ prefixes; the verification of 2026-11-03 was against the old host.
 - `foot-hiking` against `foot-walking` (#462, 2026-11-10, live): round
   trips from the athlete's usual start in Sydney, 4, 7.3 and 17.5 km, seeds
   1-5, one request each, measured and scored as the engine does
-  (`routeOsmStats`, `knownLines` over 40 runs, `scoreRoute`). Hiking gave
+  (`routeOsmStats`, the known-line share over 40 runs, `scoreRoute`). Hiking gave
   nearly the same loop for each seed: score difference -4 to +6, mean +0.1
   over 14 pairs; path share within 0.06 but one (0.12); seed 5 at 17.5 km was a 404 on
   both. A hiking loop beside the two walking seeds raised the best score by

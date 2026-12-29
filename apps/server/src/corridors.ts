@@ -21,12 +21,7 @@ import {
   sliceTrack,
   trackLength,
 } from "./routeGeometry";
-import {
-  KNOWN_RUNS,
-  KNOWN_STEP_M,
-  knownSamples,
-  lineFollowers,
-} from "./routeScore";
+import { KNOWN_RUNS, KNOWN_STEP_M, lineFollowers } from "./routeScore";
 import { type RunStart } from "./startClusters";
 
 /** Unknown stretch a found stretch is carried across (GPS noise at a junction). */
@@ -170,14 +165,15 @@ export function foundStretches(
   near: LatLng,
 ): FoundStretch[] {
   if (runs.length < KNOWN_RUNS) return [];
-  const known = knownSamples(runs);
   const followers = lineFollowers(runs.map((r) => r.track));
   const onSaved = lineFollowers(saved);
   const kept: FoundStretch[] = [];
   const newest = [...runs].sort((a, b) => b.date.localeCompare(a.date));
   for (const run of newest) {
     const savedAt = onSaved(run.track, 1);
-    const flags = known(run.track).map((k, i) => k && !savedAt[i]?.size);
+    const flags = followers(run.track, KNOWN_RUNS).map(
+      (s, i) => s.size >= KNOWN_RUNS && !savedAt[i]?.size,
+    );
     for (const [from_m, to_m] of knownStretches(flags)) {
       const track = sliceTrack(run.track, from_m, to_m);
       if (
