@@ -1,3 +1,4 @@
+import "@fontsource-variable/inter";
 import addonA11y from "@storybook/addon-a11y";
 import addonDocs from "@storybook/addon-docs";
 import { definePreview } from "@storybook/react-vite";
@@ -120,6 +121,10 @@ export default definePreview({
   initialGlobals: {
     backgrounds: { value: "light" },
     hostTheme: "claude",
+  },
+  // Before the first story, so that no check measures a fallback font.
+  beforeAll: async () => {
+    await document.fonts.load("14px 'Inter Variable'");
   },
   beforeEach: () => startStoryClock(),
   afterEach: async ({ canvasElement, globals, parameters, title }) => {

@@ -185,6 +185,7 @@
       "name": "@intervals-mcp/design-system",
       "version": "1.0.0",
       "devDependencies": {
+        "@fontsource-variable/inter": "5.3.2",
         "@intervals-mcp/tsconfig": "workspace:*",
         "@storybook/addon-a11y": "11.1.0",
         "@storybook/addon-docs": "11.1.0",
@@ -442,6 +443,8 @@
     "@floating-ui/react-dom": ["@floating-ui/react-dom@2.1.9", "", { "dependencies": { "@floating-ui/dom": "^1.8.0" }, "peerDependencies": { "react": ">=16.8.0", "react-dom": ">=16.8.0" } }, "sha512-JDjEFGCpImxDCA7JJKviA0M9+RtmJdj0m/NVU5IMgBK+AmZouAQQ7/+2GLH0GXXY0YMw9oXPB8hKdbPYg5QLYg=="],
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
+
+    "@fontsource-variable/inter": ["@fontsource-variable/inter@5.3.2", "", {}, "sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A=="],
 
     "@intervals-mcp/activity-chart": ["@intervals-mcp/activity-chart@workspace:packages/activity-chart"],
 

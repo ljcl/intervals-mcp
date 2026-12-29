@@ -48,7 +48,7 @@ export const Y_AXIS_WIDTH = 40;
  * bottom needs only the descenders. The right side holds half of the last
  * label.
  */
-export const CHART_MARGIN = { top: 8, right: 16, bottom: 4, left: 0 } as const;
+export const CHART_MARGIN = { top: 8, right: 20, bottom: 4, left: 0 } as const;
 
 /** An X axis with labels. A panel above another one passes `hide` as well. */
 export const xAxisProps = (mode: ChartMode) =>

@@ -3,6 +3,10 @@
  *
  * In production, `useHostStyles()` injects these from the MCP host at runtime.
  * These presets let us preview how our UI looks in different hosts.
+ *
+ * A host's own typeface is not in this repository. Inter stands in for it, and
+ * the preview ships it: with the font of the machine, a card is higher on one
+ * computer than on another, and the layout checks measure the computer.
  */
 
 export interface HostThemePreset {
@@ -14,7 +18,7 @@ export interface HostThemePreset {
 
 /** Claude's typography, radii and shadows, the same in light and dark. */
 const CLAUDE_SHARED: Record<string, string> = {
-  "--font-sans": "'Anthropic Sans', system-ui, sans-serif",
+  "--font-sans": "'Anthropic Sans', 'Inter Variable', system-ui, sans-serif",
   "--font-mono": "ui-monospace, monospace",
   "--font-weight-normal": "400",
   "--font-weight-medium": "500",
@@ -111,7 +115,8 @@ export const chatgptTheme: HostThemePreset = {
     "--color-border-tertiary": "rgba(0, 0, 0, 0.06)",
     "--border-radius-md": "16px",
     "--border-radius-sm": "8px",
-    "--font-sans": "'Söhne', system-ui, -apple-system, sans-serif",
+    "--font-sans":
+      "'Söhne', 'Inter Variable', system-ui, -apple-system, sans-serif",
     "--shadow-sm": "0 1px 2px rgba(0, 0, 0, 0.05)",
     "--shadow-md": "0 2px 8px rgba(0, 0, 0, 0.08)",
   },
@@ -127,7 +132,8 @@ export const chatgptTheme: HostThemePreset = {
     "--color-border-tertiary": "rgba(255, 255, 255, 0.06)",
     "--border-radius-md": "16px",
     "--border-radius-sm": "8px",
-    "--font-sans": "'Söhne', system-ui, -apple-system, sans-serif",
+    "--font-sans":
+      "'Söhne', 'Inter Variable', system-ui, -apple-system, sans-serif",
     "--shadow-sm": "0 1px 2px rgba(0, 0, 0, 0.3)",
     "--shadow-md": "0 2px 8px rgba(0, 0, 0, 0.4)",
   },

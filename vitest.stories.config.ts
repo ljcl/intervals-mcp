@@ -42,10 +42,10 @@ export default defineConfig({
       // these numbers in place; commit the rewrite, don't hand-edit.
       thresholds: {
         autoUpdate: (newThreshold: number) => Math.floor(newThreshold - 5),
-        statements: 74,
-        branches: 65,
-        functions: 77,
-        lines: 77,
+        statements: 79,
+        branches: 70,
+        functions: 84,
+        lines: 82,
       },
       // The storybookTest addon pins the project root to apps/storybook, so
       // every packages/* source is "external" to coverage; without this the

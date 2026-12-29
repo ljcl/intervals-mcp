@@ -396,6 +396,10 @@ Rules:
 
 - **A new view, or a new feed**: add it to `apps/storybook/stories/shippedCards.ts`, the only place that maps a tool to its fixtures. Take the data from the package's `src/__fixtures__`, and invent it.
 - **The date is fixed.** Each story and each card starts at `STORY_NOW` (`packages/design-system/src/preview.tsx`). Only `Date` changes; timers run.
+- **The font is part of the story.** Inter stands in for the host's typeface and
+  ships with the preview (`@fontsource-variable/inter`), so a card has the same
+  height on each machine. With the machine's own font, the 720 px check failed
+  in CI only.
 - **Host Theme** in the toolbar changes the host's variables, in Cards too. Claude is the default. `.storybook/preview.tsx` must spread `preview.input`: with `...preview` the toolbar is gone and `hostTheme` in a URL is refused, with no error.
 - **Sidebar order** is `storySorts` in `.storybook/main.ts`. Storybook 11 does not read `storySort` in the preview.
 - **No tags for states.** Titles, and `tags: ["!autodocs"]` for a story that does not belong on a Docs page, are enough.
