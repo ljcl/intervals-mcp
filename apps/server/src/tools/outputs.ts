@@ -4066,9 +4066,9 @@ export const RunningBreaksOutputSchema = z.object({
           .number()
           .describe("Average of the 28 days up to last_run_before"),
         before_note: z
-          .enum(["no_earlier_run", "another_break"])
+          .enum(["no_earlier_run", "another_break", "no_distance"])
           .nullable()
-          .describe("Why before_km_per_week can be too low"),
+          .describe("Why before_km_per_week is not a fair level"),
         return_status: z.enum([
           "reached",
           "not_yet",
@@ -4104,6 +4104,10 @@ export const RunningBreaksOutputSchema = z.object({
             activities: z.number().int(),
             moving_time_s: z.number(),
             load: z.number(),
+            without_load: z
+              .number()
+              .int()
+              .describe("Activities with no load, counted as 0 in load"),
             types: z.array(z.string()),
           })
           .describe("Activities in the break that are not runs"),
@@ -4112,6 +4116,12 @@ export const RunningBreaksOutputSchema = z.object({
           .int()
           .describe(
             "Strava activities in the break without data; one can be a run",
+          ),
+        distance_unknown: z
+          .number()
+          .int()
+          .describe(
+            "Runs without a distance and unreadable Strava activities in the weeks before and after; each can make a weekly distance too low",
           ),
         wellness_notes: z
           .array(

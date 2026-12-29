@@ -59,7 +59,7 @@ export interface RunningBreak {
   returnRun: string | null;
   beforeKmPerWeek: number;
   /** Why the level is not a real one, so that nothing is measured by it. */
-  beforeNote: "no_earlier_run" | "another_break" | null;
+  beforeNote: "no_earlier_run" | "another_break" | "no_distance" | null;
   status: ReturnStatus;
   /** The first week back with at least the weekly distance from before. */
   weeksToLevel: number | null;
@@ -68,10 +68,17 @@ export interface RunningBreak {
     activities: number;
     seconds: number;
     load: number;
+    /** Activities with no load, which count as 0 in `load`. */
+    withoutLoad: number;
     types: string[];
   };
   /** Activities in the break that intervals.icu gives no data for. */
   stravaStubs: number;
+  /**
+   * Strava stubs and runs without a distance in the weeks compared, before
+   * and after: each can make a weekly distance too low.
+   */
+  distanceUnknown: number;
   notes: BreakNote[];
   notesLeftOut: number;
 }
@@ -109,39 +116,45 @@ function notesAround(
   return { notes: kept, notesLeftOut: all.length - kept.length };
 }
 
-/** The return week by week, up to `until`, and the first one at the level. */
+/**
+ * The return week by week, up to `until`, and the first one at the level. Both
+ * are compared as they are shown, so an equal number is never "not back".
+ */
 function returnFrom(
   activities: IntervalsActivity[],
   returnRun: string,
   until: string,
   level: number,
-): { weeks: ReturnWeek[]; weeksToLevel: number | null } {
+): { weeks: ReturnWeek[]; weeksToLevel: number | null; end: string } {
   const weeks: ReturnWeek[] = [];
+  let lastDay = returnRun;
   let weeksToLevel: number | null = null;
   for (let n = 1; ; n += 1) {
     const start = addDays(returnRun, 7 * (n - 1));
     if (start > until) break;
     const full = addDays(start, 6);
     const end = full > until ? until : full;
+    lastDay = end;
     const totals = aggregateRunTotals(activities, start, end);
+    const km = round(totals.distance_km, 1);
     if (n <= MAX_RETURN_WEEKS) {
       weeks.push({
         week: n,
         start,
         days: daysBetween(start, end) + 1,
         runs: totals.runs,
-        km: round(totals.distance_km, 1),
+        km,
       });
     }
-    if (weeksToLevel === null && totals.distance_km >= level) weeksToLevel = n;
+    if (weeksToLevel === null && km >= level) weeksToLevel = n;
     if (weeksToLevel !== null && n >= MAX_RETURN_WEEKS) break;
   }
-  return { weeks, weeksToLevel };
+  return { weeks, weeksToLevel, end: lastDay };
 }
 
 /**
- * The breaks that start in `[oldest, today]`, newest first. `activities` must
- * reach {@link BREAK_LOOKBACK_DAYS} before `oldest`. Days before the first run
+ * The breaks with a day in `[oldest, today]`, newest first: one that began
+ * before `oldest` is still the break the athlete is in. `activities` must reach {@link BREAK_LOOKBACK_DAYS} before `oldest`. Days before the first run
  * that is known are no break: nothing says that the athlete ran before them.
  * Today never counts as a day without a run, because it is not over.
  */
@@ -161,11 +174,23 @@ export function findBreaks(
         .map(localDate),
     ),
   ].sort();
-  const gaps = runDays.flatMap((lastRun, i) => {
+  const allGaps = runDays.map((lastRun, i) => {
     const returnRun = runDays[i + 1] ?? null;
-    const days = daysBetween(lastRun, returnRun ?? today) - 1;
-    return days >= minDays ? [{ lastRun, returnRun, days }] : [];
+    return {
+      lastRun,
+      returnRun,
+      days: daysBetween(lastRun, returnRun ?? today) - 1,
+    };
   });
+  const gaps = allGaps.filter((gap) => gap.days >= minDays);
+  const isStub = (a: IntervalsActivity) => a.source === "STRAVA";
+  const unknownDistance = (from: string, to: string) =>
+    activities.filter(
+      (a) =>
+        localDate(a) >= from &&
+        localDate(a) <= to &&
+        (isStub(a) || (isRun(a) && !a.distance)),
+    ).length;
 
   return gaps
     .map((gap, i): RunningBreak => {
@@ -173,19 +198,30 @@ export function findBreaks(
       const start = addDays(lastRun, 1);
       const end = addDays(lastRun, days);
       const beforeStart = addDays(lastRun, 1 - BEFORE_BREAK_DAYS);
-      const level =
+      const level = round(
         aggregateRunTotals(activities, beforeStart, lastRun).distance_km /
-        (BEFORE_BREAK_DAYS / 7);
-      const previous = gaps[i - 1];
+          (BEFORE_BREAK_DAYS / 7),
+        1,
+      );
       const next = gaps[i + 1];
       const back = returnRun
         ? returnFrom(activities, returnRun, next?.lastRun ?? today, level)
-        : { weeks: [], weeksToLevel: null };
-      const beforeNote =
-        previous?.returnRun && previous.returnRun > beforeStart
-          ? "another_break"
-          : runDays[0]! >= beforeStart
-            ? "no_earlier_run"
+        : { weeks: [], weeksToLevel: null, end: null };
+      // A fixed length: a larger minDays must not hide the break that made
+      // the level low.
+      const breakBefore = allGaps.some(
+        (g) =>
+          g.days >= DEFAULT_BREAK_DAYS &&
+          g.returnRun !== null &&
+          g.returnRun > beforeStart &&
+          g.returnRun <= lastRun,
+      );
+      const beforeNote = breakBefore
+        ? "another_break"
+        : runDays[0]! >= beforeStart
+          ? "no_earlier_run"
+          : level === 0
+            ? "no_distance"
             : null;
       const other = activitiesInPeriod(activities, start, end).filter(
         (a) => !isRun(a),
@@ -196,7 +232,7 @@ export function findBreaks(
         end,
         days,
         returnRun,
-        beforeKmPerWeek: round(level, 1),
+        beforeKmPerWeek: level,
         beforeNote,
         status: !returnRun
           ? "still_in_break"
@@ -215,17 +251,18 @@ export function findBreaks(
           load: Math.round(
             other.reduce((sum, a) => sum + (a.icu_training_load ?? 0), 0),
           ),
+          withoutLoad: other.filter((a) => !a.icu_training_load).length,
           types: [...new Set(other.map((a) => a.type ?? "Unknown"))].sort(),
         },
         stravaStubs: activities.filter(
-          (a) =>
-            a.source === "STRAVA" &&
-            localDate(a) >= start &&
-            localDate(a) <= end,
+          (a) => isStub(a) && localDate(a) >= start && localDate(a) <= end,
         ).length,
+        distanceUnknown:
+          unknownDistance(beforeStart, lastRun) +
+          (returnRun && back.end ? unknownDistance(returnRun, back.end) : 0),
         ...notesAround(lastRun, wellness),
       };
     })
-    .filter((b) => b.start >= oldest)
+    .filter((b) => b.end >= oldest)
     .reverse();
 }

@@ -48,7 +48,8 @@ Notes:
   before. That is one week of distance only: it does not say that pace or
   fitness is back.
 - A return that is not back yet says so. With no fair level from before (the
-  first runs known, or another break in those 4 weeks) none is counted. A
+  first runs known, another break in those 4 weeks, or no distances) none is
+  counted. A
   break that goes on has no return. Today is not counted as a day without a run.
 - Wellness notes are quoted as they stand near the start. They are not a
   known cause.
@@ -63,7 +64,7 @@ const inputSchema = z.object({
     .max(MAX_DAYS)
     .default(DEFAULT_DAYS)
     .describe(
-      `How many days back a break can start (default: ${DEFAULT_DAYS}, max: ${MAX_DAYS}).`,
+      `How many days back to look; a break that began earlier but reaches into them counts (default: ${DEFAULT_DAYS}, max: ${MAX_DAYS}).`,
     ),
   minDays: z
     .number()
@@ -104,9 +105,11 @@ const breakFields = (b: RunningBreak): BreakRow => ({
     activities: b.otherTraining.activities,
     moving_time_s: Math.round(b.otherTraining.seconds),
     load: b.otherTraining.load,
+    without_load: b.otherTraining.withoutLoad,
     types: b.otherTraining.types,
   },
   strava_unreadable: b.stravaStubs,
+  distance_unknown: b.distanceUnknown,
   wellness_notes: b.notes,
   wellness_notes_left_out: b.notesLeftOut,
 });
@@ -138,7 +141,7 @@ export const getRunningBreaksTool = {
       const { rows: wellness } = await readWellnessComments(
         apiKey,
         today,
-        addDays(oldest, -NOTE_DAYS_BEFORE),
+        addDays(readFrom, -NOTE_DAYS_BEFORE),
         progress,
       );
       const breaks = findBreaks(activities, wellness, {
@@ -161,7 +164,7 @@ export const getRunningBreaksTool = {
       const stubs = activities.filter((a) => a.source === "STRAVA").length;
       if (stubs > 0) {
         warnings.push(
-          `${plural(stubs, "activity", "activities")} synced from Strava ${stubs === 1 ? "is" : "are"} left out, because intervals.icu gives no data for them. A break that holds one may not be a break.`,
+          `${plural(stubs, "activity", "activities")} synced from Strava ${stubs === 1 ? "is" : "are"} left out, because intervals.icu gives no data for them. A break that holds one may not be a break, and a week that holds one can be too low.`,
         );
       }
 
@@ -203,8 +206,9 @@ export const getRunningBreaksTool = {
 
 const BEFORE_NOTES = {
   no_earlier_run:
-    "no run is known from before these 4 weeks, so this level can be too low",
+    "no run was found from before these 4 weeks, so this level can be too low",
   another_break: "another break lies in these 4 weeks, so this level is low",
+  no_distance: "the runs in these 4 weeks have no distance",
 } as const;
 
 function returnText(b: BreakRow): string {
@@ -230,7 +234,7 @@ function renderBreak(b: BreakRow): string[] {
     `  Before: ${b.before_km_per_week} km a week over the 4 weeks to ${b.last_run_before}${b.before_note ? ` (${BEFORE_NOTES[b.before_note]})` : ""}`,
     other.activities === 0
       ? "  Other training in the break: none recorded"
-      : `  Other training in the break: ${plural(other.activities, "activity", "activities")} (${other.types.join(", ")}), ${formatDuration(other.moving_time_s)}, load ${other.load}`,
+      : `  Other training in the break: ${plural(other.activities, "activity", "activities")} (${other.types.join(", ")}), ${formatDuration(other.moving_time_s)}, load ${other.load}${other.without_load > 0 ? ` (${other.without_load} with no load, counted as 0)` : ""}`,
   ];
   if (b.strava_unreadable > 0) {
     lines.push(
@@ -246,6 +250,11 @@ function renderBreak(b: BreakRow): string[] {
         `week ${w.week}${w.days < 7 ? ` (${w.days} of 7 days)` : ""} ${w.distance_km} km`,
     );
     lines.push(`  Weeks back: ${weeks.join(", ")}`);
+  }
+  if (b.distance_unknown > 0) {
+    lines.push(
+      `  ${plural(b.distance_unknown, "activity", "activities")} in the weeks before and after ${b.distance_unknown === 1 ? "has" : "have"} no distance here (a run without one, or a Strava activity that could not be read), so a weekly distance can be too low.`,
+    );
   }
   if (b.wellness_notes.length > 0) {
     lines.push("  Wellness notes near the start (not a known cause):");
@@ -268,7 +277,7 @@ function renderBreak(b: BreakRow): string[] {
 function render(result: Result): string {
   const { breaks, break_count: count } = result;
   const lines = [
-    `Breaks of ${result.min_days} or more days without a run, starting ${result.oldest} to ${result.newest}: ${count}`,
+    `Breaks of ${result.min_days} or more days without a run, ${result.oldest} to ${result.newest}: ${count}`,
     ...breaks.flatMap(renderBreak),
   ];
   if (count > 0) {

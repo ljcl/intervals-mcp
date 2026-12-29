@@ -101,9 +101,33 @@ describe("get-running-breaks", () => {
     expect(text).toContain("The first run found is on 2026-01-01");
   });
 
+  it("finds the break the athlete is in when it began before the days asked", async () => {
+    vi.mocked(listActivities).mockResolvedValue([
+      ...runs("2026-04-01", 45, 5),
+      {
+        id: "y1",
+        type: "Yoga",
+        start_date_local: "2026-06-02T07:00:00",
+        moving_time: 1800,
+      } as IntervalsActivity,
+      {
+        id: "s2",
+        source: "STRAVA",
+        start_date_local: "2026-05-10T07:00:00",
+      } as IntervalsActivity,
+    ]);
+    const { text, data } = await call({ days: 30 });
+    expect(data!.break_count).toBe(1);
+    expect(text).toContain("2026-05-16 to now: 45 days without a run");
+    expect(text).toContain("load 0 (1 with no load, counted as 0)");
+    expect(text).toContain("so a weekly distance can be too low");
+    // The notes around a start that lies before the period are read too.
+    expect(vi.mocked(getWellness).mock.calls[0]![1]!.oldest).toBe("2026-03-23");
+  });
+
   it("says when there is no break and when there is no run", async () => {
     vi.mocked(listActivities).mockResolvedValue(runs("2026-01-01", 181, 5));
-    expect((await call()).text).toMatch(/starting .*: 0/);
+    expect((await call()).text).toMatch(/without a run, .*: 0/);
     vi.mocked(listActivities).mockResolvedValue([]);
     const none = await call();
     expect(none.data).toMatchObject({ break_count: 0, first_run_found: null });

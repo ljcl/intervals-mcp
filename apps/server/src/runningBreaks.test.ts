@@ -124,11 +124,83 @@ describe("findBreaks", () => {
     ]);
   });
 
+  it("marks a level by the gap before it, whatever minDays is", () => {
+    const runs = [
+      ...block("2026-01-01", 30, 10),
+      activity("2026-03-20", 2),
+      ...block("2026-05-20", 40, 5),
+    ];
+    for (const minDays of [10, 60]) {
+      expect(find(runs, { minDays })[0]).toMatchObject({
+        lastRun: "2026-03-20",
+        beforeNote: "another_break",
+        status: "no_level",
+      });
+    }
+  });
+
+  it("compares a week with the level as both are shown", () => {
+    const weekly = (oldest: string, weeks: number, km: number) =>
+      Array.from({ length: weeks }, (_, i) =>
+        activity(addDays(oldest, i * 7), km),
+      );
+    const [found] = find([
+      ...weekly("2026-01-01", 9, 17.504),
+      ...weekly("2026-04-01", 13, 17.504),
+    ]);
+    expect(found).toMatchObject({ beforeKmPerWeek: 17.5, weeksToLevel: 1 });
+  });
+
+  it("counts on to a level that is back after the listed weeks", () => {
+    const [found] = find([
+      ...before.map((a) => ({ ...a, distance: 10_000 })),
+      ...block("2026-03-20", 80, 5),
+      ...block("2026-06-08", 22, 10),
+    ]);
+    expect(found).toMatchObject({ status: "reached", weeksToLevel: 13 });
+    expect(found!.returnWeeks).toHaveLength(8);
+  });
+
+  it("has no level from runs without a distance, and counts what it cannot read", () => {
+    const noDistance = [...before, ...block("2026-03-20", 100, 5)].map(
+      (a) => ({ ...a, distance: null }) as unknown as IntervalsActivity,
+    );
+    expect(find(noDistance)[0]).toMatchObject({
+      beforeKmPerWeek: 0,
+      beforeNote: "no_distance",
+      status: "no_level",
+      weeksToLevel: null,
+    });
+
+    const stub = (date: string) => activity(date, 0, { source: "STRAVA" });
+    const [found] = find([
+      ...before,
+      stub("2026-01-05"),
+      stub("2026-02-20"),
+      stub("2026-03-10"),
+      stub("2026-03-25"),
+      ...block("2026-03-20", 100, 5),
+    ]);
+    expect(found).toMatchObject({ stravaStubs: 1, distanceUnknown: 2 });
+  });
+
+  it("keeps a break that began before the period and reaches into it", () => {
+    expect(find(before, { oldest: "2026-06-01" })[0]).toMatchObject({
+      start: "2026-03-01",
+      status: "still_in_break",
+    });
+    expect(
+      find([...before, ...block("2026-03-20", 100, 5)], {
+        oldest: "2026-03-19",
+      }),
+    ).toHaveLength(1);
+  });
+
   it("counts no break before the first run, or before the period", () => {
     expect(find([activity("2026-06-25", 5)])).toEqual([]);
     expect(
       find([...before, ...block("2026-03-20", 100, 5)], {
-        oldest: "2026-03-02",
+        oldest: "2026-03-20",
       }),
     ).toEqual([]);
   });
@@ -138,14 +210,16 @@ describe("findBreaks", () => {
       ...before,
       activity("2026-03-05", 40, { type: "Ride", icu_training_load: 60 }),
       activity("2026-03-08", 1, { type: "Swim", icu_training_load: 20.4 }),
+      activity("2026-03-09", 0, { type: "Yoga", icu_training_load: null }),
       activity("2026-03-10", 0, { source: "STRAVA", type: undefined }),
       ...block("2026-03-20", 100, 5),
     ]);
     expect(found!.otherTraining).toEqual({
-      activities: 2,
+      activities: 3,
       seconds: 41 * 360,
       load: 80,
-      types: ["Ride", "Swim"],
+      withoutLoad: 1,
+      types: ["Ride", "Swim", "Yoga"],
     });
     expect(found!.stravaStubs).toBe(1);
   });

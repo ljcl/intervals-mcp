@@ -2204,18 +2204,24 @@ the run was not mostly easy, which needs no other argument. Intent is not in
 the data, so the text says so and draws no verdict. The daily brief does not
 use this list.
 
-`get-running-breaks` (#699, `runningBreaks.ts`) lists the breaks from running that
-start in the last 676 days by default (two list requests with the 56 days read
-before them), and up to 3,650.
+`get-running-breaks` (#699, `runningBreaks.ts`) lists the breaks from running with a
+day in the last 676 days by default (two list requests with the 56 days read before
+them), and up to 3,650. A break that began before the period counts when it reaches
+into it: with `days: 30` and a last run 45 days ago, the athlete is in a break.
 
 - A break is `minDays` (10) or more days between two runs, or from the last run
   to yesterday: today is not over. Days before the first known run are no break,
   and a warning names that run when the period starts without one.
 - The level before is the weekly average of the 28 days up to the last run. When
-  another break lies in them, or no run is known from before them, it is not a
-  fair level: `before_note` says why, `return_status` is `no_level`, and no weeks
-  are counted. On a real account the first break had 1.3 km a week before it, and
-  the first week back would have "reached" that.
+  another gap of 10 or more days ends in them (a fixed length, so that a larger
+  `minDays` cannot hide it), when no run was found from before them, or when their
+  runs have no distance, it is not a fair level: `before_note` says why,
+  `return_status` is `no_level`, and no weeks are counted. On a real account the
+  first break had 1.3 km a week before it, and the first week back would have
+  "reached" that.
+- `distance_unknown` counts the runs without a distance and the Strava stubs in the
+  weeks before and after. `without_load` counts the other training with no load.
+- A week and the level are compared at the 0.1 km that is shown.
 - Weeks back count from the first run after the break. The level is back in the
   first week with that distance: one week, distance only. The weeks stop at today
   or at the last run before the next break.

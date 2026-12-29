@@ -586,7 +586,7 @@ const CASES: Record<string, SizeCase[]> = {
         );
       },
       check: (result) => {
-        expect(result.structuredContent).toMatchObject({ break_count: 60 });
+        expect(result.structuredContent).toMatchObject({ break_count: 61 });
       },
     },
   ],

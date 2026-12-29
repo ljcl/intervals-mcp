@@ -1,6 +1,6 @@
 ---
 name: fitness-and-racing
-description: Use for questions about whether to run hard today, a morning brief, today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the briefing before a workout, the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
+description: Use for questions about whether to run hard today, a morning brief, today's planned session and the week against the plan, the best time to run from the weather forecast, fitness, fatigue and form, weekly training load and volume spikes, training totals, a recap of a month or a year, breaks from running and the return after them, best efforts, race predictions and goal paces, tapers, heart rate zones and thresholds, and recovery (HRV, resting heart rate, sleep). Covers the briefing before a workout, the weekly review, the recap, race readiness and injury check, and the rule for whole-body versus run-only numbers.
 ---
 
 # Fitness, load and racing
@@ -288,8 +288,11 @@ again?".
 
 - `weeks_to_level` is about distance only. Do not say that fitness or pace was
   back then.
-- With `return_status` `no_level`, the weeks before the break were not normal
-  running. Say so, and give the weeks as they are.
+- With `return_status` `no_level`, there is no fair distance to compare with, and
+  `before_note` says why. `another_break`: the weeks before were already low.
+  `no_earlier_run`: no older run was found, so do not say that the athlete ran
+  little. `no_distance`: the runs have no distance. Give the weeks as they are.
+- With `distance_unknown` above 0, a weekly distance can be too low. Say so.
 - Name other training in the break: a month of cycling is not a month of rest.
 - Wellness notes stand near the start of a break. Quote them, and ask, before you
   call one the reason.
