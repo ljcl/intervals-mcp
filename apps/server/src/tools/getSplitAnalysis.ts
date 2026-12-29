@@ -311,13 +311,9 @@ function comparisonLines(comparison: SplitComparison): string[] {
 }
 
 /**
- * The split analysis of one activity: its streams through the shared
- * adapter, binned by `computeSplitAnalysis`. The one stream path for 1 km
- * splits, shared with compare-activities' per-km table. `choice` picks the
- * elevation stream (`resolveElevation`). Grade-adjusted pace follows the activity's
- * own GAP model when it can (`resolveGapModel`). Throws
- * `IntervalsStreamsUnavailableError` for an activity with no streams and
- * `SplitAnalysisError` for streams it cannot split.
+ * {@link analyseSplits} for a caller without the streams (compare-activities'
+ * per-km table). Throws `IntervalsStreamsUnavailableError` for an activity
+ * with no streams.
  */
 export async function loadSplitAnalysis(
   apiKey: string,
@@ -337,8 +333,12 @@ type SplitActivity = Pick<
 >;
 
 /**
- * {@link loadSplitAnalysis} for a caller that already holds the streams (the
- * activity chart feed), read with {@link SPLIT_STREAM_TYPES} among its types.
+ * The one split analysis of an activity (get-split-analysis, the activity
+ * chart feed, compare-activities), on streams read with
+ * {@link SPLIT_STREAM_TYPES} among their types. `choice` picks the elevation
+ * stream (`resolveElevation`). Grade-adjusted pace follows the activity's own
+ * GAP model when it can (`resolveGapModel`). Throws `SplitAnalysisError` for
+ * streams it cannot split.
  */
 export function analyseSplits(
   activity: SplitActivity,

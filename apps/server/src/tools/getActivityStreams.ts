@@ -173,19 +173,13 @@ export function buildActivityStreamsResult(
     if (t === "latlng") {
       const pairs = loaded.latlng;
       if (!pairs) continue;
-      const lat = lastValuePerBucket(
-        pairs.map((pair) => pair?.[0] ?? null),
-        maxPoints,
+      streams.latlng = lastValuePerBucket(pairs, maxPoints).map(
+        (pair): StreamValue =>
+          pair && [
+            round(pair[0], LATLNG_DECIMALS),
+            round(pair[1], LATLNG_DECIMALS),
+          ],
       );
-      const lng = lastValuePerBucket(
-        pairs.map((pair) => pair?.[1] ?? null),
-        maxPoints,
-      );
-      streams.latlng = lat.map((la, i): StreamValue => {
-        const lo = lng[i] ?? null;
-        if (la == null || lo == null) return null;
-        return [round(la, LATLNG_DECIMALS), round(lo, LATLNG_DECIMALS)];
-      });
       continue;
     }
 
