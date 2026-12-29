@@ -115,7 +115,7 @@ describe("stitch-route", () => {
   it("returns one route with its sections, no geometry and no wide gap", async () => {
     const { structured, text } = await stitchSunday();
     expect(structured.route_id).toMatch(/^r[a-z2-7]{10}$/);
-    expect(structured.version).toBe(1);
+    expect(structured).toMatchObject({ version: 1, applied: true });
     expect(structured.distance_m / 1000).toBeCloseTo(13.03, 1);
     expect(structured.segments).toHaveLength(3);
     expect(text).toContain(`Route ${structured.route_id} version 1 of 1`);

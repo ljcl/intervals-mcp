@@ -147,6 +147,16 @@ describe("formatRunningDynamicsText", () => {
     );
     expect(text).toContain("WORK intervals:");
     expect(text).toContain("1.");
+    // Every row is listed, so no line names the rest.
+    expect(text).not.toContain("Showing ");
+  });
+
+  it("prints no interval header without WORK rows", () => {
+    const text = formatRunningDynamicsText(
+      mapRunningDynamics(runActivityWithIntervals, false),
+    );
+    expect(text).toContain("Averages:");
+    expect(text).not.toContain("WORK intervals:");
   });
 
   it("prints step length but not stride, which is the same per-step distance", () => {

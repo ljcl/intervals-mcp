@@ -76,6 +76,14 @@ describe("episodes", () => {
     expect(text).toContain("not a cause");
   });
 
+  it("gives no worst injury when no mention has a score", () => {
+    const r = build([mention("2026-05-01")]);
+    expect(r.episodes[0]?.worst_injury).toBeNull();
+    expect(formatNiggleEpisodes(r, RANGE.newest)).toContain(
+      "no injury score logged",
+    );
+  });
+
   it("keeps the newest 5 and says how many it left out", () => {
     const r = build(
       Array.from({ length: 7 }, (_, i) =>
@@ -210,5 +218,17 @@ describe("limitMentions", () => {
 
   it("changes nothing when they fit", () => {
     expect(limitMentions(r, 6)).toEqual(r);
+  });
+
+  it("leaves out the second oldest when there is one too many", () => {
+    const [e] = limitMentions(r, 5).episodes;
+    expect(e?.mentions.map((m) => m.date)).toEqual([
+      "2026-05-06",
+      "2026-05-05",
+      "2026-05-04",
+      "2026-05-03",
+      "2026-05-01",
+    ]);
+    expect(e?.mentions_left_out).toBe(1);
   });
 });

@@ -621,6 +621,20 @@ describe("get-daily-brief on other mornings", () => {
     expect(data.warnings[1]).toMatch(/^From Strava \[i701\]: stub/);
   });
 
+  it("counts a run with no load on the oldest of the 7 days as in the window", async () => {
+    activities.mockResolvedValue([
+      ran("i700", day(-6), { icu_training_load: null }),
+      ran("i701", day(-7), { icu_training_load: null }),
+    ]);
+    const { data } = await brief();
+    expect(data.warnings[0]).toContain("(i700, Run)");
+    expect(data.warnings[0]).not.toContain("i701");
+    expect(data.warnings[0]).toContain(
+      "Load totals that cover it are too low.",
+    );
+    expect(data.warnings[0]).not.toContain("before the window");
+  });
+
   it("reads an empty account as missing, not as zeros", async () => {
     wellness.mockResolvedValue([]);
     activities.mockResolvedValue([]);

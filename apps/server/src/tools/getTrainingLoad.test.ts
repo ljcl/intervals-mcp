@@ -917,6 +917,19 @@ describe("get-training-load execute", () => {
       expect(text).toContain("Drift: not compared");
     });
 
+    it("gives a drift from exactly 10 minutes between warm-up and cool-down", async () => {
+      // 20 minutes less 5 of warm-up and 5 of cool-down, then one second less.
+      mockedStreams.mockImplementation(async (_key, id) =>
+        syntheticStreams([{ metres: id === "long-2" ? 3600 : 3597, speed: 3 }]),
+      );
+      const { byId } = await ok([longRun(2), longRun(1)], true);
+      expect(byId.get("long-2")).toMatchObject({
+        drift_pct: 0,
+        drift_note: null,
+      });
+      expect(byId.get("long-1")?.drift_note).toContain("under 10 minutes");
+    });
+
     it("reads 12 streams at most, spread over the block, and says so", async () => {
       mockedStreams.mockImplementation(async () => streamsWith(5));
       const { data, byId } = await ok(
