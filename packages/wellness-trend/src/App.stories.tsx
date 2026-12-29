@@ -216,6 +216,8 @@ export const AskAboutWeekMobile = meta.story({
       canvas.getByRole("button", { name: /^Ask Claude: week of/ }),
     );
     await waitFor(() => expect(asked[0]).toContain("in the week of"));
+    // An average of few days must be seen as one.
+    await expect(canvas.getByText(/^Week of .* \(\d days?\)$/)).toBeVisible();
   },
 });
 
@@ -240,5 +242,50 @@ export const FullscreenAskPanel = meta.story({
       .getByRole("button", { name: /^Ask Claude: week of/ })
       .querySelector("span")!;
     await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+  },
+});
+
+/**
+ * On a phone a press opens no tooltip over the panels: the row under them shows
+ * every series on that day, and a gap says so (#623).
+ */
+export const DayValuesMobile = AskAboutDayMobile.extend({
+  args: { app: null },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const { points } = dailyData;
+    const values = () =>
+      canvasElement.querySelector("[data-values]")!.textContent;
+    await waitFor(() =>
+      expect(
+        canvasElement.querySelector(".recharts-cartesian-grid"),
+      ).not.toBeNull(),
+    );
+    await expect(canvas.queryByRole("button", { name: /^Ask/ })).toBeNull();
+
+    // Again until it lands: the chart can still be taking its size.
+    await waitFor(async () => {
+      const plot = canvasElement
+        .querySelector(".recharts-cartesian-grid")!
+        .getBoundingClientRect();
+      await userEvent.pointer({
+        keys: "[MouseLeft]",
+        target: canvasElement.querySelector(".recharts-surface")!,
+        coords: { clientX: plot.left + 1, clientY: plot.top + 20 },
+      });
+      await expect(values()).toContain(
+        formatShortDate(points[0]!.date, "full"),
+      );
+    });
+    await expect(values()).toContain(`${points[0]!.hrv} ms HRV`);
+    await expect(values()).toContain(`${points[0]!.restingHr} bpm Resting HR`);
+
+    const gap = points.findIndex((p) => p.hrv == null && p.restingHr == null);
+    for (let i = 0; i < gap; i++) {
+      await userEvent.click(canvas.getByRole("button", { name: "Next day" }));
+    }
+    await expect(values()).toContain("No record  HRV");
+    await expect(
+      canvasElement.querySelector(".recharts-tooltip-wrapper"),
+    ).toBeNull();
   },
 });

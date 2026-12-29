@@ -92,7 +92,10 @@ visibility) on mount.
 Every Recharts chart sets `accessibilityLayer` (keyboard focus + arrow-key
 tooltip stepping) plus `title`/`desc` props rendered as SVG `<title>`/`<desc>`,
 with the narration built by a unit-tested `a11y.ts` in each package (mirroring
-route-map's `a11yDescription.ts`). Host context sync goes through
+route-map's `a11yDescription.ts`). The exception is a chart with no tooltip on a
+phone (fitness, wellness, training load): there the layer is off, because its
+arrow keys would move dots with no values, and the arrow buttons under the chart
+step the days. Host context sync goes through
 `useModelContextSync` (`src/contextSummary.ts`), reporting the view state the
 model should know about.
 
@@ -166,7 +169,8 @@ what the rest leaves (#625). `FillLayout.tsx` in `packages/ui` holds the rules:
 - `FillChart` sets `--chart-height: 100%`. A chart that sizes itself by
   `chartAspect` reads `useFill()` and takes `height="100%"` instead.
 - What is under the chart (the week panel, the ask row, the taper plan) gets `order: 1`, so
-  that the legend stays with the chart, and the card scrolls.
+  that the legend stays with the chart, and the card scrolls. In a `wide` card the
+  ask row with a day's values comes before the legend: it is the chart's readout.
 - The tree is the same in both modes, so zoom and pill choices survive.
 
 Each chart card has three stories made with `fullscreenStory`: 390 x 844,
@@ -312,7 +316,10 @@ never calls `sendMessage` itself.
   usable, but a second tap before the host answers sends nothing.
 - `AskDay` is the row for a chart of days or weeks (fitness, wellness): the
   arrows and a press on the chart choose the day (`pressedPoint`), and a line
-  on the chart marks it. The training load card asks from the week panel's runs.
+  on the chart marks it. On a phone these charts have no tooltip, because it hides
+  the chart: the row shows the chosen day's values (its `children`), and they
+  stay. It does so on a host that takes no messages too, with the date in place
+  of the button. The training load card asks from the week panel's runs.
 - Not checked yet on a phone: whether Claude iOS advertises `message`, and
   whether it sends the text or only fills the message box.
 
@@ -901,6 +908,9 @@ card's subtitle is `lookbackLabel` (`packages/data`): "Last 90 days", or
   says "planned loads" (`loadsAfterDate`), each day's name comes from its
   `loadSource`, and a fresh date in that part reads "Fresh on (est.)". `TaperPlanList.tsx` prints weeks under the
   chart, hides with the plan toggle.
+- On mobile there is no tooltip: the row under the chart (`AskDay`) shows the
+  chosen day with the tooltip's own rows (`DayDetails`), and the last recorded day
+  at first. A projected day keeps its name there ("Planned", "Rest projection").
 - One legend toggle **per band kind present** (`countBandKinds`): a window
   routinely carries fatigue and ramp bands at once and reads as one smear
   otherwise.
@@ -951,6 +961,8 @@ defaults to the last 30 days, so there is no `missingArgsMessage`.
 - **Three units, three panels.** ms, bpm and hours never share a y axis:
   each series is its own `LineChart`, stacked, with one `syncId` so the
   cursor and tooltips move together, and date ticks on the bottom panel only.
+  On mobile there is no tooltip: the row under the panels (`AskDay`) shows all
+  the series on the chosen day, and a gap says "No record".
   A series with no value in the range has no panel; with none the card shows
   `EmptyState`.
 - HRV is one measure per chart: rMSSD, or SDNN when more days carry it. The

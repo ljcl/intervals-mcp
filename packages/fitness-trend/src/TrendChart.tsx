@@ -51,7 +51,7 @@ export interface TrendChartProps {
    */
   hiddenBandKinds?: TrendBand["kind"][];
   mode?: "mobile" | "desktop";
-  /** The day the ask button names, marked on the chart. */
+  /** The day the row under the chart shows, marked on the chart. */
   selectedDate?: string | null;
   onSelectDate?: (date: string) => void;
 }
@@ -131,7 +131,8 @@ export function TrendChart({
     <div className={styles.container}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart
-          accessibilityLayer
+          // With no tooltip its arrow keys would move dots that nothing explains.
+          accessibilityLayer={!isMobile}
           title={a11y.title}
           desc={a11y.desc}
           data={rows}
@@ -274,14 +275,16 @@ export function TrendChart({
             />
           )}
 
-          <RechartsTooltip
-            content={
-              <TrendTooltip
-                planned={planned}
-                projection={(date) => projectionDayLabel(data, date)}
-              />
-            }
-          />
+          {!isMobile && (
+            <RechartsTooltip
+              content={
+                <TrendTooltip
+                  planned={planned}
+                  projection={(date) => projectionDayLabel(data, date)}
+                />
+              }
+            />
+          )}
 
           {showCtl && (
             <Area

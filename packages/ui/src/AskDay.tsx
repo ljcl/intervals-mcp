@@ -1,3 +1,4 @@
+import { type ReactNode } from "react";
 import styles from "./AskDay.module.css";
 import { type AskClaude } from "./askClaude";
 import { PillButton } from "./Pill";
@@ -27,12 +28,20 @@ export interface AskDayProps {
   label: string;
   /** What one step of the arrows is. */
   unit?: "day" | "week";
+  /** Names the chosen date where the button does not: a host that takes no messages. */
+  heading: string;
+  /**
+   * The chosen day's values, for a phone. There a tooltip hides the chart and
+   * goes away with the next touch, so the row shows them and they stay.
+   */
+  children?: ReactNode;
 }
 
 /**
  * Asks Claude about one day of a chart. A press on the chart chooses the day,
  * and the arrows give the keyboard, and a thumb on a dense chart, a way to
- * every day. Shows nothing on a host that takes no messages.
+ * every day. On a host that takes no messages it only shows the values, or
+ * nothing when it has none.
  */
 export function AskDay({
   claude,
@@ -42,8 +51,10 @@ export function AskDay({
   message,
   label,
   unit = "day",
+  heading,
+  children,
 }: AskDayProps) {
-  if (!claude.available) return null;
+  if (!claude.available && !children) return null;
   const index = dates.indexOf(date);
   const step = (to: number, name: string, arrow: string) => (
     <button
@@ -58,16 +69,25 @@ export function AskDay({
     </button>
   );
   return (
-    <div className={styles.row}>
+    <div className={styles.row} data-values={children ? true : undefined}>
       {step(index - 1, `Previous ${unit}`, "‹")}
-      {/* Live: an arrow keeps the focus, and only this text says the new day. */}
+      {/* Live, as the values are: an arrow keeps the focus when the day changes. */}
       <span className={styles.ask} aria-live="polite">
-        <PillButton onClick={() => claude.ask(message(date))}>
-          {label}
-        </PillButton>
+        {claude.available ? (
+          <PillButton onClick={() => claude.ask(message(date))}>
+            {label}
+          </PillButton>
+        ) : (
+          <span className={styles.heading}>{heading}</span>
+        )}
       </span>
       {step(index + 1, `Next ${unit}`, "›")}
-      <AskNote note={claude.note} />
+      {children && (
+        <div className={styles.values} aria-live="polite" aria-atomic="true">
+          {children}
+        </div>
+      )}
+      {claude.available && <AskNote note={claude.note} />}
     </div>
   );
 }

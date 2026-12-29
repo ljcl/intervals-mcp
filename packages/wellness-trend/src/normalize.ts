@@ -10,6 +10,8 @@ export type SeriesKey = "hrv" | "restingHr" | "sleepHours";
 export interface SeriesSpec {
   key: SeriesKey;
   label: string;
+  /** For a narrow row, where the panel's own label names the HRV measure. */
+  shortLabel: string;
   unit: string;
   color: string;
 }
@@ -20,18 +22,21 @@ export function seriesSpecs(data: WellnessTrendData): SeriesSpec[] {
     {
       key: "hrv",
       label: data.hrvMeasure === "sdnn" ? "HRV (SDNN)" : "HRV (rMSSD)",
+      shortLabel: "HRV",
       unit: "ms",
       color: "var(--chart-power)",
     },
     {
       key: "restingHr",
       label: "Resting HR",
+      shortLabel: "Resting HR",
       unit: "bpm",
       color: "var(--chart-heartrate)",
     },
     {
       key: "sleepHours",
       label: "Sleep",
+      shortLabel: "Sleep",
       unit: "h",
       color: "var(--chart-pace)",
     },
