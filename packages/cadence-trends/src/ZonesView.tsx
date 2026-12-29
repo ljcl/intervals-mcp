@@ -3,7 +3,12 @@ import {
   PACE_ZONES,
   type PaceZone,
 } from "@intervals-mcp/data";
-import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
+import {
+  axisTick,
+  GRID_DASHARRAY,
+  getChartTokens,
+  yAxisTitle,
+} from "@intervals-mcp/design-system";
 import { EmptyState } from "@intervals-mcp/ui";
 import { useMemo } from "react";
 import {
@@ -35,13 +40,7 @@ export function ZonesView({
   mode = "desktop",
 }: ZonesViewProps) {
   const isMobile = mode === "mobile";
-  const tokens = {
-    ...getChartTokens(mode),
-    marginRight: isMobile ? 8 : 16,
-    marginLeft: 0,
-    marginTop: isMobile ? 20 : 16,
-    marginBottom: 24,
-  };
+  const tokens = getChartTokens(mode);
 
   const zoneStats = useMemo(
     () => computeZoneStats(activities, zones),
@@ -66,10 +65,10 @@ export function ZonesView({
           desc={a11y.desc}
           data={chartData}
           margin={{
-            top: tokens.marginTop,
-            right: tokens.marginRight,
-            bottom: tokens.marginBottom,
-            left: tokens.marginLeft,
+            top: isMobile ? 20 : 16,
+            right: isMobile ? 8 : 16,
+            bottom: 24,
+            left: 0,
           }}
         >
           <CartesianGrid
@@ -81,35 +80,17 @@ export function ZonesView({
             dataKey="zone"
             tickFormatter={shortZoneLabel}
             interval={0}
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={{ stroke: "var(--color-border-secondary)" }}
           />
           <YAxis
             domain={["auto", "auto"]}
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={false}
             width={isMobile ? "auto" : 40}
-            label={
-              isMobile
-                ? undefined
-                : {
-                    value: "spm",
-                    angle: -90,
-                    position: "insideLeft",
-                    style: {
-                      fontSize: 11,
-                      fill: "var(--color-text-tertiary)",
-                    },
-                  }
-            }
+            label={yAxisTitle(mode, "spm")}
           />
           <Bar dataKey="mean" radius={[4, 4, 0, 0]}>
             {chartData.map((row) => (

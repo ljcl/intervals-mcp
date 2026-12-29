@@ -2,6 +2,7 @@ import {
   formatTime,
   type SpeedSport,
   speedDisplayForSport,
+  valueRange,
 } from "@intervals-mcp/data";
 import { alignedKey, type PairCadenceUnit } from "./align";
 import { type AlignedPoint, type AxisKey, type MetricKey } from "./types";
@@ -24,23 +25,6 @@ export interface CompareA11yInput {
   cadenceUnit: PairCadenceUnit;
   data: AlignedPoint[];
   hidden: { a: boolean; b: boolean };
-}
-
-function sideRange(
-  data: AlignedPoint[],
-  side: "a" | "b",
-  metric: MetricKey,
-): { min: number; max: number } | null {
-  const key = alignedKey(side, metric);
-  let min = Infinity;
-  let max = -Infinity;
-  for (const point of data) {
-    const value = point[key];
-    if (value === undefined) continue;
-    if (value < min) min = value;
-    if (value > max) max = value;
-  }
-  return min === Infinity ? null : { min, max };
 }
 
 function formatRange(
@@ -66,7 +50,7 @@ function formatRange(
   }
 }
 
-const METRIC_NAMES: Record<MetricKey, string> = {
+export const METRIC_NAMES: Record<MetricKey, string> = {
   pace: "pace",
   heartrate: "heart rate",
   power: "power",
@@ -108,7 +92,7 @@ export function buildCompareA11yDescription(input: CompareA11yInput): string {
       parts.push(`"${name}" is hidden.`);
       continue;
     }
-    const range = sideRange(data, side, metric);
+    const range = valueRange(data.map((p) => p[alignedKey(side, metric)]));
     if (range) {
       parts.push(
         `"${name}" ranges from ${formatRange(range, metric, category, cadenceUnit)}.`,

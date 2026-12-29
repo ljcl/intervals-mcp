@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  axisTick,
   GRID_DASHARRAY,
   getChartTokens,
   MOBILE_BREAKPOINT_PX,
+  yAxisTitle,
 } from "./chart-tokens";
 
 describe("getChartTokens", () => {
@@ -28,6 +30,29 @@ describe("getChartTokens", () => {
     expect(t.labelFontSize).toBe(9);
     expect(t.legendSize).toBe("touch");
     expect(t.chartAspect).toBe(0.95);
+  });
+});
+
+describe("axis text", () => {
+  it("sizes the ticks as axisFont", () => {
+    expect(axisTick("mobile")).toEqual({
+      fontSize: 14,
+      fill: "var(--color-text-tertiary)",
+    });
+  });
+
+  it("turns a Y axis title along its own side, and leaves it out on mobile", () => {
+    expect(yAxisTitle("desktop", "km")).toEqual({
+      value: "km",
+      angle: -90,
+      position: "insideLeft",
+      style: { fontSize: 11, fill: "var(--color-text-tertiary)" },
+    });
+    expect(yAxisTitle("desktop", "Load", "right")).toMatchObject({
+      angle: 90,
+      position: "insideRight",
+    });
+    expect(yAxisTitle("mobile", "km")).toBeUndefined();
   });
 });
 

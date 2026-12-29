@@ -116,9 +116,11 @@ panels. Bias toward mobile: false-positive mobile on desktop is cosmetic;
 false-negative on mobile makes charts unreadable.
 
 Mobile token patterns: views take a `mode: "mobile" | "desktop"` prop and
-spread `getChartTokens(mode)` into their local tokens (axis font, stroke
-widths, dot scale). Per-chart layout values stay local — narrower chart aspect,
-tighter YAxis width, drop axis-label titles and dense overlays on mobile, hide
+read `getChartTokens(mode)` (axis font, stroke widths, dot scale).
+`axisTick(mode)` is the `tick` of an axis, and `yAxisTitle(mode, "km")` gives a Y
+axis its turned title, and none on mobile.
+Per-chart layout values stay local, in the chart's own props — margins, narrower
+chart aspect, tighter YAxis width, drop dense overlays on mobile, hide
 secondary controls that cost footer width, `Legend size="touch"` for tappable
 vertical padding.
 

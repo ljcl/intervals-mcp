@@ -37,6 +37,20 @@ export function percentileDomain(values: number[]): {
   return { min: at(0.05), max: at(0.95) };
 }
 
+/** Smallest and largest of the values that are not null; null without any. */
+export function valueRange(
+  values: ReadonlyArray<number | null | undefined>,
+): { min: number; max: number } | null {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of values) {
+    if (value == null) continue;
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  return min === Infinity ? null : { min, max };
+}
+
 /** Axis domain from the given percentiles of the finite values, so one
  * outlying sample (a walk break in a run) does not squash the chart. A
  * single repeated value widens by 0.5 either side. Null without data. */

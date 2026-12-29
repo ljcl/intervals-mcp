@@ -376,17 +376,7 @@ export function CompareActivities({
   const isMobile = mode === "mobile";
   const isCompact = isMobile;
   const fills = useFill() !== null;
-  const tokens = useMemo(
-    () => ({
-      ...getChartTokens(mode),
-      marginRight: isMobile ? 24 : 12,
-      marginLeft: isMobile ? 0 : -8,
-      marginTop: isMobile ? 8 : 5,
-      // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
-      marginBottom: 24,
-    }),
-    [mode, isMobile],
-  );
+  const tokens = useMemo(() => getChartTokens(mode), [mode]);
 
   const category = paceCategory(a.activityType, b.activityType);
   const display = speedDisplayForSport(category);
@@ -502,10 +492,11 @@ export function CompareActivities({
           desc={a11yDescription}
           data={aligned}
           margin={{
-            top: tokens.marginTop,
-            right: tokens.marginRight,
-            bottom: tokens.marginBottom,
-            left: tokens.marginLeft,
+            top: isMobile ? 8 : 5,
+            right: isMobile ? 24 : 12,
+            // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
+            bottom: 24,
+            left: isMobile ? 0 : -8,
           }}
         >
           <CartesianGrid

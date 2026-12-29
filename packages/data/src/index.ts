@@ -46,6 +46,7 @@ export {
   percentileRange,
   RAMP_GRADIENT_CSS,
   rampColor,
+  valueRange,
 } from "./ramp";
 export { smooth } from "./smoothing";
 export {

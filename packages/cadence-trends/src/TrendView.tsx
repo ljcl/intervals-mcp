@@ -1,5 +1,10 @@
 import { formatPace, formatShortDate } from "@intervals-mcp/data";
-import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
+import {
+  axisTick,
+  GRID_DASHARRAY,
+  getChartTokens,
+  yAxisTitle,
+} from "@intervals-mcp/design-system";
 import { EmptyState } from "@intervals-mcp/ui";
 import { useCallback, useMemo } from "react";
 import {
@@ -40,16 +45,7 @@ export function TrendView({
   mode = "desktop",
 }: TrendViewProps) {
   const isMobile = mode === "mobile";
-  const chartTokens = getChartTokens(mode);
-  const tokens = {
-    ...chartTokens,
-    marginRight: isMobile ? 8 : 16,
-    marginLeft: 0,
-    // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
-    marginBottom: 24,
-    // Alias for call-site clarity.
-    trendStrokeWidth: chartTokens.strokeWidth,
-  };
+  const tokens = getChartTokens(mode);
 
   const sorted = useMemo(
     () =>
@@ -124,9 +120,10 @@ export function TrendView({
           data={chartData}
           margin={{
             top: 8,
-            right: tokens.marginRight,
-            bottom: tokens.marginBottom,
-            left: tokens.marginLeft,
+            right: isMobile ? 8 : 16,
+            // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
+            bottom: 24,
+            left: 0,
           }}
         >
           <CartesianGrid
@@ -142,10 +139,7 @@ export function TrendView({
             tickFormatter={(ts: number) =>
               formatShortDate(new Date(ts).toISOString().slice(0, 10))
             }
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={{ stroke: "var(--color-border-secondary)" }}
             interval={isMobile ? "preserveStartEnd" : "preserveEnd"}
@@ -154,26 +148,11 @@ export function TrendView({
           <YAxis
             yAxisId="cadence"
             domain={["auto", "auto"]}
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={false}
             width={isMobile ? "auto" : 40}
-            label={
-              isMobile
-                ? undefined
-                : {
-                    value: "spm",
-                    angle: -90,
-                    position: "insideLeft",
-                    style: {
-                      fontSize: 11,
-                      fill: "var(--color-text-tertiary)",
-                    },
-                  }
-            }
+            label={yAxisTitle(mode, "spm")}
           />
           <YAxis
             yAxisId="pace"
@@ -181,26 +160,11 @@ export function TrendView({
             reversed
             domain={["auto", "auto"]}
             tickFormatter={(v: number) => formatPace(v)}
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={false}
             width={isMobile ? 40 : 58}
-            label={
-              isMobile
-                ? undefined
-                : {
-                    value: "min/km",
-                    angle: 90,
-                    position: "insideRight",
-                    style: {
-                      fontSize: 11,
-                      fill: "var(--color-text-tertiary)",
-                    },
-                  }
-            }
+            label={yAxisTitle(mode, "min/km", "right")}
           />
           <RechartsTooltip content={<SharedTooltip runsAt={runsOnDay} />} />
           {(["trendEven", "trendOdd"] as const).map((dataKey) => (
@@ -210,7 +174,7 @@ export function TrendView({
               type="monotone"
               dataKey={dataKey}
               stroke="var(--chart-cadence)"
-              strokeWidth={tokens.trendStrokeWidth}
+              strokeWidth={tokens.strokeWidth}
               dot={false}
               connectNulls={false}
               strokeOpacity={0.5}

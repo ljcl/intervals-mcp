@@ -1,5 +1,10 @@
 import { formatShortDate } from "@intervals-mcp/data";
-import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
+import {
+  axisTick,
+  GRID_DASHARRAY,
+  getChartTokens,
+  yAxisTitle,
+} from "@intervals-mcp/design-system";
 import {
   EmptyState,
   ErrorState,
@@ -111,16 +116,7 @@ export function OverlayView({
   mode = "desktop",
 }: OverlayViewProps) {
   const isMobile = mode === "mobile";
-  const chartTokens = getChartTokens(mode);
-  const tokens = {
-    ...chartTokens,
-    // Half of the last distance or time label is past the end of the plot.
-    marginRight: isMobile ? 24 : 16,
-    marginLeft: 0,
-    marginBottom: 24,
-    // OverlayView stacks many streams; use the lighter secondary stroke.
-    strokeWidth: chartTokens.secondaryStrokeWidth,
-  };
+  const tokens = getChartTokens(mode);
 
   // Request every selected run. The fetcher is idempotent per key and never
   // re-fires a failed one, so this effect cannot loop on a failure.
@@ -195,16 +191,14 @@ export function OverlayView({
 
   // Resample every run onto a shared x grid so runs at different speeds
   // stay aligned and shorter runs end at their own extent.
-  const { chartData, runKeys } = useMemo(() => {
-    if (runs.length === 0) return { chartData: [], runKeys: [] as string[] };
-    return {
-      chartData: resampleOverlayRuns(
+  const chartData = useMemo(
+    () =>
+      resampleOverlayRuns(
         runs.map((r) => ({ id: r.run.id, points: r.points })),
         xMode,
       ),
-      runKeys: runs.map((r) => `cadence_${r.run.id}`),
-    };
-  }, [runs, xMode]);
+    [runs, xMode],
+  );
 
   const a11y = useMemo(
     () =>
@@ -300,9 +294,10 @@ export function OverlayView({
             data={chartData}
             margin={{
               top: 8,
-              right: tokens.marginRight,
-              bottom: tokens.marginBottom,
-              left: tokens.marginLeft,
+              // Half of the last distance or time label is past the end of the plot.
+              right: isMobile ? 24 : 16,
+              bottom: 24,
+              left: 0,
             }}
           >
             <CartesianGrid
@@ -313,10 +308,7 @@ export function OverlayView({
               dataKey="x"
               type="number"
               domain={["auto", "auto"]}
-              tick={{
-                fontSize: tokens.axisFont,
-                fill: "var(--color-text-tertiary)",
-              }}
+              tick={axisTick(mode)}
               tickLine={false}
               axisLine={{ stroke: "var(--color-border-secondary)" }}
               label={
@@ -335,35 +327,21 @@ export function OverlayView({
             />
             <YAxis
               domain={["auto", "auto"]}
-              tick={{
-                fontSize: tokens.axisFont,
-                fill: "var(--color-text-tertiary)",
-              }}
+              tick={axisTick(mode)}
               tickLine={false}
               axisLine={false}
               width={isMobile ? "auto" : 40}
-              label={
-                isMobile
-                  ? undefined
-                  : {
-                      value: "spm",
-                      angle: -90,
-                      position: "insideLeft",
-                      style: {
-                        fontSize: 11,
-                        fill: "var(--color-text-tertiary)",
-                      },
-                    }
-              }
+              label={yAxisTitle(mode, "spm")}
             />
             <RechartsTooltip content={<OverlayTooltip xMode={xMode} />} />
-            {runs.map((r, i) => (
+            {runs.map((r) => (
               <Line
                 key={r.run.id}
                 type="monotone"
-                dataKey={runKeys[i]}
+                dataKey={`cadence_${r.run.id}`}
                 stroke={r.color}
-                strokeWidth={tokens.strokeWidth}
+                // Many streams are stacked; use the lighter secondary stroke.
+                strokeWidth={tokens.secondaryStrokeWidth}
                 dot={false}
                 hide={hiddenRuns.has(r.run.id)}
                 name={r.label}

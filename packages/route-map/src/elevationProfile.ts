@@ -5,6 +5,8 @@
  * `normalize.ts`.
  */
 
+import { valueRange } from "@intervals-mcp/data";
+
 export interface ElevationProfileOptions {
   /** Strip viewBox width (matches the map's, so x positions line up). */
   width: number;
@@ -67,15 +69,10 @@ export function buildElevationProfile(
     xs = altitude.map((_, i) => (i / (n - 1)) * width);
   }
 
-  let min = Infinity;
-  let max = -Infinity;
-  for (const a of altitude) {
-    if (a == null) continue;
-    if (a < min) min = a;
-    if (a > max) max = a;
-  }
   // Every sample is a gap: nothing to draw.
-  if (min === Infinity) return null;
+  const range = valueRange(altitude);
+  if (!range) return null;
+  const { min, max } = range;
 
   const span = max - min;
   const drawable = height - padTop;

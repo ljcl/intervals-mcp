@@ -1,5 +1,10 @@
 import { formatShortDate } from "@intervals-mcp/data";
-import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
+import {
+  axisTick,
+  GRID_DASHARRAY,
+  getChartTokens,
+  yAxisTitle,
+} from "@intervals-mcp/design-system";
 import { EmptyState, pressedPoint } from "@intervals-mcp/ui";
 import { useMemo } from "react";
 import {
@@ -68,16 +73,7 @@ export function TrendChart({
   onSelectDate,
 }: TrendChartProps) {
   const isMobile = mode === "mobile";
-  const tokens = {
-    ...getChartTokens(mode),
-    marginRight: isMobile ? 4 : 8,
-    // Two axes leave no room to pull in on mobile: a negative left margin
-    // clips "100" to "0".
-    marginLeft: 0,
-    marginTop: 8,
-    // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
-    marginBottom: 24,
-  };
+  const tokens = getChartTokens(mode);
 
   const rows = useMemo(() => buildChartRows(data), [data]);
   const a11y = useMemo(
@@ -141,10 +137,13 @@ export function TrendChart({
             if (row) onSelectDate?.(row.date);
           }}
           margin={{
-            top: tokens.marginTop,
-            right: tokens.marginRight,
-            bottom: tokens.marginBottom,
-            left: tokens.marginLeft,
+            top: 8,
+            right: isMobile ? 4 : 8,
+            // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
+            bottom: 24,
+            // Two axes leave no room to pull in on mobile: a negative left margin
+            // clips "100" to "0".
+            left: 0,
           }}
         >
           <CartesianGrid
@@ -155,10 +154,7 @@ export function TrendChart({
           <XAxis
             dataKey="date"
             tickFormatter={(date: string) => formatShortDate(date)}
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={{ stroke: "var(--color-border-secondary)" }}
             interval="preserveStartEnd"
@@ -167,45 +163,21 @@ export function TrendChart({
           <YAxis
             yAxisId="load"
             domain={[0, "auto"]}
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={false}
             width={isMobile ? 36 : 40}
-            label={
-              isMobile
-                ? undefined
-                : {
-                    value: "CTL / ATL",
-                    angle: -90,
-                    position: "insideLeft",
-                    style: { fontSize: 11, fill: "var(--color-text-tertiary)" },
-                  }
-            }
+            label={yAxisTitle(mode, "CTL / ATL")}
           />
           <YAxis
             yAxisId="form"
             orientation="right"
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={false}
             width={isMobile ? 32 : 38}
             hide={!showTsb}
-            label={
-              isMobile
-                ? undefined
-                : {
-                    value: "TSB",
-                    angle: 90,
-                    position: "insideRight",
-                    style: { fontSize: 11, fill: "var(--color-text-tertiary)" },
-                  }
-            }
+            label={yAxisTitle(mode, "TSB", "right")}
           />
 
           {bands.map((band) => (

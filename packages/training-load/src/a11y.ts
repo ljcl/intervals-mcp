@@ -1,4 +1,4 @@
-import { formatShortDate } from "@intervals-mcp/data";
+import { formatShortDate, valueRange } from "@intervals-mcp/data";
 import {
   describeLoadScope,
   describeWindowIntensity,
@@ -60,20 +60,13 @@ export function buildLoadA11y(
 
   const first = weeks[0]!;
   const last = weeks[weeks.length - 1]!;
-  let min = Infinity;
-  let max = -Infinity;
-  for (const week of weeks) {
-    if (week.distanceKm < min) min = week.distanceKm;
-    if (week.distanceKm > max) max = week.distanceKm;
-  }
+  const { min, max } = valueRange(weeks.map((w) => w.distanceKm))!;
   // The solid load line stops at the last complete week: a few days of load
   // is not a low for the range to quote.
   const completeWeeks = weeks.filter((w) => !w.inProgress);
-  const loads = (completeWeeks.length > 0 ? completeWeeks : weeks).map(
-    (w) => w.load,
-  );
-  const minLoad = Math.min(...loads);
-  const maxLoad = Math.max(...loads);
+  const load = valueRange(
+    (completeWeeks.length > 0 ? completeWeeks : weeks).map((w) => w.load),
+  )!;
 
   const parts = [
     `${weeks.length} week${weeks.length === 1 ? "" : "s"} of running volume from ${fullDate(first.weekStarting)} to ${fullDate(last.weekStarting)}.`,
@@ -94,7 +87,7 @@ export function buildLoadA11y(
       ? "; a hollow point marks the partial week"
       : "; a hollow point marks the week in progress";
     parts.push(
-      `A second line shows weekly training load on the right axis, from ${minLoad} to ${maxLoad}${completeWeeks.length > 0 && last.inProgress ? " across complete weeks" : ""}${last.inProgress ? hollowPoint : ""}.`,
+      `A second line shows weekly training load on the right axis, from ${load.min} to ${load.max}${completeWeeks.length > 0 && last.inProgress ? " across complete weeks" : ""}${last.inProgress ? hollowPoint : ""}.`,
     );
   }
   parts.push(

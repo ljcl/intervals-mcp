@@ -1,12 +1,5 @@
+import { METRIC_NAMES } from "./a11y";
 import { type AxisKey, type CompareData, type MetricKey } from "./types";
-
-const METRIC_LABELS: Record<MetricKey, string> = {
-  pace: "pace",
-  heartrate: "heart rate",
-  power: "power",
-  cadence: "cadence",
-  altitude: "altitude",
-};
 
 export interface CompareContextInput {
   compare: CompareData | null;
@@ -26,7 +19,7 @@ export function buildCompareContextSummary(
   const { compare, metric, axis } = input;
   if (!compare || !metric) return null;
 
-  const labels = { ...METRIC_LABELS };
+  const labels = { ...METRIC_NAMES };
   if (input.paceLabel) labels.pace = input.paceLabel;
 
   const parts = [

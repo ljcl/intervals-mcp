@@ -1,4 +1,9 @@
-import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
+import {
+  axisTick,
+  GRID_DASHARRAY,
+  getChartTokens,
+  yAxisTitle,
+} from "@intervals-mcp/design-system";
 import { EmptyState } from "@intervals-mcp/ui";
 import { useMemo } from "react";
 import {
@@ -58,16 +63,7 @@ export function LoadChart({
 }: LoadChartProps) {
   const { weeks } = data;
   const isMobile = mode === "mobile";
-  const tokens = {
-    ...getChartTokens(mode),
-    // The load axis sits on the right and carries its own width, so the
-    // margin only needs to keep its last tick off the card edge.
-    marginRight: isMobile ? 4 : 8,
-    marginLeft: 0,
-    marginTop: 8,
-    // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
-    marginBottom: 24,
-  };
+  const tokens = getChartTokens(mode);
 
   const loadAxisWidth =
     Math.ceil(LOAD_TICK_CHARS * DIGIT_EM * tokens.axisFont) +
@@ -115,10 +111,13 @@ export function LoadChart({
             if (row) onSelectWeek?.(row.weekStarting);
           }}
           margin={{
-            top: tokens.marginTop,
-            right: tokens.marginRight,
-            bottom: tokens.marginBottom,
-            left: tokens.marginLeft,
+            top: 8,
+            // The load axis sits on the right and carries its own width, so the
+            // margin only needs to keep its last tick off the card edge.
+            right: isMobile ? 4 : 8,
+            // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
+            bottom: 24,
+            left: 0,
           }}
         >
           <CartesianGrid
@@ -129,10 +128,7 @@ export function LoadChart({
           />
           <XAxis
             dataKey="weekLabel"
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={{ stroke: "var(--color-border-secondary)" }}
             interval={isMobile ? "preserveStartEnd" : "preserveEnd"}
@@ -141,26 +137,11 @@ export function LoadChart({
           <YAxis
             yAxisId="distance"
             domain={[0, "auto"]}
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={false}
             width={isMobile ? "auto" : 40}
-            label={
-              isMobile
-                ? undefined
-                : {
-                    value: "km",
-                    angle: -90,
-                    position: "insideLeft",
-                    style: {
-                      fontSize: 11,
-                      fill: "var(--color-text-tertiary)",
-                    },
-                  }
-            }
+            label={yAxisTitle(mode, "km")}
           />
           {/* Load is on its own scale: a hard week's load is in the hundreds
            * against a few tens of km, and sharing an axis would flatten one
@@ -169,27 +150,12 @@ export function LoadChart({
             yAxisId="load"
             orientation="right"
             domain={[0, "auto"]}
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={false}
             width={loadAxisWidth}
             hide={!showLoad}
-            label={
-              isMobile
-                ? undefined
-                : {
-                    value: "Load",
-                    angle: 90,
-                    position: "insideRight",
-                    style: {
-                      fontSize: 11,
-                      fill: "var(--color-text-tertiary)",
-                    },
-                  }
-            }
+            label={yAxisTitle(mode, "Load", "right")}
           />
           {selectedLabel && (
             // The column, not the bar: a week with no run has no bar.

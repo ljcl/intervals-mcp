@@ -36,6 +36,29 @@ export function getChartTokens(mode: ChartMode) {
   };
 }
 
+const AXIS_TEXT = "var(--color-text-tertiary)";
+
+/** Recharts `tick` of an axis. */
+export const axisTick = (mode: ChartMode) => ({
+  fontSize: getChartTokens(mode).axisFont,
+  fill: AXIS_TEXT,
+});
+
+/** Recharts `label` of a Y axis: its unit, turned beside it; none on mobile. */
+export function yAxisTitle(
+  mode: ChartMode,
+  value: string,
+  side: "left" | "right" = "left",
+) {
+  if (mode === "mobile") return undefined;
+  return {
+    value,
+    angle: side === "left" ? -90 : 90,
+    position: side === "left" ? "insideLeft" : "insideRight",
+    style: { fontSize: 11, fill: AXIS_TEXT },
+  } as const;
+}
+
 /** CartesianGrid strokeDasharray shared by every chart. */
 export const GRID_DASHARRAY = "3 3";
 

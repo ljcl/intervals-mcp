@@ -1,5 +1,9 @@
 import { formatShortDate } from "@intervals-mcp/data";
-import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
+import {
+  axisTick,
+  GRID_DASHARRAY,
+  getChartTokens,
+} from "@intervals-mcp/design-system";
 import { pressedPoint } from "@intervals-mcp/ui";
 import { useMemo } from "react";
 import {
@@ -80,10 +84,6 @@ function SeriesPanel({
   const tokens = getChartTokens(mode);
   const a11y = useMemo(() => buildSeriesA11y(data, spec), [data, spec]);
   const usual = useMemo(() => usualRangeView(data, spec), [data, spec]);
-  const tick = {
-    fontSize: tokens.axisFont,
-    fill: "var(--color-text-tertiary)",
-  };
 
   return (
     <div className={styles.panel} data-dates={showDates || undefined}>
@@ -137,7 +137,7 @@ function SeriesPanel({
               dataKey="date"
               hide={!showDates}
               tickFormatter={(date: string) => formatShortDate(date)}
-              tick={tick}
+              tick={axisTick(mode)}
               tickLine={false}
               axisLine={{ stroke: "var(--color-border-secondary)" }}
               interval="preserveStartEnd"
@@ -145,7 +145,7 @@ function SeriesPanel({
             />
             <YAxis
               domain={["auto", "auto"]}
-              tick={tick}
+              tick={axisTick(mode)}
               tickLine={false}
               axisLine={false}
               tickCount={3}

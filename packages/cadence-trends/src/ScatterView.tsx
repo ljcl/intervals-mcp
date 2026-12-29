@@ -1,5 +1,10 @@
 import { cadencePaceRegression, formatPace } from "@intervals-mcp/data";
-import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
+import {
+  axisTick,
+  GRID_DASHARRAY,
+  getChartTokens,
+  yAxisTitle,
+} from "@intervals-mcp/design-system";
 import { EmptyState } from "@intervals-mcp/ui";
 import { useMemo, useState } from "react";
 import {
@@ -33,12 +38,7 @@ export function ScatterView({
   mode = "desktop",
 }: ScatterViewProps) {
   const isMobile = mode === "mobile";
-  const tokens = {
-    ...getChartTokens(mode),
-    marginRight: isMobile ? 8 : 16,
-    marginLeft: 0,
-    marginBottom: 24,
-  };
+  const tokens = getChartTokens(mode);
 
   const runs = useMemo(
     () =>
@@ -104,9 +104,9 @@ export function ScatterView({
           desc={a11y.desc}
           margin={{
             top: 8,
-            right: tokens.marginRight,
-            bottom: tokens.marginBottom,
-            left: tokens.marginLeft,
+            right: isMobile ? 8 : 16,
+            bottom: 24,
+            left: 0,
           }}
         >
           <CartesianGrid
@@ -119,10 +119,7 @@ export function ScatterView({
             reversed
             domain={["auto", "auto"]}
             tickFormatter={(v: number) => formatPace(v)}
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={{ stroke: "var(--color-border-secondary)" }}
             label={
@@ -143,26 +140,11 @@ export function ScatterView({
             dataKey="averageCadence"
             type="number"
             domain={["auto", "auto"]}
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={false}
             width={isMobile ? "auto" : 40}
-            label={
-              isMobile
-                ? undefined
-                : {
-                    value: "spm",
-                    angle: -90,
-                    position: "insideLeft",
-                    style: {
-                      fontSize: 11,
-                      fill: "var(--color-text-tertiary)",
-                    },
-                  }
-            }
+            label={yAxisTitle(mode, "spm")}
           />
           <RechartsTooltip content={<SharedTooltip />} />
           {regression && (

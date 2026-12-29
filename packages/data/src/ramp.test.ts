@@ -5,6 +5,7 @@ import {
   percentileDomain,
   percentileRange,
   rampColor,
+  valueRange,
 } from "./ramp";
 
 describe("rampColor", () => {
@@ -63,6 +64,17 @@ describe("colorForValue", () => {
 
   it("returns the ramp midpoint for a collapsed domain", () => {
     expect(colorForValue({ min: 5, max: 5 }, 5)).toBe(rampColor(0.5));
+  });
+});
+
+describe("valueRange", () => {
+  it("returns the smallest and largest value, ignoring gaps", () => {
+    expect(valueRange([null, 3, undefined, 0, 7])).toEqual({ min: 0, max: 7 });
+    expect(valueRange([4])).toEqual({ min: 4, max: 4 });
+  });
+  it("returns null without a value", () => {
+    expect(valueRange([])).toBeNull();
+    expect(valueRange([null, undefined])).toBeNull();
   });
 });
 

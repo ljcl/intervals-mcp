@@ -1,4 +1,4 @@
-import { formatPace, formatShortDate } from "@intervals-mcp/data";
+import { formatPace, formatShortDate, valueRange } from "@intervals-mcp/data";
 import { TREND_WINDOW_DAYS } from "./normalize";
 import { type RunSummary } from "./types";
 
@@ -22,28 +22,6 @@ export interface ChartA11y {
   desc: string;
 }
 
-function cadenceRange(runs: RunSummary[]): { min: number; max: number } {
-  let min = Infinity;
-  let max = -Infinity;
-  for (const run of runs) {
-    if (run.averageCadence < min) min = run.averageCadence;
-    if (run.averageCadence > max) max = run.averageCadence;
-  }
-  return { min, max };
-}
-
-function paceRange(runs: RunSummary[]): { min: number; max: number } {
-  let min = Infinity;
-  let max = -Infinity;
-  for (const run of runs) {
-    // A null pace (no recorded speed) is not a data point on this axis.
-    if (run.averagePace == null) continue;
-    if (run.averagePace < min) min = run.averagePace;
-    if (run.averagePace > max) max = run.averagePace;
-  }
-  return { min, max };
-}
-
 function runCount(n: number): string {
   return `${n} run${n === 1 ? "" : "s"}`;
 }
@@ -52,7 +30,7 @@ function runCount(n: number): string {
 export function buildTrendA11y(sortedRuns: RunSummary[]): ChartA11y {
   const title = "Cadence trend timeline";
   if (sortedRuns.length === 0) return { title, desc: "No runs to display." };
-  const cadence = cadenceRange(sortedRuns);
+  const cadence = valueRange(sortedRuns.map((run) => run.averageCadence))!;
   const first = sortedRuns[0]!;
   const last = sortedRuns[sortedRuns.length - 1]!;
   const desc =
@@ -70,8 +48,11 @@ export function buildScatterA11y(
 ): ChartA11y {
   const title = "Cadence versus pace scatter plot";
   if (runs.length === 0) return { title, desc: "No runs to display." };
-  const cadence = cadenceRange(runs);
-  const pace = paceRange(runs);
+  const cadence = valueRange(runs.map((run) => run.averageCadence))!;
+  const pace = valueRange(runs.map((run) => run.averagePace)) ?? {
+    min: Infinity,
+    max: -Infinity,
+  };
   const parts = [
     `${runCount(runs.length)} plotted by average cadence against average pace.`,
     `Cadence ranges from ${Math.round(cadence.min)} to ${Math.round(cadence.max)} spm; ` +
