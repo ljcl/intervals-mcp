@@ -43,60 +43,6 @@ describe("resolveSetScope", () => {
     });
   });
 
-  it("shows what show names and hides what hide names, leaving the rest", () => {
-    expect(
-      resolveSetScope(
-        { show: ["fitness", "plan"], hide: ["form"] },
-        { hasPlan: true },
-      ),
-    ).toEqual({
-      kind: "ok",
-      scope: undefined,
-      visible: { fitness: true, plan: true, form: false },
-    });
-  });
-
-  it("accepts a series list on its own, leaving the scope alone", () => {
-    const result = resolveSetScope({ hide: ["fatigue"] }, { hasPlan: true });
-    expect(result).toMatchObject({ kind: "ok", visible: { fatigue: false } });
-    expect((result as { scope?: string }).scope).toBeUndefined();
-  });
-
-  it("accepts the scope on its own", () => {
-    expect(resolveSetScope({ scope: "wholeBody" }, { hasPlan: true })).toEqual({
-      kind: "ok",
-      scope: "wholeBody",
-      visible: {},
-    });
-  });
-
-  it("rejects a series both shown and hidden, naming it by its value", () => {
-    expect(
-      resolveSetScope({ show: ["form"], hide: ["form"] }, { hasPlan: true }),
-    ).toEqual({ kind: "error", text: "Cannot both show and hide form." });
-  });
-
-  it("names every series that is both shown and hidden", () => {
-    expect(
-      resolveSetScope(
-        { show: ["fitness", "form", "fatigue"], hide: ["fatigue", "fitness"] },
-        { hasPlan: true },
-      ),
-    ).toEqual({
-      kind: "error",
-      text: "Cannot both show and hide fitness, fatigue.",
-    });
-  });
-
-  it("changes nothing when one part is bad, even if the scope is fine", () => {
-    expect(
-      resolveSetScope(
-        { scope: "runOnly", show: ["form"], hide: ["form"] },
-        { hasPlan: true },
-      ),
-    ).toMatchObject({ kind: "error" });
-  });
-
   it("rejects the plan when there is none, whether shown or hidden", () => {
     const text =
       "This chart has no plan (neither a taper plan nor a rest projection) to show or hide.";
@@ -107,6 +53,14 @@ describe("resolveSetScope", () => {
     expect(resolveSetScope({ hide: ["plan"] }, { hasPlan: false })).toEqual({
       kind: "error",
       text,
+    });
+  });
+
+  it("accepts the plan when there is one", () => {
+    expect(resolveSetScope({ show: ["plan"] }, { hasPlan: true })).toEqual({
+      kind: "ok",
+      scope: undefined,
+      visible: { plan: true },
     });
   });
 
@@ -284,13 +238,6 @@ describe("landingFor", () => {
     });
   });
 
-  it("is loading while there is neither data nor an error", () => {
-    expect(landingFor("runOnly", null, null)).toEqual({
-      scope: "runOnly",
-      status: "loading",
-    });
-  });
-
   it("is failed once the fetch has an error, carrying it", () => {
     expect(landingFor("runOnly", null, "Error: timed out")).toEqual({
       scope: "runOnly",
@@ -313,12 +260,6 @@ describe("describeSetScope", () => {
     ).toBe("Showing runs only. Hidden: fatigue.");
   });
 
-  it("says nothing is hidden when every series shows", () => {
-    expect(
-      describeSetScope(drawn("wholeBody"), allShown, { hasPlan: true }),
-    ).toBe("Showing whole body. Nothing hidden.");
-  });
-
   it("lists several hidden series, noting the plan's legend name", () => {
     expect(
       describeSetScope(
@@ -337,48 +278,5 @@ describe("describeSetScope", () => {
         { hasPlan: false },
       ),
     ).toBe("Showing runs only. Nothing hidden.");
-  });
-
-  it("does not claim to be showing a scope that is still loading", () => {
-    expect(
-      describeSetScope(
-        loading("runOnly"),
-        { ...allShown, fatigue: false },
-        {
-          hasPlan: true,
-        },
-      ),
-    ).toBe("Switching to runs only; it is still loading. Hidden: fatigue.");
-    expect(
-      describeSetScope(loading("wholeBody"), allShown, { hasPlan: true }),
-    ).toBe("Switching to whole body; it is still loading. Nothing hidden.");
-  });
-
-  it("says a scope failed to load, with the error the card shows", () => {
-    expect(
-      describeSetScope(
-        {
-          scope: "runOnly",
-          status: "failed",
-          error: "Error: MCP error -32001: Request timed out",
-        },
-        { ...allShown, form: false },
-        { hasPlan: true },
-      ),
-    ).toBe(
-      "Runs only failed to load: MCP error -32001: Request timed out. The card shows the error with a retry. Hidden: form.",
-    );
-  });
-
-  it("does not double the full stop an error already ends with", () => {
-    expect(
-      describeSetScope(
-        { scope: "wholeBody", status: "failed", error: "Not connected." },
-        allShown,
-        { hasPlan: true },
-      ),
-    ).toBe(
-      "Whole body failed to load: Not connected. The card shows the error with a retry. Nothing hidden.",
-    );
   });
 });

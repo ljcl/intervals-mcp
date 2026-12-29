@@ -17,10 +17,9 @@
  * why the prediction is or is not trustworthy.
  */
 
-import { round } from "./formatters";
+import { formatDuration, round } from "./formatters";
 import { type IntervalsAthletePaceCurves } from "./intervalsClient";
 import { daysBetween, isValidCalendarDate } from "./utils/localDate";
-import { paceFromDistanceTime } from "./utils/running";
 
 /** Riegel's fatigue exponent. 1.06 is the value from the original paper. */
 export const RIEGEL_EXPONENT = 1.06;
@@ -959,27 +958,9 @@ export function parseGoalTimeForDistance(
   return { seconds, readAsHmm: false };
 }
 
-/** M:SS or H:MM:SS, always zero-padded — split tables need aligned columns. */
-export function formatRaceTime(seconds: number): string {
-  const total = Math.round(Math.max(0, seconds));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const secs = total % 60;
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return hours > 0
-    ? `${hours}:${pad(minutes)}:${pad(secs)}`
-    : `${minutes}:${pad(secs)}`;
-}
-
-/** Pace (km only) for a race time, via the shared distance/time converter
- * (`paceFromDistanceTime`) rather than its own m/s-and-formatting logic. */
-export function racePace(
-  seconds: number,
-  distanceMeters: number,
-): { minPerKm: string } | null {
-  const minPerKm = paceFromDistanceTime(distanceMeters, seconds);
-  return minPerKm ? { minPerKm } : null;
-}
+/** M:SS or H:MM:SS, always zero-padded: split tables need aligned columns. */
+export const formatRaceTime = (seconds: number): string =>
+  formatDuration(Math.round(Math.max(0, seconds)));
 
 /**
  * intervals.icu's `type: "CS"` critical-speed model off a pace-curve list

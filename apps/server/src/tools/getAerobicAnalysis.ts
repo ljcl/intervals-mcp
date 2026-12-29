@@ -14,14 +14,13 @@ import {
   type ElevationChoice,
   type ElevationSource,
   elevationChoice,
-  elevationGainLine,
+  elevationGainLines,
   elevationLines,
-  type ResolvedElevation,
   resolveBothElevations,
   resolveElevation,
   streamGainM,
 } from "../elevationSource";
-import { formatSigned, round } from "../formatters";
+import { formatSigned, round, roundOrNull } from "../formatters";
 import {
   type GapModel,
   gapModelLine,
@@ -43,7 +42,7 @@ import {
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import { formatPaceSeconds, isPaceActivity } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { noteToolFailure, toolErrorText } from "./_errors";
+import { errorResult, notedErrorText, toolErrorText } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
 import { AerobicAnalysisOutputSchema, warnOnSchemaDrift } from "./outputs";
 
@@ -239,11 +238,9 @@ export async function streamAerobicAnalysis(
     );
     const resolved = resolveGapModel(activity, streams, elevation.source);
     const gap = gradeAdjustedSpeeds({
-      time: streams.time,
+      ...streams,
       distance: streams.distance ?? [],
       altitude: elevation.altitude,
-      grade_smooth: streams.grade_smooth,
-      velocity_smooth: streams.velocity_smooth,
       ga_velocity: resolved.gaVelocity,
     });
     if (gap) {
@@ -450,13 +447,7 @@ export const getAerobicAnalysisTool = {
         basis === "power"
           ? (thresholdPower ?? activity.icu_ftp ?? sportSettings?.ftp ?? null)
           : null;
-      let analysis: AerobicAnalysis | null = null;
-      let elevation: Pick<ResolvedElevation, "source" | "note"> = {
-        source: null,
-        note: null,
-      };
-      let gapModel: GapModel | null = null;
-      let gapNote: string | null = null;
+      let result: StreamAerobicResult | null = null;
       let comparison: AerobicComparison | null = null;
 
       if (basis != null) {
@@ -474,7 +465,6 @@ export const getAerobicAnalysisTool = {
           thresholdPower: resolvedThresholdPower,
           elevationChoice: elevationChoice(elevationSource),
         };
-        let result: StreamAerobicResult;
         try {
           result = await streamAerobicAnalysis(
             apiKey,
@@ -485,29 +475,18 @@ export const getAerobicAnalysisTool = {
           );
         } catch (error) {
           if (error instanceof IntervalsStreamsUnavailableError) {
-            noteToolFailure(error);
-            return {
-              content: [
-                {
-                  type: "text" as const,
-                  text: `❌ No data streams are recorded for "${displayName}" (activity ${id}): manual activities have no recorded samples to analyse.`,
-                },
-              ],
-              isError: true,
-            };
+            return errorResult(
+              notedErrorText(
+                error,
+                `No data streams are recorded for "${displayName}" (activity ${id}): manual activities have no recorded samples to analyse.`,
+              ),
+            );
           }
           throw error;
         }
         progress("Computing aerobic analysis", { important: true });
-        analysis = result.analysis;
         basis = result.basis;
         warnings.push(...result.warnings);
-        elevation = {
-          source: result.elevationSource,
-          note: result.elevationNote,
-        };
-        gapModel = result.gapModel;
-        gapNote = result.gapNote;
         if (elevationSource === "both" && basis === "gap") {
           comparison = await aerobicComparison(
             apiKey,
@@ -540,13 +519,18 @@ export const getAerobicAnalysisTool = {
         );
       }
 
+      const analysis = result?.analysis;
+      const elevation = {
+        source: result?.elevationSource ?? null,
+        note: result?.elevationNote ?? null,
+      };
+      const gapModel = result?.gapModel ?? null;
+      const gapNote = result?.gapNote ?? null;
       const source = analysis ? ("computed" as const) : "intervals.icu";
-      const decouplingPct = analysis
-        ? analysis.decouplingPct
-        : (decouplingFromApi as number);
-      const efficiencyFactor = analysis
-        ? analysis.efficiencyFactor
-        : (efficiencyFromApi as number);
+      const { decouplingPct, efficiencyFactor } = analysis ?? {
+        decouplingPct: decouplingFromApi as number,
+        efficiencyFactor: efficiencyFromApi as number,
+      };
       // A band beside the warning would still read as a verdict (#582, #662).
       const unsteady = unsteadyRunKind(activity);
       if (unsteady) warnings.push(UNSTEADY_DECOUPLING[unsteady].note);
@@ -569,22 +553,13 @@ export const getAerobicAnalysisTool = {
         interpretation,
         efficiency_factor: round(efficiencyFactor, 3),
         efficiency_factor_source: source,
-        intensity_factor:
-          analysis?.intensityFactor != null
-            ? round(analysis.intensityFactor, 3)
-            : null,
+        intensity_factor: roundOrNull(analysis?.intensityFactor, 3),
         threshold_power_w: resolvedThresholdPower,
         intervals_icu:
           decouplingFromApi != null || efficiencyFromApi != null
             ? {
-                decoupling_pct:
-                  decouplingFromApi != null
-                    ? round(decouplingFromApi, 1)
-                    : null,
-                efficiency_factor:
-                  efficiencyFromApi != null
-                    ? round(efficiencyFromApi, 3)
-                    : null,
+                decoupling_pct: roundOrNull(decouplingFromApi, 1),
+                efficiency_factor: roundOrNull(efficiencyFromApi, 3),
               }
             : null,
         breakdown:
@@ -626,14 +601,7 @@ export const getAerobicAnalysisTool = {
           : "Basis: not reported (intervals.icu's own values)",
         ...elevationLines(elevation),
         ...(gapModel ? [gapModelLine({ model: gapModel, note: gapNote })] : []),
-        ...(comparison
-          ? [
-              elevationGainLine({
-                corrected: comparison.corrected?.elevation_gain_m ?? null,
-                barometric: comparison.barometric?.elevation_gain_m ?? null,
-              }),
-            ]
-          : []),
+        ...elevationGainLines(comparison),
         "",
         `Decoupling: ${formatSigned(structured.decoupling_pct, 1)}%: ${interpretation} [${source}]`,
       ];
@@ -713,21 +681,17 @@ export const getAerobicAnalysisTool = {
         structuredContent: structured,
       };
     } catch (error) {
-      if (error instanceof AerobicAnalysisError) {
-        noteToolFailure(error);
-        return {
-          content: [{ type: "text" as const, text: `❌ ${error.message}` }],
-          isError: true,
-        };
-      }
       return {
         content: [
           {
             type: "text" as const,
-            text: toolErrorText(error, {
-              context: `compute aerobic analysis for activity ${id}`,
-              notFound: `Activity ${id} was not found.`,
-            }),
+            text:
+              error instanceof AerobicAnalysisError
+                ? notedErrorText(error)
+                : toolErrorText(error, {
+                    context: `compute aerobic analysis for activity ${id}`,
+                    notFound: `Activity ${id} was not found.`,
+                  }),
           },
         ],
         isError: true,

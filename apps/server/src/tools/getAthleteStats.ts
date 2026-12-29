@@ -27,7 +27,7 @@ import {
   validateRange,
 } from "../utils/localDate";
 import { READ_ONLY } from "./_annotations";
-import { prefixedErrorText, toolErrorText } from "./_errors";
+import { errorResult, prefixedErrorText, toolErrorText } from "./_errors";
 import { RESPONSE_BUDGET_CHARS, responseSize } from "./_responseBudget";
 import {
   type AthleteStatsOutput,
@@ -88,29 +88,10 @@ const GetAthleteStatsInputSchema = z.object({
 type GetAthleteStatsInput = z.infer<typeof GetAthleteStatsInputSchema>;
 
 /** One activity type's totals in a period (`all_sports.<period>.by_type`). */
-export interface SportTotals {
-  count: number;
-  moving_time_s: number;
-  /** Null when no activity of this type in the period has a distance above 0. */
-  distance_km: number | null;
-  load: number;
-  /** kcal; null when no activity of this type in the period reports calories. */
-  calories: number | null;
-}
+export type SportTotals = AllSportsTotals["by_type"][string];
 
 /** Every activity type's totals in a period (`all_sports.<period>`). */
-export interface AllSportsTotals {
-  total: {
-    count: number;
-    moving_time_s: number;
-    load: number;
-    /** Activities that should have a training load and have none (`isLoadMissing`). */
-    load_missing: number;
-    calories: number;
-    calories_missing: number;
-  };
-  by_type: Record<string, SportTotals>;
-}
+export type AllSportsTotals = AthleteStatsOutput["all_sports"]["ytd"];
 
 /**
  * The key for an activity with no type. aggregateWeeks and typesWithLoad
@@ -324,17 +305,11 @@ export const getAthleteStatsTool = {
     const fetchOldest = lastYearStart;
 
     if (input.newest && !input.oldest) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: prefixedErrorText(
-              "newest needs oldest: give the range's first day too.",
-            ),
-          },
-        ],
-        isError: true,
-      };
+      return errorResult(
+        prefixedErrorText(
+          "newest needs oldest: give the range's first day too.",
+        ),
+      );
     }
     const range = input.oldest
       ? { oldest: input.oldest, newest: input.newest ?? today }
@@ -344,15 +319,7 @@ export const getAthleteStatsTool = {
       range &&
       validateRange(range.oldest, range.newest, Number.POSITIVE_INFINITY);
     if (rangeError) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: prefixedErrorText(rangeError.message),
-          },
-        ],
-        isError: true,
-      };
+      return errorResult(prefixedErrorText(rangeError.message));
     }
 
     try {

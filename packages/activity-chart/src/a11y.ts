@@ -1,4 +1,4 @@
-import { cadenceLabel, formatTime } from "@intervals-mcp/data";
+import { cadenceLabel, formatTime, valueRange } from "@intervals-mcp/data";
 import { metricLabel } from "./contextSummary";
 import {
   type ActivityMeta,
@@ -88,21 +88,6 @@ export interface ChartA11yInput {
   omittedMetrics?: MetricKey[];
 }
 
-function seriesRange(
-  data: ChartDataPoint[],
-  key: MetricKey,
-): { min: number; max: number } | null {
-  let min = Infinity;
-  let max = -Infinity;
-  for (const point of data) {
-    const value = point[key];
-    if (value == null) continue;
-    if (value < min) min = value;
-    if (value > max) max = value;
-  }
-  return min === Infinity ? null : { min, max };
-}
-
 function describeSeries(
   key: Exclude<MetricKey, DynamicsMetricKey>,
   range: { min: number; max: number },
@@ -153,7 +138,7 @@ export function buildChartA11yDescription(input: ChartA11yInput): string {
         const average = seriesAverage(data, key);
         return average === null ? null : describeDynamicsSeries(key, average);
       }
-      const range = seriesRange(data, key);
+      const range = valueRange(data.map((p) => p[key]));
       return range ? describeSeries(key, range, meta) : null;
     })
     .filter((text): text is string => text !== null);

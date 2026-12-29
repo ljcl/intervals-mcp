@@ -66,6 +66,29 @@ describe("parseOrsRoute", () => {
     expect(orsLegSummary(route, 0)).toEqual({ path_share: 0, way_names: [] });
   });
 
+  it("names the 4 longest ways, longest first", () => {
+    const { way_names } = orsLegSummary(
+      {
+        track: {
+          coordinates: [],
+          altitude: [],
+          distance: [0, 50, 350, 550, 620, 720, 820],
+        },
+        named_spans: [
+          [0, 1, "Lane"],
+          [1, 2, "Street"],
+          [2, 3, "Road"],
+          [3, 4, "Way"],
+          [4, 5, "Path"],
+          [5, 6, "Lane"],
+        ],
+        waytype_spans: [],
+      },
+      6,
+    );
+    expect(way_names).toEqual(["Street", "Road", "Lane", "Path"]);
+  });
+
   it("reports the metres on a ferry (waytype 9)", () => {
     const ferry = structuredClone(roundTripFixture);
     ferry.features[0]!.properties.extras.waytype.summary.push({

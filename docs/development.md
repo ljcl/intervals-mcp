@@ -121,6 +121,10 @@ Supplementary when the change touches UI:
   `curl http://localhost:3000/health`. Any non-empty `INTERVALS_API_KEY`
   starts the server; tool calls need a real one.
 
+The server's vitest env sets `TZ=UTC`, so "today" is the UTC day on any
+machine. A test of another zone stubs `TZ` or `getTimeZone`; no test mocks
+`config` only to get UTC.
+
 ## Coverage thresholds
 
 `apps/server`, `packages/data`, `packages/design-system`, and `packages/ui`

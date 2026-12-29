@@ -26,7 +26,7 @@ import {
   matchCorridor,
 } from "./corridors";
 import { isAbortError } from "./fetchClient";
-import { activityDisplayName } from "./formatters";
+import { activityDisplayName, round } from "./formatters";
 import { passes } from "./historyLegs";
 import { getActivity } from "./intervalsClient";
 import {
@@ -689,6 +689,15 @@ function sourceKmAt(
   );
 }
 
+/** An activity segment's label with the km of its new source; any other label as it is. */
+const labelFor = (label: string, source: SegmentSource) =>
+  source.type === "activity"
+    ? label.replace(
+        / km [\d.]+-[\d.]+$/,
+        ` km ${source.from_km.toFixed(2)}-${source.to_km.toFixed(2)}`,
+      )
+    : label;
+
 /** The part of a segment from `from` to `to` metres into it, as a new segment with its source kept. */
 function clipSegment(
   ctx: Ctx,
@@ -699,38 +708,20 @@ function clipSegment(
   const length = trackLength(segment.track);
   const track = sliceTrack(segment.track, from, to);
   let source = segment.source;
-  let label = segment.label;
-  if (source.type === "activity") {
+  if (source.type !== "ors")
     source = {
       ...source,
       from_km: sourceKmAt(source, length, from),
       to_km: sourceKmAt(source, length, to),
     };
-    label = label.replace(
-      / km [\d.]+-[\d.]+$/,
-      ` km ${source.from_km.toFixed(2)}-${source.to_km.toFixed(2)}`,
-    );
-  } else if (source.type === "route") {
-    source = {
-      ...source,
-      from_km: sourceKmAt(source, length, from),
-      to_km: sourceKmAt(source, length, to),
-    };
-  }
-  const climb =
-    segment.climb_source === "none"
-      ? { climb_m: null, climb_source: "none" as const }
-      : {
-          climb_m: trackClimb(track.altitude),
-          climb_source: segment.climb_source,
-        };
   return {
     ...segment,
     id: segmentId(ctx),
-    label,
+    label: labelFor(segment.label, source),
     source,
     track,
-    ...climb,
+    climb_m:
+      segment.climb_source === "none" ? null : trackClimb(track.altitude),
     // A via on the cut stays on both sides; duplicates are dropped when the route is put together.
     vias: segment.vias
       .filter((v) => v.offset_m >= from - SAME_M && v.offset_m <= to + SAME_M)
@@ -749,17 +740,10 @@ function reverseSegment(ctx: Ctx, segment: StoredSegment): StoredSegment {
           from_km: segment.source.to_km,
           to_km: segment.source.from_km,
         };
-  const label =
-    source.type === "activity"
-      ? segment.label.replace(
-          / km [\d.]+-[\d.]+$/,
-          ` km ${source.from_km.toFixed(2)}-${source.to_km.toFixed(2)}`,
-        )
-      : segment.label;
   return {
     ...segment,
     id: segmentId(ctx),
-    label,
+    label: labelFor(segment.label, source),
     source,
     track,
     climb_m:
@@ -770,6 +754,14 @@ function reverseSegment(ctx: Ctx, segment: StoredSegment): StoredSegment {
   };
 }
 
+/** A stored route, or the not-found text as an error for the athlete. */
+async function storedRoute(routeId: string): Promise<StoredRoute> {
+  const route = await readRoute(routeId);
+  if (!route)
+    throw new RouteBuildError(new RouteNotFoundError(routeId).message);
+  return route;
+}
+
 /** Copies of a stored route's segments between two of its km, each keeping its own source. */
 async function routeSegments(
   ctx: Ctx,
@@ -778,9 +770,7 @@ async function routeSegments(
   from_km: number | undefined,
   to_km: number | undefined,
 ): Promise<StoredSegment[]> {
-  const route = await readRoute(routeId);
-  if (!route)
-    throw new RouteBuildError(new RouteNotFoundError(routeId).message);
+  const route = await storedRoute(routeId);
   const version =
     versionNumber === undefined
       ? latestVersion(route)
@@ -922,7 +912,7 @@ export async function addCorridor(
   const key = corridorKey(name);
   if (!key)
     throw new RouteBuildError("A corridor name needs at least one word.");
-  const ctx = newCtx(apiKey, env, progress, 1, null, undefined);
+  const ctx = newCtx(apiKey, env, progress, 1, null);
   const source = await normalizeSource(ctx, input.source);
   const routeId = makeRouteId("corridor", JSON.stringify(source));
   const existing = await readRoute(routeId);
@@ -1000,11 +990,7 @@ async function normalizeSource(
     };
   }
   if (source.type === "route" && source.version === undefined) {
-    const stored = await readRoute(source.route_id);
-    if (!stored)
-      throw new RouteBuildError(
-        new RouteNotFoundError(source.route_id).message,
-      );
+    const stored = await storedRoute(source.route_id);
     source = { ...source, version: latestVersion(stored).version };
   }
   return source;
@@ -1050,14 +1036,7 @@ export async function recutCorridor(
     routeId,
     latestVersion(current).version,
     async (stored) => {
-      const ctx = newCtx(
-        apiKey,
-        env,
-        progress,
-        stored.next_id,
-        null,
-        undefined,
-      );
+      const ctx = newCtx(apiKey, env, progress, stored.next_id, null);
       const source = await normalizeSource(ctx, input);
       const segments = await sourceSegments(ctx, source);
       return {
@@ -1161,11 +1140,7 @@ export async function stitchRoute(
   const pinned: SegmentInput[] = [];
   for (const segment of input.segments) {
     if (segment.type === "route" && segment.version === undefined) {
-      const source = await readRoute(segment.route_id);
-      if (!source)
-        throw new RouteBuildError(
-          new RouteNotFoundError(segment.route_id).message,
-        );
+      const source = await storedRoute(segment.route_id);
       pinned.push({ ...segment, version: latestVersion(source).version });
     } else if (segment.type === "corridor") {
       const source = await findCorridor(segment.name);
@@ -1197,11 +1172,10 @@ export async function stitchRoute(
     };
 
   const ctx = newCtx(apiKey, env, progress, 1, null, input.snap);
-  const built: Array<StoredSegment[] | null> = pinned.map(() => null);
-  const isBuilt = (s: StoredSegment | null | undefined): s is StoredSegment =>
-    Boolean(s);
+  // Empty until a section is built, and for good when it needs no line.
+  const built: StoredSegment[][] = pinned.map(() => []);
   const endOfPrevious = (i: number): LatLng | null => {
-    const before = built.slice(0, i).flat().filter(isBuilt).at(-1);
+    const before = built.slice(0, i).flat().at(-1);
     return before ? endsOf(before).end : null;
   };
   for (const [i, segment] of pinned.entries()) {
@@ -1227,7 +1201,7 @@ export async function stitchRoute(
       );
     }
   }
-  const firstPoint = built.flat().find(isBuilt)?.track.coordinates[0];
+  const firstPoint = built.flat()[0]?.track.coordinates[0];
   if (firstPoint) ctx.focus = firstPoint;
 
   for (const [i, segment] of pinned.entries()) {
@@ -1252,7 +1226,7 @@ export async function stitchRoute(
           end = (await place(ctx, next.at)).point;
         else if (!next && i > 0) {
           // The last section with no end goes back to where the route starts.
-          end = built.flat().find(isBuilt)?.track.coordinates[0] ?? null;
+          end = built.flat()[0]?.track.coordinates[0] ?? null;
         }
       }
       if (!end)
@@ -1265,10 +1239,8 @@ export async function stitchRoute(
           return { point: found.point, label: found.label, match: found.match };
         }),
       );
-      if (vias.length === 0 && haversineMeters(start, end) <= JOIN_GAP_M) {
-        built[i] = [];
+      if (vias.length === 0 && haversineMeters(start, end) <= JOIN_GAP_M)
         continue;
-      }
       built[i] = [
         await generatedSegment(ctx, start, end, vias, {
           flexible: segment.flexible,
@@ -1295,12 +1267,7 @@ export async function stitchRoute(
     }
   }
 
-  const segments = dedupeVias(
-    await joinGaps(
-      ctx,
-      built.flatMap((b) => b ?? []),
-    ),
-  );
+  const segments = dedupeVias(await joinGaps(ctx, built.flat()));
   if (segments.length === 0)
     throw new RouteBuildError(
       "These segments make no route: every one is empty.",
@@ -2050,10 +2017,6 @@ export interface RouteSummary {
   warnings: string[];
 }
 
-const round2 = (value: number) => Math.round(value * 100) / 100;
-const round3 = (value: number) => Math.round(value * 1000) / 1000;
-const round6 = (value: number) => Math.round(value * 1e6) / 1e6;
-
 /** Pelias layers precise enough to route through without a second look. */
 // Warns on more than orsClient's PRECISE_LAYERS, which refuses (a street routes but may be off); thresholds differ on purpose.
 const PRECISE_MATCHES = new Set(["venue", "address"]);
@@ -2117,13 +2080,13 @@ export function summarizeRoute(
       kind: segment.kind,
       label: segment.label,
       source: segment.source,
-      from_km: round3(span.start_m / 1000),
-      to_km: round3(span.end_m / 1000),
+      from_km: round(span.start_m / 1000, 3),
+      to_km: round(span.end_m / 1000, 3),
       distance_m: Math.round(length),
       climb_m: segment.climb_m,
       climb_source: segment.climb_source,
       path_share:
-        segment.path_share === null ? null : round2(segment.path_share),
+        segment.path_share === null ? null : round(segment.path_share, 2),
       flexible: segment.flexible,
       vias: segment.vias.map((via) => {
         const snapped = pointAtDistance(
@@ -2133,13 +2096,13 @@ export function summarizeRoute(
         const asked = via.requested ?? via.point;
         return {
           id: via.id,
-          km: round3((span.start_m + via.offset_m) / 1000),
+          km: round((span.start_m + via.offset_m) / 1000, 3),
           label: via.label,
           kind: via.kind,
-          lat: round6(asked[0]),
-          lng: round6(asked[1]),
-          snapped_lat: round6(snapped[0]),
-          snapped_lng: round6(snapped[1]),
+          lat: round(asked[0], 6),
+          lng: round(asked[1], 6),
+          snapped_lat: round(snapped[0], 6),
+          snapped_lng: round(snapped[1], 6),
           snap_m: Math.round(haversineMeters(asked, snapped)),
           moved_m: Math.round(haversineMeters(asked, via.point)),
           match_name: via.match?.name ?? null,
@@ -2200,12 +2163,12 @@ export function summarizeRoute(
     path_share: osm
       ? osm.path_share
       : shareKnown > 0
-        ? round2(onPaths / shareKnown)
+        ? round(onPaths / shareKnown, 2)
         : null,
     path_share_coverage: osm
       ? 1
       : distance > 0
-        ? round2(shareKnown / distance)
+        ? round(shareKnown / distance, 2)
         : 0,
     crossings_per_km: osm?.crossings_per_km ?? null,
     signals_per_km: osm?.signals_per_km ?? null,
@@ -2256,10 +2219,10 @@ export function compareVersions(
     to_version: newer.version,
     distance_change_m: Math.round(trackLength(after) - trackLength(before)),
     changed: diff.changed,
-    from_km: round3(diff.new_from_m / 1000),
-    to_km: round3(diff.new_to_m / 1000),
-    old_from_km: round3(diff.old_from_m / 1000),
-    old_to_km: round3(diff.old_to_m / 1000),
+    from_km: round(diff.new_from_m / 1000, 3),
+    to_km: round(diff.new_to_m / 1000, 3),
+    old_from_km: round(diff.old_from_m / 1000, 3),
+    old_to_km: round(diff.old_to_m / 1000, 3),
   };
 }
 
@@ -2268,9 +2231,7 @@ export async function loadRouteVersion(
   routeId: string,
   versionNumber?: number,
 ): Promise<{ route: StoredRoute; version: StoredVersion }> {
-  const route = await readRoute(routeId);
-  if (!route)
-    throw new RouteBuildError(new RouteNotFoundError(routeId).message);
+  const route = await storedRoute(routeId);
   const version =
     versionNumber === undefined
       ? latestVersion(route)

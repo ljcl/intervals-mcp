@@ -1,16 +1,13 @@
 import {
-  type AppMode,
   AppRoot,
   AppShell,
+  type ConnectedHostRoot,
   ErrorState,
-  type HostCtx,
   LoadingState,
   Skeleton,
   useServerToolData,
   useServerToolFetcher,
-  type ViewToolRegistry,
 } from "@intervals-mcp/ui";
-import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import { StrictMode, useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ActivityChart } from "./ActivityChart";
@@ -26,21 +23,13 @@ const LoadingSkeleton = () => (
   </LoadingState>
 );
 
-interface AppContentProps {
-  app: ReturnType<typeof useApp>["app"];
-  toolArgs: ChartToolArgs;
-  hostCtx: HostCtx;
-  mode: AppMode;
-  viewToolRegistry: ViewToolRegistry | null;
-}
-
 function AppContent({
   app,
   toolArgs,
   hostCtx,
   mode,
   viewToolRegistry,
-}: AppContentProps) {
+}: ConnectedHostRoot<ChartToolArgs>) {
   const {
     data: streamData,
     loading,
@@ -117,8 +106,8 @@ function AppContent({
   );
 }
 
-function Root() {
-  return (
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
     <AppRoot<ChartToolArgs>
       appInfo={{ name: "Activity Chart", version: "1.0.0" }}
       parseToolInput={parseChartToolArgs}
@@ -126,23 +115,10 @@ function Root() {
       viewTools={VIEW_TOOLS}
       loading={<LoadingSkeleton />}
     >
-      {({ app, toolArgs, hostCtx, mode, viewToolRegistry }) => (
-        <AppContent
-          // A new activity starts over: the reps are fetched once per mount.
-          key={toolArgs.id}
-          app={app}
-          toolArgs={toolArgs}
-          hostCtx={hostCtx}
-          mode={mode}
-          viewToolRegistry={viewToolRegistry}
-        />
+      {(root) => (
+        // A new activity starts over: the reps are fetched once per mount.
+        <AppContent key={root.toolArgs.id} {...root} />
       )}
     </AppRoot>
-  );
-}
-
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Root />
   </StrictMode>,
 );

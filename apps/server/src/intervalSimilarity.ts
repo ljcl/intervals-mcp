@@ -1,3 +1,4 @@
+import { timeWeightedMean } from "./hillAnalysis";
 import { computeFade, type WorkRep } from "./intervalAnalysis";
 import {
   type IntervalsEvent,
@@ -54,22 +55,6 @@ export function median(values: number[]): number {
   return sorted.length % 2 === 1
     ? sorted[mid]!
     : (sorted[mid - 1]! + sorted[mid]!) / 2;
-}
-
-/** Mean of `value` weighted by moving time, skipping nulls; null when none has one. */
-function timeWeightedMean(
-  reps: WorkRep[],
-  value: (rep: WorkRep) => number | null,
-): number | null {
-  let sum = 0;
-  let weight = 0;
-  for (const rep of reps) {
-    const v = value(rep);
-    if (v == null) continue;
-    sum += v * rep.movingTimeS;
-    weight += rep.movingTimeS;
-  }
-  return weight > 0 ? sum / weight : null;
 }
 
 /**
@@ -215,25 +200,20 @@ export function sameSportFamily(
 /**
  * Search rows that can be similar earlier sessions, in the given (newest
  * first) order: not the source, started before it (`start_date_local`
- * compared as text, both local ISO), and the same sport family. Counts what
- * it dropped; the source row itself is dropped and not counted.
+ * compared as text, both local ISO), and the same sport family.
  */
 export function pickCandidates<
   T extends { id: string; start_date_local: string; type?: string | null },
 >(
   rows: T[],
   source: { id: string; startDateLocal: string; type: string },
-): { candidates: T[]; later: number; otherSport: number } {
-  const candidates: T[] = [];
-  let later = 0;
-  let otherSport = 0;
-  for (const row of rows) {
-    if (row.id === source.id) continue;
-    if (row.start_date_local >= source.startDateLocal) later++;
-    else if (!sameSportFamily(source.type, row.type)) otherSport++;
-    else candidates.push(row);
-  }
-  return { candidates, later, otherSport };
+): T[] {
+  return rows.filter(
+    (row) =>
+      row.id !== source.id &&
+      row.start_date_local < source.startDateLocal &&
+      sameSportFamily(source.type, row.type),
+  );
 }
 
 /**

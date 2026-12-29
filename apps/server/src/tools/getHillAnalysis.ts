@@ -5,7 +5,7 @@ import {
   climbGainSensitivity,
   ELEVATION_SOURCE_CHOICES,
   elevationChoice,
-  elevationGainLine,
+  elevationGainLines,
   elevationLines,
   type ResolvedElevation,
   resolveBothElevations,
@@ -33,12 +33,17 @@ import {
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import {
   cadenceSpm,
-  formatPaceSeconds,
   isIndoor,
   isPaceActivity,
+  paceMinPerKm,
 } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { notARunText, noteToolFailure, toolErrorText } from "./_errors";
+import {
+  errorResult,
+  notARunText,
+  notedErrorText,
+  toolErrorText,
+} from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
 import { HillAnalysisOutputSchema, warnOnSchemaDrift } from "./outputs";
 
@@ -104,11 +109,6 @@ const STREAM_TYPES = [
   "watts",
 ] as const;
 
-/** Bare `m:ss`, no unit suffix; the structured field name (`*_min_per_km`)
- * carries the unit, `formatPaceSeconds` is the one home for the rendering. */
-const paceMinPerKm = (secPerKm: number | null) =>
-  secPerKm == null ? null : formatPaceSeconds(secPerKm);
-
 function segmentOut(segment: HillSegment, type: string) {
   return {
     start_km: segment.startKm,
@@ -138,15 +138,10 @@ function hillStreamsFor(
   gaVelocity?: HillStreams["ga_velocity"],
 ): HillStreams {
   return {
-    time: streams.time,
+    ...streams,
     distance: streams.distance ?? [],
     altitude,
-    grade_smooth: streams.grade_smooth,
     ga_velocity: gaVelocity,
-    heartrate: streams.heartrate,
-    cadence: streams.cadence,
-    watts: streams.watts,
-    moving: streams.moving,
   };
 }
 
@@ -265,15 +260,7 @@ export const getHillAnalysisTool = {
       const type = activity.type ?? "Workout";
       const displayName = activity.name ?? type;
       if (!isPaceActivity(type)) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: notARunText(name, activity, id, type),
-            },
-          ],
-          isError: true,
-        };
+        return errorResult(notARunText(name, activity, id, type));
       }
 
       progress(`Fetching streams for "${displayName}"`);
@@ -282,16 +269,12 @@ export const getHillAnalysisTool = {
         streams = await loadIntervalsStreams(apiKey, id, [...STREAM_TYPES]);
       } catch (error) {
         if (error instanceof IntervalsStreamsUnavailableError) {
-          noteToolFailure(error);
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: `❌ No data streams are recorded for "${displayName}" (activity ${id}): this looks like an activity with no GPS streams (e.g. Pilates, or a manual entry), so hill analysis has nothing to work with.`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResult(
+            notedErrorText(
+              error,
+              `No data streams are recorded for "${displayName}" (activity ${id}): this looks like an activity with no GPS streams (e.g. Pilates, or a manual entry), so hill analysis has nothing to work with.`,
+            ),
+          );
         }
         throw error;
       }
@@ -375,14 +358,7 @@ export const getHillAnalysisTool = {
         `Grade source: ${structured.grade_source}`,
         ...elevationLines(elevation),
         gapModelLine({ model: analysis.gapModel, note: gapModel.note }),
-        ...(comparison
-          ? [
-              elevationGainLine({
-                corrected: comparison.corrected?.elevation_gain_m ?? null,
-                barometric: comparison.barometric?.elevation_gain_m ?? null,
-              }),
-            ]
-          : []),
+        ...elevationGainLines(comparison),
         `${structured.totals.climb_count} climbs (${structured.totals.climb_distance_m} m, +${structured.totals.climb_gain_m} m), ${structured.totals.descent_count} descents`,
         "",
       ];
@@ -436,26 +412,20 @@ export const getHillAnalysisTool = {
         structuredContent: structured,
       };
     } catch (error) {
-      if (error instanceof HillAnalysisError) {
-        noteToolFailure(error);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `❌ ${error.message}${indoor ? " This run is indoors (intervals.icu's trainer flag), so it has no elevation data." : ""}`,
-            },
-          ],
-          isError: true,
-        };
-      }
       return {
         content: [
           {
             type: "text" as const,
-            text: toolErrorText(error, {
-              context: `compute hill analysis for activity ${id}`,
-              notFound: `Activity ${id} was not found.`,
-            }),
+            text:
+              error instanceof HillAnalysisError
+                ? notedErrorText(
+                    error,
+                    `${error.message}${indoor ? " This run is indoors (intervals.icu's trainer flag), so it has no elevation data." : ""}`,
+                  )
+                : toolErrorText(error, {
+                    context: `compute hill analysis for activity ${id}`,
+                    notFound: `Activity ${id} was not found.`,
+                  }),
           },
         ],
         isError: true,

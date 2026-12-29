@@ -9,7 +9,9 @@ import {
   activityDisplayName,
   formatDuration,
   formatSigned,
+  plural,
   round,
+  roundOrNull,
 } from "../formatters";
 import {
   getActivity,
@@ -103,9 +105,6 @@ const inputSchema = z.object({
 type CheckRacePredictionsInput = z.input<typeof inputSchema>;
 
 type Result = z.infer<typeof CheckRacePredictionsOutputSchema>;
-
-const plural = (n: number, word: string, many = `${word}s`) =>
-  `${n} ${n === 1 ? word : many}`;
 
 /** The races to judge, the given ones first, and the runs to ask about. */
 async function findRaces(
@@ -265,10 +264,7 @@ export const checkRacePredictionsTool = {
                 time_seconds: Math.round(source.elapsedSeconds),
               }
             : null,
-          elevation_gain_m:
-            race.total_elevation_gain == null
-              ? null
-              : Math.round(race.total_elevation_gain),
+          elevation_gain_m: roundOrNull(race.total_elevation_gain),
           temperature_c:
             temperatureSource && readings[i]!.temperatures[temperatureSource],
         });

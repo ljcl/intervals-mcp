@@ -31,11 +31,6 @@ vi.mock("../intervalsClient", async () => {
     getAthleteFormAsPercent: vi.fn(async () => false),
   };
 });
-vi.mock("../config", async () => {
-  const actual = await vi.importActual<typeof import("../config")>("../config");
-  return { ...actual, getTimeZone: vi.fn(() => "UTC") };
-});
-
 const mockedWellness = vi.mocked(getWellness);
 const mockedListActivities = vi.mocked(listActivities);
 const mockedPlannedWorkouts = vi.mocked(listPlannedWorkouts);
@@ -109,18 +104,22 @@ function run(
   } as IntervalsActivity;
 }
 
+const getTrend = (
+  args: Partial<Parameters<typeof getFitnessTrendTool.execute>[0]> = {},
+) => getFitnessTrendTool.execute({ ...DEFAULT_INPUT, ...args }, "test-key");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
+  mockedWellness.mockReset();
+  mockedListActivities.mockReset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("get-fitness-trend execute (whole-body, default)", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
-    mockedWellness.mockReset();
-    mockedListActivities.mockReset();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it("reads the 7 days before the window for the ramp and ctl_7d_delta (#224)", async () => {
     // CTL climbs 1/day for 14 days; the window is the last 7 of them.
     mockedWellness.mockResolvedValueOnce(
@@ -128,10 +127,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
     );
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 7 },
-      "test-key",
-    );
+    const result = await getTrend({ days: 7 });
 
     expect(mockedWellness.mock.calls[0]![1]).toEqual({
       oldest: addDays(TODAY, -13),
@@ -175,10 +171,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
     mockedWellness.mockResolvedValueOnce(wellness);
     mockedListActivities.mockResolvedValueOnce([run(1), run(3)]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 3 },
-      "test-key",
-    );
+    const result = await getTrend({ days: 3 });
 
     expect(result.isError).toBeUndefined();
     const structured = result.structuredContent as {
@@ -263,10 +256,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
       run(0, { id: "no-load", type: "Swim", icu_training_load: null }),
     ]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1 },
-      "test-key",
-    );
+    const result = await getTrend({ days: 1 });
 
     const structured = result.structuredContent as {
       activity_types_included: string[];
@@ -289,10 +279,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
       run(0, { id: "gym", type: "WeightTraining", icu_training_load: null }),
     ]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1 },
-      "test-key",
-    );
+    const result = await getTrend({ days: 1 });
 
     const structured = result.structuredContent as {
       activities_missing_load: number;
@@ -317,10 +304,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
       run(1, { id: "ride", type: "Ride", icu_training_load: null, hr_load: 9 }),
     ]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 5, runOnly: true },
-      "test-key",
-    );
+    const result = await getTrend({ days: 5, runOnly: true });
 
     const structured = result.structuredContent as {
       activities_missing_load: number;
@@ -344,10 +328,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
     mockedWellness.mockResolvedValueOnce(wellness);
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 3 },
-      "test-key",
-    );
+    const result = await getTrend({ days: 3 });
 
     const structured = result.structuredContent as {
       daily: unknown[];
@@ -365,7 +346,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
     mockedWellness.mockResolvedValueOnce([]);
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(DEFAULT_INPUT, "test-key");
+    const result = await getTrend();
 
     expect(result.isError).toBeUndefined();
     const structured = result.structuredContent as {
@@ -389,10 +370,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
       { date: inDays(7), load: 55 },
       { date: inDays(10), load: 42 },
     ];
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1, plannedLoads },
-      "test-key",
-    );
+    const result = await getTrend({ days: 1, plannedLoads });
 
     expect(result.isError).toBeUndefined();
     const structured = result.structuredContent as {
@@ -422,10 +400,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
       { date: inDays(3), load: 30 },
       { date: inDays(10), load: 30 },
     ];
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1, projectDays: 5, plannedLoads },
-      "test-key",
-    );
+    const result = await getTrend({ days: 1, projectDays: 5, plannedLoads });
 
     const structured = result.structuredContent as {
       warnings: string[];
@@ -454,10 +429,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
       { date: inDays(7), load: 55 },
       { date: inDays(10), load: 42 },
     ];
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 2, plannedLoads },
-      "test-key",
-    );
+    const result = await getTrend({ days: 2, plannedLoads });
 
     expect(result.isError).toBeUndefined();
     const structured = result.structuredContent as {
@@ -501,10 +473,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
     ]);
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 2 },
-      "test-key",
-    );
+    const result = await getTrend({ days: 2 });
 
     expect(result.isError).toBeUndefined();
     const structured = result.structuredContent as {
@@ -527,10 +496,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
     ]);
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 3, projectDays: 7 },
-      "test-key",
-    );
+    const result = await getTrend({ days: 3, projectDays: 7 });
 
     expect(result.isError).toBeUndefined();
     const structured = result.structuredContent as {
@@ -548,10 +514,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
     );
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 3, projectDays: 14 },
-      "test-key",
-    );
+    const result = await getTrend({ days: 3, projectDays: 14 });
 
     const structured = result.structuredContent as {
       tsb_positive_date: string | null;
@@ -571,10 +534,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
   ])(
     "rejects a targetDate %s before any fetch",
     async (_, targetDate, message) => {
-      const result = await getFitnessTrendTool.execute(
-        { ...DEFAULT_INPUT, targetDate },
-        "test-key",
-      );
+      const result = await getTrend({ targetDate });
 
       expect(result.isError).toBe(true);
       const text = result.content[0]?.text ?? "";
@@ -597,10 +557,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
     mockedListActivities.mockResolvedValueOnce([]);
 
     const targetDate = inDays(21);
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 30, targetDate },
-      "test-key",
-    );
+    const result = await getTrend({ days: 30, targetDate });
 
     expect(result.isError).toBeUndefined();
     const structured = result.structuredContent as {
@@ -636,10 +593,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
     );
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1, targetDate: inDays(54) },
-      "test-key",
-    );
+    const result = await getTrend({ days: 1, targetDate: inDays(54) });
 
     expect(result.content[0]?.text).toContain("(recent average 77.1/day)");
   });
@@ -650,10 +604,11 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
     ]);
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1, targetDate: inDays(2), targetTsb: 25 },
-      "test-key",
-    );
+    const result = await getTrend({
+      days: 1,
+      targetDate: inDays(2),
+      targetTsb: 25,
+    });
 
     const taper = (
       result.structuredContent as {
@@ -671,10 +626,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
     ]);
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1, targetDate: inDays(60) },
-      "test-key",
-    );
+    const result = await getTrend({ days: 1, targetDate: inDays(60) });
 
     const structured = result.structuredContent as { warnings: string[] };
     expect(structured.warnings.join(" ")).toContain("training block");
@@ -689,7 +641,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
     );
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(DEFAULT_INPUT, "test-key");
+    const result = await getTrend();
     const text = result.content[0]!.text;
 
     expect(text).not.toContain("structured output");
@@ -711,10 +663,7 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
       wellnessWindow(TODAY, 365, () => ({ ctl: 50, atl: 50 })),
     );
     mockedListActivities.mockResolvedValueOnce([]);
-    const { content } = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 365 },
-      "test-key",
-    );
+    const { content } = await getTrend({ days: 365 });
     const earlier = content[0]!.text
       .split("**Earlier, every 4 weeks** (every 28th day)")[1]!
       .split("**Last 14 days**")[0]!;
@@ -727,17 +676,14 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
     );
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 14 },
-      "test-key",
-    );
+    const result = await getTrend({ days: 14 });
     expect(result.content[0]!.text).not.toContain("Earlier, weekly");
   });
 
   it("surfaces API failures as tool errors", async () => {
     mockedWellness.mockRejectedValueOnce(new Error("intervals.icu blew up"));
 
-    const result = await getFitnessTrendTool.execute(DEFAULT_INPUT, "test-key");
+    const result = await getTrend();
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain("intervals.icu blew up");
@@ -745,17 +691,6 @@ describe("get-fitness-trend execute (whole-body, default)", () => {
 });
 
 describe("get-fitness-trend execute (runOnly: true)", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
-    mockedWellness.mockReset();
-    mockedListActivities.mockReset();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it("computes CTL/ATL/TSB locally from run load only, with a long runway", async () => {
     const days = 30;
     const runway = days + 150;
@@ -764,10 +699,7 @@ describe("get-fitness-trend execute (runOnly: true)", () => {
     );
     mockedListActivities.mockResolvedValueOnce(activities);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days, runOnly: true },
-      "test-key",
-    );
+    const result = await getTrend({ days, runOnly: true });
 
     expect(result.isError).toBeUndefined();
     expect(mockedWellness).not.toHaveBeenCalled();
@@ -808,10 +740,7 @@ describe("get-fitness-trend execute (runOnly: true)", () => {
     );
     mockedListActivities.mockResolvedValueOnce(activities);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 30, runOnly: true, projectDays: 14 },
-      "test-key",
-    );
+    const result = await getTrend({ days: 30, runOnly: true, projectDays: 14 });
 
     const structured = result.structuredContent as {
       current: { tsb: number } | null;
@@ -832,10 +761,7 @@ describe("get-fitness-trend execute (runOnly: true)", () => {
     );
     const flagsFor = async (days: number) => {
       mockedListActivities.mockResolvedValueOnce(activities);
-      const result = await getFitnessTrendTool.execute(
-        { ...DEFAULT_INPUT, days, runOnly: true },
-        "test-key",
-      );
+      const result = await getTrend({ days, runOnly: true });
       return result.structuredContent as {
         flags: string[];
         bands: { kind: string; start_date: string }[];
@@ -860,10 +786,7 @@ describe("get-fitness-trend execute (runOnly: true)", () => {
       run(0, { id: "ride-1", type: "Ride", icu_training_load: 200 }),
     ]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 5, runOnly: true },
-      "test-key",
-    );
+    const result = await getTrend({ days: 5, runOnly: true });
 
     const structured = result.structuredContent as {
       daily: { date: string; load: number }[];
@@ -879,10 +802,7 @@ describe("get-fitness-trend execute (runOnly: true)", () => {
     const activities = [run(days + 50, { icu_training_load: 300 })];
     mockedListActivities.mockResolvedValueOnce(activities);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days, runOnly: true },
-      "test-key",
-    );
+    const result = await getTrend({ days, runOnly: true });
 
     const structured = result.structuredContent as {
       daily: { date: string; ctl: number }[];
@@ -919,27 +839,13 @@ describe("get-fitness-trend with newest (#80)", () => {
     wellnessWindow(NEWEST, 90, () => ({ ctl: 48, atl: 36, atlLoad: 50 }));
 
   async function call(input: Record<string, unknown>) {
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, ...input },
-      "test-key",
-    );
+    const result = await getTrend({ ...input });
     return {
       result,
       structured: result.structuredContent as Structured | undefined,
       text: result.content[0]?.text ?? "",
     };
   }
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
-    mockedWellness.mockReset();
-    mockedListActivities.mockReset();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
 
   it("reads a past whole-body window with no projection or taper", async () => {
     mockedWellness.mockResolvedValueOnce(pastWellness());
@@ -1144,17 +1050,6 @@ describe("get-fitness-trend with newest (#80)", () => {
 });
 
 describe("get-fitness-trend calendarPlan (#303)", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
-    mockedWellness.mockReset();
-    mockedListActivities.mockReset();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   type Structured = {
     projection: { date: string; ctl: number; atl: number; tsb: number }[];
     projection_source: string | null;
@@ -1181,10 +1076,11 @@ describe("get-fitness-trend calendarPlan (#303)", () => {
     mockedWellness.mockResolvedValueOnce(planRows());
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1, projectDays: 7, calendarPlan: true },
-      "test-key",
-    );
+    const result = await getTrend({
+      days: 1,
+      projectDays: 7,
+      calendarPlan: true,
+    });
 
     // One read, extended to today plus projectDays.
     expect(mockedWellness).toHaveBeenCalledTimes(1);
@@ -1223,10 +1119,11 @@ describe("get-fitness-trend calendarPlan (#303)", () => {
     ]);
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1, projectDays: 2, calendarPlan: true },
-      "test-key",
-    );
+    const result = await getTrend({
+      days: 1,
+      projectDays: 2,
+      calendarPlan: true,
+    });
 
     expect(result.isError).toBeUndefined();
     const structured = result.structuredContent as Structured;
@@ -1237,16 +1134,12 @@ describe("get-fitness-trend calendarPlan (#303)", () => {
   it("ignores calendarPlan with runOnly and warns", async () => {
     mockedListActivities.mockResolvedValueOnce([run(1)]);
 
-    const result = await getFitnessTrendTool.execute(
-      {
-        ...DEFAULT_INPUT,
-        days: 7,
-        runOnly: true,
-        projectDays: 3,
-        calendarPlan: true,
-      },
-      "test-key",
-    );
+    const result = await getTrend({
+      days: 7,
+      runOnly: true,
+      projectDays: 3,
+      calendarPlan: true,
+    });
 
     expect(result.isError).toBeUndefined();
     expect(mockedWellness).not.toHaveBeenCalled();
@@ -1262,16 +1155,12 @@ describe("get-fitness-trend calendarPlan (#303)", () => {
     );
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      {
-        ...DEFAULT_INPUT,
-        days: 3,
-        newest: inDays(-3),
-        projectDays: 3,
-        calendarPlan: true,
-      },
-      "test-key",
-    );
+    const result = await getTrend({
+      days: 3,
+      newest: inDays(-3),
+      projectDays: 3,
+      calendarPlan: true,
+    });
 
     const structured = result.structuredContent as Structured;
     expect(mockedWellness.mock.calls[0]![1]).toMatchObject({
@@ -1289,10 +1178,11 @@ describe("get-fitness-trend calendarPlan (#303)", () => {
     ]);
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1, projectDays: 3, calendarPlan: true },
-      "test-key",
-    );
+    const result = await getTrend({
+      days: 1,
+      projectDays: 3,
+      calendarPlan: true,
+    });
 
     const structured = result.structuredContent as Structured;
     expect(structured.projection).toHaveLength(1);
@@ -1314,12 +1204,8 @@ describe("get-fitness-trend calendarPlan (#303)", () => {
     // Taper alone, for the comparison.
     mockedWellness.mockResolvedValueOnce(history());
     mockedListActivities.mockResolvedValueOnce([]);
-    const taperOnly = (
-      await getFitnessTrendTool.execute(
-        { ...DEFAULT_INPUT, days: 30, targetDate },
-        "test-key",
-      )
-    ).structuredContent as Both;
+    const taperOnly = (await getTrend({ days: 30, targetDate }))
+      .structuredContent as Both;
 
     // Same history plus 3 planned rows, tsb -20 -> -10 -> 0 -> +10.
     mockedWellness.mockResolvedValueOnce([
@@ -1329,16 +1215,12 @@ describe("get-fitness-trend calendarPlan (#303)", () => {
       wellnessRow(inDays(3), { ctl: 50, atl: 40, atlLoad: 30 }),
     ]);
     mockedListActivities.mockResolvedValueOnce([]);
-    const result = await getFitnessTrendTool.execute(
-      {
-        ...DEFAULT_INPUT,
-        days: 30,
-        targetDate,
-        projectDays: 3,
-        calendarPlan: true,
-      },
-      "test-key",
-    );
+    const result = await getTrend({
+      days: 30,
+      targetDate,
+      projectDays: 3,
+      calendarPlan: true,
+    });
 
     expect(result.isError).toBeUndefined();
     const both = result.structuredContent as Both;
@@ -1363,16 +1245,12 @@ describe("get-fitness-trend calendarPlan (#303)", () => {
     mockedWellness.mockResolvedValueOnce(planRows());
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      {
-        ...DEFAULT_INPUT,
-        days: 1,
-        projectDays: 7,
-        calendarPlan: true,
-        plannedLoads: [{ date: inDays(2), load: 500 }],
-      },
-      "test-key",
-    );
+    const result = await getTrend({
+      days: 1,
+      projectDays: 7,
+      calendarPlan: true,
+      plannedLoads: [{ date: inDays(2), load: 500 }],
+    });
 
     const structured = result.structuredContent as Structured;
     expect(structured.projection[1]!.ctl).toBe(51.5);
@@ -1390,10 +1268,7 @@ describe("get-fitness-trend calendarPlan (#303)", () => {
     ]);
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1, calendarPlan: true },
-      "test-key",
-    );
+    const result = await getTrend({ days: 1, calendarPlan: true });
 
     expect(mockedWellness.mock.calls[0]![1]).toMatchObject({
       newest: inDays(14),
@@ -1410,10 +1285,11 @@ describe("get-fitness-trend calendarPlan (#303)", () => {
     ]);
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1, projectDays: 0, calendarPlan: true },
-      "test-key",
-    );
+    const result = await getTrend({
+      days: 1,
+      projectDays: 0,
+      calendarPlan: true,
+    });
 
     const structured = result.structuredContent as Structured;
     expect(structured.projection).toEqual([]);
@@ -1423,10 +1299,11 @@ describe("get-fitness-trend calendarPlan (#303)", () => {
   it("adds no rest projection for calendarPlan alone under runOnly", async () => {
     mockedListActivities.mockResolvedValueOnce([run(1)]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 7, runOnly: true, calendarPlan: true },
-      "test-key",
-    );
+    const result = await getTrend({
+      days: 7,
+      runOnly: true,
+      calendarPlan: true,
+    });
 
     const structured = result.structuredContent as Structured;
     expect(structured.projection).toEqual([]);
@@ -1442,10 +1319,11 @@ describe("get-fitness-trend calendarPlan (#303)", () => {
     ]);
     mockedListActivities.mockResolvedValueOnce([]);
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 2, projectDays: 2, calendarPlan: true },
-      "test-key",
-    );
+    const result = await getTrend({
+      days: 2,
+      projectDays: 2,
+      calendarPlan: true,
+    });
 
     const warnings = (result.structuredContent as Structured).warnings.join(
       " ",
@@ -1460,17 +1338,9 @@ describe("get-fitness-trend calendarPlan (#303)", () => {
 
 describe("get-fitness-trend calendarPlan past the end of the plan (#579)", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
-    mockedWellness.mockReset();
-    mockedListActivities.mockReset();
     mockedListActivities.mockResolvedValue([]);
     mockedPlannedWorkouts.mockReset();
     mockedPlannedWorkouts.mockResolvedValue([]);
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
   });
 
   /**
@@ -1489,16 +1359,12 @@ describe("get-fitness-trend calendarPlan past the end of the plan (#579)", () =>
   }
 
   async function project(projectDays: number, extra: object = {}) {
-    const result = await getFitnessTrendTool.execute(
-      {
-        ...DEFAULT_INPUT,
-        days: 1,
-        projectDays,
-        calendarPlan: true,
-        ...extra,
-      },
-      "test-key",
-    );
+    const result = await getTrend({
+      days: 1,
+      projectDays,
+      calendarPlan: true,
+      ...extra,
+    });
     expect("isError" in result && result.isError).toBeFalsy();
     const structured = result.structuredContent as {
       projection: { date: string; tsb: number }[];
@@ -1673,10 +1539,11 @@ describe("get-fitness-trend calendarPlan past the end of the plan (#579)", () =>
       new CallCancelledError("GET /events"),
     );
 
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1, projectDays: 14, calendarPlan: true },
-      "test-key",
-    );
+    const result = await getTrend({
+      days: 1,
+      projectDays: 14,
+      calendarPlan: true,
+    });
 
     expect("isError" in result && result.isError).toBe(true);
     expect(mockedListActivities).not.toHaveBeenCalled();
@@ -1712,10 +1579,7 @@ describe("get-fitness-trend form as percent (#512)", () => {
   const rows = () =>
     wellnessWindow(TODAY, 20, () => ({ ctl: 40, atl: 54, atlLoad: 60 }));
   const run = async () => {
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 14 },
-      "test-key",
-    );
+    const result = await getTrend({ days: 14 });
     return {
       text: result.content[0]?.text ?? "",
       structured: result.structuredContent as {
@@ -1738,7 +1602,6 @@ describe("get-fitness-trend form as percent (#512)", () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     resetFormDisplay();
   });
 
@@ -1777,17 +1640,9 @@ describe("get-fitness-trend form as percent (#512)", () => {
 
 describe("get-fitness-trend plannedLoads after the calendar plan (#618)", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
-    mockedWellness.mockReset();
-    mockedListActivities.mockReset();
     mockedListActivities.mockResolvedValue([]);
     mockedPlannedWorkouts.mockReset();
     mockedPlannedWorkouts.mockResolvedValue([]);
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
   });
 
   /** Unrounded rows: today, then `days` more; the days in `loaded` have a load. */
@@ -1809,10 +1664,7 @@ describe("get-fitness-trend plannedLoads after the calendar plan (#618)", () => 
   };
   async function project(wellness: ReturnType<typeof rows>, args: object) {
     mockedWellness.mockResolvedValueOnce(wellness);
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 1, calendarPlan: true, ...args },
-      "test-key",
-    );
+    const result = await getTrend({ days: 1, calendarPlan: true, ...args });
     const structured = result.structuredContent as {
       projection: Day[];
       projection_parts: { source: string; from: string; to: string }[];
@@ -2032,10 +1884,7 @@ describe("get-fitness-trend plannedLoads after the calendar plan (#618)", () => 
     mockedWellness.mockResolvedValueOnce([
       wellnessRow(inDays(-1), { ctl: 50, atl: 50.5, ctlLoad: 0, atlLoad: 0 }),
     ]);
-    const result = await getFitnessTrendTool.execute(
-      { ...DEFAULT_INPUT, days: 3, plannedLoads: [load(6, 30)] },
-      "test-key",
-    );
+    const result = await getTrend({ days: 3, plannedLoads: [load(6, 30)] });
     expect(result.structuredContent).toMatchObject({
       tsb_positive_date: TODAY,
       tsb_positive_source: null,
@@ -2094,26 +1943,24 @@ describe("get-fitness-trend plannedLoads after the calendar plan (#618)", () => 
     const target = { targetDate: inDays(20), targetTsb: 5 };
     const taperOf = async (args: object) => {
       mockedWellness.mockResolvedValueOnce(rows(20, [3]));
-      const result = await getFitnessTrendTool.execute(
-        { ...DEFAULT_INPUT, days: 1, projectDays: 8, ...target, ...args },
-        "test-key",
-      );
+      const result = await getTrend({
+        days: 1,
+        projectDays: 8,
+        ...target,
+        ...args,
+      });
       return (result.structuredContent as { taper: unknown }).taper;
     };
     expect(await taperOf({ calendarPlan: true, plannedLoads })).toEqual(
       await taperOf({}),
     );
 
-    const runOnly = await getFitnessTrendTool.execute(
-      {
-        ...DEFAULT_INPUT,
-        days: 7,
-        runOnly: true,
-        calendarPlan: true,
-        plannedLoads,
-      },
-      "test-key",
-    );
+    const runOnly = await getTrend({
+      days: 7,
+      runOnly: true,
+      calendarPlan: true,
+      plannedLoads,
+    });
     expect(
       (runOnly.structuredContent as { warnings: string[] }).warnings.join(" "),
     ).toContain("also where the calendar has workouts");

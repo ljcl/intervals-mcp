@@ -19,6 +19,7 @@ import {
   RateLimitError,
   RequestTimeoutError,
 } from "./fetchClient";
+import { plural } from "./formatters";
 import {
   bestRepeatHill,
   REPEAT_HILL_MAX_GRADE_PCT,
@@ -304,9 +305,6 @@ const oneOff = (date: string, distanceKm: number): PlannedRun => ({
   distance_source: "argument",
 });
 
-const count = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
-
 /** Why fewer than MAX_ROUTES came back; null at none or the full number. */
 export function routesNote(
   candidates: RouteCandidate[],
@@ -314,18 +312,18 @@ export function routesNote(
 ): string | null {
   const n = candidates.length;
   if (n === 0 || n >= MAX_ROUTES) return null;
-  const only = `Only ${count(n, "route", "routes")}`;
+  const only = `Only ${plural(n, "route")}`;
   if (corridorVia)
     return `${only}: a corridor is run as saved, so no new route is generated; only past runs along it and routes joined from your runs count.`;
   const of = (k: RouteCandidate["kind"]) =>
     candidates.filter((c) => c.kind === k).length;
   const parts = [
-    of("past") ? `${count(of("past"), "past run", "past runs")} fit` : "",
+    of("past") ? `${plural(of("past"), "past run")} fit` : "",
     of("stitched")
-      ? `${count(of("stitched"), "route", "routes")} built from your runs`
+      ? `${plural(of("stitched"), "route")} built from your runs`
       : "",
     of("generated")
-      ? `${count(of("generated"), "new route was", "new routes were")} kept`
+      ? `${plural(of("generated"), "new route was", "new routes were")} kept`
       : "",
   ].filter(Boolean);
   return `${only}: ${parts.join(", ")}.`;
@@ -1174,9 +1172,11 @@ export async function loadRouteSuggestions(
       }
       // Stitched and generated routes meet one distance rule.
       let made = [...stitched, ...tried];
+      const miss = (c: RouteCandidate) =>
+        Math.abs(c.distance_m - run.distance_m);
+      const nearestOf = (routes: RouteCandidate[]) =>
+        routes.reduce((a, b) => (miss(b) < miss(a) ? b : a));
       if (shape !== "point-to-point" && made.length > 0) {
-        const miss = (c: RouteCandidate) =>
-          Math.abs(c.distance_m - run.distance_m);
         const near = made.filter(
           (c) => miss(c) <= run.distance_m * GENERATED_MAX_MISS,
         );
@@ -1184,7 +1184,7 @@ export async function loadRouteSuggestions(
           made = near;
         } else if (viaTexts.length > 0) {
           // A via route is what was asked for: the nearest stays, with why it is off. A tie keeps the stitched one, made first.
-          const nearest = made.reduce((a, b) => (miss(b) < miss(a) ? b : a));
+          const nearest = nearestOf(made);
           made = [nearest];
           const cause =
             nearest.kind === "stitched"
@@ -1205,12 +1205,7 @@ export async function loadRouteSuggestions(
         }
       }
       if (stitched.length > 0 && !made.some((c) => c.kind === "stitched")) {
-        const nearest = stitched.reduce((a, b) =>
-          Math.abs(b.distance_m - run.distance_m) <
-          Math.abs(a.distance_m - run.distance_m)
-            ? b
-            : a,
-        );
+        const nearest = nearestOf(stitched);
         runWarnings.push(
           `A route along your past runs through the via points is ${km(nearest.distance_m)} km; ask for about ${km(nearest.distance_m)} km to see it.`,
         );
@@ -1255,8 +1250,6 @@ export async function loadRouteSuggestions(
       }
       // Hill repeats need the hill; asked terrain; the distance band (with vias the made routes' wider one, since a past run through them comes at any distance); then the score, the distance and the kind (a tie keeps the athlete's own run first).
       const kindOrder = { past: 0, stitched: 1, generated: 2 } as const;
-      const miss = (c: RouteCandidate) =>
-        Math.abs(c.distance_m - run.distance_m);
       const band =
         viaTexts.length > 0 ? GENERATED_MAX_MISS : PAST_DISTANCE_TOLERANCE;
       const off = (c: RouteCandidate) => miss(c) > run.distance_m * band;

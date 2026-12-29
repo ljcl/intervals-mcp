@@ -37,7 +37,7 @@ import {
   type WellnessScore,
 } from "../utils/wellnessWrite";
 import { READ_ONLY } from "./_annotations";
-import { toolErrorText } from "./_errors";
+import { errorResult, toolErrorText } from "./_errors";
 import { fitListToBudget } from "./_responseBudget";
 import { formatScore } from "./getWellness";
 import { textExcerpt } from "./listActivities";
@@ -128,29 +128,12 @@ const MENTION_MAX_CHARS = 600;
 /** The scores a match reports, by get-wellness's snake_case name. */
 type ScoreOutput = (typeof WELLNESS_SCORES)[WellnessScore]["output"];
 
-export type WellnessCommentMatch = {
-  date: string;
-  comments: string;
-} & Record<ScoreOutput, number | null>;
+export type WellnessCommentMatch =
+  WellnessCommentSearchResponse["matches"][number];
 
-export interface WellnessCommentSearchResponse {
-  query: string;
-  oldest: string;
-  newest: string;
-  all_history: boolean;
-  /** Oldest day with a wellness record read, or null when none was. */
-  earliest_record: string | null;
-  days_read: number;
-  days_with_comments: number;
-  match_count: number;
-  count: number;
-  truncated: boolean;
-  /** Why the search stopped where it did, or null for a plain range. */
-  search_note: string | null;
-  matches: WellnessCommentMatch[];
-  /** Set only with `episodes`; `matches` is then empty. */
-  episodes?: NiggleEpisodes;
-}
+export type WellnessCommentSearchResponse = z.infer<
+  typeof WellnessCommentSearchOutputSchema
+>;
 
 /**
  * The fields one window reads. `fields` drops null values (docs/api-notes.md),
@@ -383,10 +366,7 @@ export const searchWellnessCommentsTool = {
       allHistory,
     });
     if ("error" in range) {
-      return {
-        content: [{ type: "text" as const, text: range.error }],
-        isError: true,
-      };
+      return errorResult(range.error);
     }
 
     try {

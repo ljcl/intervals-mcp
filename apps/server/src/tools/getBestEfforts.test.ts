@@ -35,11 +35,6 @@ vi.mock("../intervalsClient", async () => {
     getActivityStreams: vi.fn(),
   };
 });
-vi.mock("../config", async () => {
-  const actual = await vi.importActual<typeof import("../config")>("../config");
-  return { ...actual, getTimeZone: vi.fn(() => "UTC") };
-});
-
 const mockedAthleteCurves = vi.mocked(getAthletePaceCurves);
 const mockedGetActivity = vi.mocked(getActivity);
 const mockedStreams = vi.mocked(getActivityStreams);
@@ -60,6 +55,9 @@ const run = {
   start_date_local: "2026-10-05T17:51:05",
   race: false,
 } as unknown as IntervalsActivity;
+
+const call = (args: Parameters<typeof getBestEffortsTool.execute>[0]) =>
+  getBestEffortsTool.execute(args, "k");
 
 beforeEach(() => {
   mockedAthleteCurves.mockReset();
@@ -218,10 +216,7 @@ describe("getBestEffortsTool.execute over a window", () => {
   it("topN=1 (default): fetches the athlete pace curve for the default window and distances", async () => {
     mockedAthleteCurves.mockResolvedValueOnce(paceCurves);
 
-    const result = await getBestEffortsTool.execute(
-      { window: "1y", topN: 1 },
-      "k",
-    );
+    const result = await call({ window: "1y", topN: 1 });
 
     // Exactly the plain read: no subMaxEfforts, so the URL and cache key
     // are the same as before #82.
@@ -303,10 +298,7 @@ describe("getBestEffortsTool.execute over a window", () => {
       },
     } as unknown as IntervalsAthletePaceCurves);
 
-    const result = await getBestEffortsTool.execute(
-      { topN: 1, sport: "swim" },
-      "k",
-    );
+    const result = await call({ topN: 1, sport: "swim" });
 
     expect(mockedAthleteCurves).toHaveBeenCalledWith("k", {
       type: "Swim",
@@ -339,10 +331,7 @@ describe("getBestEffortsTool.execute over a window", () => {
   it("gap: true reads the grade-adjusted curve and labels the result", async () => {
     mockedAthleteCurves.mockResolvedValueOnce(paceCurves);
 
-    const result = await getBestEffortsTool.execute(
-      { window: "1y", topN: 1, gap: true },
-      "k",
-    );
+    const result = await call({ window: "1y", topN: 1, gap: true });
 
     expect(mockedAthleteCurves).toHaveBeenCalledWith("k", {
       type: "Run",
@@ -356,7 +345,7 @@ describe("getBestEffortsTool.execute over a window", () => {
   it('defaults to the "1y" curve when neither window nor id is sent', async () => {
     mockedAthleteCurves.mockResolvedValueOnce(paceCurves);
 
-    await getBestEffortsTool.execute({ topN: 1 }, "k");
+    await call({ topN: 1 });
 
     expect(mockedAthleteCurves).toHaveBeenCalledWith("k", {
       type: "Run",
@@ -367,10 +356,11 @@ describe("getBestEffortsTool.execute over a window", () => {
   it("topN>1: reads the next ranks from the same request (subMaxEfforts), names and dates from its activities map", async () => {
     mockedAthleteCurves.mockResolvedValueOnce(paceCurvesSubmax);
 
-    const result = await getBestEffortsTool.execute(
-      { distances: ["5km"], window: "2026-08-01..2026-09-30", topN: 3 },
-      "k",
-    );
+    const result = await call({
+      distances: ["5km"],
+      window: "2026-08-01..2026-09-30",
+      topN: 3,
+    });
 
     expect(mockedAthleteCurves).toHaveBeenCalledTimes(1);
     expect(mockedAthleteCurves).toHaveBeenCalledWith("k", {
@@ -409,14 +399,11 @@ describe("getBestEffortsTool.execute over a window", () => {
   it("topN>1: lists only the ranks intervals.icu has at a distance (rows are truncated where fewer runs reach it)", async () => {
     mockedAthleteCurves.mockResolvedValueOnce(paceCurvesSubmax);
 
-    const result = await getBestEffortsTool.execute(
-      {
-        distances: ["5km", "marathon"],
-        window: "2026-08-01..2026-09-30",
-        topN: 5,
-      },
-      "k",
-    );
+    const result = await call({
+      distances: ["5km", "marathon"],
+      window: "2026-08-01..2026-09-30",
+      topN: 5,
+    });
 
     const content = structured(result);
     expect(content.best_efforts["5km"]?.map((e) => e.time_seconds)).toEqual([
@@ -442,10 +429,7 @@ describe("getBestEffortsTool.execute over a window", () => {
       activities: {},
     } as unknown as IntervalsAthletePaceCurves);
 
-    const result = await getBestEffortsTool.execute(
-      { distances: ["1km"], window: "1y", topN: 3 },
-      "k",
-    );
+    const result = await call({ distances: ["1km"], window: "1y", topN: 3 });
 
     expect(
       structured(result).best_efforts["1km"]?.map((e) => [
@@ -467,10 +451,7 @@ describe("getBestEffortsTool.execute over a window", () => {
       activities: {},
     } as unknown as IntervalsAthletePaceCurves);
 
-    const result = await getBestEffortsTool.execute(
-      { distances: ["1km"], window: "1y", topN: 1 },
-      "k",
-    );
+    const result = await call({ distances: ["1km"], window: "1y", topN: 1 });
 
     expect(structured(result).best_efforts["1km"]?.[0]).toMatchObject({
       activity_name: "Unknown activity",
@@ -483,10 +464,7 @@ describe("getBestEffortsTool.execute over a window", () => {
   it("topN>1 with no ranks below 1 in the response: shows the best and says why", async () => {
     mockedAthleteCurves.mockResolvedValueOnce(paceCurves);
 
-    const result = await getBestEffortsTool.execute(
-      { distances: ["1km"], window: "1y", topN: 3 },
-      "k",
-    );
+    const result = await call({ distances: ["1km"], window: "1y", topN: 3 });
 
     const content = structured(result);
     expect(content.best_efforts["1km"]).toHaveLength(1);
@@ -501,10 +479,11 @@ describe("getBestEffortsTool.execute over a window", () => {
       activities: {},
     } as unknown as IntervalsAthletePaceCurves);
 
-    const result = await getBestEffortsTool.execute(
-      { distances: ["marathon"], window: "1y", topN: 1 },
-      "k",
-    );
+    const result = await call({
+      distances: ["marathon"],
+      window: "1y",
+      topN: 1,
+    });
 
     const content = structured(result);
     expect(content.best_efforts.marathon).toEqual([]);
@@ -528,10 +507,11 @@ describe("getBestEffortsTool.execute over a window", () => {
       activities: { i1: { id: "i1", name: "Short run", race: false } },
     } as unknown as IntervalsAthletePaceCurves);
 
-    const result = await getBestEffortsTool.execute(
-      { distances: ["5km", "marathon"], window: "1y", topN: 2 },
-      "k",
-    );
+    const result = await call({
+      distances: ["5km", "marathon"],
+      window: "1y",
+      topN: 2,
+    });
 
     const content = structured(result);
     // The 5K itself still matches (within tolerance), at both ranks.
@@ -558,10 +538,11 @@ describe("getBestEffortsTool.execute over a window", () => {
       activities: { i1: { id: "i1", name: "Long run", race: true } },
     } as unknown as IntervalsAthletePaceCurves);
 
-    const result = await getBestEffortsTool.execute(
-      { distances: ["marathon"], window: "1y", topN: 1 },
-      "k",
-    );
+    const result = await call({
+      distances: ["marathon"],
+      window: "1y",
+      topN: 1,
+    });
 
     expect(structured(result).best_efforts.marathon?.[0]?.distance_m).toBe(
       41842.84,
@@ -576,20 +557,14 @@ describe("getBestEffortsTool.execute over a window", () => {
       handledRateLimit("getAthletePaceCurves for 1y"),
     );
 
-    const result = await getBestEffortsTool.execute(
-      { window: "1y", topN: 3 },
-      "k",
-    );
+    const result = await call({ window: "1y", topN: 3 });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(/^❌ .*rate limit/i);
   });
 
   it("rejects an invalid window without calling the client", async () => {
-    const result = await getBestEffortsTool.execute(
-      { window: "2026-03-01..2026-01-01", topN: 1 },
-      "k",
-    );
+    const result = await call({ window: "2026-03-01..2026-01-01", topN: 1 });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(/^❌ window oldest/);
@@ -599,10 +574,7 @@ describe("getBestEffortsTool.execute over a window", () => {
   it("returns an isError result with the prefixed text on a client failure", async () => {
     mockedAthleteCurves.mockRejectedValueOnce(new Error("boom"));
 
-    const result = await getBestEffortsTool.execute(
-      { window: "1y", topN: 1 },
-      "k",
-    );
+    const result = await call({ window: "1y", topN: 1 });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(/^❌/);
@@ -698,15 +670,12 @@ describe("getBestEffortsTool.execute with progression", () => {
       },
     } as unknown as IntervalsAthletePaceCurves);
 
-    const result = await getBestEffortsTool.execute(
-      {
-        distances: ["5km"],
-        window: "2026-01-01..2026-09-30",
-        topN: 1,
-        progression: "quarter",
-      },
-      "k",
-    );
+    const result = await call({
+      distances: ["5km"],
+      window: "2026-01-01..2026-09-30",
+      topN: 1,
+      progression: "quarter",
+    });
 
     expect(mockedAthleteCurves).toHaveBeenCalledTimes(1);
     expect(mockedAthleteCurves).toHaveBeenCalledWith("k", {
@@ -755,10 +724,12 @@ describe("getBestEffortsTool.execute with progression", () => {
       activities: {},
     } as unknown as IntervalsAthletePaceCurves);
 
-    const result = await getBestEffortsTool.execute(
-      { distances: ["5km"], window: "all", topN: 1, progression: "year" },
-      "k",
-    );
+    const result = await call({
+      distances: ["5km"],
+      window: "all",
+      topN: 1,
+      progression: "year",
+    });
 
     const curves = mockedAthleteCurves.mock.calls[0]?.[1].curves ?? [];
     expect(curves).toHaveLength(13);
@@ -783,15 +754,12 @@ describe("getBestEffortsTool.execute with progression", () => {
       activities: {},
     } as unknown as IntervalsAthletePaceCurves);
 
-    const result = await getBestEffortsTool.execute(
-      {
-        distances: ["5km"],
-        window: "2026-01-01..2026-01-31",
-        topN: 2,
-        progression: "month",
-      },
-      "k",
-    );
+    const result = await call({
+      distances: ["5km"],
+      window: "2026-01-01..2026-01-31",
+      topN: 2,
+      progression: "month",
+    });
 
     // The window is the one period: one curve id, asked once.
     expect(mockedAthleteCurves).toHaveBeenCalledWith("k", {
@@ -811,10 +779,7 @@ describe("getBestEffortsTool.execute with progression", () => {
       handledRateLimit("getAthletePaceCurves for 1y"),
     );
 
-    const result = await getBestEffortsTool.execute(
-      { topN: 1, progression: "month" },
-      "k",
-    );
+    const result = await call({ topN: 1, progression: "month" });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(/^❌ .*rate limit/i);
@@ -828,10 +793,7 @@ describe("getBestEffortsTool.execute with an id", () => {
   });
 
   it("searches the run's own streams for the distances it covers", async () => {
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, topN: 1 },
-      "k",
-    );
+    const result = await call({ id: RUN_ID, topN: 1 });
 
     expect(mockedGetActivity).toHaveBeenCalledWith("k", RUN_ID);
     // The loader always reads the one superset (#71).
@@ -897,10 +859,11 @@ describe("getBestEffortsTool.execute with an id", () => {
   });
 
   it("lists an asked distance longer than the run in missing, with the run's length", async () => {
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, distances: ["5km", "10km"], topN: 1 },
-      "k",
-    );
+    const result = await call({
+      id: RUN_ID,
+      distances: ["5km", "10km"],
+      topN: 1,
+    });
 
     const content = structured(result);
     expect(content.best_efforts["5km"]).toHaveLength(1);
@@ -912,10 +875,7 @@ describe("getBestEffortsTool.execute with an id", () => {
   });
 
   it("topN picks the fastest stretches that do not overlap", async () => {
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, distances: ["1km"], topN: 3 },
-      "k",
-    );
+    const result = await call({ id: RUN_ID, distances: ["1km"], topN: 3 });
 
     expect(
       structured(result).best_efforts["1km"]?.map((e) => [
@@ -936,10 +896,7 @@ describe("getBestEffortsTool.execute with an id", () => {
       { type: "distance", data: [0, 150, 300] },
     ]);
 
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, topN: 1 },
-      "k",
-    );
+    const result = await call({ id: RUN_ID, topN: 1 });
 
     const content = structured(result);
     expect(content.best_efforts).toEqual({});
@@ -958,10 +915,7 @@ describe("getBestEffortsTool.execute with an id", () => {
       name: "Commute",
     } as IntervalsActivity);
 
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, topN: 1 },
-      "k",
-    );
+    const result = await call({ id: RUN_ID, topN: 1 });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toBe(
@@ -973,10 +927,7 @@ describe("getBestEffortsTool.execute with an id", () => {
   it("says a run with no recorded streams has no best efforts", async () => {
     mockedStreams.mockResolvedValueOnce([]);
 
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, topN: 1 },
-      "k",
-    );
+    const result = await call({ id: RUN_ID, topN: 1 });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(
@@ -987,10 +938,7 @@ describe("getBestEffortsTool.execute with an id", () => {
   it("says a run with no distance stream has no best efforts", async () => {
     mockedStreams.mockResolvedValueOnce([{ type: "time", data: [0, 1, 2] }]);
 
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, topN: 1 },
-      "k",
-    );
+    const result = await call({ id: RUN_ID, topN: 1 });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toBe(
@@ -1002,10 +950,7 @@ describe("getBestEffortsTool.execute with an id", () => {
     mockedGetActivity.mockReset();
     mockedGetActivity.mockRejectedValueOnce(handledNotFound("getActivity"));
 
-    const result = await getBestEffortsTool.execute(
-      { id: "i404", topN: 1 },
-      "k",
-    );
+    const result = await call({ id: "i404", topN: 1 });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toBe("❌ Activity i404 was not found.");
@@ -1017,10 +962,7 @@ describe("getBestEffortsTool.execute with an id", () => {
       handledRateLimit(`getActivityStreams for ID ${RUN_ID}`),
     );
 
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, topN: 1 },
-      "k",
-    );
+    const result = await call({ id: RUN_ID, topN: 1 });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(/^❌ Rate limit reached/);
@@ -1032,10 +974,7 @@ describe("getBestEffortsTool.execute with an id", () => {
       ignore_parts: [{ start_index: 455, end_index: 500, pace: true }],
     } as IntervalsActivity);
 
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, distances: ["1km"], topN: 1 },
-      "k",
-    );
+    const result = await call({ id: RUN_ID, distances: ["1km"], topN: 1 });
 
     const content = structured(result);
     // Without the part, rank 1 is samples 455 to 767 (km 1.43, 312 s).
@@ -1060,10 +999,7 @@ describe("getBestEffortsTool.execute with an id", () => {
       timeDistanceStreams[1]!,
     ]);
 
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, distances: ["1km"], topN: 1 },
-      "k",
-    );
+    const result = await call({ id: RUN_ID, distances: ["1km"], topN: 1 });
 
     const content = structured(result);
     expect(content.best_efforts["1km"]?.[0]?.start_km).toBe(1.43);
@@ -1078,10 +1014,7 @@ describe("getBestEffortsTool.execute with an id", () => {
       ignore_pace: true,
     } as IntervalsActivity);
 
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, distances: ["1km"], topN: 1 },
-      "k",
-    );
+    const result = await call({ id: RUN_ID, distances: ["1km"], topN: 1 });
 
     expect(structured(result).warnings).toEqual([
       "This run is marked in intervals.icu to ignore its pace, so intervals.icu may leave it out of your pace curves.",
@@ -1094,10 +1027,7 @@ describe("getBestEffortsTool.execute with an id", () => {
       ignore_parts: [{ start_index: 0, end_index: 1986, pace: true }],
     } as IntervalsActivity);
 
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, distances: ["1km"], topN: 1 },
-      "k",
-    );
+    const result = await call({ id: RUN_ID, distances: ["1km"], topN: 1 });
 
     const content = structured(result);
     expect(content.best_efforts["1km"]).toEqual([]);
@@ -1128,10 +1058,7 @@ describe("getBestEffortsTool.execute with an id", () => {
       { type: "velocity_smooth", data: speed },
     ]);
 
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, distances: ["5km"], topN: 1 },
-      "k",
-    );
+    const result = await call({ id: RUN_ID, distances: ["5km"], topN: 1 });
 
     // Every 5 km stretch holds the stand: 1,250 s running plus 120 s.
     const [best] = structured(result).best_efforts["5km"] ?? [];
@@ -1149,10 +1076,7 @@ describe("getBestEffortsTool.execute with an id", () => {
       { type: "distance", data: [0, 2000, 4000, 4997] },
     ]);
 
-    const result = await getBestEffortsTool.execute(
-      { id: RUN_ID, topN: 1 },
-      "k",
-    );
+    const result = await call({ id: RUN_ID, topN: 1 });
 
     const content = structured(result);
     expect(content.activity?.covered_km).toBe(4.99);
@@ -1174,10 +1098,7 @@ describe("getBestEffortsTool.execute with an id", () => {
       { type: "time", data: [0, 600, 1200, 1500] },
       { type: "distance", data: [0, 2000, 4000, 4997] },
     ]);
-    const asked = await getBestEffortsTool.execute(
-      { id: RUN_ID, distances: ["5km"], topN: 1 },
-      "k",
-    );
+    const asked = await call({ id: RUN_ID, distances: ["5km"], topN: 1 });
     expect(structured(asked).warnings).toEqual([
       "5km is longer than this run (4.99 km).",
     ]);

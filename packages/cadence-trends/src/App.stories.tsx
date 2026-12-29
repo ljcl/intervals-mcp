@@ -1,7 +1,7 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import {
   fullscreenStory,
-  MobileCardShell,
+  mobileStory,
   ViewToolRegistry,
 } from "@intervals-mcp/ui";
 import { type App as McpApp } from "@modelcontextprotocol/ext-apps";
@@ -368,17 +368,7 @@ export const Dark = meta.story({
 
 export const Mobile = meta.story({
   args: { app: null, data: mockData, mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 /** The chart takes the height that the rest of the card leaves (#625). */

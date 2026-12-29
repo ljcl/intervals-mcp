@@ -237,11 +237,9 @@ function summedGap(
   if (!hasRealSample(streams.distance)) return null;
   const resolved = resolveGapModel(activity, streams, elevation.source);
   const normalized = normalizeHillStreams({
-    time: streams.time,
+    ...streams,
     distance: streams.distance!,
     altitude: elevation.altitude,
-    grade_smooth: streams.grade_smooth,
-    moving: streams.moving,
     ga_velocity: resolved.gaVelocity,
   });
   const grades =

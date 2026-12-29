@@ -11,7 +11,7 @@ import {
   speedDisplayForSport,
 } from "@intervals-mcp/data";
 import { OPEN_TOP_PCT, zoneRanges } from "./activityZones";
-import { round } from "./formatters";
+import { round, roundOrNull } from "./formatters";
 import {
   type IntervalsAthleteHrCurves,
   type IntervalsAthletePaceCurves,
@@ -195,19 +195,11 @@ export interface ThresholdPace {
  */
 export function mapThresholdPace(group: IntervalsSportSettings): ThresholdPace {
   const mps = validSpeed(group.threshold_pace);
-  if (mps === null) {
-    return {
-      threshold_speed_mps: null,
-      threshold_pace_min_per_km: null,
-      threshold_pace_min_per_100m: null,
-    };
-  }
   return {
-    threshold_speed_mps: round(mps, 3),
+    threshold_speed_mps: roundOrNull(mps, 3),
     threshold_pace_min_per_km: metersPerSecToPace(mps)?.minPerKm ?? null,
-    threshold_pace_min_per_100m: coversSwim(group.types)
-      ? pacePer100m(mps)
-      : null,
+    threshold_pace_min_per_100m:
+      mps !== null && coversSwim(group.types) ? pacePer100m(mps) : null,
   };
 }
 
@@ -403,17 +395,22 @@ export interface ThresholdCheck {
   message: string;
 }
 
-const NOT_CHECKED_OTHER =
-  "Not checked: intervals.icu has no heart rate curve for the Other group.";
-const NOT_CHECKED_FAILED =
-  "Not checked: the heart rate curves could not be read.";
+/** Why a check has no HR curve to read, by {@link HrCurveRead} status. */
+const NOT_CHECKED = {
+  skipped_other_group:
+    "Not checked: intervals.icu has no heart rate curve for the Other group.",
+  failed: "Not checked: the heart rate curves could not be read.",
+};
+
+/** The known parts of `parts`, with commas between. */
+const listKnown = (...parts: (string | null)[]) =>
+  parts.filter((part) => part !== null).join(", ");
 
 /** " (2026-08-30, i300000002)", leaving out what is unknown. */
 function where(best: HrBest): string {
-  const parts = [best.date, best.activity_id].filter(
-    (part): part is string => part !== null,
-  );
-  return parts.length > 0 ? ` (${parts.join(", ")})` : "";
+  return best.date === null && best.activity_id === null
+    ? ""
+    : ` (${listKnown(best.date, best.activity_id)})`;
 }
 
 /** "LTHR estimate 174 bpm: 98% of your best 20-minute heart rate ...".
@@ -421,9 +418,7 @@ function where(best: HrBest): string {
  * LTHR, only of what the efforts in the window held. */
 function lthrEstimateSentence(estimate: LthrEstimate): string {
   const { basis } = estimate;
-  const details = [`${basis.bpm} bpm`, basis.date, basis.activity_id]
-    .filter((part): part is string => part !== null)
-    .join(", ");
+  const details = listKnown(`${basis.bpm} bpm`, basis.date, basis.activity_id);
   const source =
     basis.duration_s === LTHR_20_MIN.durationS
       ? "98% of your best 20-minute heart rate in the last 90 days"
@@ -437,9 +432,11 @@ function lthrEstimateSentence(estimate: LthrEstimate): string {
 function lthrRuleClause(estimate: LthrEstimate): string {
   const { basis } = estimate;
   if (basis.duration_s === LTHR_20_MIN.durationS) {
-    const details = [`${basis.bpm} bpm`, basis.date, basis.activity_id]
-      .filter((part): part is string => part !== null)
-      .join(", ");
+    const details = listKnown(
+      `${basis.bpm} bpm`,
+      basis.date,
+      basis.activity_id,
+    );
     return `98% of your best 20-minute heart rate (${details}) is ${estimate.bpm} bpm`;
   }
   return `your best 60-minute heart rate is ${basis.bpm} bpm${where(basis)}`;
@@ -485,11 +482,13 @@ export function checkLthr(
     hrCurve.status === "read" &&
     raw.bpm < dropoutFloor(maxHr, hrCurve.curves);
   const estimate = dropout ? null : raw;
-  const known = {
+  const check = (status: ThresholdCheck["status"], message: string) => ({
+    status,
     setting_bpm: lthr,
     estimate_bpm: estimate?.bpm ?? null,
     basis: estimate?.basis ?? null,
-  };
+    message,
+  });
   if (lthr === null) {
     let tail = "";
     if (estimate) {
@@ -497,45 +496,30 @@ export function checkLthr(
     } else if (dropout && raw) {
       tail = ` The heart rate bests were not used: ${dropoutClause(raw.basis)}`;
     }
-    return {
-      status: "unknown",
-      ...known,
-      message: `No LTHR is set for this sport.${tail}`,
-    };
+    return check("unknown", `No LTHR is set for this sport.${tail}`);
   }
-  if (hrCurve.status === "skipped_other_group") {
-    return { status: "unknown", ...known, message: NOT_CHECKED_OTHER };
-  }
-  if (hrCurve.status === "failed") {
-    return { status: "unknown", ...known, message: NOT_CHECKED_FAILED };
+  if (hrCurve.status !== "read") {
+    return check("unknown", NOT_CHECKED[hrCurve.status]);
   }
   if (dropout && raw) {
-    return {
-      status: "unknown",
-      ...known,
-      message: `Not checked: ${dropoutClause(raw.basis)}`,
-    };
+    return check("unknown", `Not checked: ${dropoutClause(raw.basis)}`);
   }
   if (!estimate) {
-    return {
-      status: "unknown",
-      ...known,
-      message:
-        "Not checked: no 20-minute or 60-minute heart rate best in the last 90 days.",
-    };
+    return check(
+      "unknown",
+      "Not checked: no 20-minute or 60-minute heart rate best in the last 90 days.",
+    );
   }
   if (estimate.bpm > lthr) {
-    return {
-      status: "above",
-      ...known,
-      message: `${lthrEstimateSentence(estimate)} This is above your LTHR of ${lthr} bpm. Your LTHR may be out of date: do a threshold test, or update LTHR in intervals.icu. First, check the heart rate of that activity for sensor errors.`,
-    };
+    return check(
+      "above",
+      `${lthrEstimateSentence(estimate)} This is above your LTHR of ${lthr} bpm. Your LTHR may be out of date: do a threshold test, or update LTHR in intervals.icu. First, check the heart rate of that activity for sensor errors.`,
+    );
   }
-  return {
-    status: "not_above",
-    ...known,
-    message: `No heart rate best in the last 90 days points above your LTHR of ${lthr} bpm: ${lthrRuleClause(estimate)}.`,
-  };
+  return check(
+    "not_above",
+    `No heart rate best in the last 90 days points above your LTHR of ${lthr} bpm: ${lthrRuleClause(estimate)}.`,
+  );
 }
 
 /** The max HR check: the best 60-s heart rate of the last year. */
@@ -545,44 +529,36 @@ export function checkMaxHr(
 ): ThresholdCheck {
   const best =
     hrCurve.status === "read" ? bestAt(hrCurve.curves, MAX_HR_POINT) : null;
-  const known = {
+  const check = (status: ThresholdCheck["status"], message: string) => ({
+    status,
     setting_bpm: maxHr,
     estimate_bpm: best?.bpm ?? null,
     basis: best,
-  };
+    message,
+  });
   if (maxHr === null) {
     const tail = best ? ` ${maxHrBestSentence(best)}` : "";
-    return {
-      status: "unknown",
-      ...known,
-      message: `No max HR is set for this sport.${tail}`,
-    };
+    return check("unknown", `No max HR is set for this sport.${tail}`);
   }
-  if (hrCurve.status === "skipped_other_group") {
-    return { status: "unknown", ...known, message: NOT_CHECKED_OTHER };
-  }
-  if (hrCurve.status === "failed") {
-    return { status: "unknown", ...known, message: NOT_CHECKED_FAILED };
+  if (hrCurve.status !== "read") {
+    return check("unknown", NOT_CHECKED[hrCurve.status]);
   }
   if (!best) {
-    return {
-      status: "unknown",
-      ...known,
-      message: "Not checked: no 60-second heart rate best in the last year.",
-    };
+    return check(
+      "unknown",
+      "Not checked: no 60-second heart rate best in the last year.",
+    );
   }
   if (best.bpm > maxHr) {
-    return {
-      status: "above",
-      ...known,
-      message: `${maxHrBestSentence(best)} This is above your max HR of ${maxHr} bpm. Your max HR may be set too low. First, check the heart rate of that activity for spikes.`,
-    };
+    return check(
+      "above",
+      `${maxHrBestSentence(best)} This is above your max HR of ${maxHr} bpm. Your max HR may be set too low. First, check the heart rate of that activity for spikes.`,
+    );
   }
-  return {
-    status: "not_above",
-    ...known,
-    message: `${maxHrBestSentence(best)} This is not above your max HR of ${maxHr} bpm.`,
-  };
+  return check(
+    "not_above",
+    `${maxHrBestSentence(best)} This is not above your max HR of ${maxHr} bpm.`,
+  );
 }
 
 // ---------- threshold pace check ----------
@@ -689,27 +665,28 @@ export function checkThresholdPace(
   const known = {
     setting_speed_mps: setting,
     setting_pace_min_per_km: paceOf(setting),
-    critical_speed_mps: speed === null ? null : round(speed, 3),
+    critical_speed_mps: roundOrNull(speed, 3),
     critical_speed_pace_min_per_km: paceOf(speed),
-    faster_by_pct: fasterBy === null ? null : round(fasterBy, 1),
+    faster_by_pct: roundOrNull(fasterBy, 1),
     margin_pct: THRESHOLD_PACE_MARGIN_PCT,
     runs: curves ? paceCheckRuns(curves) : [],
   };
   const fit = `intervals.icu's critical speed for the last 90 days is ${known.critical_speed_pace_min_per_km} /km`;
-  const unknown = (message: string): ThresholdPaceCheck => ({
-    status: "unknown",
-    ...known,
-    message,
-  });
+  const check = (
+    status: ThresholdPaceCheck["status"],
+    message: string,
+  ): ThresholdPaceCheck => ({ status, ...known, message });
 
   if (setting === null)
-    return unknown(
+    return check(
+      "unknown",
       `No threshold pace is set for this sport.${speed === null ? "" : ` For reference, ${fit}. Threshold pace is normally slower than that.`}`,
     );
   if (paceCurve.status === "failed")
-    return unknown("Not checked: the pace curves could not be read.");
+    return check("unknown", "Not checked: the pace curves could not be read.");
   if (fasterBy === null)
-    return unknown(
+    return check(
+      "unknown",
       "Not checked: intervals.icu has no critical speed for the last 90 days.",
     );
 
@@ -718,21 +695,19 @@ export function checkThresholdPace(
       ? `${round(fasterBy, 1)}% faster than`
       : `${round(-fasterBy, 1)}% slower than`;
   if (fasterBy > THRESHOLD_PACE_MARGIN_PCT) {
-    const check =
+    const checkRuns =
       known.runs.length > 0
         ? ` First, check the runs behind the 90-day bests for a downhill course or GPS errors: ${runsText(known.runs)}.`
         : "";
-    return {
-      status: "above",
-      ...known,
-      message: `${fit}, ${gapText} your threshold pace of ${known.setting_pace_min_per_km} /km. Critical speed averaged 6 to 8% faster than threshold in small studies of trained runners, and runners differ, so this is a hint: your threshold pace may be out of date, and a threshold test would show it.${check}`,
-    };
+    return check(
+      "above",
+      `${fit}, ${gapText} your threshold pace of ${known.setting_pace_min_per_km} /km. Critical speed averaged 6 to 8% faster than threshold in small studies of trained runners, and runners differ, so this is a hint: your threshold pace may be out of date, and a threshold test would show it.${checkRuns}`,
+    );
   }
-  return {
-    status: "not_above",
-    ...known,
-    message: `Not flagged: ${fit}, ${gapText} your threshold pace of ${known.setting_pace_min_per_km} /km. Only a gap over ${THRESHOLD_PACE_MARGIN_PCT}% is flagged, because critical speed is normally faster than threshold. This does not show that the setting is right.`,
-  };
+  return check(
+    "not_above",
+    `Not flagged: ${fit}, ${gapText} your threshold pace of ${known.setting_pace_min_per_km} /km. Only a gap over ${THRESHOLD_PACE_MARGIN_PCT}% is flagged, because critical speed is normally faster than threshold. This does not show that the setting is right.`,
+  );
 }
 
 // ---------- the payload ----------

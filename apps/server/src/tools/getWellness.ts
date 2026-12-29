@@ -2,7 +2,7 @@ import { usualRangeText } from "@intervals-mcp/data";
 import { z } from "zod";
 import { getTimeZone } from "../config";
 import { ctlAtlTsb } from "../fitnessTrend";
-import { round } from "../formatters";
+import { round, roundOrNull } from "../formatters";
 import {
   getWellness as getWellnessClient,
   type IntervalsWellness,
@@ -29,7 +29,7 @@ import {
   wellnessBaseline,
 } from "../wellnessBaseline";
 import { READ_ONLY } from "./_annotations";
-import { toolErrorText } from "./_errors";
+import { errorResult, toolErrorText } from "./_errors";
 import { fitListToBudget } from "./_responseBudget";
 import { WellnessOutputSchema, warnOnSchemaDrift } from "./outputs";
 
@@ -152,36 +152,11 @@ type WellnessIntake = Partial<Record<IntakeField, number>> & {
 };
 
 /** Mean of each total over the days that have it, with that day count. */
-export type WellnessIntakeAverages = Partial<
-  Record<IntakeField, { avg: number; days: number }>
+export type WellnessIntakeAverages = NonNullable<
+  WellnessResponse["intake_averages"]
 >;
 
-export interface WellnessDayEntry extends WellnessIntake {
-  date: string;
-  hrv_sdnn_ms: number | null;
-  hrv_rmssd_ms: number | null;
-  resting_hr: number | null;
-  sleep_hours: number | null;
-  sleep_score: number | null;
-  weight_kg: number | null;
-  vo2max: number | null;
-  steps: number | null;
-  ctl: number | null;
-  atl: number | null;
-  tsb: number | null;
-  ramp_rate: number | null;
-  readiness: number | null;
-  soreness: number | null;
-  fatigue: number | null;
-  stress: number | null;
-  mood: number | null;
-  motivation: number | null;
-  injury: number | null;
-  sleep_quality: number | null;
-  spo2: number | null;
-  respiration: number | null;
-  comments: string | null;
-}
+export type WellnessDayEntry = WellnessResponse["days"][number];
 
 /** The totals as recorded, for averages; {@link roundIntake} is to show. */
 function mapIntake(w: IntervalsWellness): WellnessIntake {
@@ -256,10 +231,10 @@ function mapUnroundedDay(w: IntervalsWellness): WellnessDayEntry {
     weight_kg: w.weight ?? null,
     vo2max: w.vo2max ?? null,
     steps: w.steps ?? null,
-    ctl: loads?.ctl ?? (w.ctl != null ? round(w.ctl, 1) : null),
-    atl: loads?.atl ?? (w.atl != null ? round(w.atl, 1) : null),
+    ctl: loads?.ctl ?? roundOrNull(w.ctl, 1),
+    atl: loads?.atl ?? roundOrNull(w.atl, 1),
     tsb: loads?.tsb ?? null,
-    ramp_rate: w.rampRate != null ? round(w.rampRate, 1) : null,
+    ramp_rate: roundOrNull(w.rampRate, 1),
     readiness: w.readiness ?? null,
     soreness: w.soreness ?? null,
     fatigue: w.fatigue ?? null,
@@ -289,9 +264,9 @@ function roundIntake(d: WellnessIntake): WellnessIntake {
 function roundForDisplay(d: WellnessDayEntry): WellnessDayEntry {
   return {
     ...d,
-    hrv_sdnn_ms: d.hrv_sdnn_ms != null ? round(d.hrv_sdnn_ms, 1) : null,
-    hrv_rmssd_ms: d.hrv_rmssd_ms != null ? round(d.hrv_rmssd_ms, 1) : null,
-    sleep_hours: d.sleep_hours != null ? round(d.sleep_hours, 1) : null,
+    hrv_sdnn_ms: roundOrNull(d.hrv_sdnn_ms, 1),
+    hrv_rmssd_ms: roundOrNull(d.hrv_rmssd_ms, 1),
+    sleep_hours: roundOrNull(d.sleep_hours, 1),
     ...roundIntake(d),
   };
 }
@@ -337,54 +312,9 @@ const WEEKLY_SCORE_FIELDS = [
   ...WELLNESS_SCORE_NAMES.map((score) => WELLNESS_SCORES[score].output),
 ] as const;
 
-export type WellnessWeekEntry = {
-  /** Monday of the week; the first and last week of a range may be partial. */
-  week_start: string;
-  /** Days in the week that have a wellness record. */
-  days: number;
-  hrv_sdnn_ms: number | null;
-  hrv_rmssd_ms: number | null;
-  resting_hr: number | null;
-  sleep_hours: number | null;
-  weight_kg: number | null;
-  vo2max: number | null;
-  steps: number | null;
-  /** Absent in a week with no logged day before today. */
-  intake?: WellnessIntakeAverages;
-} & Record<(typeof WEEKLY_SCORE_FIELDS)[number], number | null>;
+export type WellnessWeekEntry = NonNullable<WellnessResponse["weeks"]>[number];
 
-export interface WellnessResponse {
-  oldest: string;
-  newest: string;
-  count: number;
-  units: {
-    hrv: "ms";
-    resting_hr: "bpm";
-    sleep: "hours";
-    weight: "kg";
-    spo2: "%";
-    respiration: "breaths/min";
-  };
-  hrv_note: string;
-  /** Set only when a day has food or fluid totals. */
-  intake_note?: string;
-  /** Averages over the range's logged days, with daily rows of 2 days or more. */
-  intake_averages?: WellnessIntakeAverages;
-  days: WellnessDayEntry[];
-  /**
-   * Set only on a one-day read of today that has not synced: the latest day
-   * of the 7 before it that has, or null when none has.
-   */
-  last_synced_day?: WellnessDayEntry | null;
-  /**
-   * The athlete's usual range to the range's last day. Set with daily rows,
-   * and for a today that has no row yet.
-   */
-  baseline?: WellnessBaseline;
-  /** Set with `weeks` when the range is past 90 days; `days` is then empty. */
-  granularity?: "weekly";
-  weeks?: WellnessWeekEntry[];
-}
+export type WellnessResponse = z.infer<typeof WellnessOutputSchema>;
 
 function average(values: number[]): number | null {
   if (values.length === 0) return null;
@@ -834,10 +764,7 @@ export const getWellnessTool = {
       newest: rawNewest,
     });
     if ("error" in range) {
-      return {
-        content: [{ type: "text" as const, text: range.error }],
-        isError: true,
-      };
+      return errorResult(range.error);
     }
     const { oldest, newest } = range;
 

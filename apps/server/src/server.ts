@@ -107,9 +107,9 @@ import {
   buildSuggestionsMapData,
   buildTrackMapData,
   type RouteMapData,
-  routeVersionOrNull,
   suggestionsMessageData,
 } from "./routeMapData";
+import { findVersion } from "./routeStore";
 import {
   loadRouteSuggestions,
   type RouteSuggestionArgs,
@@ -133,6 +133,7 @@ import {
 import { READ_ONLY } from "./tools/_annotations";
 import { type WriteConfirmContext } from "./tools/_confirm";
 import {
+  messageOf,
   noteToolFailure,
   prefixedErrorText,
   toolErrorText,
@@ -227,8 +228,6 @@ import {
 } from "./utils/localDate";
 import { isPaceActivity } from "./utils/running";
 import { buildWellnessTrendData } from "./wellnessTrendApp";
-
-const EMPTY_SCHEMA = { type: "object", properties: {}, required: [] } as const;
 
 /**
  * Build the advertised JSON Schema for a tool's *input*. Uses zod's `io:
@@ -487,68 +486,6 @@ const runHeatmapInput = z.object({
     .describe("Only this run type. Default every outdoor run."),
 });
 
-const APP_TOOL_INPUT_SCHEMAS: Record<string, z.ZodType> = {
-  "view-activity-chart": z.object({
-    id: intervalsActivityIdInput("The intervals.icu activity id to visualize."),
-    view: z
-      .enum(["streams", "splits", "reps"])
-      .optional()
-      .describe(
-        "What a run's chart opens on: streams (default) the overlays, splits one bar per km, reps the reps of an interval session beside earlier sessions like it. A view the activity does not have opens on streams.",
-      ),
-  }),
-  "get-activity-streams-raw": z.object({
-    id: intervalsActivityIdInput("The intervals.icu activity id."),
-  }),
-  "get-activity-reps-data": z.object({
-    id: intervalsActivityIdInput("The intervals.icu activity id."),
-    findSimilar: z
-      .boolean()
-      .default(false)
-      .describe("Also find earlier sessions with the same reps (slower)."),
-  }),
-  "view-cadence-trends": z.object({ days: cadenceDaysInput }),
-  "get-cadence-trend-data": z.object({ days: cadenceDaysInput }),
-  "view-route-map": routeMapInput(
-    "The intervals.icu activity id to map; or pass route_id instead.",
-  ),
-  "get-route-map-data": routeMapInput(
-    "The intervals.icu activity id; or route_id.",
-  ),
-  "view-route-suggestions": suggestRunRouteTool.inputSchema.omit({
-    days: true,
-  }),
-  "get-route-suggestions-data": suggestRunRouteTool.inputSchema.omit({
-    days: true,
-  }),
-  "view-run-heatmap": runHeatmapInput,
-  "get-run-heatmap-data": runHeatmapInput,
-  "view-training-load": trainingLoadInput,
-  "get-training-load-data": trainingLoadInput,
-  "view-fitness-trend": fitnessTrendInput,
-  "get-fitness-trend-data": fitnessTrendInput,
-  "view-activity-zones": z.object({
-    id: intervalsActivityIdInput("The intervals.icu activity id."),
-  }),
-  "get-activity-zones-data": z.object({
-    id: intervalsActivityIdInput("The intervals.icu activity id."),
-  }),
-  "view-compare-activities": z.object({
-    activityId1: intervalsActivityIdInput(
-      "First activity ID (baseline/older activity).",
-    ),
-    activityId2: intervalsActivityIdInput(
-      "Second activity ID (comparison/newer activity).",
-    ),
-  }),
-  "get-compare-activities-data": z.object({
-    activityId1: intervalsActivityIdInput("First activity ID (baseline)."),
-    activityId2: intervalsActivityIdInput("Second activity ID (comparison)."),
-  }),
-  "view-wellness": wellnessTrendInput,
-  "get-wellness-trend-data": wellnessTrendInput,
-};
-
 /**
  * Allowlist the OpenFreeMap tile origin so the route-map app can fetch
  * basemap tiles through the host's sandbox CSP. Tiles, styles, glyphs, and
@@ -674,6 +611,13 @@ const GLOBAL_ENTRY_POINT = {
   "openai/ui": { entrypoints: [{ type: "global" }] },
 };
 
+type ToolHandler = (
+  args: Record<string, unknown>,
+  token: string,
+  progress: ReportProgress,
+  context: ToolCallContext,
+) => Promise<ToolCallResult>;
+
 interface ToolDef {
   name: string;
   /**
@@ -737,113 +681,95 @@ const TOOLS = [
   logActivityTool,
 ] as const;
 
-/** Converts every tool implementation to the low-level TOOL_DEFS array. */
-function buildToolDefs(): ToolDef[] {
-  const defs: ToolDef[] = TOOLS.map((tool) => {
-    const t = tool as {
-      name: string;
-      title: string;
-      description: string;
-      inputSchema?: z.ZodType;
-      outputSchema?: z.ZodType;
-      annotations?: ToolAnnotations;
-    };
-    const def: ToolDef = {
-      name: t.name,
-      title: t.title,
-      // The tool files keep descriptions in template literals that open and
-      // close on a newline; the host should get the text alone.
-      description: t.description.trim(),
-      inputSchema: t.inputSchema ? toInputSchema(t.inputSchema) : EMPTY_SCHEMA,
-    };
-    if (t.annotations) def.annotations = t.annotations;
-    if (t.outputSchema) def.outputSchema = toOutputSchema(t.outputSchema);
-    return def;
-  });
+interface AppToolDef {
+  name: string;
+  title: string;
+  description: string;
+  inputSchema: z.ZodType;
+  outputSchema?: z.ZodType;
+  resourceUri: string;
+  /** Only the app calls it: the host hides it from the model. */
+  appOnly?: true;
+  /** See {@link GLOBAL_ENTRY_POINT}. */
+  globalEntryPoint?: true;
+  execute: ToolHandler;
+}
 
-  // Add MCP App tools
-  defs.push({
+/** Every MCP App tool: what it advertises, and its handler. */
+const APP_TOOLS: AppToolDef[] = [
+  {
     name: "view-activity-chart",
     title: "Activity chart",
     description:
       "Open an interactive chart of one activity with selectable heart rate, power, pace, altitude, cadence, and grade overlays. " +
       'For a run it also has km splits as bars, and for an interval session its reps: set view to open there ("show me my splits"). ' +
       "Prefer this over a text summary when the user wants to see or explore how metrics change over the course of an activity. Takes the activity id.",
-    inputSchema: toInputSchema(APP_TOOL_INPUT_SCHEMAS["view-activity-chart"]!),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: { resourceUri: "ui://activity-chart/app.html" },
-    },
-  });
-
-  defs.push({
+    inputSchema: z.object({
+      id: intervalsActivityIdInput(
+        "The intervals.icu activity id to visualize.",
+      ),
+      view: z
+        .enum(["streams", "splits", "reps"])
+        .optional()
+        .describe(
+          "What a run's chart opens on: streams (default) the overlays, splits one bar per km, reps the reps of an interval session beside earlier sessions like it. A view the activity does not have opens on streams.",
+        ),
+    }),
+    resourceUri: "ui://activity-chart/app.html",
+    execute: handleViewActivityChart,
+  },
+  {
     name: "get-activity-streams-raw",
     title: "Activity chart data",
     description:
       "Internal data feed for the activity chart UI: returns per-sample arrays (time, distance, heartrate, watts, velocity_smooth, altitude, cadence, grade_smooth, and running dynamics stance_time/vertical_oscillation/vertical_ratio/step_length), downsampled to about 1,000 points, plus interval bands (type, label, start/end index) as JSON for one activity. " +
       "The view-activity-chart app calls this; not intended for direct model use.",
-    inputSchema: toInputSchema(
-      APP_TOOL_INPUT_SCHEMAS["get-activity-streams-raw"]!,
-    ),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: {
-        resourceUri: "ui://activity-chart/app.html",
-        visibility: ["app"],
-      },
-    },
-  });
-
-  defs.push({
+    inputSchema: z.object({
+      id: intervalsActivityIdInput("The intervals.icu activity id."),
+    }),
+    resourceUri: "ui://activity-chart/app.html",
+    appOnly: true,
+    execute: handleGetActivityStreamsRaw,
+  },
+  {
     name: "get-activity-reps-data",
     title: "Activity chart reps",
     description:
       "Internal data feed for the Reps view of the activity chart UI: get-interval-analysis's structured result as JSON, plus the reps' average pace. " +
       "The view-activity-chart app calls this; not intended for direct model use.",
-    inputSchema: toInputSchema(
-      APP_TOOL_INPUT_SCHEMAS["get-activity-reps-data"]!,
-    ),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: {
-        resourceUri: "ui://activity-chart/app.html",
-        visibility: ["app"],
-      },
-    },
-  });
-
-  defs.push({
+    inputSchema: z.object({
+      id: intervalsActivityIdInput("The intervals.icu activity id."),
+      findSimilar: z
+        .boolean()
+        .default(false)
+        .describe("Also find earlier sessions with the same reps (slower)."),
+    }),
+    resourceUri: "ui://activity-chart/app.html",
+    appOnly: true,
+    execute: handleGetActivityRepsData,
+  },
+  {
     name: "view-cadence-trends",
     title: "Cadence trends chart",
     description:
       "Open an interactive cadence dashboard across recent runs: trend timeline, cadence-versus-pace scatter, pace-zone breakdown, and per-run overlay comparison. " +
       "Prefer this over text when the user wants to explore cadence patterns over time. Takes a number of days of history.",
-    inputSchema: toInputSchema(APP_TOOL_INPUT_SCHEMAS["view-cadence-trends"]!),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: { resourceUri: "ui://cadence-trends/app.html" },
-    },
-  });
-
-  defs.push({
+    inputSchema: z.object({ days: cadenceDaysInput }),
+    resourceUri: "ui://cadence-trends/app.html",
+    execute: handleViewCadenceTrends,
+  },
+  {
     name: "get-cadence-trend-data",
     title: "Cadence trends chart data",
     description:
       "Internal data feed for the cadence-trends UI: returns per-run summary cadence and pace for recent running activities as JSON. " +
       "The view-cadence-trends app calls this; not intended for direct model use.",
-    inputSchema: toInputSchema(
-      APP_TOOL_INPUT_SCHEMAS["get-cadence-trend-data"]!,
-    ),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: {
-        resourceUri: "ui://cadence-trends/app.html",
-        visibility: ["app"],
-      },
-    },
-  });
-
-  defs.push({
+    inputSchema: z.object({ days: cadenceDaysInput }),
+    resourceUri: "ui://cadence-trends/app.html",
+    appOnly: true,
+    execute: handleGetCadenceTrendData,
+  },
+  {
     name: "view-route-map",
     title: "Route map",
     description:
@@ -852,59 +778,50 @@ function buildToolDefs(): ToolDef[] {
       "A stored route shows as one line with a colour per section, km markers and its via points; the latest version can be edited on the map (each edit calls amend-route). compare_to_version draws another version under it with the changed part marked. " +
       "Optionally pin distance-anchored waypoints (fueling points, climb warnings, …) along the track via the waypoints array; with waypoints_version their km are moved onto the shown version, with a warning for any that may be wrong. " +
       "A client that does not report MCP Apps support gets a picture of the map; export-route gives the geometry as GPX or GeoJSON.",
-    inputSchema: toInputSchema(APP_TOOL_INPUT_SCHEMAS["view-route-map"]!),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: { resourceUri: "ui://route-map/app.html" },
-    },
-  });
-
-  defs.push({
+    inputSchema: routeMapInput(
+      "The intervals.icu activity id to map; or pass route_id instead.",
+    ),
+    resourceUri: "ui://route-map/app.html",
+    execute: handleViewRouteMap,
+  },
+  {
     name: "get-route-map-data",
     title: "Route map data",
     description:
       "Internal data feed for the route-map UI: returns [lat, lng] coordinates from the activity's recorded GPS track plus start/end points, distance, elevation gain, and (for activities with GPS streams) index-aligned metric streams (time, distance, altitude, heartrate, watts, velocity_smooth, grade_smooth) " +
       "and annotation anchors (WORK-interval end markers, caller-supplied distance-anchored waypoints) for one activity as JSON; for a route_id, a stored route's version with its sections, via points, km markers and an optional compared version. " +
       "The view-route-map app calls this; not intended for direct model use.",
-    inputSchema: toInputSchema(APP_TOOL_INPUT_SCHEMAS["get-route-map-data"]!),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: {
-        resourceUri: "ui://route-map/app.html",
-        visibility: ["app"],
-      },
-    },
-  });
-
-  defs.push({
+    inputSchema: routeMapInput("The intervals.icu activity id; or route_id."),
+    resourceUri: "ui://route-map/app.html",
+    appOnly: true,
+    execute: handleGetRouteMapData,
+  },
+  {
     name: "view-route-suggestions",
     title: "Route suggestions map",
     description:
       "Open a map of where to run a planned run: the athlete's own past runs from that start and new routes, with a picker, an elevation strip and any hill for repeats marked. " +
       "Takes the same arguments as suggest-run-route (one run; via is a list of places in the order the run passes them), and its result carries that tool's text, so no second call is needed.",
-    inputSchema: toInputSchema(
-      APP_TOOL_INPUT_SCHEMAS["view-route-suggestions"]!,
-    ),
-    annotations: READ_ONLY,
-    _meta: { ui: { resourceUri: "ui://route-map/app.html" } },
-  });
-
-  defs.push({
+    inputSchema: suggestRunRouteTool.inputSchema.omit({
+      days: true,
+    }),
+    resourceUri: "ui://route-map/app.html",
+    execute: handleViewRouteSuggestions,
+  },
+  {
     name: "get-route-suggestions-data",
     title: "Route suggestions map data",
     description:
       "Internal data feed for the route-map UI's suggestion mode: one planned run's candidate routes as route-map payloads (coordinates, distance and altitude streams, hill and via markers) as JSON. " +
       "The view-route-suggestions app calls this; not intended for direct model use.",
-    inputSchema: toInputSchema(
-      APP_TOOL_INPUT_SCHEMAS["get-route-suggestions-data"]!,
-    ),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: { resourceUri: "ui://route-map/app.html", visibility: ["app"] },
-    },
-  });
-
-  defs.push({
+    inputSchema: suggestRunRouteTool.inputSchema.omit({
+      days: true,
+    }),
+    resourceUri: "ui://route-map/app.html",
+    appOnly: true,
+    execute: handleGetRouteSuggestionsData,
+  },
+  {
     name: "view-run-heatmap",
     title: "Run heatmap",
     description:
@@ -915,58 +832,45 @@ function buildToolDefs(): ToolDef[] {
       "A run counts once on a line however often it laps it. Treadmill and other runs without GPS are left out and counted. " +
       "Without a track history on the server (TRACK_INDEX) only the newest 40 runs are drawn: not_drawn and warnings then say what is missing, so tell the athlete. " +
       "A client that does not report MCP Apps support gets a picture of the most-run area.",
-    inputSchema: toInputSchema(runHeatmapInput),
-    outputSchema: toOutputSchema(RunHeatmapOutputSchema),
-    annotations: READ_ONLY,
-    _meta: { ui: { resourceUri: "ui://route-map/heatmap.html" } },
-  });
-
-  defs.push({
+    inputSchema: runHeatmapInput,
+    outputSchema: RunHeatmapOutputSchema,
+    resourceUri: "ui://route-map/heatmap.html",
+    execute: handleViewRunHeatmap,
+  },
+  {
     name: "get-run-heatmap-data",
     title: "Run heatmap data",
     description:
       "Internal data feed for the run heatmap UI: the lines the athlete's runs share, each with its number of runs and latest run, as packed whole numbers, plus the saved corridors, the opening area and the most-run places as JSON. " +
       "The view-run-heatmap app calls this; not intended for direct model use.",
-    inputSchema: toInputSchema(runHeatmapInput),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: { resourceUri: "ui://route-map/heatmap.html", visibility: ["app"] },
-    },
-  });
-
-  defs.push({
+    inputSchema: runHeatmapInput,
+    resourceUri: "ui://route-map/heatmap.html",
+    appOnly: true,
+    execute: handleGetRunHeatmapData,
+  },
+  {
     name: "view-training-load",
     title: "Training load chart",
     description:
       "Open an interactive training-load chart: weekly running volume bars with a rolling trend line, and volume-spike weeks (over 1.5 times the average of the 4 weeks before) highlighted with their reason on hover. " +
       "Prefer this over text when the user wants to see how their training volume is trending. Takes a number of days of history, and newest to end the chart on a past date.",
-    inputSchema: toInputSchema(APP_TOOL_INPUT_SCHEMAS["view-training-load"]!),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: { resourceUri: "ui://training-load/app.html" },
-      ...GLOBAL_ENTRY_POINT,
-    },
-  });
-
-  defs.push({
+    inputSchema: trainingLoadInput,
+    resourceUri: "ui://training-load/app.html",
+    globalEntryPoint: true,
+    execute: handleViewTrainingLoad,
+  },
+  {
     name: "get-training-load-data",
     title: "Training load chart data",
     description:
       "Internal data feed for the training-load UI: returns per-week running volume (distance, runs, time, elevation), a rolling trend value, and volume-spike warning flags with reasons as JSON. " +
       "The view-training-load app calls this; not intended for direct model use.",
-    inputSchema: toInputSchema(
-      APP_TOOL_INPUT_SCHEMAS["get-training-load-data"]!,
-    ),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: {
-        resourceUri: "ui://training-load/app.html",
-        visibility: ["app"],
-      },
-    },
-  });
-
-  defs.push({
+    inputSchema: trainingLoadInput,
+    resourceUri: "ui://training-load/app.html",
+    appOnly: true,
+    execute: handleGetTrainingLoadData,
+  },
+  {
     name: "view-fitness-trend",
     title: "Fitness trend chart",
     description:
@@ -974,97 +878,79 @@ function buildToolDefs(): ToolDef[] {
       "Pass targetDate to chart a solved taper landing on targetTsb on that day, week by week; omit it for a projection past today: rest, intervals.icu's planned workouts with calendarPlan: true, your own plannedLoads, or the calendar and then plannedLoads. " +
       "Pass newest to chart a past block instead; it has no projection or taper. " +
       "Prefer this over the text-only get-fitness-trend when the user wants to see whether they are peaking or digging a hole.",
-    inputSchema: toInputSchema(APP_TOOL_INPUT_SCHEMAS["view-fitness-trend"]!),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: { resourceUri: "ui://fitness-trend/app.html" },
-      ...GLOBAL_ENTRY_POINT,
-    },
-  });
-
-  defs.push({
+    inputSchema: fitnessTrendInput,
+    resourceUri: "ui://fitness-trend/app.html",
+    globalEntryPoint: true,
+    execute: handleViewFitnessTrend,
+  },
+  {
     name: "get-fitness-trend-data",
     title: "Fitness trend chart data",
     description:
       "Internal data feed for the fitness-trend UI: returns the per-day CTL/ATL/TSB series, the forward projection, any solved taper plan (weekly loads and the days they produce), and the dated deep-fatigue / freshness / steep-ramp bands as JSON. " +
       "The view-fitness-trend app calls this; not intended for direct model use.",
-    inputSchema: toInputSchema(
-      APP_TOOL_INPUT_SCHEMAS["get-fitness-trend-data"]!,
-    ),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: {
-        resourceUri: "ui://fitness-trend/app.html",
-        visibility: ["app"],
-      },
-    },
-  });
-
-  defs.push({
+    inputSchema: fitnessTrendInput,
+    resourceUri: "ui://fitness-trend/app.html",
+    appOnly: true,
+    execute: handleGetFitnessTrendData,
+  },
+  {
     name: "view-activity-zones",
     title: "Time-in-zone chart",
     description:
       "Open an interactive time-in-zone chart for one activity: bars for the time spent in each heart rate zone and, for a run, each pace zone (grade-adjusted when the athlete's setting says so), with percentages and an easy/moderate/hard split. " +
       "Prefer this over the text-only get-activity-zones when the user wants to see how a workout's effort was distributed. Takes the activity id.",
-    inputSchema: toInputSchema(APP_TOOL_INPUT_SCHEMAS["view-activity-zones"]!),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: { resourceUri: "ui://activity-zones/app.html" },
-    },
-  });
-
-  defs.push({
+    inputSchema: z.object({
+      id: intervalsActivityIdInput("The intervals.icu activity id."),
+    }),
+    resourceUri: "ui://activity-zones/app.html",
+    execute: handleViewActivityZones,
+  },
+  {
     name: "get-activity-zones-data",
     title: "Time-in-zone chart data",
     description:
       "Internal data feed for the activity-zones UI: returns per-zone time distributions (bucket bounds, seconds, percentages) for the activity's heart rate and pace zones as JSON. " +
       "The view-activity-zones app calls this; not intended for direct model use.",
-    inputSchema: toInputSchema(
-      APP_TOOL_INPUT_SCHEMAS["get-activity-zones-data"]!,
-    ),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: {
-        resourceUri: "ui://activity-zones/app.html",
-        visibility: ["app"],
-      },
-    },
-  });
-
-  defs.push({
+    inputSchema: z.object({
+      id: intervalsActivityIdInput("The intervals.icu activity id."),
+    }),
+    resourceUri: "ui://activity-zones/app.html",
+    appOnly: true,
+    execute: handleGetActivityZonesData,
+  },
+  {
     name: "view-compare-activities",
     title: "Activity comparison chart",
     description:
       "Open an interactive side-by-side overlay of two activities: their pace, heart rate, power, cadence, or altitude streams aligned on a shared distance or time axis, with an aggregate delta summary. " +
       "Prefer this over the text-only compare-activities when the user wants to see WHERE in the activities the difference happened. Takes both activity ids.",
-    inputSchema: toInputSchema(
-      APP_TOOL_INPUT_SCHEMAS["view-compare-activities"]!,
-    ),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: { resourceUri: "ui://compare-activities/app.html" },
-    },
-  });
-
-  defs.push({
+    inputSchema: z.object({
+      activityId1: intervalsActivityIdInput(
+        "First activity ID (baseline/older activity).",
+      ),
+      activityId2: intervalsActivityIdInput(
+        "Second activity ID (comparison/newer activity).",
+      ),
+    }),
+    resourceUri: "ui://compare-activities/app.html",
+    execute: handleViewCompareActivities,
+  },
+  {
     name: "get-compare-activities-data",
     title: "Activity comparison chart data",
     description:
       "Internal data feed for the compare-activities UI: returns the aggregate comparison (per-activity summaries, activity2−activity1 differences, efficiency analysis) as JSON. " +
       "The view-compare-activities app calls this alongside get-activity-streams-raw; not intended for direct model use.",
-    inputSchema: toInputSchema(
-      APP_TOOL_INPUT_SCHEMAS["get-compare-activities-data"]!,
-    ),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: {
-        resourceUri: "ui://compare-activities/app.html",
-        visibility: ["app"],
-      },
-    },
-  });
-
-  defs.push({
+    inputSchema: z.object({
+      activityId1: intervalsActivityIdInput("First activity ID (baseline)."),
+      activityId2: intervalsActivityIdInput("Second activity ID (comparison)."),
+    }),
+    resourceUri: "ui://compare-activities/app.html",
+    appOnly: true,
+    execute: handleGetCompareActivitiesData,
+  },
+  {
     name: "view-wellness",
     title: "Wellness trend chart",
     description:
@@ -1072,34 +958,58 @@ function buildToolDefs(): ToolDef[] {
       "Past 90 days it charts weekly averages (Monday start), as get-wellness does. Takes oldest and newest; the default is the last 30 days. " +
       "Its result carries get-wellness's text and structured data for the same range. " +
       "Prefer this over the text-only get-wellness when the user wants to see how HRV, resting heart rate or sleep is trending.",
-    inputSchema: toInputSchema(APP_TOOL_INPUT_SCHEMAS["view-wellness"]!),
-    outputSchema: toOutputSchema(WellnessOutputSchema),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: { resourceUri: "ui://wellness-trend/app.html" },
-      ...GLOBAL_ENTRY_POINT,
-    },
-  });
-
-  defs.push({
+    inputSchema: wellnessTrendInput,
+    outputSchema: WellnessOutputSchema,
+    resourceUri: "ui://wellness-trend/app.html",
+    globalEntryPoint: true,
+    execute: handleViewWellness,
+  },
+  {
     name: "get-wellness-trend-data",
     title: "Wellness trend chart data",
     description:
       "Internal data feed for the wellness-trend UI: returns HRV (one measure, rMSSD or SDNN), resting heart rate and sleep for every day of the range, or every week past 90 days, with nulls where nothing was recorded, as JSON. " +
       "The view-wellness app calls this; not intended for direct model use.",
-    inputSchema: toInputSchema(
-      APP_TOOL_INPUT_SCHEMAS["get-wellness-trend-data"]!,
-    ),
-    annotations: READ_ONLY,
-    _meta: {
-      ui: {
-        resourceUri: "ui://wellness-trend/app.html",
-        visibility: ["app"],
-      },
-    },
-  });
+    inputSchema: wellnessTrendInput,
+    resourceUri: "ui://wellness-trend/app.html",
+    appOnly: true,
+    execute: handleGetWellnessTrendData,
+  },
+];
 
-  return defs;
+const ALL_TOOLS = [...TOOLS, ...APP_TOOLS];
+
+/** Converts every tool implementation to the low-level TOOL_DEFS array. */
+function buildToolDefs(): ToolDef[] {
+  return [
+    ...TOOLS.map((tool) => ({
+      name: tool.name,
+      title: tool.title,
+      // The tool files keep descriptions in template literals that open and
+      // close on a newline; the host should get the text alone.
+      description: tool.description.trim(),
+      inputSchema: toInputSchema(tool.inputSchema),
+      annotations: tool.annotations,
+      outputSchema: toOutputSchema(tool.outputSchema),
+    })),
+    ...APP_TOOLS.map((tool) => ({
+      name: tool.name,
+      title: tool.title,
+      description: tool.description,
+      inputSchema: toInputSchema(tool.inputSchema),
+      ...(tool.outputSchema && {
+        outputSchema: toOutputSchema(tool.outputSchema),
+      }),
+      annotations: READ_ONLY,
+      _meta: {
+        ui: {
+          resourceUri: tool.resourceUri,
+          ...(tool.appOnly && { visibility: ["app"] }),
+        },
+        ...(tool.globalEntryPoint && GLOBAL_ENTRY_POINT),
+      },
+    })),
+  ];
 }
 
 export const TOOL_DEFS = buildToolDefs();
@@ -1150,45 +1060,14 @@ const TOOL_ARG_SHAPES = new Map<string, ArgShape>(
  * keep its two-argument signature. The fourth is the call's
  * {@link ToolCallContext}, likewise always supplied.
  */
-const TOOL_EXECUTORS = new Map<
-  string,
-  (
-    args: Record<string, unknown>,
-    token: string,
-    progress: ReportProgress,
-    context: ToolCallContext,
-  ) => Promise<{
-    content: Array<{ type: string; text: string }>;
-    structuredContent?: unknown;
-    isError?: boolean;
-    attachments?: ToolAttachment[];
-    inputRequired?: InputRequiredResult;
-  }>
->();
-
-for (const tool of TOOLS) {
-  TOOL_EXECUTORS.set(
-    tool.name,
-    tool.execute as (
-      args: Record<string, unknown>,
-      token: string,
-      progress: ReportProgress,
-    ) => Promise<{
-      content: Array<{ type: string; text: string }>;
-      isError?: boolean;
-    }>,
-  );
-}
+const TOOL_EXECUTORS = new Map(
+  ALL_TOOLS.map((tool) => [tool.name, tool.execute as ToolHandler] as const),
+);
 
 /** Tool name → zod input schema, enforced at dispatch time. */
-const TOOL_INPUT_SCHEMAS = new Map<string, z.ZodType>();
-for (const tool of TOOLS) {
-  const schema = (tool as { inputSchema?: z.ZodType }).inputSchema;
-  if (schema) TOOL_INPUT_SCHEMAS.set(tool.name, schema);
-}
-for (const [name, schema] of Object.entries(APP_TOOL_INPUT_SCHEMAS)) {
-  TOOL_INPUT_SCHEMAS.set(name, schema);
-}
+const TOOL_INPUT_SCHEMAS = new Map<string, z.ZodType>(
+  ALL_TOOLS.map((tool) => [tool.name, tool.inputSchema]),
+);
 
 /**
  * True when `field`, under any optional/default wrappers, is an activity id
@@ -1410,14 +1289,7 @@ async function handleGetActivityStreamsRaw(
     // own "no streams" state instead of an error. Anything else (rate limit,
     // auth, 5xx) still propagates.
     if (!(error instanceof IntervalsStreamsUnavailableError)) throw error;
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify(emptyActivityChartData(activity)),
-        },
-      ],
-    };
+    return jsonResult(emptyActivityChartData(activity));
   }
 
   const result: ActivityChartData = buildActivityChartData(
@@ -1428,7 +1300,7 @@ async function handleGetActivityStreamsRaw(
   if (isPaceActivity(activity.type ?? ""))
     Object.assign(result, runViews(activity, streams));
 
-  return { content: [{ type: "text", text: JSON.stringify(result) }] };
+  return jsonResult(result);
 }
 
 /**
@@ -1477,7 +1349,7 @@ async function handleGetActivityRepsData(
       })),
     ),
   };
-  return { content: [{ type: "text", text: JSON.stringify(data) }] };
+  return jsonResult(data);
 }
 
 /**
@@ -1508,7 +1380,7 @@ async function loadCadenceTrendData(
     getSportSettings(apiKey, "Run").catch((error) => {
       settingsUnavailable = true;
       console.error(
-        `Run sport settings for cadence trends not read: ${error instanceof Error ? error.message : String(error)}`,
+        `Run sport settings for cadence trends not read: ${messageOf(error)}`,
       );
       return null;
     }),
@@ -1527,7 +1399,7 @@ async function handleGetCadenceTrendData(
   progress: ReportProgress,
 ): Promise<ToolCallResult> {
   const result = await loadCadenceTrendData(token, args, progress);
-  return { content: [{ type: "text", text: JSON.stringify(result) }] };
+  return jsonResult(result);
 }
 
 async function handleViewCadenceTrends(
@@ -1566,24 +1438,12 @@ async function loadTrainingLoadAppData(
   const days = args.days as number;
   const runOnly = args.runOnly as boolean;
 
-  const {
-    lookback,
-    runs,
-    baselineRuns,
-    loadActivities,
-    current,
-    source,
-    missingLoad,
-  } = await loadTrainingLoadInputs(apiKey, { days, runOnly, end }, progress);
-
-  return buildTrainingLoadData(runs, lookback, {
-    loadActivities,
-    baselineRuns,
-    runOnly,
-    current,
-    source,
-    missingLoad,
-  });
+  const { lookback, runs, ...inputs } = await loadTrainingLoadInputs(
+    apiKey,
+    { days, runOnly, end },
+    progress,
+  );
+  return buildTrainingLoadData(runs, lookback, { ...inputs, runOnly });
 }
 
 async function handleGetTrainingLoadData(
@@ -1599,7 +1459,7 @@ async function handleGetTrainingLoadData(
     resolved.end,
     progress,
   );
-  return { content: [{ type: "text", text: JSON.stringify(result) }] };
+  return jsonResult(result);
 }
 
 async function handleViewTrainingLoad(
@@ -1707,34 +1567,7 @@ async function loadFitnessTrendAppData(
     progress,
   );
 
-  return mapFitnessTrendApp(
-    {
-      days: loaded.series,
-      current: loaded.current,
-      projection: loaded.projection,
-      tsbPositiveDate: loaded.tsbPositiveDate,
-      taper: loaded.taper,
-      bands: loaded.bands,
-      flags: loaded.flags,
-    },
-    {
-      days,
-      endDate: loaded.endDate,
-      endsToday: loaded.endsToday,
-      ctl7dDelta: loaded.ctl7dDelta,
-      projectionSource: loaded.projectionSource,
-      calendarPlanEnd: loaded.calendarPlanEnd,
-      restPositiveDate: loaded.restPositiveDate,
-      plannedLoadsAfter: loaded.plannedLoadsAfter,
-      tsbPositiveSource: loaded.tsbPositiveSource,
-      activitiesIncluded: loaded.activitiesIncluded,
-      activitiesMissingLoad: loaded.activitiesMissingLoad,
-      source: loaded.source,
-      runOnly,
-      activityTypesIncluded: loaded.activityTypesIncluded,
-      warnings: loaded.warnings,
-    },
-  );
+  return mapFitnessTrendApp(loaded, { days, runOnly });
 }
 
 /** The card's `projectDays`: a fortnight, unless `plannedLoads` say how far. */
@@ -1760,14 +1593,7 @@ function appWindowEnd(
 ): { end: WindowEnd } | { invalid: ToolCallResult } {
   const newest = typeof args.newest === "string" ? args.newest : undefined;
   const end = resolveWindowEnd(newest, todayLocal(getTimeZone()));
-  if ("error" in end) {
-    return {
-      invalid: {
-        isError: true,
-        content: [{ type: "text", text: prefixedErrorText(end.error) }],
-      },
-    };
-  }
+  if ("error" in end) return { invalid: refusal(end.error) };
   return { end };
 }
 
@@ -1783,12 +1609,7 @@ function fitnessTrendTargetError(
 ): ToolCallResult | null {
   if (!end.endsToday || typeof args.targetDate !== "string") return null;
   const message = taperTargetDateError(args.targetDate, end.today);
-  return message
-    ? {
-        isError: true,
-        content: [{ type: "text", text: prefixedErrorText(message) }],
-      }
-    : null;
+  return message ? refusal(message) : null;
 }
 
 async function handleGetFitnessTrendData(
@@ -1806,7 +1627,7 @@ async function handleGetFitnessTrendData(
     resolved.end,
     progress,
   );
-  return { content: [{ type: "text", text: JSON.stringify(data) }] };
+  return jsonResult(data);
 }
 
 async function handleViewFitnessTrend(
@@ -1924,7 +1745,7 @@ async function handleGetActivityZonesData(
   token: string,
 ): Promise<ToolCallResult> {
   const data = await loadActivityZonesData(token, String(args.id));
-  return { content: [{ type: "text", text: JSON.stringify(data) }] };
+  return jsonResult(data);
 }
 
 async function handleViewActivityZones(
@@ -2010,7 +1831,7 @@ async function loadRouteMapData(
       args.route_id,
       args.version as number | undefined,
     );
-    const compareTo = routeVersionOrNull(
+    const compareTo = findVersion(
       route,
       args.compare_to_version as number | undefined,
     );
@@ -2018,7 +1839,7 @@ async function loadRouteMapData(
       throw new RouteBuildError(
         `Route ${route.route_id} has no version ${String(args.compare_to_version)} to compare with.`,
       );
-    const waypointsVersion = routeVersionOrNull(
+    const waypointsVersion = findVersion(
       route,
       args.waypoints_version as number | undefined,
     );
@@ -2085,7 +1906,7 @@ async function handleGetRouteMapData(
   token: string,
 ): Promise<ToolCallResult> {
   const data = await loadRouteMapData(args, token);
-  return { content: [{ type: "text", text: JSON.stringify(data) }] };
+  return jsonResult(data);
 }
 
 async function handleGetRouteSuggestionsData(
@@ -2093,9 +1914,6 @@ async function handleGetRouteSuggestionsData(
   token: string,
   progress: ReportProgress,
 ): Promise<ToolCallResult> {
-  const json = (data: unknown): ToolCallResult => ({
-    content: [{ type: "text", text: JSON.stringify(data) }],
-  });
   let suggestions: Awaited<ReturnType<typeof loadRouteSuggestions>>;
   try {
     suggestions = await loadRouteSuggestions(
@@ -2107,15 +1925,15 @@ async function handleGetRouteSuggestionsData(
   } catch (error) {
     // Retrying cannot change an argument error, so the card shows it under its header instead of a retry.
     if (error instanceof RouteSuggestionError && !error.retryable)
-      return json(suggestionsMessageData(error.message));
+      return jsonResult(suggestionsMessageData(error.message));
     throw error;
   }
   const run = suggestions.runs[0];
-  if (!run) return json(suggestionsMessageData("No planned run to map."));
+  if (!run) return jsonResult(suggestionsMessageData("No planned run to map."));
   const warnings = suggestions.generation_available
     ? suggestions.warnings
     : [...suggestions.warnings, NO_ORS_NOTE];
-  return json(
+  return jsonResult(
     buildSuggestionsMapData(run, toStructured(suggestions).runs[0]!, warnings),
   );
 }
@@ -2246,20 +2064,14 @@ async function loadHeatmap(
   const { oldest, newest, activityType } = args as z.infer<
     typeof runHeatmapInput
   >;
-  const invalid = (message: string) => ({
-    invalid: {
-      isError: true,
-      content: [{ type: "text", text: prefixedErrorText(message) }],
-    },
-  });
   const end = resolveWindowEnd(newest, todayLocal(getTimeZone()));
-  if ("error" in end) return invalid(end.error);
+  if ("error" in end) return { invalid: refusal(end.error) };
   const range = {
     oldest: oldest ?? addDays(end.endDate, -(HEATMAP_DEFAULT_DAYS - 1)),
     newest: end.endDate,
   };
   const wrong = validateRange(range.oldest, range.newest, HEATMAP_MAX_DAYS);
-  if (wrong) return invalid(wrong.message);
+  if (wrong) return { invalid: refusal(wrong.message) };
   return loadRunHeatmap(token, { ...range, activityType }, progress);
 }
 
@@ -2270,7 +2082,7 @@ async function handleGetRunHeatmapData(
 ): Promise<ToolCallResult> {
   const loaded = await loadHeatmap(args, token, progress);
   if ("invalid" in loaded) return loaded.invalid;
-  return { content: [{ type: "text", text: JSON.stringify(loaded.data) }] };
+  return jsonResult(loaded.data);
 }
 
 async function handleViewRunHeatmap(
@@ -2321,10 +2133,7 @@ async function handleViewRunHeatmap(
 function routeErrorResultOrNull(error: unknown): ToolCallResult | null {
   if (!(error instanceof RouteBuildError)) return null;
   noteToolFailure(error);
-  return {
-    isError: true,
-    content: [{ type: "text", text: prefixedErrorText(error.message) }],
-  };
+  return refusal(error.message);
 }
 
 /**
@@ -2402,7 +2211,7 @@ async function handleGetCompareActivitiesData(
     String(args.activityId1),
     String(args.activityId2),
   );
-  return { content: [{ type: "text", text: JSON.stringify(data) }] };
+  return jsonResult(data);
 }
 
 async function handleViewCompareActivities(
@@ -2482,6 +2291,19 @@ interface ToolCallResult {
   inputRequired?: InputRequiredResult;
 }
 
+/** An `isError` result that says `message`, with the prefix added. */
+function refusal(message: string): ToolCallResult {
+  return {
+    isError: true,
+    content: [{ type: "text", text: prefixedErrorText(message) }],
+  };
+}
+
+/** What an app's data tool returns: its payload as JSON text. */
+function jsonResult(data: unknown): ToolCallResult {
+  return { content: [{ type: "text", text: JSON.stringify(data) }] };
+}
+
 /**
  * The range both wellness-trend tools read: get-wellness's own check
  * (`resolveWellnessRange`), with oldest defaulting to a 30-day chart.
@@ -2520,7 +2342,7 @@ async function handleGetWellnessTrendData(
     progress,
   );
   const data = buildWellnessTrendData(response);
-  return { content: [{ type: "text", text: JSON.stringify(data) }] };
+  return jsonResult(data);
 }
 
 async function handleViewWellness(
@@ -2547,39 +2369,6 @@ async function handleViewWellness(
     context,
   );
 }
-
-/** MCP App tool name to handler (same dispatch path as the text tools). */
-const APP_TOOL_HANDLERS: Record<
-  string,
-  (
-    args: Record<string, unknown>,
-    token: string,
-    progress: ReportProgress,
-    context: ToolCallContext,
-  ) => Promise<ToolCallResult>
-> = {
-  "view-activity-chart": handleViewActivityChart,
-  "get-activity-streams-raw": handleGetActivityStreamsRaw,
-  "get-activity-reps-data": handleGetActivityRepsData,
-  "view-cadence-trends": handleViewCadenceTrends,
-  "get-cadence-trend-data": handleGetCadenceTrendData,
-  "view-route-map": handleViewRouteMap,
-  "get-route-map-data": handleGetRouteMapData,
-  "view-route-suggestions": handleViewRouteSuggestions,
-  "get-route-suggestions-data": handleGetRouteSuggestionsData,
-  "view-run-heatmap": handleViewRunHeatmap,
-  "get-run-heatmap-data": handleGetRunHeatmapData,
-  "view-training-load": handleViewTrainingLoad,
-  "get-training-load-data": handleGetTrainingLoadData,
-  "view-fitness-trend": handleViewFitnessTrend,
-  "get-fitness-trend-data": handleGetFitnessTrendData,
-  "view-activity-zones": handleViewActivityZones,
-  "get-activity-zones-data": handleGetActivityZonesData,
-  "view-compare-activities": handleViewCompareActivities,
-  "get-compare-activities-data": handleGetCompareActivitiesData,
-  "view-wellness": handleViewWellness,
-  "get-wellness-trend-data": handleGetWellnessTrendData,
-};
 
 /** Per-call hooks the transport layer supplies to {@link dispatchToolCall}. */
 export interface DispatchOptions {
@@ -2704,19 +2493,11 @@ async function runToolCall(
     return result;
   };
 
-  // hasOwn: an inherited name (`constructor`, `__proto__`) is not a tool.
-  const handler = Object.hasOwn(APP_TOOL_HANDLERS, name)
-    ? APP_TOOL_HANDLERS[name]
-    : TOOL_EXECUTORS.get(name);
+  const handler = TOOL_EXECUTORS.get(name);
   if (!handler) {
     return finish(
       "error",
-      {
-        isError: true,
-        content: [
-          { type: "text", text: prefixedErrorText(`Unknown tool: ${name}`) },
-        ],
-      },
+      refusal(`Unknown tool: ${name}`),
       undefined,
       // The name is the client's text: it shares the one `unknown` counter.
       false,
@@ -2726,17 +2507,9 @@ async function runToolCall(
   if (readOnly && WRITE_TOOLS.has(name)) {
     return finish(
       "error",
-      {
-        isError: true,
-        content: [
-          {
-            type: "text",
-            text: prefixedErrorText(
-              `${name} changes data, and this client connects with a 2025 protocol revision, so the server does not run it. To make the change, use a client that speaks the 2026-07-28 revision.`,
-            ),
-          },
-        ],
-      },
+      refusal(
+        `${name} changes data, and this client connects with a 2025 protocol revision, so the server does not run it. To make the change, use a client that speaks the 2026-07-28 revision.`,
+      ),
       { error_class: ERROR_RESULT_CLASS },
     );
   }
@@ -2756,17 +2529,12 @@ async function runToolCall(
     const parsed = schema.safeParse(args);
     if (!parsed.success) {
       const unknown = shape ? unknownArgsText(args, shape) : null;
-      return finish("invalid_args", {
-        isError: true,
-        content: [
-          {
-            type: "text",
-            text: prefixedErrorText(
-              `Invalid arguments for ${name}: ${z.prettifyError(parsed.error)}${unknown ? `\n${unknown}` : ""}`,
-            ),
-          },
-        ],
-      });
+      return finish(
+        "invalid_args",
+        refusal(
+          `Invalid arguments for ${name}: ${z.prettifyError(parsed.error)}${unknown ? `\n${unknown}` : ""}`,
+        ),
+      );
     }
     args = parsed.data as Record<string, unknown>;
   }
@@ -2777,13 +2545,9 @@ async function runToolCall(
   } catch (error) {
     // MissingApiKeyError already carries the one actionable instruction
     // (set INTERVALS_API_KEY); its message is the useful part.
-    const message = error instanceof Error ? error.message : String(error);
     return finish(
       "not_connected",
-      {
-        isError: true,
-        content: [{ type: "text", text: prefixedErrorText(message) }],
-      },
+      refusal(messageOf(error)),
       toolFailureOf(error),
     );
   }
@@ -2822,14 +2586,7 @@ async function runToolCall(
       : finish("ok", result);
   } catch (error) {
     if (error instanceof NoLatestRunError)
-      return finish(
-        "error",
-        {
-          isError: true,
-          content: [{ type: "text", text: prefixedErrorText(error.message) }],
-        },
-        toolFailureOf(error),
-      );
+      return finish("error", refusal(error.message), toolFailureOf(error));
     // The app data handlers throw rather than return `isError`, so this is
     // where their 404s and rate limits get the same typed treatment and
     // prefix the text tools give themselves.

@@ -102,30 +102,6 @@ export const getActivityZonesTool = {
       const zoneSets = mapIntervalsZones(activity);
       const warning = hrZoneMismatchWarning(activity);
 
-      const units = { heartrate: "bpm" as const, pace: "m/s" as const };
-
-      if (zoneSets.length === 0) {
-        const empty = { activity_id: activity.id, zone_sets: [], units };
-        warnOnSchemaDrift(
-          "get-activity-zones",
-          ActivityZonesOutputSchema,
-          empty,
-        );
-        const lines = [`No zone data found for activity ID: ${id}`];
-        if (warning) lines.push(warning);
-        return {
-          content: [{ type: "text" as const, text: lines.join("\n") }],
-          structuredContent: empty,
-        };
-      }
-
-      const summaryLines = [
-        `Activity Zones (ID: ${id}):`,
-        "",
-        formatActivityZones(zoneSets, activity.type ?? "Run"),
-      ];
-      if (warning) summaryLines.push("", warning);
-
       // Same mapper the activity-zones app reads (`mapIntervalsZones`), so
       // the structured payload and the chart cannot describe different
       // zones.
@@ -138,19 +114,26 @@ export const getActivityZonesTool = {
           total_seconds: set.totalSeconds,
           buckets: set.buckets,
         })),
-        units,
+        units: { heartrate: "bpm" as const, pace: "m/s" as const },
       };
-      warnOnSchemaDrift(
-        "get-activity-zones",
-        ActivityZonesOutputSchema,
-        structured,
-      );
+      warnOnSchemaDrift(name, ActivityZonesOutputSchema, structured);
+
+      const lines =
+        zoneSets.length === 0
+          ? [`No zone data found for activity ID: ${id}`]
+          : [
+              `Activity Zones (ID: ${id}):`,
+              "",
+              formatActivityZones(zoneSets, activity.type ?? "Run"),
+              ...(warning ? [""] : []),
+            ];
+      if (warning) lines.push(warning);
 
       // The summary is the only text block: `structuredContent` is the
       // machine-readable copy, and a pretty-printed dump of the raw response
       // alongside it only cost the model tokens.
       return {
-        content: [{ type: "text" as const, text: summaryLines.join("\n") }],
+        content: [{ type: "text" as const, text: lines.join("\n") }],
         structuredContent: structured,
       };
     } catch (error) {

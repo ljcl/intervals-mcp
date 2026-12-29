@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { round } from "../formatters";
+import { round, roundOrNull } from "../formatters";
 import {
   getActivity as getActivityClient,
   type IntervalsActivity,
@@ -12,7 +12,6 @@ import {
   buildRunningDynamics,
   cadenceSpm,
   type DynamicsMetricAssessment,
-  type DynamicsStatus,
   GCT_TARGET,
   isPaceActivity,
   isRunning,
@@ -21,7 +20,7 @@ import {
   VO_TARGET,
 } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { toolErrorText } from "./_errors";
+import { errorResult, toolErrorText } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
 import { fitListToBudget } from "./_responseBudget";
 import { RunningDynamicsOutputSchema, warnOnSchemaDrift } from "./outputs";
@@ -69,49 +68,13 @@ const inputSchema = z.object({
 
 type GetRunningDynamicsInput = z.infer<typeof inputSchema>;
 
-interface DynamicsMetricOutput {
-  value: number | null;
-  target: string;
-  status: DynamicsStatus | null;
-  message: string | null;
-}
+type DynamicsMetricOutput = NonNullable<
+  RunningDynamicsResponse["assessments"]
+>["ground_contact_time"];
 
-interface RunningDynamicsAverages {
-  stance_time_ms: number | null;
-  vertical_oscillation_mm: number | null;
-  vertical_ratio_pct: number | null;
-  step_length_mm: number | null;
-  stride_m: number | null;
-  cadence_spm: number | null;
-}
+type RunningDynamicsIntervalRow = RunningDynamicsResponse["intervals"][number];
 
-interface RunningDynamicsIntervalRow {
-  lap_index: number;
-  label: string | null;
-  distance_km: number | null;
-  pace_sec_per_km: number | null;
-  pace_min_per_km: string | null;
-  stance_time_ms: number | null;
-  stance_time_status: DynamicsStatus | null;
-  vertical_oscillation_mm: number | null;
-  vertical_oscillation_status: DynamicsStatus | null;
-  vertical_ratio_pct: number | null;
-  step_length_mm: number | null;
-  stride_m: number | null;
-  cadence_spm: number | null;
-}
-
-interface RunningDynamicsUnits {
-  stance_time: "ms";
-  vertical_oscillation: "mm";
-  vertical_ratio: "%";
-  step_length: "mm";
-  stride: "m";
-  cadence: "spm";
-  pace: "min/km";
-}
-
-const UNITS: RunningDynamicsUnits = {
+const UNITS: RunningDynamicsResponse["units"] = {
   stance_time: "ms",
   vertical_oscillation: "mm",
   vertical_ratio: "%",
@@ -121,22 +84,9 @@ const UNITS: RunningDynamicsUnits = {
   pace: "min/km",
 };
 
-export interface RunningDynamicsResponse {
-  activity_id: string;
-  activity_name: string;
-  type: string;
-  has_dynamics: boolean;
-  message: string | null;
-  averages: RunningDynamicsAverages | null;
-  assessments: {
-    vertical_oscillation: DynamicsMetricOutput;
-    ground_contact_time: DynamicsMetricOutput;
-  } | null;
-  intervals: RunningDynamicsIntervalRow[];
-  /** Every WORK row the activity has, even when `intervals` keeps fewer. */
-  interval_count: number;
-  units: RunningDynamicsUnits;
-}
+export type RunningDynamicsResponse = z.infer<
+  typeof RunningDynamicsOutputSchema
+>;
 
 function toMetricOutput(
   value: number | null,
@@ -156,14 +106,8 @@ function mapIntervalRow(
   lapIndex: number,
   type: string,
 ): RunningDynamicsIntervalRow {
-  const voMm =
-    interval.average_vertical_oscillation == null
-      ? null
-      : round(interval.average_vertical_oscillation);
-  const gctMs =
-    interval.average_stance_time == null
-      ? null
-      : round(interval.average_stance_time);
+  const voMm = roundOrNull(interval.average_vertical_oscillation);
+  const gctMs = roundOrNull(interval.average_stance_time);
   const rd = assessRunningDynamics(voMm, gctMs);
   const cadence = cadenceSpm(interval.average_cadence, type);
 
@@ -186,18 +130,9 @@ function mapIntervalRow(
     // firm as VO/GCT's above, but under ~8% is commonly cited as efficient
     // (e.g. Garmin's vertical-ratio colour gauge): reported as a value
     // only, no status computed, per the spec.
-    vertical_ratio_pct:
-      interval.average_vertical_ratio == null
-        ? null
-        : round(interval.average_vertical_ratio, 1),
-    step_length_mm:
-      interval.average_step_length == null
-        ? null
-        : round(interval.average_step_length),
-    stride_m:
-      interval.average_stride == null
-        ? null
-        : round(interval.average_stride, 2),
+    vertical_ratio_pct: roundOrNull(interval.average_vertical_ratio, 1),
+    step_length_mm: roundOrNull(interval.average_step_length),
+    stride_m: roundOrNull(interval.average_stride, 2),
     cadence_spm: cadence == null ? null : Math.round(cadence),
   };
 }
@@ -212,33 +147,19 @@ export function mapRunningDynamics(
   includeIntervals: boolean,
 ): RunningDynamicsResponse {
   const type = activity.type ?? "Workout";
-  const activityId = activity.id;
-  const activityName = activity.name ?? type;
-
-  if (!isRunning(type)) {
-    return {
-      activity_id: activityId,
-      activity_name: activityName,
-      type,
-      has_dynamics: false,
-      message: `${type} is not a step-cadence activity type; running dynamics apply to Run, TrailRun, VirtualRun, Walk and Hike only.`,
-      averages: null,
-      assessments: null,
-      intervals: [],
-      interval_count: 0,
-      units: UNITS,
-    };
-  }
-
+  const base = {
+    activity_id: activity.id,
+    activity_name: activity.name ?? type,
+    type,
+  };
   const dyn = buildRunningDynamics(activity, type);
   if (!dyn) {
     return {
-      activity_id: activityId,
-      activity_name: activityName,
-      type,
+      ...base,
       has_dynamics: false,
-      message:
-        "This activity has no running dynamics recorded; the device did not report ground contact time or vertical oscillation.",
+      message: isRunning(type)
+        ? "This activity has no running dynamics recorded; the device did not report ground contact time or vertical oscillation."
+        : `${type} is not a step-cadence activity type; running dynamics apply to Run, TrailRun, VirtualRun, Walk and Hike only.`,
       averages: null,
       assessments: null,
       intervals: [],
@@ -251,34 +172,23 @@ export function mapRunningDynamics(
     dyn.vertical_oscillation_mm,
     dyn.stance_time_ms,
   );
-  const cadence = activityCadenceSpm(activity.average_cadence, type);
-
-  const averages: RunningDynamicsAverages = {
-    stance_time_ms: dyn.stance_time_ms,
-    vertical_oscillation_mm: dyn.vertical_oscillation_mm,
-    vertical_ratio_pct: dyn.vertical_ratio_pct,
-    step_length_mm: dyn.step_length_mm,
-    stride_m: dyn.stride_m,
-    cadence_spm: cadence,
-  };
-
   const workRows = includeIntervals
     ? (activity.icu_intervals ?? [])
-        .map((interval, index): [IntervalsInterval, number] => [
-          interval,
-          index + 1,
-        ])
-        .filter(([interval]) => interval.type === "WORK")
-        .map(([interval, lapIndex]) => mapIntervalRow(interval, lapIndex, type))
+        .map((interval, index) => ({ interval, lapIndex: index + 1 }))
+        .filter(({ interval }) => interval.type === "WORK")
+        .map(({ interval, lapIndex }) =>
+          mapIntervalRow(interval, lapIndex, type),
+        )
     : [];
 
   return {
-    activity_id: activityId,
-    activity_name: activityName,
-    type,
+    ...base,
     has_dynamics: true,
     message: null,
-    averages,
+    averages: {
+      ...dyn,
+      cadence_spm: activityCadenceSpm(activity.average_cadence, type),
+    },
     assessments: {
       vertical_oscillation: toMetricOutput(
         dyn.vertical_oscillation_mm,
@@ -394,15 +304,9 @@ export const getRunningDynamicsTool = {
 
       const lapCount = activity.icu_intervals?.length ?? 0;
       if (fromLap > 1 && fromLap > lapCount) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `❌ fromLap ${fromLap} is past the last lap: activity ${id} has ${lapCount} laps.`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResult(
+          `❌ fromLap ${fromLap} is past the last lap: activity ${id} has ${lapCount} laps.`,
+        );
       }
 
       const response = mapRunningDynamics(activity, includeIntervals);

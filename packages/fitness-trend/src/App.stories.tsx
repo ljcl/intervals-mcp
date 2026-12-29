@@ -1,13 +1,15 @@
 import { formatShortDate } from "@intervals-mcp/data";
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import {
+  asked,
+  askingApp,
   fullscreenStory,
-  MobileCardShell,
-  ViewToolRegistry,
-  type ViewToolResult,
+  ModelDriven,
+  mobileStory,
+  modelDrivenProbes,
+  type ToolCall,
 } from "@intervals-mcp/ui";
 import { type useApp } from "@modelcontextprotocol/ext-apps/react";
-import { useState } from "react";
 import { expect, waitFor } from "storybook/test";
 import {
   mockBaseArgs,
@@ -202,17 +204,7 @@ export const SwitchingFails = meta.story({
 
 export const SwitchingFailsMobile = SwitchingFails.extend({
   args: { mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 /**
@@ -237,91 +229,28 @@ export const SwitchingSlow = meta.story({
   },
 });
 
-interface ToolCall {
-  id: string;
-  label: string;
-  args: Record<string, unknown>;
-}
-
-/**
- * The card driven the way a host drives it: a `set-scope` button per call, the
- * latest reply, and the context summary the model is told. `host` answers the
- * data fetches, so each story picks how the other scope loads.
- */
+/** The fitness card, with a `set-scope` button per call. */
 function ModelDrivenFitness({
-  host,
   data,
-  calls,
+  ...driven
 }: {
   host: ReturnType<typeof useApp>["app"];
   data: FitnessTrendData;
   calls: ToolCall[];
 }) {
-  // Stable across renders: a registry rebuilt each render would have the
-  // handler installed on an instance the buttons no longer hold.
-  const [registry] = useState(() => new ViewToolRegistry());
-  const [reply, setReply] = useState<ViewToolResult | null>(null);
-  const [summary, setSummary] = useState("");
-  const [app] = useState(
-    () =>
-      ({
-        callServerTool: (...call: Parameters<CallServerTool>) =>
-          host!.callServerTool(...call),
-        getHostCapabilities: () => ({ updateModelContext: {} }),
-        updateModelContext: async ({
-          content,
-        }: {
-          content: Array<{ type: string; text?: string }>;
-        }) => {
-          setSummary(content.map((c) => c.text ?? "").join(""));
-        },
-      }) as unknown as ReturnType<typeof useApp>["app"],
-  );
   return (
-    <>
-      <App
-        app={app}
-        data={data}
-        baseArgs={mockBaseArgs}
-        initialRunOnly={false}
-        viewToolRegistry={registry}
-      />
-      {calls.map(({ id, label, args }) => (
-        <button
-          key={id}
-          type="button"
-          data-testid={id}
-          onClick={() => void registry.invoke("set-scope", args).then(setReply)}
-        >
-          {label}
-        </button>
-      ))}
-      <p data-testid="tool-said" data-error={reply?.isError || undefined}>
-        {reply?.text}
-      </p>
-      <p data-testid="context-summary">{summary}</p>
-    </>
+    <ModelDriven tool="set-scope" {...driven}>
+      {(app, registry) => (
+        <App
+          app={app}
+          data={data}
+          baseArgs={mockBaseArgs}
+          initialRunOnly={false}
+          viewToolRegistry={registry}
+        />
+      )}
+    </ModelDriven>
   );
-}
-
-/** The helpers every model-driven story reads the page through. */
-function modelDrivenProbes(canvasElement: HTMLElement) {
-  const text = (testId: string) =>
-    canvasElement.querySelector(`[data-testid='${testId}']`)?.textContent;
-  return {
-    said: () => text("tool-said"),
-    summary: () => text("context-summary"),
-    isError: () =>
-      canvasElement
-        .querySelector("[data-testid='tool-said']")
-        ?.hasAttribute("data-error"),
-    button: (testId: string) =>
-      canvasElement.querySelector<HTMLButtonElement>(
-        `[data-testid='${testId}']`,
-      )!,
-    curveCount: () =>
-      canvasElement.querySelectorAll("path.recharts-line-curve").length,
-  };
 }
 
 const runsOnlyWithoutFatigue: ToolCall = {
@@ -390,8 +319,9 @@ export const ModelDrivenScope = meta.story({
     />
   ),
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const { said, summary, isError, button, curveCount } =
-      modelDrivenProbes(canvasElement);
+    const { said, summary, isError, button } = modelDrivenProbes(canvasElement);
+    const curveCount = () =>
+      canvasElement.querySelectorAll("path.recharts-line-curve").length;
     const pill = (name: string) => canvas.getByRole("radio", { name });
     const fatigue = () =>
       canvas.getByRole("button", { name: "Toggle Fatigue" });
@@ -695,17 +625,7 @@ export const CalendarPlanEndsEarly = meta.story({
 
 export const CalendarPlanEndsEarlyMobile = CalendarPlanEndsEarly.extend({
   args: { mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 /** The calendar plan ends on day 5; the athlete's own loads carry on (#618). */
@@ -734,17 +654,7 @@ export const CalendarPlanThenPlannedLoads = meta.story({
 export const CalendarPlanThenPlannedLoadsMobile =
   CalendarPlanThenPlannedLoads.extend({
     args: { mode: "mobile" },
-    globals: {
-      viewport: { value: "claudeIosCard" },
-    },
-    parameters: { layout: "fullscreen" },
-    decorators: [
-      (StoryFn) => (
-        <MobileCardShell>
-          <StoryFn />
-        </MobileCardShell>
-      ),
-    ],
+    ...mobileStory(),
   });
 
 /** The athlete's own loads only, with no calendar plan. */
@@ -940,17 +850,7 @@ export const MobilePastWindow = meta.story({
     initialRunOnly: false,
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
   play: async ({ canvas }) => {
     await expect(canvas.getByText(/It is a past block/)).toBeVisible();
   },
@@ -974,17 +874,7 @@ export const Mobile = meta.story({
     initialRunOnly: false,
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 /** The chart has half of the height, and the list under it scrolls (#625). */
@@ -1046,18 +936,6 @@ export const FullscreenPastWindow = meta.story({
   },
 });
 
-/** What the asking host was sent; each story clears it. */
-const asked: string[] = [];
-/** A host that takes messages, or with `refuses`, one that turns them down. */
-const askingApp = (refuses = false) =>
-  ({
-    getHostCapabilities: () => ({ message: {} }),
-    sendMessage: async (params: { content: Array<{ text: string }> }) => {
-      asked.push(params.content[0]!.text);
-      return refuses ? { isError: true } : {};
-    },
-  }) as unknown as ReturnType<typeof useApp>["app"];
-
 /** The button asks about the marked day; the arrows and a press move it (#623). */
 export const AskAboutDayMobile = meta.story({
   args: {
@@ -1067,15 +945,7 @@ export const AskAboutDayMobile = meta.story({
     initialRunOnly: false,
     mode: "mobile",
   },
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
   play: async ({ canvas, canvasElement, userEvent }) => {
     asked.length = 0;
     const button = (name: string | RegExp) =>

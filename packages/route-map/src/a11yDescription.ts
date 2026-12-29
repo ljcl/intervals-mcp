@@ -1,3 +1,4 @@
+import { valueRange } from "@intervals-mcp/data";
 import { suggestionPhrase } from "./contextSummary";
 import { type SuggestionPosition } from "./types";
 
@@ -128,24 +129,10 @@ function describeShape(
   return `${shape}, spanning roughly ${formatSpan(spans.ewKm)} east to west and ${formatSpan(spans.nsKm)} north to south.`;
 }
 
-function altitudeRange(
-  altitude: ReadonlyArray<number | null> | undefined,
-): { min: number; max: number } | null {
-  if (!altitude || altitude.length === 0) return null;
-  let min = Infinity;
-  let max = -Infinity;
-  for (const value of altitude) {
-    if (value == null) continue;
-    if (value < min) min = value;
-    if (value > max) max = value;
-  }
-  return min === Infinity ? null : { min, max };
-}
-
 function describeAltitude(
   altitude: ReadonlyArray<number | null> | undefined,
 ): string | null {
-  const range = altitudeRange(altitude);
+  const range = valueRange(altitude ?? []);
   if (!range) return null;
   return `Altitude ranges from ${Math.round(range.min)} m to ${Math.round(range.max)} m.`;
 }
@@ -159,7 +146,7 @@ export function buildElevationStripDescription(
   altitude: ReadonlyArray<number | null>,
   distanceKm: number,
 ): string {
-  const range = altitudeRange(altitude);
+  const range = valueRange(altitude);
   if (!range) return "No altitude data.";
   return `Altitude ranges from ${Math.round(range.min)} m to ${Math.round(range.max)} m over ${distanceKm.toFixed(1)} km.`;
 }

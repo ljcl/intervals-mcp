@@ -29,8 +29,10 @@ import {
   type WriteConfirmContext,
 } from "./_confirm";
 import {
+  errorResult,
   isDefiniteWriteRejection,
-  noteToolFailure,
+  messageOf,
+  notedErrorText,
   toolErrorText,
 } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
@@ -333,15 +335,9 @@ export const updateActivityTool = {
       removeTags !== undefined;
 
     if (!hasMutation) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: "❌ Nothing to update: provide at least one of name, description, gearId, rpe, feel, race, addTags, or removeTags.",
-          },
-        ],
-        isError: true,
-      };
+      return errorResult(
+        "❌ Nothing to update: provide at least one of name, description, gearId, rpe, feel, race, addTags, or removeTags.",
+      );
     }
 
     // Tracks whether the PUT itself resolved: once true, any later failure
@@ -364,15 +360,9 @@ export const updateActivityTool = {
           ? discardedDescription(beforeFields.description, newDescription)
           : null;
       if (unconfirmedLoss !== null) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `❌ Activity ${id} was not updated. It already has a description that the new text would overwrite: ${formatDescriptionPreview(unconfirmedLoss)}. Set descriptionMode to "append" to keep it and add the new text below, or to "replace" to overwrite it.`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResult(
+          `❌ Activity ${id} was not updated. It already has a description that the new text would overwrite: ${formatDescriptionPreview(unconfirmedLoss)}. Set descriptionMode to "append" to keep it and add the new text below, or to "replace" to overwrite it.`,
+        );
       }
 
       let gearWarning: string | undefined;
@@ -383,15 +373,9 @@ export const updateActivityTool = {
         gearList = await listGear(apiKey, { skipCache: true });
         const match = findGear(gearId, gearList);
         if (!match) {
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: `❌ Unknown gear id "${gearId}" for activity ${id}. Available gear: ${describeGearOptions(gearList)}.`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResult(
+            `❌ Unknown gear id "${gearId}" for activity ${id}. Available gear: ${describeGearOptions(gearList)}.`,
+          );
         }
         if (isGearRetired(match.retired)) {
           gearWarning = `Gear ${match.id} (${match.name ?? "unnamed"}) is retired.`;
@@ -497,18 +481,12 @@ export const updateActivityTool = {
         if (isDefiniteWriteRejection(putError)) {
           throw putError;
         }
-        const detail =
-          putError instanceof Error ? putError.message : String(putError);
-        noteToolFailure(putError);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `❌ The update to activity ${id} may already have been applied (${detail}). Check with get-activity before retrying; do not resend the same update blindly.`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResult(
+          notedErrorText(
+            putError,
+            `The update to activity ${id} may already have been applied (${messageOf(putError)}). Check with get-activity before retrying; do not resend the same update blindly.`,
+          ),
+        );
       }
       written = true;
 
@@ -568,27 +546,19 @@ export const updateActivityTool = {
         structuredContent: structured,
       };
     } catch (error) {
-      if (written) {
-        const detail = error instanceof Error ? error.message : String(error);
-        noteToolFailure(error);
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `❌ The update to activity ${id} was sent and may have been applied, but confirming it afterward failed: ${detail}. Check with get-activity before retrying; do not resend the same update blindly.`,
-            },
-          ],
-          isError: true,
-        };
-      }
       return {
         content: [
           {
             type: "text" as const,
-            text: toolErrorText(error, {
-              context: `update activity ${id}`,
-              notFound: `Activity ${id} was not found.`,
-            }),
+            text: written
+              ? notedErrorText(
+                  error,
+                  `The update to activity ${id} was sent and may have been applied, but confirming it afterward failed: ${messageOf(error)}. Check with get-activity before retrying; do not resend the same update blindly.`,
+                )
+              : toolErrorText(error, {
+                  context: `update activity ${id}`,
+                  notFound: `Activity ${id} was not found.`,
+                }),
           },
         ],
         isError: true,

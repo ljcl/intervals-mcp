@@ -9,7 +9,8 @@
  */
 
 import { type CalendarPlanEnd } from "./calendarPlan";
-import { type FitnessTrendDay, type FitnessTrendResult } from "./fitnessTrend";
+import { type FitnessTrendDay } from "./fitnessTrend";
+import { type FitnessTrendLoadResult } from "./loadFitnessTrend";
 import { type LoadSource, type ProjectedDay } from "./plannedLoads";
 
 export interface TrendBandData {
@@ -115,7 +116,7 @@ export interface FitnessTrendAppData {
   activityTypesIncluded?: string[];
   /** Notes worth surfacing alongside the chart (gaps, computed-locally disclaimer, etc). */
   warnings?: string[];
-  /** Where `projection` came from; see {@link FitnessTrendAppMeta.projectionSource}. */
+  /** "intervals.icu calendar" when `projection` is intervals.icu's own from the plan, else null. */
   projectionSource?: string | null;
   /**
    * Where the calendar plan ends, when `projection` runs past it: the later
@@ -130,47 +131,14 @@ export interface FitnessTrendAppData {
   tsbPositiveSource?: LoadSource | null;
 }
 
-export interface FitnessTrendAppMeta {
-  /** Lookback window the caller asked for. */
-  days: number;
-  /** The window's last day; see {@link FitnessTrendAppData.endDate}. */
-  endDate?: string;
-  /** Defaults to true; see {@link FitnessTrendAppData.endsToday}. */
-  endsToday?: boolean;
-  /** The loader's 7-day CTL change, read over its lookback before the window. */
-  ctl7dDelta: number | null;
-  /** Count of activities within the window whose load fed the series. */
-  activitiesIncluded: number;
-  /** Count of activities within the window with no usable load, excluded from the series. */
-  activitiesMissingLoad: number;
-  /** Defaults to `"intervals.icu"`, the app's original (whole-body only) behavior. */
-  source?: "intervals.icu" | "computed";
-  /** Defaults to false. */
-  runOnly?: boolean;
-  /** Activity types the series' load covers; see {@link FitnessTrendAppData.activityTypesIncluded}. */
-  activityTypesIncluded?: string[];
-  /** Notes worth surfacing alongside the chart, carried through onto {@link FitnessTrendAppData.warnings}. */
-  warnings?: string[];
-  /** "intervals.icu calendar" when the projection is intervals.icu's own from the plan, else null. */
-  projectionSource?: string | null;
-  /** See {@link FitnessTrendAppData.calendarPlanEnd}. */
-  calendarPlanEnd?: CalendarPlanEnd | null;
-  /** See {@link FitnessTrendAppData.restPositiveDate}. */
-  restPositiveDate?: string | null;
-  /** See {@link FitnessTrendAppData.plannedLoadsAfter}. */
-  plannedLoadsAfter?: string | null;
-  /** See {@link FitnessTrendAppData.tsbPositiveSource}. */
-  tsbPositiveSource?: LoadSource | null;
-}
-
 /** Map a computed trend to the app's wire shape. */
 export function mapFitnessTrendApp(
-  trend: FitnessTrendResult,
-  meta: FitnessTrendAppMeta,
+  trend: FitnessTrendLoadResult,
+  { days, runOnly }: { days: number; runOnly: boolean },
 ): FitnessTrendAppData {
   return {
-    days: meta.days,
-    series: trend.days.map(appDay),
+    days,
+    series: trend.series.map(appDay),
     projection: trend.projection.map(projectedAppDay),
     taper: trend.taper
       ? {
@@ -195,7 +163,7 @@ export function mapFitnessTrendApp(
       : null,
     current: trend.current ? appDay(trend.current) : null,
     tsbPositiveDate: trend.tsbPositiveDate,
-    ctl7dDelta: meta.ctl7dDelta,
+    ctl7dDelta: trend.ctl7dDelta,
     bands: trend.bands.map((band) => ({
       kind: band.kind,
       startDate: band.start_date,
@@ -204,19 +172,19 @@ export function mapFitnessTrendApp(
       reason: band.reason,
     })),
     flags: trend.flags,
-    activitiesIncluded: meta.activitiesIncluded,
-    activitiesMissingLoad: meta.activitiesMissingLoad,
-    asOf: trend.current?.date ?? null,
-    ...(meta.endDate !== undefined ? { endDate: meta.endDate } : {}),
-    endsToday: meta.endsToday ?? true,
-    source: meta.source ?? "intervals.icu",
-    runOnly: meta.runOnly ?? false,
-    activityTypesIncluded: meta.activityTypesIncluded ?? [],
-    warnings: meta.warnings ?? [],
-    projectionSource: meta.projectionSource ?? null,
-    calendarPlanEnd: meta.calendarPlanEnd ?? null,
-    restPositiveDate: meta.restPositiveDate ?? null,
-    plannedLoadsAfter: meta.plannedLoadsAfter ?? null,
-    tsbPositiveSource: meta.tsbPositiveSource ?? null,
+    activitiesIncluded: trend.activitiesIncluded,
+    activitiesMissingLoad: trend.activitiesMissingLoad,
+    asOf: trend.asOf,
+    endDate: trend.endDate,
+    endsToday: trend.endsToday,
+    source: trend.source,
+    runOnly,
+    activityTypesIncluded: trend.activityTypesIncluded,
+    warnings: trend.warnings,
+    projectionSource: trend.projectionSource,
+    calendarPlanEnd: trend.calendarPlanEnd,
+    restPositiveDate: trend.restPositiveDate,
+    plannedLoadsAfter: trend.plannedLoadsAfter,
+    tsbPositiveSource: trend.tsbPositiveSource,
   };
 }

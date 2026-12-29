@@ -64,6 +64,27 @@ describe("compareKmSplits", () => {
     expect(pace?.rows[0]?.efficiency_1).toBe(1.333);
   });
 
+  it("compares neither pace nor efficiency for a km with no pace in one run", () => {
+    const paced = [split(1, 300, 150)];
+    const unpaced = [split(1, null, 150)];
+    expect(compareKmSplits(paced, unpaced, false)?.rows[0]).toMatchObject({
+      pace_1_min_per_km: "5:00",
+      pace_2_min_per_km: null,
+      pace_delta_sec_per_km: null,
+      efficiency_1: 1.333,
+      efficiency_2: null,
+      efficiency_delta_pct: null,
+    });
+    expect(compareKmSplits(unpaced, paced, false)?.rows[0]).toMatchObject({
+      pace_1_min_per_km: null,
+      pace_2_min_per_km: "5:00",
+      pace_delta_sec_per_km: null,
+      efficiency_1: null,
+      efficiency_2: 1.333,
+      efficiency_delta_pct: null,
+    });
+  });
+
   it("gives no verdict with fewer than 3 km of heart rate in both runs", () => {
     const result = compareKmSplits(
       run([150, null, 150, null]),

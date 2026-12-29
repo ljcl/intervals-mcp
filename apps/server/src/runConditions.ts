@@ -15,7 +15,7 @@ import {
   WEATHER_NOTE_THRESHOLD_C,
   type WeatherDifference,
 } from "./activityWeather";
-import { formatSigned, round } from "./formatters";
+import { formatSigned, round, roundOrNull } from "./formatters";
 import {
   type IntervalsForecastDay,
   type IntervalsForecastStep,
@@ -106,8 +106,7 @@ const clock = (minutes: number) => wallLabel(minutes).slice(11);
 
 const toKmh = (mps: number | null | undefined) =>
   mps == null ? null : round(mps * KMH_PER_MPS);
-const oneDp = (value: number | null | undefined) =>
-  value == null ? null : round(value, 1);
+const oneDp = (value: number | null | undefined) => roundOrNull(value, 1);
 
 interface Row {
   at: number;

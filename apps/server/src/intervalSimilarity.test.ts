@@ -209,14 +209,11 @@ describe("sameSportFamily", () => {
 
 describe("pickCandidates", () => {
   it("keeps earlier sessions of the same sport, newest first", () => {
-    const { candidates, later, otherSport } = pickCandidates(
-      intervalSearchRows,
-      {
-        id: "i189757858",
-        startDateLocal: "2026-05-14T18:29:10",
-        type: "Run",
-      },
-    );
+    const candidates = pickCandidates(intervalSearchRows, {
+      id: "i189757858",
+      startDateLocal: "2026-05-14T18:29:10",
+      type: "Run",
+    });
     expect(candidates.map((row) => row.id)).toEqual([
       "i189757863",
       "i189757872",
@@ -227,17 +224,13 @@ describe("pickCandidates", () => {
       "i107333750",
       "i106852109",
     ]);
-    // The source row itself is dropped and not counted.
-    expect(later).toBe(3);
-    expect(otherSport).toBe(1);
   });
 
-  it("counts a row that starts at the same time as later", () => {
-    const { candidates, later } = pickCandidates(
+  it("leaves out a row that starts at the same time", () => {
+    const candidates = pickCandidates(
       [{ id: "i2", start_date_local: "2026-05-14T18:29:10", type: "Run" }],
       { id: "i1", startDateLocal: "2026-05-14T18:29:10", type: "Run" },
     );
     expect(candidates).toEqual([]);
-    expect(later).toBe(1);
   });
 });

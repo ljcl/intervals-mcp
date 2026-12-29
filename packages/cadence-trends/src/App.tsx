@@ -87,7 +87,7 @@ export function App({
   // Per-run stream fetches go through the shared keyed fetcher so each run
   // carries its own loading, error, and retry — the hand-rolled
   // version dropped a failed run silently and refetched it forever.
-  const streamFetcher = useServerToolFetcher<OverlayStreamData>(
+  const { entries, request, retry } = useServerToolFetcher<OverlayStreamData>(
     app,
     "get-activity-streams-raw",
     (runId) => ({ id: runId }),
@@ -117,14 +117,6 @@ export function App({
       return next;
     });
   }, []);
-
-  const { entries, request, retry } = streamFetcher;
-
-  const requestStream = useCallback(
-    (runId: string) => request(runId),
-    [request],
-  );
-  const retryStream = useCallback((runId: string) => retry(runId), [retry]);
 
   // One state per requested run, keyed back to the run it belongs to. Only
   // the selected runs are ever requested, so this stays at most a handful.
@@ -317,8 +309,8 @@ export function App({
           <OverlayView
             selectedRunIds={selectedRunIds}
             streams={streams}
-            requestStream={requestStream}
-            retryStream={retryStream}
+            requestStream={request}
+            retryStream={retry}
             xMode={xMode}
             onXModeChange={setXMode}
             hiddenRuns={hiddenRuns}

@@ -100,9 +100,6 @@ export function rawStreamIndex(
   return streams.rawIndices?.[index] ?? index;
 }
 
-/** What `loadIntervalsStreams` can be called for. Only activities today. */
-export type IntervalsStreamResourceKind = "activity";
-
 /**
  * The activity genuinely has no recorded samples: intervals.icu answered
  * 404, returned an empty stream set, or returned a set with no `time`
@@ -111,17 +108,9 @@ export type IntervalsStreamResourceKind = "activity";
  * key or an exhausted rate limit.
  */
 export class IntervalsStreamsUnavailableError extends Error {
-  activityId: string;
-  kind: IntervalsStreamResourceKind;
-
-  constructor(
-    activityId: string,
-    kind: IntervalsStreamResourceKind = "activity",
-  ) {
-    super(`No data streams are recorded for ${kind} ${activityId}.`);
+  constructor(activityId: string) {
+    super(`No data streams are recorded for activity ${activityId}.`);
     this.name = "IntervalsStreamsUnavailableError";
-    this.activityId = activityId;
-    this.kind = kind;
   }
 }
 

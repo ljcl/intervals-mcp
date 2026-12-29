@@ -10,6 +10,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { getDataDir, getHomeStart, getOsmExtractUrl } from "./config";
+import { round } from "./formatters";
 import { type LatLng, type RouteTrack } from "./mapAnchors";
 
 export const OSM_SCHEMA_VERSION = "4";
@@ -324,6 +325,26 @@ function insideSegments(x: number, y: number, segments: Segment[]): boolean {
   return inside;
 }
 
+/** Metres east and north of `origin`, and the metres in a degree of longitude there. */
+function projection(origin: LatLng) {
+  const [lat0, lng0] = origin;
+  const kx = Math.cos((lat0 * Math.PI) / 180) * METERS_PER_DEG_LNG_AT_EQUATOR;
+  const project = ([lat, lng]: LatLng): [number, number] => [
+    (lng - lng0) * kx,
+    (lat - lat0) * METERS_PER_DEG_LAT,
+  ];
+  return { kx, project };
+}
+
+/** A way's stored points. */
+function blobPoints(blob: Uint8Array): LatLng[] {
+  // slice(): a BLOB's bytes may not sit on an 8-byte boundary.
+  const flat = new Float64Array(blob.slice().buffer);
+  const out: LatLng[] = [];
+  for (let i = 0; i < flat.length; i += 2) out.push([flat[i]!, flat[i + 1]!]);
+  return out;
+}
+
 /** A park row's outline as segments; NaN pairs separate its lines. */
 function parkSegments(
   lines: Uint8Array,
@@ -339,6 +360,25 @@ function parkSegments(
     } else line.push(project([flat[i]!, flat[i + 1]!]));
   }
   return segments;
+}
+
+/** The parks whose box comes within `radius_m` of `point`, smallest first; `kx` is its {@link projection}'s. */
+function parksNear(
+  index: OpenIndex,
+  [lat, lng]: LatLng,
+  kx: number,
+  radius_m: number,
+) {
+  const padLat = radius_m / METERS_PER_DEG_LAT;
+  const padLng = radius_m / kx;
+  return index.db
+    .prepare(
+      "SELECT name, lines FROM parks WHERE south <= ? AND north >= ? AND west <= ? AND east >= ? ORDER BY (north - south) * (east - west)",
+    )
+    .all(lat + padLat, lat - padLat, lng + padLng, lng - padLng) as Array<{
+    name: string;
+    lines: Uint8Array;
+  }>;
 }
 
 function parkReaches(
@@ -367,23 +407,8 @@ export function parkReach(
 ): ((p: LatLng) => boolean) | null {
   const index = openIndex();
   if (!index) return null;
-  const [lat0, lng0] = point;
-  const kx = Math.cos((lat0 * Math.PI) / 180) * METERS_PER_DEG_LNG_AT_EQUATOR;
-  const padLat = radius_m / METERS_PER_DEG_LAT;
-  const padLng = radius_m / kx;
-  const rows = index.db
-    .prepare(
-      "SELECT name, lines FROM parks WHERE south <= ? AND north >= ? AND west <= ? AND east >= ? ORDER BY (north - south) * (east - west)",
-    )
-    .all(lat0 + padLat, lat0 - padLat, lng0 + padLng, lng0 - padLng) as Array<{
-    name: string;
-    lines: Uint8Array;
-  }>;
-  const project = ([lat, lng]: LatLng): [number, number] => [
-    (lng - lng0) * kx,
-    (lat - lat0) * METERS_PER_DEG_LAT,
-  ];
-  for (const row of rows) {
+  const { kx, project } = projection(point);
+  for (const row of parksNear(index, point, kx, radius_m)) {
     if (row.name.toLowerCase() !== name.toLowerCase()) continue;
     const segments = parkSegments(row.lines, project);
     const reaches = (x: number, y: number) =>
@@ -421,26 +446,12 @@ export const PLACE_WAY_M = 60;
 export function placeNear(point: LatLng): string | null {
   const index = openIndex();
   if (!index || !inArea(index.coverage, point[0], point[1])) return null;
-  const [lat0, lng0] = point;
-  const kx = Math.cos((lat0 * Math.PI) / 180) * METERS_PER_DEG_LNG_AT_EQUATOR;
-  const project = ([lat, lng]: LatLng): [number, number] => [
-    (lng - lng0) * kx,
-    (lat - lat0) * METERS_PER_DEG_LAT,
-  ];
-  const padLat = PLACE_PARK_M / METERS_PER_DEG_LAT;
-  const padLng = PLACE_PARK_M / kx;
-  const parks = index.db
-    .prepare(
-      "SELECT name, lines FROM parks WHERE south <= ? AND north >= ? AND west <= ? AND east >= ? ORDER BY (north - south) * (east - west)",
-    )
-    .all(lat0 + padLat, lat0 - padLat, lng0 + padLng, lng0 - padLng) as Array<{
-    name: string;
-    lines: Uint8Array;
-  }>;
-  for (const park of parks)
+  const { kx, project } = projection(point);
+  for (const park of parksNear(index, point, kx, PLACE_PARK_M))
     if (parkReaches(parkSegments(park.lines, project), 0, 0, PLACE_PARK_M))
       return park.name;
 
+  const [lat0, lng0] = point;
   const wayPadLat = PLACE_WAY_M / METERS_PER_DEG_LAT;
   const wayPadLng = PLACE_WAY_M / kx;
   const cells = JSON.stringify(
@@ -459,11 +470,7 @@ export function placeNear(point: LatLng): string | null {
   let best: string | null = null;
   let bestM = PLACE_WAY_M;
   for (const way of ways) {
-    const flat = new Float64Array(way.points.slice().buffer);
-    const points: Array<[number, number]> = [];
-    for (let i = 0; i < flat.length; i += 2)
-      points.push(project([flat[i]!, flat[i + 1]!]));
-    for (const s of segmentsOf(points)) {
+    for (const s of segmentsOf(blobPoints(way.points).map(project))) {
       const d = distanceToSegment(0, 0, s);
       if (d <= bestM) {
         bestM = d;
@@ -473,9 +480,6 @@ export function placeNear(point: LatLng): string | null {
   }
   return best;
 }
-
-const round = (v: number, places: number) =>
-  Math.round(v * 10 ** places) / 10 ** places;
 
 /**
  * The OpenStreetMap measures of one route; null without an index, when any
@@ -487,14 +491,8 @@ export function routeOsmStats(track: RouteTrack): OsmStats | null {
   const coords = track.coordinates;
   if (coords.some(([lat, lng]) => !inArea(index.coverage, lat, lng)))
     return null;
-  const [lat0, lng0] = coords[0] ?? [0, 0];
-  const kx = Math.cos((lat0 * Math.PI) / 180) * METERS_PER_DEG_LNG_AT_EQUATOR;
-  const project = (lat: number, lng: number): [number, number] => [
-    (lng - lng0) * kx,
-    (lat - lat0) * METERS_PER_DEG_LAT,
-  ];
-
-  const route = segmentsOf(coords.map(([lat, lng]) => project(lat, lng)));
+  const { kx, project } = projection(coords[0] ?? [0, 0]);
+  const route = segmentsOf(coords.map(project));
   const samples: Array<{ x: number; y: number; dir: number }> = [];
   let walked = 0;
   let next = SAMPLE_M / 2;
@@ -552,11 +550,7 @@ export function routeOsmStats(track: RouteTrack): OsmStats | null {
   };
   const rings: Array<Ring & { park: boolean }> = [];
   for (const way of ways) {
-    // slice(): a BLOB's bytes may not sit on an 8-byte boundary.
-    const flat = new Float64Array(way.points.slice().buffer);
-    const points: Array<[number, number]> = [];
-    for (let i = 0; i < flat.length; i += 2)
-      points.push(project(flat[i]!, flat[i + 1]!));
+    const points = blobPoints(way.points).map(project);
     for (const s of segmentsOf(points)) grids[way.class].add(s);
     if (way.ring) {
       // A loop, not Math.min(...): a harbour ring can exceed the argument limit.
@@ -610,7 +604,7 @@ export function routeOsmStats(track: RouteTrack): OsmStats | null {
   // A stop's samples along the route; an out-and-back reaches its stops twice.
   const stops = new Map<number, { signal: boolean; at: Set<number> }>();
   for (const n of stopNodes) {
-    const [x, y] = project(n.lat, n.lng);
+    const [x, y] = project([n.lat, n.lng]);
     if (!routeGrid.near(x, y, STOP_MATCH_M)) continue;
     const stop = stops.get(n.stop_id) ?? { signal: false, at: new Set() };
     stop.signal ||= n.signal === 1;
@@ -669,11 +663,7 @@ export function shoreIndex(
   const index = openIndex();
   if (!index || !inArea(index.coverage, center[0], center[1])) return null;
   const [lat0, lng0] = center;
-  const kx = Math.cos((lat0 * Math.PI) / 180) * METERS_PER_DEG_LNG_AT_EQUATOR;
-  const project = (lat: number, lng: number): [number, number] => [
-    (lng - lng0) * kx,
-    (lat - lat0) * METERS_PER_DEG_LAT,
-  ];
+  const { kx, project } = projection(center);
   const unproject = ([x, y]: [number, number]): LatLng => [
     lat0 + y / METERS_PER_DEG_LAT,
     lng0 + x / kx,
@@ -689,12 +679,6 @@ export function shoreIndex(
       Math.min(c.east, lng0 + dLng),
     ),
   );
-  const flatPoints = (blob: Uint8Array): LatLng[] => {
-    const flat = new Float64Array(blob.slice().buffer);
-    const out: LatLng[] = [];
-    for (let i = 0; i < flat.length; i += 2) out.push([flat[i]!, flat[i + 1]!]);
-    return out;
-  };
   const ways = index.db
     .prepare(
       "SELECT DISTINCT w.id, w.class, w.points FROM way_cells c JOIN ways w ON w.id = c.way_id WHERE w.class IN ('water_edge', 'path') AND c.cell IN (SELECT value FROM json_each(?))",
@@ -709,21 +693,17 @@ export function shoreIndex(
   const paths = new SegmentGrid();
   const streets = new SegmentGrid();
   for (const way of ways) {
-    const points = flatPoints(way.points);
+    const points = blobPoints(way.points);
     if (way.class === "water_edge") edges.push(points);
-    else
-      for (const s of segmentsOf(points.map(([a, b]) => project(a, b))))
-        paths.add(s);
+    else for (const s of segmentsOf(points.map(project))) paths.add(s);
   }
   for (const way of named)
-    for (const s of segmentsOf(
-      flatPoints(way.points).map(([a, b]) => project(a, b)),
-    ))
+    for (const s of segmentsOf(blobPoints(way.points).map(project)))
       streets.add(s);
   return {
     edges,
     snap(point, heading) {
-      const [x, y] = project(point[0], point[1]);
+      const [x, y] = project(point);
       const onPath = paths.nearest(x, y, GREEN_MATCH_M, heading);
       if (onPath) return { point: unproject(onPath), path: true };
       const onStreet = streets.nearest(x, y, GREEN_MATCH_M);

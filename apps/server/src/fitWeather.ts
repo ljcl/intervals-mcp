@@ -39,8 +39,6 @@ export interface FitWeather {
    * Null when that source has none.
    */
   temperatureC: number | null;
-  /** Which of the two places above the humidity came from. */
-  source: "weather_conditions" | "session developer field";
 }
 
 interface FieldDef {
@@ -72,6 +70,36 @@ interface DevFieldInfo {
 
 type FieldValue = number | string | null;
 
+const STRING_TYPE = 7;
+
+/**
+ * The numeric FIT base types: bytes, DataView reader, and the invalid value
+ * (for a float, any value that is not finite). The 64-bit integers are left
+ * out: no field read here uses them.
+ */
+const NUMBER_TYPES = new Map<
+  number,
+  [
+    bytes: number,
+    read: `get${"Int8" | "Uint8" | "Int16" | "Uint16" | "Int32" | "Uint32" | "Float32" | "Float64"}`,
+    invalid: number,
+  ]
+>([
+  [0, [1, "getUint8", 0xff]], // enum
+  [1, [1, "getInt8", 0x7f]], // sint8
+  [2, [1, "getUint8", 0xff]], // uint8
+  [3, [2, "getInt16", 0x7fff]], // sint16
+  [4, [2, "getUint16", 0xffff]], // uint16
+  [5, [4, "getInt32", 0x7fffffff]], // sint32
+  [6, [4, "getUint32", 0xffffffff]], // uint32
+  [8, [4, "getFloat32", Number.NaN]], // float32
+  [9, [8, "getFloat64", Number.NaN]], // float64
+  [10, [1, "getUint8", 0]], // uint8z
+  [11, [2, "getUint16", 0]], // uint16z
+  [12, [4, "getUint32", 0]], // uint32z
+  [13, [1, "getUint8", 0xff]], // byte
+]);
+
 /**
  * One value of FIT base type `baseType` at `offset`, or null for the type's
  * invalid value. An array field gives its first element: every field read
@@ -84,85 +112,22 @@ function readValue(
   baseType: number,
   littleEndian: boolean,
 ): FieldValue {
-  switch (baseType & 0x1f) {
-    case 0: // enum
-    case 2: // uint8
-    case 13: {
-      // byte
-      const v = view.getUint8(offset);
-      return v === 0xff ? null : v;
-    }
-    case 1: {
-      // sint8
-      const v = view.getInt8(offset);
-      return v === 0x7f ? null : v;
-    }
-    case 10: {
-      // uint8z
-      const v = view.getUint8(offset);
-      return v === 0 ? null : v;
-    }
-    case 3: {
-      // sint16
-      if (size < 2) return null;
-      const v = view.getInt16(offset, littleEndian);
-      return v === 0x7fff ? null : v;
-    }
-    case 4: {
-      // uint16
-      if (size < 2) return null;
-      const v = view.getUint16(offset, littleEndian);
-      return v === 0xffff ? null : v;
-    }
-    case 11: {
-      // uint16z
-      if (size < 2) return null;
-      const v = view.getUint16(offset, littleEndian);
-      return v === 0 ? null : v;
-    }
-    case 5: {
-      // sint32
-      if (size < 4) return null;
-      const v = view.getInt32(offset, littleEndian);
-      return v === 0x7fffffff ? null : v;
-    }
-    case 6: {
-      // uint32
-      if (size < 4) return null;
-      const v = view.getUint32(offset, littleEndian);
-      return v === 0xffffffff ? null : v;
-    }
-    case 12: {
-      // uint32z
-      if (size < 4) return null;
-      const v = view.getUint32(offset, littleEndian);
-      return v === 0 ? null : v;
-    }
-    case 8: {
-      // float32
-      if (size < 4) return null;
-      const v = view.getFloat32(offset, littleEndian);
-      return Number.isFinite(v) ? v : null;
-    }
-    case 9: {
-      // float64
-      if (size < 8) return null;
-      const v = view.getFloat64(offset, littleEndian);
-      return Number.isFinite(v) ? v : null;
-    }
-    case 7: {
-      // string, NUL-terminated within the field
-      const bytes = new Uint8Array(view.buffer, view.byteOffset + offset, size);
-      const end = bytes.indexOf(0);
-      const text = new TextDecoder().decode(
-        end === -1 ? bytes : bytes.subarray(0, end),
-      );
-      return text === "" ? null : text;
-    }
-    default:
-      // 64-bit integers: no field read here uses them.
-      return null;
+  const type = baseType & 0x1f;
+  if (type === STRING_TYPE) {
+    // NUL-terminated within the field.
+    const bytes = new Uint8Array(view.buffer, view.byteOffset + offset, size);
+    const end = bytes.indexOf(0);
+    const text = new TextDecoder().decode(
+      end === -1 ? bytes : bytes.subarray(0, end),
+    );
+    return text === "" ? null : text;
   }
+  const numberType = NUMBER_TYPES.get(type);
+  if (!numberType || size < numberType[0]) return null;
+  const [, read, invalid] = numberType;
+  // The one-byte readers ignore the byte order.
+  const value = view[read](offset, littleEndian);
+  return Number.isFinite(value) && value !== invalid ? value : null;
 }
 
 /** A plausible relative humidity, from a raw developer field value. */
@@ -339,13 +304,8 @@ function parse(bytes: Uint8Array): FitWeather | null {
       humidityPct: mean(weatherHumidities),
       temperatureC:
         weatherTemperatures.length > 0 ? mean(weatherTemperatures) : null,
-      source: "weather_conditions",
     };
   if (sessionHumidity != null)
-    return {
-      humidityPct: sessionHumidity,
-      temperatureC: sessionTemperature,
-      source: "session developer field",
-    };
+    return { humidityPct: sessionHumidity, temperatureC: sessionTemperature };
   return null;
 }

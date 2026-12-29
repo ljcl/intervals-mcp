@@ -29,7 +29,7 @@ import {
   sportSpeed,
 } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { prefixedErrorText, toolErrorText } from "./_errors";
+import { errorResult, prefixedErrorText, toolErrorText } from "./_errors";
 import { RESPONSE_BUDGET_CHARS, responseSize } from "./_responseBudget";
 import { ActivityListOutputSchema, warnOnSchemaDrift } from "./outputs";
 
@@ -167,39 +167,13 @@ const inputSchema = z.object({
 });
 
 type ListActivitiesInput = z.input<typeof inputSchema>;
-type ListSort = z.infer<typeof inputSchema>["sort"];
 
 /** The most matches search-full is asked for, and the cap the text warns about. */
 const SEARCH_RESULT_CAP = 200;
 /** Characters of description kept on each side of a match. */
 const EXCERPT_CONTEXT_CHARS = 60;
 
-export interface ActivitySummaryEntry {
-  id: string;
-  date: string;
-  start_local: string;
-  type: string;
-  name: string;
-  distance_km: number | null;
-  moving_time_s: number;
-  moving_time: string;
-  pace_min_per_km: string | null;
-  pace_min_per_100m: string | null;
-  speed_kmh: number | null;
-  average_hr: number | null;
-  load: number | null;
-  calories: number | null;
-  gear_id: string | null;
-  source: string | null;
-  is_strava_stub: boolean;
-  tags: string[];
-  race: boolean;
-  achievement_types: string[];
-  interval_summary: string[];
-  /** Set with textContains or a text search when the description has the text
-   * and the name does not: the text around the first match. */
-  description_excerpt?: string;
-}
+export type ActivitySummaryEntry = ActivityListResponse["activities"][number];
 
 /** Distance in km at 2 dp, null for none: the figure listed and filtered on. */
 function distanceKmOf(a: IntervalsActivity): number | null {
@@ -243,28 +217,7 @@ export function mapActivitySummary(a: IntervalsActivity): ActivitySummaryEntry {
   };
 }
 
-interface ActivityListResponse {
-  oldest: string;
-  newest: string;
-  count: number;
-  matched: number;
-  truncated: boolean;
-  search: string | null;
-  sort: ListSort;
-  /** Only with allHistory: how far back the read went and why it stopped. */
-  history_note: string | null;
-  /** Strava stubs left out because they lack a field a filter needs. */
-  strava_unchecked: number;
-  units: {
-    distance: "km";
-    pace: "min/km";
-    swim_pace: "min/100m";
-    speed: "km/h";
-    time: "s";
-    hr: "bpm";
-  };
-  activities: ActivitySummaryEntry[];
-}
+type ActivityListResponse = z.infer<typeof ActivityListOutputSchema>;
 
 /** Lower case with every whitespace run as one space, for matching only. */
 function foldText(text: string): string {
@@ -631,15 +584,7 @@ export const listActivitiesTool = {
           : null;
     }
     if (rangeError) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: prefixedErrorText(rangeError.message),
-          },
-        ],
-        isError: true,
-      };
+      return errorResult(prefixedErrorText(rangeError.message));
     }
 
     try {

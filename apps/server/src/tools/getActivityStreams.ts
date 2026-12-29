@@ -16,7 +16,7 @@ import { downsampleColumns, lastValuePerBucket } from "../streamDownsample";
 import { LATLNG_DECIMALS, STREAM_DECIMALS } from "../streamPrecision";
 import { cadenceSpm } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { noteToolFailure, toolErrorText } from "./_errors";
+import { errorResult, notedErrorText, toolErrorText } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
 import { RESPONSE_BUDGET_CHARS, responseSize } from "./_responseBudget";
 import { ActivityStreamsOutputSchema, warnOnSchemaDrift } from "./outputs";
@@ -173,19 +173,13 @@ export function buildActivityStreamsResult(
     if (t === "latlng") {
       const pairs = loaded.latlng;
       if (!pairs) continue;
-      const lat = lastValuePerBucket(
-        pairs.map((pair) => pair?.[0] ?? null),
-        maxPoints,
+      streams.latlng = lastValuePerBucket(pairs, maxPoints).map(
+        (pair): StreamValue =>
+          pair && [
+            round(pair[0], LATLNG_DECIMALS),
+            round(pair[1], LATLNG_DECIMALS),
+          ],
       );
-      const lng = lastValuePerBucket(
-        pairs.map((pair) => pair?.[1] ?? null),
-        maxPoints,
-      );
-      streams.latlng = lat.map((la, i): StreamValue => {
-        const lo = lng[i] ?? null;
-        if (la == null || lo == null) return null;
-        return [round(la, LATLNG_DECIMALS), round(lo, LATLNG_DECIMALS)];
-      });
       continue;
     }
 
@@ -413,16 +407,9 @@ export const getActivityStreamsTool = {
         streams = await loadIntervalsStreams(apiKey, id, typesToFetch);
       } catch (error) {
         if (error instanceof IntervalsStreamsUnavailableError) {
-          noteToolFailure(error);
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: `❌ Activity ${id} has no data streams.`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResult(
+            notedErrorText(error, `Activity ${id} has no data streams.`),
+          );
         }
         throw error;
       }

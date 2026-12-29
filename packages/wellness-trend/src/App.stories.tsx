@@ -1,7 +1,11 @@
 import { formatShortDate } from "@intervals-mcp/data";
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { fullscreenStory, MobileCardShell } from "@intervals-mcp/ui";
-import { type useApp } from "@modelcontextprotocol/ext-apps/react";
+import {
+  asked,
+  askingApp,
+  fullscreenStory,
+  mobileStory,
+} from "@intervals-mcp/ui";
 import { expect, waitFor } from "storybook/test";
 import {
   dailyData,
@@ -46,17 +50,7 @@ export const Default = meta.story({
 
 export const Mobile = meta.story({
   args: { app: null, data: dailyData, mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 /** Past 90 days: weekly averages, one empty week as a gap. */
@@ -71,17 +65,7 @@ export const Weekly = meta.story({
 
 export const WeeklyMobile = meta.story({
   args: { app: null, data: weeklyData, mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 /** An SDNN device with no sleep: the HRV panel names SDNN, no sleep panel. */
@@ -127,30 +111,10 @@ export const FullscreenPanel = meta.story({
   args: { app: null, data: dailyData, mode: "mobile" },
 });
 
-/** What the asking host was sent; each story clears it. */
-const asked: string[] = [];
-/** A host that takes messages, or with `refuses`, one that turns them down. */
-const askingApp = (refuses = false) =>
-  ({
-    getHostCapabilities: () => ({ message: {} }),
-    sendMessage: async (params: { content: Array<{ text: string }> }) => {
-      asked.push(params.content[0]!.text);
-      return refuses ? { isError: true } : {};
-    },
-  }) as unknown as ReturnType<typeof useApp>["app"];
-
 /** The button asks about the marked day; the arrows and a press move it (#623). */
 export const AskAboutDayMobile = meta.story({
   args: { app: askingApp(), data: dailyData, mode: "mobile" },
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
   play: async ({ canvas, canvasElement, userEvent }) => {
     asked.length = 0;
     const button = (name: string | RegExp) =>
@@ -198,15 +162,7 @@ export const AskAboutDayMobile = meta.story({
 /** Weekly averages: the button and the arrows name a week. */
 export const AskAboutWeekMobile = meta.story({
   args: { app: askingApp(), data: weeklyData, mode: "mobile" },
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
   play: async ({ canvas, userEvent }) => {
     asked.length = 0;
     await expect(

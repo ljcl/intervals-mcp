@@ -168,7 +168,9 @@ never per-tool.
   `❌ Failed to <context>: <message>`; every `isError` text on the surface
   starts with `❌`. Tool catch blocks and the dispatcher's final catch call it
   for the text and write the `{ content, isError: true }` literal themselves
-  (the helper's own comment explains why it is not the whole result). The
+  (the helper's own comment explains why it is not the whole result). A
+  refusal outside the outer catch returns `errorResult(text)`, and a failure
+  the tool words itself takes its text from `notedErrorText`. The
   dispatcher's own texts (unknown tool, invalid arguments, missing API key)
   have no error to translate, so they get the prefix from
   `prefixedErrorText` in the same file. `toolErrorText` also notes the
@@ -416,7 +418,8 @@ that is not an activity. Its parts are `gapFactor`
 `grade_smooth`; the altitude the splits and climbs report, #297) and `gapGrades` (that grade averaged over a centred 100 m
 window, clamped to ±30%, plus a noise measure). `splitAnalysis.ts` imports
 them rather than re-deriving them, along
-with `MAX_SAMPLE_GAP_SECONDS` and `POWER_COVERAGE_MIN`, so a hilly split and a
+with `MAX_SAMPLE_GAP_SECONDS` and the HR, cadence and power averages
+(`addSensorSample`, `sensorMeans`, shared with `intervalAnalysis.ts`), so a hilly split and a
 hilly climb are corrected identically. `MAX_SAMPLE_GAP_SECONDS` (10 s) caps
 a sample's weight in the HR, cadence and power averages and the aerobic GAP basis only (split and climb GAP is grade-adjusted distance over moving time, not a capped-weight average). Moving
 time, and so pace, adds each sample's full gap in every tool (`deriveMoving`
@@ -595,8 +598,8 @@ athlete's own thirds of climb per km, 8 and 20 m/km under 10 runs) and the
 3 m climb hysteresis for generated routes. `routeOsmStats` (`osmIndex.ts`)
 measures each candidate against the local OpenStreetMap index.
 `routeScore.ts` is the one home of the score: its weights, known lines
-(`knownLines`, built once per call from the loaded runs; its line-follower
-index is `lineFollowers`, its 10 m samples `knownSamples`) and the per-route
+(`lineShares`, built once per call from the loaded runs; its line-follower
+index is `lineFollowers`) and the per-route
 notes (`routeNotes`). `corridors.ts` is the one home of corridor names
 (`corridorKey`, `matchCorridor`), the stretches found in history
 (`foundStretches`), covering runs (`coveringRuns`), runs passing one or two
@@ -810,8 +813,8 @@ pace is corrected for it.
 
 **Where two runs' difference starts has one home.** `compareKmSplits` in
 `kmComparison.ts` pairs two runs' 1 km splits, which come from
-`loadSplitAnalysis` (`tools/getSplitAnalysis.ts`), get-split-analysis' own
-stream path, so a km is the same km, pace and GAP in both tools. Its
+`analyseSplits` (`tools/getSplitAnalysis.ts`), as get-split-analysis' own do,
+so a km is the same km, pace and GAP in both tools. Its
 efficiency is `speedEfficiencyFactor`. The verdict fits a least-squares line
 to the per-km efficiency gap against the km number (a km without heart rate
 does not shift the others): 3 points or more of change from the first km to
@@ -968,7 +971,7 @@ version `00` exactly four fields. The `tools/call` handler passes the ids to
 `error_class` and `http_status` come from the call scope. `toolErrorText`
 notes them with `noteCallFailure` (see below), so every catch block that
 translates an error reports it without its own code. The two kinds of branch
-that return `isError` without it note the error themselves: the stream tools'
+that return `isError` without it note the error with `notedErrorText`: the stream tools'
 `IntervalsStreamsUnavailableError` and analysis-error branches, and
 the two ambiguous-write branches of each write tool. The last note wins. A call
 that returns `isError` with no note, such as an argument refusal, logs the

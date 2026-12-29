@@ -1,12 +1,10 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import {
   fullscreenStory,
-  MobileCardShell,
-  ViewToolRegistry,
-  type ViewToolResult,
+  ModelDriven,
+  mobileStory,
+  modelDrivenProbes,
 } from "@intervals-mcp/ui";
-import { type useApp } from "@modelcontextprotocol/ext-apps/react";
-import { useState } from "react";
 import { expect, waitFor } from "storybook/test";
 import {
   emptyZonesData,
@@ -37,6 +35,9 @@ export const Default = meta.story({
   },
 });
 
+const barCount = (canvasElement: HTMLElement) =>
+  canvasElement.querySelectorAll(".recharts-bar-rectangle").length;
+
 /**
  * Interaction test: switching the zone-set pill swaps the chart from the
  * 5-bucket heart-rate set to the 6-bucket power set — the bar count proves
@@ -45,16 +46,14 @@ export const Default = meta.story({
 export const SwitchToPower = meta.story({
   args: { app: null, data: mockZonesData },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const barCount = () =>
-      canvasElement.querySelectorAll(".recharts-bar-rectangle").length;
     // ResponsiveContainer needs a resize tick before the chart mounts.
-    await waitFor(() => expect(barCount()).toBe(5));
+    await waitFor(() => expect(barCount(canvasElement)).toBe(5));
 
     const powerPill = canvas.getByRole("radio", { name: "Power" });
     await userEvent.click(powerPill);
 
     await expect(powerPill).toHaveAttribute("aria-checked", "true");
-    await waitFor(() => expect(barCount()).toBe(6));
+    await waitFor(() => expect(barCount(canvasElement)).toBe(6));
   },
 });
 
@@ -66,15 +65,13 @@ export const SwitchToPower = meta.story({
 export const SwitchToPace = meta.story({
   args: { app: null, data: hrAndPaceData },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const barCount = () =>
-      canvasElement.querySelectorAll(".recharts-bar-rectangle").length;
-    await waitFor(() => expect(barCount()).toBe(5));
+    await waitFor(() => expect(barCount(canvasElement)).toBe(5));
 
     const pacePill = canvas.getByRole("radio", { name: "Pace" });
     await userEvent.click(pacePill);
 
     await expect(pacePill).toHaveAttribute("aria-checked", "true");
-    await waitFor(() => expect(barCount()).toBe(7));
+    await waitFor(() => expect(barCount(canvasElement)).toBe(7));
     await expect(
       canvas.getByText(buildZonesSubtitle(hrAndPaceData, paceZoneSet)),
     ).toBeVisible();
@@ -99,17 +96,7 @@ export const PaceOnly = meta.story({
 
 export const PaceOnlyMobile = meta.story({
   args: { app: null, data: paceOnlyData, mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 export const HeartRateOnly = meta.story({
@@ -147,17 +134,7 @@ export const HeartRateZonesOmitted = meta.story({
 
 export const HeartRateZonesOmittedMobile = meta.story({
   args: { app: null, data: hrZoneMismatchData, mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 /**
@@ -184,91 +161,32 @@ export const PaceWithHeartRateZonesOmitted = meta.story({
 export const PaceWithHeartRateZonesOmittedMobile =
   PaceWithHeartRateZonesOmitted.extend({
     args: { mode: "mobile" },
-    globals: {
-      viewport: { value: "claudeIosCard" },
-    },
-    parameters: { layout: "fullscreen" },
-    decorators: [
-      (StoryFn) => (
-        <MobileCardShell>
-          <StoryFn />
-        </MobileCardShell>
-      ),
-    ],
+    ...mobileStory(),
   });
 
-type HostApp = ReturnType<typeof useApp>["app"];
-
-/**
- * The card driven the way a host drives it: `set-zone-type` through a real
- * registry, buttons standing in for the model's calls, and the reply and the
- * synced context summary printed under the card.
- */
+/** The zones card, with a `set-zone-type` button per zone set. */
 function ModelDrivenZones({ data }: { data: ActivityZonesData }) {
-  // Stable across renders: a registry rebuilt each render would have the
-  // handler installed on an instance the buttons no longer hold.
-  const [registry] = useState(() => new ViewToolRegistry());
-  const [reply, setReply] = useState<ViewToolResult | null>(null);
-  const [summary, setSummary] = useState("");
-  const [app] = useState(
-    () =>
-      ({
-        getHostCapabilities: () => ({ updateModelContext: {} }),
-        updateModelContext: async ({
-          content,
-        }: {
-          content: Array<{ type: string; text?: string }>;
-        }) => {
-          setSummary(content.map((c) => c.text ?? "").join(""));
-        },
-      }) as unknown as HostApp,
-  );
-  const call = (args: Record<string, unknown>) => {
-    void registry.invoke("set-zone-type", args).then(setReply);
-  };
   return (
-    <>
-      <App app={app} data={data} viewToolRegistry={registry} />
-      <button
-        type="button"
-        data-testid="call-pace"
-        onClick={() => call({ type: "pace" })}
-      >
-        call set-zone-type with pace
-      </button>
-      <button
-        type="button"
-        data-testid="call-heartrate"
-        onClick={() => call({ type: "heartrate" })}
-      >
-        call set-zone-type with heart rate
-      </button>
-      <p data-testid="tool-said" data-error={reply?.isError || undefined}>
-        {reply?.text}
-      </p>
-      <p data-testid="context-summary">{summary}</p>
-    </>
+    <ModelDriven
+      tool="set-zone-type"
+      calls={[
+        {
+          id: "call-pace",
+          label: "call set-zone-type with pace",
+          args: { type: "pace" },
+        },
+        {
+          id: "call-heartrate",
+          label: "call set-zone-type with heart rate",
+          args: { type: "heartrate" },
+        },
+      ]}
+    >
+      {(app, registry) => (
+        <App app={app} data={data} viewToolRegistry={registry} />
+      )}
+    </ModelDriven>
   );
-}
-
-/** The helpers the model-driven stories read the page through. */
-function modelDrivenProbes(canvasElement: HTMLElement) {
-  const text = (testId: string) =>
-    canvasElement.querySelector(`[data-testid='${testId}']`)?.textContent;
-  return {
-    said: () => text("tool-said"),
-    summary: () => text("context-summary"),
-    isError: () =>
-      canvasElement
-        .querySelector("[data-testid='tool-said']")
-        ?.hasAttribute("data-error"),
-    button: (testId: string) =>
-      canvasElement.querySelector<HTMLButtonElement>(
-        `[data-testid='${testId}']`,
-      )!,
-    bars: () =>
-      canvasElement.querySelectorAll(".recharts-bar-rectangle").length,
-  };
 }
 
 /**
@@ -281,11 +199,10 @@ export const ModelDrivenZoneType = meta.story({
   args: { app: null, data: hrAndPaceData },
   render: ({ data }) => <ModelDrivenZones data={data} />,
   play: async ({ canvas, canvasElement, userEvent }) => {
-    const { said, summary, isError, button, bars } =
-      modelDrivenProbes(canvasElement);
+    const { said, summary, isError, button } = modelDrivenProbes(canvasElement);
     const pill = (name: string) => canvas.getByRole("radio", { name });
 
-    await waitFor(() => expect(bars()).toBe(5));
+    await waitFor(() => expect(barCount(canvasElement)).toBe(5));
     await waitFor(
       () => expect(summary()).toContain("On screen: Heart rate zones."),
       { timeout: 3000 },
@@ -295,7 +212,7 @@ export const ModelDrivenZoneType = meta.story({
     await waitFor(() => expect(said()).toBe("Showing Pace zones (GAP)."));
     await expect(isError()).toBe(false);
     await expect(pill("Pace")).toHaveAttribute("aria-checked", "true");
-    await waitFor(() => expect(bars()).toBe(7));
+    await waitFor(() => expect(barCount(canvasElement)).toBe(7));
     await waitFor(
       () => expect(summary()).toContain("On screen: Pace zones (GAP)."),
       { timeout: 3000 },
@@ -303,7 +220,7 @@ export const ModelDrivenZoneType = meta.story({
 
     // The athlete's own switch reaches the model too.
     await userEvent.click(pill("Heart rate"));
-    await waitFor(() => expect(bars()).toBe(5));
+    await waitFor(() => expect(barCount(canvasElement)).toBe(5));
     await waitFor(
       () => expect(summary()).toContain("On screen: Heart rate zones."),
       { timeout: 3000 },
@@ -321,8 +238,8 @@ export const ModelDrivenZoneTypeRefused = meta.story({
   args: { app: null, data: paceWithHrZoneWarningData },
   render: ({ data }) => <ModelDrivenZones data={data} />,
   play: async ({ canvasElement, userEvent }) => {
-    const { said, isError, button, bars } = modelDrivenProbes(canvasElement);
-    await waitFor(() => expect(bars()).toBe(7));
+    const { said, isError, button } = modelDrivenProbes(canvasElement);
+    await waitFor(() => expect(barCount(canvasElement)).toBe(7));
 
     await userEvent.click(button("call-heartrate"));
     await waitFor(() =>
@@ -331,7 +248,7 @@ export const ModelDrivenZoneTypeRefused = meta.story({
       ),
     );
     await expect(isError()).toBe(true);
-    await expect(bars()).toBe(7);
+    await expect(barCount(canvasElement)).toBe(7);
   },
 });
 
@@ -342,17 +259,7 @@ export const Dark = meta.story({
 
 export const Mobile = meta.story({
   args: { app: null, data: mockZonesData, mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 /** The chart takes the height that the rest of the card leaves (#625). */

@@ -1,4 +1,9 @@
-import { GRID_DASHARRAY, getChartTokens } from "@intervals-mcp/design-system";
+import {
+  axisTick,
+  GRID_DASHARRAY,
+  getChartTokens,
+  yAxisTitle,
+} from "@intervals-mcp/design-system";
 import { useMemo } from "react";
 import {
   Bar,
@@ -41,14 +46,7 @@ export function ZoneChart({
   mode = "desktop",
 }: ZoneChartProps) {
   const isMobile = mode === "mobile";
-  const tokens = {
-    ...getChartTokens(mode),
-    marginRight: isMobile ? 8 : 16,
-    marginLeft: 0,
-    marginTop: isMobile ? 20 : 16,
-    // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
-    marginBottom: 24,
-  };
+  const tokens = getChartTokens(mode);
 
   const rows = useMemo(
     () => buildZoneRows(set, activityType),
@@ -78,10 +76,11 @@ export function ZoneChart({
           desc={a11y.desc}
           data={rows}
           margin={{
-            top: tokens.marginTop,
-            right: tokens.marginRight,
-            bottom: tokens.marginBottom,
-            left: tokens.marginLeft,
+            top: isMobile ? 20 : 16,
+            right: isMobile ? 8 : 16,
+            // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
+            bottom: 24,
+            left: 0,
           }}
         >
           <CartesianGrid
@@ -91,35 +90,17 @@ export function ZoneChart({
           />
           <XAxis
             dataKey="label"
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={{ stroke: "var(--color-border-secondary)" }}
           />
           <YAxis
             domain={[0, "auto"]}
-            tick={{
-              fontSize: tokens.axisFont,
-              fill: "var(--color-text-tertiary)",
-            }}
+            tick={axisTick(mode)}
             tickLine={false}
             axisLine={false}
             width={isMobile ? "auto" : 40}
-            label={
-              isMobile
-                ? undefined
-                : {
-                    value: "min",
-                    angle: -90,
-                    position: "insideLeft",
-                    style: {
-                      fontSize: 11,
-                      fill: "var(--color-text-tertiary)",
-                    },
-                  }
-            }
+            label={yAxisTitle(mode, "min")}
           />
           <RechartsTooltip content={<ZoneTooltip color={color} />} />
           <Bar dataKey="minutes" radius={[4, 4, 0, 0]}>

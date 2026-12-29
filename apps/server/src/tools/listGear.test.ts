@@ -22,11 +22,6 @@ vi.mock("../intervalsClient", async () => {
     );
   return { ...actual, listGear: vi.fn(), listActivities: vi.fn() };
 });
-vi.mock("../config", async () => {
-  const actual = await vi.importActual<typeof import("../config")>("../config");
-  return { ...actual, getTimeZone: vi.fn(() => "UTC") };
-});
-
 const mockedListGear = vi.mocked(listGear);
 
 const fixture = gearFixture as unknown as IntervalsGear[];

@@ -5,6 +5,7 @@ import paceFixture from "../__fixtures__/intervals/activity-pace-zones.json";
 import { mapIntervalsZones } from "../activityZones";
 import { getActivity, type IntervalsActivity } from "../intervalsClient";
 import { formatActivityZones, getActivityZonesTool } from "./getActivityZones";
+import { ActivityZonesOutputSchema } from "./outputs";
 
 vi.mock("../intervalsClient", async () => {
   const actual =
@@ -88,7 +89,16 @@ describe("getActivityZonesTool.execute", () => {
     expect(result.content).toHaveLength(1);
     expect(result.content[0]?.text).toContain("Activity Zones (ID: i12345)");
     expect(result.content[0]?.text).toContain("Heart Rate Zones");
-    expect(result.structuredContent?.zone_sets.length).toBeGreaterThan(0);
+    const { zone_sets } = ActivityZonesOutputSchema.parse(
+      result.structuredContent,
+    );
+    expect(zone_sets).toHaveLength(1);
+    expect(zone_sets[0]).toMatchObject({
+      type: "heartrate",
+      total_seconds: 2374,
+    });
+    expect(zone_sets[0]!.buckets[3]!.pct).toBe(70.9);
+    expect(zone_sets[0]!.buckets[4]!.max).toBe(190);
     expect(mockedGetActivity).toHaveBeenCalledWith("test-key", "i12345");
     // activity_id echoes the fetched activity's own id, not the raw input.
     expect(result.structuredContent?.activity_id).toBe(runActivity.id);

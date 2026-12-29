@@ -1,16 +1,13 @@
 import {
-  type AppMode,
   AppRoot,
   AppShell,
+  type ConnectedHostRoot,
   ErrorState,
-  type HostCtx,
   LoadingState,
   Skeleton,
   useServerToolData,
-  type ViewToolRegistry,
   windowToolArgs,
 } from "@intervals-mcp/ui";
-import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
@@ -29,21 +26,13 @@ const LoadingSkeleton = ({ progress }: { progress?: string | null }) => (
   </LoadingState>
 );
 
-interface AppContentProps {
-  app: ReturnType<typeof useApp>["app"];
-  toolArgs: ToolArgs;
-  hostCtx: HostCtx;
-  mode: AppMode;
-  viewToolRegistry: ViewToolRegistry | null;
-}
-
 function AppContent({
   app,
   toolArgs,
   hostCtx,
   mode,
   viewToolRegistry,
-}: AppContentProps) {
+}: ConnectedHostRoot<ToolArgs>) {
   const baseArgs = buildBaseArgs(toolArgs);
   const initialRunOnly = toolArgs.runOnly ?? false;
 
@@ -87,8 +76,8 @@ const TOOL_ARG_KEYS = [
   "targetTsb",
 ];
 
-function Root() {
-  return (
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
     <AppRoot<ToolArgs>
       appInfo={{ name: "Fitness Trend", version: "1.0.0" }}
       // Every argument is optional, so no input can be unusable and no
@@ -99,21 +88,7 @@ function Root() {
       viewTools={VIEW_TOOLS}
       loading={<LoadingSkeleton />}
     >
-      {({ app, toolArgs, hostCtx, mode, viewToolRegistry }) => (
-        <AppContent
-          app={app}
-          toolArgs={toolArgs}
-          hostCtx={hostCtx}
-          mode={mode}
-          viewToolRegistry={viewToolRegistry}
-        />
-      )}
+      {(root) => <AppContent {...root} />}
     </AppRoot>
-  );
-}
-
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Root />
   </StrictMode>,
 );

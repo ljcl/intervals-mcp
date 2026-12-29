@@ -1,20 +1,11 @@
 import { type ReactNode } from "react";
 import styles from "./CardHeader.module.css";
 
-/** Heading level the card title renders as. */
-export type HeadingLevel = 2 | 3 | 4;
-
 export interface CardHeaderProps {
   title: ReactNode;
   subtitle?: ReactNode;
   /** Compact (mobile) type scale and padding. */
   compact?: boolean;
-  /**
-   * Heading level for the title. Defaults to `h2` rather than `h1`
-   * because an MCP App card is embedded in the host's own chrome, which owns
-   * the page's h1 — an app claiming it would put two h1s in the transcript.
-   */
-  level?: HeadingLevel;
 }
 
 /**
@@ -23,18 +14,13 @@ export interface CardHeaderProps {
  *
  * The title is a real heading element. An app that renders its title as
  * styled text instead gives a screen-reader user no heading list and no way
- * to jump to the card's content.
+ * to jump to the card's content. It is an `h2`, not an `h1`: the card is
+ * embedded in the host's own chrome, which owns the page's h1.
  */
-export function CardHeader({
-  title,
-  subtitle,
-  compact,
-  level = 2,
-}: CardHeaderProps) {
-  const Heading = `h${level}` as const;
+export function CardHeader({ title, subtitle, compact }: CardHeaderProps) {
   return (
     <div className={styles.header} data-compact={compact || undefined}>
-      <Heading className={styles.title}>{title}</Heading>
+      <h2 className={styles.title}>{title}</h2>
       {subtitle != null && <div className={styles.subtitle}>{subtitle}</div>}
     </div>
   );

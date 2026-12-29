@@ -22,9 +22,9 @@ import {
   trackLength,
 } from "./routeGeometry";
 import {
+  followedShare,
   KNOWN_RUNS,
   KNOWN_STEP_M,
-  knownSamples,
   lineFollowers,
 } from "./routeScore";
 import { type RunStart } from "./startClusters";
@@ -38,17 +38,11 @@ export const FOUND_OVERLAP = 0.8;
 /** Share of a line that follows another for the two to overlap. */
 export const OVERLAP_MARK = 0.2;
 
-function followedShare(track: RouteTrack, other: RouteTrack): number {
-  const sets = lineFollowers([other])(track, 1);
-  return sets.length === 0
-    ? 0
-    : sets.filter((s) => s.size > 0).length / sets.length;
-}
-
 /** Whether 20% or more of either line follows the other. */
 export function linesOverlap(a: RouteTrack, b: RouteTrack): boolean {
   return (
-    followedShare(a, b) >= OVERLAP_MARK || followedShare(b, a) >= OVERLAP_MARK
+    followedShare(lineFollowers([b])(a, 1)) >= OVERLAP_MARK ||
+    followedShare(lineFollowers([a])(b, 1)) >= OVERLAP_MARK
   );
 }
 export const MAX_FOUND = 10;
@@ -146,16 +140,6 @@ export interface FoundStretch {
   track: RouteTrack;
 }
 
-/** Whether FOUND_OVERLAP of a track's samples follow one of `others`. */
-function repeats(track: RouteTrack, others: RouteTrack[]): boolean {
-  if (others.length === 0) return false;
-  const sets = lineFollowers(others)(track, 1);
-  return (
-    sets.length > 0 &&
-    sets.filter((s) => s.size > 0).length >= FOUND_OVERLAP * sets.length
-  );
-}
-
 /**
  * Stretches run KNOWN_RUNS or more times and not saved: per loaded run,
  * newest first, its known stretches ({@link knownStretches}) cut where it
@@ -170,22 +154,21 @@ export function foundStretches(
   near: LatLng,
 ): FoundStretch[] {
   if (runs.length < KNOWN_RUNS) return [];
-  const known = knownSamples(runs);
   const followers = lineFollowers(runs.map((r) => r.track));
   const onSaved = lineFollowers(saved);
   const kept: FoundStretch[] = [];
   const newest = [...runs].sort((a, b) => b.date.localeCompare(a.date));
   for (const run of newest) {
     const savedAt = onSaved(run.track, 1);
-    const flags = known(run.track).map((k, i) => k && !savedAt[i]?.size);
+    const flags = followers(run.track, KNOWN_RUNS).map(
+      (s, i) => s.size >= KNOWN_RUNS && !savedAt[i]?.size,
+    );
     for (const [from_m, to_m] of knownStretches(flags)) {
       const track = sliceTrack(run.track, from_m, to_m);
       if (
         isLoop(track) ||
-        repeats(
-          track,
-          kept.map((k) => k.track),
-        )
+        followedShare(lineFollowers(kept.map((k) => k.track))(track, 1)) >=
+          FOUND_OVERLAP
       )
         continue;
       kept.push({

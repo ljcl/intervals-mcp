@@ -1,5 +1,5 @@
 import preview from "@intervals-mcp/design-system/preview";
-import { MobileCardShell } from "@intervals-mcp/ui";
+import { mobileStory } from "@intervals-mcp/ui";
 import { expect, waitFor } from "storybook/test";
 import {
   layoffWeeks,
@@ -139,17 +139,5 @@ export const Empty = meta.story({
 
 export const Mobile = meta.story({
   args: { data: mockTrainingLoadData, ...shown, mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={{ height: 260 }}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory({ height: 260 }),
 });

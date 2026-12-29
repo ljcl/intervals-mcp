@@ -1,5 +1,5 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { MobileCardShell } from "@intervals-mcp/ui";
+import { mobileStory } from "@intervals-mcp/ui";
 import { expect, fn, waitFor } from "storybook/test";
 import { mockRuns } from "./__fixtures__/runs";
 import { ScatterView } from "./ScatterView";
@@ -83,17 +83,5 @@ export const Mobile = meta.story({
     selectedRunIds: new Set<string>(),
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={{ height: 260 }}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory({ height: 260 }),
 });

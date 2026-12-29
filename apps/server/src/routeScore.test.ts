@@ -12,7 +12,6 @@ import {
 import { moveToward, trackFromPoints } from "./routeGeometry";
 import {
   knownCredit,
-  knownLines,
   lineShares,
   routeNotes,
   SCORE_WEIGHTS,
@@ -281,7 +280,11 @@ const reversed = (t: RouteTrack): RouteTrack => {
   };
 };
 
-describe("knownLines", () => {
+describe("known lines", () => {
+  const knownLines = (runs: RunStart[]) => {
+    const shares = lineShares(runs);
+    return (track: RouteTrack) => shares(track).known;
+  };
   const A: LatLng = [-33.88, 151.18];
   const line = northLine(A);
 

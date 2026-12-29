@@ -1,6 +1,6 @@
 import { formatPace, formatShortDate } from "@intervals-mcp/data";
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { MobileCardShell } from "@intervals-mcp/ui";
+import { mobileStory } from "@intervals-mcp/ui";
 import { expect, fn, waitFor } from "storybook/test";
 import {
   mockRuns,
@@ -386,102 +386,30 @@ export const Mobile = meta.story({
     selectedRunIds: new Set<string>(),
     mode: "mobile",
   },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={{ height: 260 }}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory({ height: 260 }),
 });
 
 export const WithGapMobile = WithGap.extend({
   args: { mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={{ height: 260 }}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory({ height: 260 }),
 });
 
 export const HoverNamesRunMobile = HoverNamesRun.extend({
   args: { mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={{ height: 260 }}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory({ height: 260 }),
 });
 
 export const WithNullPaceMobile = WithNullPace.extend({
   args: { mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={{ height: 260 }}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory({ height: 260 }),
 });
 
 export const ThreeDaySpanMobile = ThreeDaySpan.extend({
   args: { mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={{ height: 260 }}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory({ height: 260 }),
 });
 
 export const AverageBreaksAtGapMobile = AverageBreaksAtGap.extend({
   args: { mode: "mobile" },
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <div style={{ height: 260 }}>
-          <StoryFn />
-        </div>
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory({ height: 260 }),
 });

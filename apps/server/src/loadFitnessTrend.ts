@@ -243,10 +243,9 @@ export async function loadFitnessTrend(
       RUN_TYPES.includes(a.type ?? ""),
     );
 
-    const { trend } = buildRunOnlyFitnessTrend(runActivities, {
+    const trend = buildRunOnlyFitnessTrend(runActivities, {
       endDate,
       days,
-      runwayDays,
       fitnessOptions: {
         projectDays,
         plannedLoads,
@@ -307,39 +306,23 @@ export async function loadFitnessTrend(
 
     displaySeries = series;
     lookback = wellnessLookback;
-    current =
-      series.length > 0
-        ? {
-            date: series[series.length - 1]!.date,
-            load: series[series.length - 1]!.load,
-            ctl: series[series.length - 1]!.ctl,
-            atl: series[series.length - 1]!.atl,
-            tsb: series[series.length - 1]!.tsb,
-            form_percent: series[series.length - 1]!.form_percent,
-          }
-        : null;
+    current = series.at(-1) ?? null;
 
     // Days between the most recent day with recorded CTL/ATL and today:
     // wellness that has not synced yet, not a zero-load day. Always the
     // trailing slice of `gapDates` below, so it is folded into that one
     // warning rather than reported a second time. A past window has nothing
-    // to sync or project: a trailing gap there is only a gap.
-    const projected = endsToday
-      ? projectFromWellness(
-          { series, seed, asOfDate, endDate, lookback: wellnessLookback },
-          {
-            projectDays,
-            plannedLoads,
-            taper,
-          },
-        )
-      : {
-          projection: [],
-          tsbPositiveDate: null,
-          taper: null,
-          unsyncedDays: 0,
-          warnings: [],
-        };
+    // to sync or project (a trailing gap there is only a gap), so no seed.
+    const projected = projectFromWellness(
+      {
+        series,
+        seed: endsToday ? seed : null,
+        asOfDate,
+        endDate,
+        lookback: wellnessLookback,
+      },
+      { projectDays, plannedLoads, taper },
+    );
     projection = projected.projection;
     tsbPositiveDate = projected.tsbPositiveDate;
     if (calendarPlan && projectDays > 0) {
@@ -507,6 +490,8 @@ export async function loadFitnessTrend(
             : ("calendar" as const),
       }))
     : withLoadSource(projection, usableLoads, endDate);
+
+  const bandOptions = { endsToday, endDate, lookback, formDisplay };
   return {
     endDate,
     endsToday,
@@ -535,18 +520,8 @@ export async function loadFitnessTrend(
     activitiesIncluded,
     activitiesMissingLoad,
     warnings,
-    bands: trendBands(displaySeries, {
-      endsToday,
-      endDate,
-      lookback,
-      formDisplay,
-    }),
-    flags: computeFlags(displaySeries, {
-      endsToday,
-      endDate,
-      lookback,
-      formDisplay,
-    }),
+    bands: trendBands(displaySeries, bandOptions),
+    flags: computeFlags(displaySeries, bandOptions),
     ctl7dDelta: ctlDelta(displaySeries, 7, lookback),
     tsb7dDelta: tsbDelta(displaySeries, 7, lookback),
     formDisplay,

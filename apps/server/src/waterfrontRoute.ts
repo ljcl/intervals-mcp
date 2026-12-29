@@ -18,7 +18,7 @@ import {
   trackFromPoints,
   trackLength,
 } from "./routeGeometry";
-import { lineFollowers } from "./routeScore";
+import { followedShare, lineFollowers } from "./routeScore";
 
 /** Spacing of the samples along the water's edge. */
 export const SHORE_STEP_M = 100;
@@ -375,13 +375,6 @@ export function corridorsFollowed(
   if (corridors.length === 0) return [];
   const along = lineFollowers([track]);
   return corridors
-    .filter((c) => {
-      const samples = along(c.track, 1);
-      return (
-        samples.length > 0 &&
-        samples.filter((x) => x.size > 0).length / samples.length >=
-          CORRIDOR_FOLLOWED
-      );
-    })
+    .filter((c) => followedShare(along(c.track, 1)) >= CORRIDOR_FOLLOWED)
     .map((c) => c.name);
 }

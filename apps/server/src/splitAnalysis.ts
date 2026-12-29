@@ -16,9 +16,11 @@
  * server, and the climb tool and this one share it.
  */
 
-import { round } from "./formatters";
+import { round, roundOrNull } from "./formatters";
 import {
+  addSensorSample,
   computeGrades,
+  emptySensorSums,
   type GapBasis,
   type GapModel,
   type GradeSource,
@@ -28,7 +30,8 @@ import {
   MAX_SAMPLE_GAP_SECONDS,
   type NormalizedHillStreams,
   normalizeHillStreams,
-  POWER_COVERAGE_MIN,
+  type SensorSums,
+  sensorMeans,
 } from "./hillAnalysis";
 
 /** Streams as returned by the intervals.icu stream adapter. Same shape the climbs use. */
@@ -156,20 +159,12 @@ export interface SplitAnalysis {
 }
 
 /** Running accumulator for one distance bucket. */
-export interface Bin {
+export interface Bin extends SensorSums {
   startM: number;
   endM: number;
   distanceM: number;
   movingTimeS: number;
-  /** Sum of the capped weights: the power-coverage denominator. */
-  weightS: number;
   elapsedTimeS: number;
-  hrSum: number;
-  hrW: number;
-  cadSum: number;
-  cadW: number;
-  wattsSum: number;
-  wattsW: number;
   /** Grade-adjusted distance: the sum of `gapBasis`' metres. */
   gapDistanceM: number;
   /** The seconds that distance is divided by: the sum of its seconds. */
@@ -180,18 +175,12 @@ export interface Bin {
 
 function emptyBin(startM: number, endM: number): Bin {
   return {
+    ...emptySensorSums(),
     startM,
     endM,
     distanceM: 0,
     movingTimeS: 0,
-    weightS: 0,
     elapsedTimeS: 0,
-    hrSum: 0,
-    hrW: 0,
-    cadSum: 0,
-    cadW: 0,
-    wattsSum: 0,
-    wattsW: 0,
     gapDistanceM: 0,
     gapTimeS: 0,
     startAlt: null,
@@ -220,9 +209,7 @@ export function binByDistance(
   }
   if (bins.length === 0) return bins;
 
-  const { time, distance, altitude, heartrate, watts } = streams;
-  const cadence = streams.cadence;
-  const moving = streams.moving;
+  const { time, distance, altitude, moving } = streams;
   const lastEdge = edges[edges.length - 1]!;
 
   /** Bucket a point at cumulative distance `d` belongs to. */
@@ -272,12 +259,6 @@ export function binByDistance(
       continue;
     }
 
-    const hr = heartrate?.[i];
-    const cad = cadence?.[i];
-    // Run power of exactly 0 while moving is a stream dropout, not a real
-    // observation; including it drags the average toward zero.
-    const w = watts?.[i];
-
     for (const bin of bins) {
       const overlap =
         Math.min(d1, bin === bins[bins.length - 1] ? Infinity : bin.endM) -
@@ -293,21 +274,8 @@ export function binByDistance(
       bin.elapsedTimeS += dt * share;
       if (!isMoving) continue;
 
-      const binWeight = weight * share;
       bin.movingTimeS += dt * share;
-      bin.weightS += binWeight;
-      if (hr != null && hr > 0) {
-        bin.hrSum += hr * binWeight;
-        bin.hrW += binWeight;
-      }
-      if (cad != null && cad > 0) {
-        bin.cadSum += cad * binWeight;
-        bin.cadW += binWeight;
-      }
-      if (w != null && w > 0) {
-        bin.wattsSum += w * binWeight;
-        bin.wattsW += binWeight;
-      }
+      addSensorSample(bin, streams, i, weight * share);
     }
 
     const endBin = binAt(d1);
@@ -476,15 +444,7 @@ function splitsFromBins(bins: Bin[], base: number, fullM: number): Split[] {
         change != null && bin.distanceM > 0
           ? round((change / bin.distanceM) * 100, 1)
           : null,
-      avgHr: bin.hrW > 0 ? Math.round(bin.hrSum / bin.hrW) : null,
-      avgCadence: bin.cadW > 0 ? round(bin.cadSum / bin.cadW, 1) : null,
-      // Omit power when coverage is too thin to be meaningful.
-      avgWatts:
-        bin.wattsW > 0 &&
-        bin.weightS > 0 &&
-        bin.wattsW / bin.weightS >= POWER_COVERAGE_MIN
-          ? Math.round(bin.wattsSum / bin.wattsW)
-          : null,
+      ...sensorMeans(bin),
     };
   });
 }
@@ -643,10 +603,6 @@ export function computeSplitAnalysis(
   };
 }
 
-function roundOrNull(value: number | null): number | null {
-  return value == null ? null : Math.round(value);
-}
-
 function buildVerdict(
   halfBins: Bin[],
   warnings: string[],
@@ -687,7 +643,7 @@ function buildVerdict(
     firstHalfGapPaceSecPerKm: roundOrNull(firstGap),
     secondHalfGapPaceSecPerKm: roundOrNull(secondGap),
     deltaPct: round(deltaPct, 1),
-    gapDeltaPct: gapDeltaPct == null ? null : round(gapDeltaPct, 1),
+    gapDeltaPct: roundOrNull(gapDeltaPct, 1),
     terrainPct: gapDeltaPct == null ? null : round(deltaPct - gapDeltaPct, 1),
     firstHalfElevationChangeM: elevationChange(first),
     secondHalfElevationChangeM: elevationChange(second),

@@ -2,8 +2,8 @@
  * Shared Recharts numeric tokens. These are JS, not CSS, because Recharts
  * takes numeric props for font sizes, stroke widths, margins, etc.
  *
- * Per-chart layout values (marginLeft, marginRight, marginTop, marginBottom)
- * intentionally stay local to each chart view. They express layout intent
+ * Per-chart layout values (the chart's `margin` prop) intentionally stay
+ * local to each chart view. They express layout intent
  * that differs between a hero chart (activity-chart pulls in with negative
  * margins) and dense analysis charts (cadence-trends uses positive margins).
  */
@@ -34,6 +34,29 @@ export function getChartTokens(mode: ChartMode) {
      */
     chartAspect: isMobile ? 0.95 : 1.8,
   };
+}
+
+const AXIS_TEXT = "var(--color-text-tertiary)";
+
+/** Recharts `tick` of an axis. */
+export const axisTick = (mode: ChartMode) => ({
+  fontSize: getChartTokens(mode).axisFont,
+  fill: AXIS_TEXT,
+});
+
+/** Recharts `label` of a Y axis: its unit, turned beside it; none on mobile. */
+export function yAxisTitle(
+  mode: ChartMode,
+  value: string,
+  side: "left" | "right" = "left",
+) {
+  if (mode === "mobile") return undefined;
+  return {
+    value,
+    angle: side === "left" ? -90 : 90,
+    position: side === "left" ? "insideLeft" : "insideRight",
+    style: { fontSize: 11, fill: AXIS_TEXT },
+  } as const;
 }
 
 /** CartesianGrid strokeDasharray shared by every chart. */

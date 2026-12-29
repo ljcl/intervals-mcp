@@ -161,7 +161,6 @@ export type MetricKey =
  */
 export interface ChartDataPoint {
   time: number;
-  timeFormatted: string;
   distance?: number;
   heartrate?: number | null;
   power?: number | null;

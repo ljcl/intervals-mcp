@@ -1,6 +1,6 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import { Legend, LegendItem } from "./Legend";
-import { MobileCardShell } from "./MobileCardShell";
+import { mobileStory } from "./MobileCardShell";
 
 const meta = preview.meta({
   component: Legend,
@@ -60,15 +60,5 @@ export const Mobile = meta.story({
       <LegendItem color="var(--chart-altitude)" label="Altitude" hidden />
     </Legend>
   ),
-  globals: {
-    viewport: { value: "claudeIosCard" },
-  },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });

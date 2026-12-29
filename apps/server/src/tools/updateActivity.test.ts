@@ -55,6 +55,9 @@ const gearList: IntervalsGear[] = [
   { id: "g2", name: "Old Trainers", retired: "2026-01-01" },
 ];
 
+const call = (args: Record<string, unknown>) =>
+  updateActivityTool.execute({ id: "555", ...args } as never, "test-token");
+
 describe("updateActivityTool input schema", () => {
   it("rejects rpe below 1", () => {
     expect(
@@ -142,10 +145,7 @@ describe("updateActivityTool.execute", () => {
   });
 
   it("rejects a call with no mutating fields, before any network call", async () => {
-    const result = await updateActivityTool.execute(
-      { id: "555" } as never,
-      "test-token",
-    );
+    const result = await call({});
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain("Nothing to update");
@@ -158,10 +158,7 @@ describe("updateActivityTool.execute", () => {
     mockedPut.mockResolvedValueOnce(activity({ name: "Evening Run" }));
     mockedGetActivity.mockResolvedValueOnce(activity({ name: "Evening Run" }));
 
-    await updateActivityTool.execute(
-      { id: "555", name: "Evening Run" } as never,
-      "test-token",
-    );
+    await call({ name: "Evening Run" });
 
     expect(mockedGetActivity).toHaveBeenNthCalledWith(1, "test-token", "555", {
       skipCache: true,
@@ -181,10 +178,7 @@ describe("updateActivityTool.execute", () => {
       activity({ description: "Felt strong", gear: { id: "g1", name: null } }),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", description: "Felt strong", gearId: "g1" } as never,
-      "test-token",
-    );
+    const result = await call({ description: "Felt strong", gearId: "g1" });
 
     expect(result.isError).toBe(true);
     const text = result.content[0]?.text ?? "";
@@ -204,10 +198,7 @@ describe("updateActivityTool.execute", () => {
       activity({ description: existing }),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", description: "Felt strong" } as never,
-      "test-token",
-    );
+    const result = await call({ description: "Felt strong" });
 
     expect(result.isError).toBe(true);
     const text = result.content[0]?.text ?? "";
@@ -223,10 +214,7 @@ describe("updateActivityTool.execute", () => {
     mockedPut.mockResolvedValueOnce(activity({ description: null }));
     mockedGetActivity.mockResolvedValueOnce(activity({ description: null }));
 
-    const result = await updateActivityTool.execute(
-      { id: "555", description: "" } as never,
-      "test-token",
-    );
+    const result = await call({ description: "" });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain('14 chars ("Existing notes")');
@@ -240,10 +228,7 @@ describe("updateActivityTool.execute", () => {
       activity({ description: "Felt strong" }),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", description: "Felt strong" } as never,
-      "test-token",
-    );
+    const result = await call({ description: "Felt strong" });
 
     expect(result.isError).toBeUndefined();
     expect(mockedPut).toHaveBeenCalledWith("test-token", "555", {
@@ -263,10 +248,7 @@ describe("updateActivityTool.execute", () => {
       activity({ description: "Existing notes\n\nFelt strong" }),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", description: "Existing notes\n\nFelt strong" } as never,
-      "test-token",
-    );
+    const result = await call({ description: "Existing notes\n\nFelt strong" });
 
     expect(result.isError).toBeUndefined();
     expect(mockedPut).toHaveBeenCalledWith("test-token", "555", {
@@ -284,14 +266,10 @@ describe("updateActivityTool.execute", () => {
       activity({ description: "New text" }),
     );
 
-    const result = await updateActivityTool.execute(
-      {
-        id: "555",
-        description: "New text",
-        descriptionMode: "replace",
-      } as never,
-      "test-token",
-    );
+    const result = await call({
+      description: "New text",
+      descriptionMode: "replace",
+    });
 
     expect(mockedPut).toHaveBeenCalledWith("test-token", "555", {
       description: "New text",
@@ -319,14 +297,10 @@ describe("updateActivityTool.execute", () => {
       activity({ description: "New text" }),
     );
 
-    const result = await updateActivityTool.execute(
-      {
-        id: "555",
-        description: "New text",
-        descriptionMode: "replace",
-      } as never,
-      "test-token",
-    );
+    const result = await call({
+      description: "New text",
+      descriptionMode: "replace",
+    });
 
     const text = result.content[0]?.text ?? "";
     expect(text).toContain(
@@ -350,14 +324,10 @@ describe("updateActivityTool.execute", () => {
       activity({ description: "Existing notes" }),
     );
 
-    const result = await updateActivityTool.execute(
-      {
-        id: "555",
-        description: "New text",
-        descriptionMode: "replace",
-      } as never,
-      "test-token",
-    );
+    const result = await call({
+      description: "New text",
+      descriptionMode: "replace",
+    });
 
     const text = result.content[0]?.text ?? "";
     expect(text).toContain("description was not applied as sent");
@@ -375,14 +345,10 @@ describe("updateActivityTool.execute", () => {
       activity({ description: "Existing notes\n\nNew line" }),
     );
 
-    const result = await updateActivityTool.execute(
-      {
-        id: "555",
-        description: "New line",
-        descriptionMode: "append",
-      } as never,
-      "test-token",
-    );
+    const result = await call({
+      description: "New line",
+      descriptionMode: "append",
+    });
 
     expect(mockedPut).toHaveBeenCalledWith("test-token", "555", {
       description: "Existing notes\n\nNew line",
@@ -398,10 +364,7 @@ describe("updateActivityTool.execute", () => {
     mockedPut.mockResolvedValueOnce(activity({ description: null }));
     mockedGetActivity.mockResolvedValueOnce(activity({ description: null }));
 
-    const result = await updateActivityTool.execute(
-      { id: "555", description: "", descriptionMode: "replace" } as never,
-      "test-token",
-    );
+    const result = await call({ description: "", descriptionMode: "replace" });
 
     expect(mockedPut).toHaveBeenCalledWith("test-token", "555", {
       description: "",
@@ -415,10 +378,7 @@ describe("updateActivityTool.execute", () => {
   it("treats null and empty-string description as equal, sending no PUT", async () => {
     mockedGetActivity.mockResolvedValueOnce(activity({ description: null }));
 
-    const result = await updateActivityTool.execute(
-      { id: "555", description: "" } as never,
-      "test-token",
-    );
+    const result = await call({ description: "" });
 
     expect(result.isError).toBeUndefined();
     expect(result.content[0]?.text).toContain("No change");
@@ -436,10 +396,7 @@ describe("updateActivityTool.execute", () => {
       activity({ name: "Morning Run", icu_rpe: 7 }),
     );
 
-    await updateActivityTool.execute(
-      { id: "555", name: "Morning Run", rpe: 7 } as never,
-      "test-token",
-    );
+    await call({ name: "Morning Run", rpe: 7 });
 
     expect(mockedPut).toHaveBeenCalledWith("test-token", "555", {
       icu_rpe: 7,
@@ -451,10 +408,7 @@ describe("updateActivityTool.execute", () => {
       activity({ name: "Morning Run", icu_rpe: 5 }),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", name: "Morning Run", rpe: 5 } as never,
-      "test-token",
-    );
+    const result = await call({ name: "Morning Run", rpe: 5 });
 
     expect(result.isError).toBeUndefined();
     expect(result.content[0]?.text).toContain("No change");
@@ -466,10 +420,7 @@ describe("updateActivityTool.execute", () => {
       handledNotFound("getActivity for ID 555"),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", gearId: "g99" } as never,
-      "test-token",
-    );
+    const result = await call({ gearId: "g99" });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain("Activity 555 was not found.");
@@ -480,10 +431,7 @@ describe("updateActivityTool.execute", () => {
     mockedGetActivity.mockResolvedValueOnce(activity());
     mockedListGear.mockResolvedValueOnce(gearList);
 
-    const result = await updateActivityTool.execute(
-      { id: "555", gearId: "g99" } as never,
-      "test-token",
-    );
+    const result = await call({ gearId: "g99" });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain('Unknown gear id "g99"');
@@ -506,10 +454,7 @@ describe("updateActivityTool.execute", () => {
       activity({ gear: { id: "g2", name: null } }),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", gearId: "g2" } as never,
-      "test-token",
-    );
+    const result = await call({ gearId: "g2" });
 
     expect(result.isError).toBeUndefined();
     expect(mockedPut).toHaveBeenCalledWith("test-token", "555", {
@@ -530,10 +475,7 @@ describe("updateActivityTool.execute", () => {
     // Re-read shows the gear never actually took (e.g. server ignored it).
     mockedGetActivity.mockResolvedValueOnce(activity({ gear: null }));
 
-    const result = await updateActivityTool.execute(
-      { id: "555", gearId: "g1" } as never,
-      "test-token",
-    );
+    const result = await call({ gearId: "g1" });
 
     expect(result.isError).toBeUndefined();
     const structured = ActivityWriteOutputSchema.parse(
@@ -557,10 +499,7 @@ describe("updateActivityTool.execute", () => {
       activity({ gear: { id: "g1", name: null } }),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", gearId: "g1" } as never,
-      "test-token",
-    );
+    const result = await call({ gearId: "g1" });
 
     const structured = ActivityWriteOutputSchema.parse(
       result.structuredContent,
@@ -594,10 +533,7 @@ describe("updateActivityTool.execute", () => {
     );
     mockedListGear.mockResolvedValueOnce(gearList);
 
-    const result = await updateActivityTool.execute(
-      { id: "555", name: "Tempo" } as never,
-      "test-token",
-    );
+    const result = await call({ name: "Tempo" });
 
     const structured = ActivityWriteOutputSchema.parse(
       result.structuredContent,
@@ -620,10 +556,7 @@ describe("updateActivityTool.execute", () => {
     );
     mockedListGear.mockRejectedValue(new Error("network down"));
 
-    const result = await updateActivityTool.execute(
-      { id: "555", name: "Tempo" } as never,
-      "test-token",
-    );
+    const result = await call({ name: "Tempo" });
 
     expect(result.isError).toBeUndefined();
     expect(result.content[0]?.text).toContain("Updated activity 555");
@@ -643,10 +576,7 @@ describe("updateActivityTool.execute", () => {
       activity({ name: "Tempo", feel: 1 }),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", name: "Tempo", feel: 1 } as never,
-      "test-token",
-    );
+    const result = await call({ name: "Tempo", feel: 1 });
 
     const structured = ActivityWriteOutputSchema.parse(
       result.structuredContent,
@@ -665,10 +595,7 @@ describe("updateActivityTool.execute", () => {
       activity({ description: longText }),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", description: longText } as never,
-      "test-token",
-    );
+    const result = await call({ description: longText });
 
     const text = result.content[0]?.text ?? "";
     expect(text).toContain(`description to ${longText.length} chars`);
@@ -685,10 +612,7 @@ describe("updateActivityTool.execute", () => {
     mockedGetActivity.mockResolvedValueOnce(activity());
     mockedPut.mockRejectedValueOnce(new Error("upstream 503"));
 
-    const result = await updateActivityTool.execute(
-      { id: "555", name: "x" } as never,
-      "test-token",
-    );
+    const result = await call({ name: "x" });
 
     expect(result.isError).toBe(true);
     expect(mockedPut).toHaveBeenCalledTimes(1);
@@ -699,10 +623,7 @@ describe("updateActivityTool.execute", () => {
       handledNotFound("getActivity for ID 555"),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", name: "x" } as never,
-      "test-token",
-    );
+    const result = await call({ name: "x" });
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain("Activity 555 was not found.");
@@ -714,10 +635,7 @@ describe("updateActivityTool.execute", () => {
     mockedPut.mockResolvedValueOnce(activity({ name: "Tempo" }));
     mockedGetActivity.mockResolvedValueOnce(activity({ name: "Tempo" }));
 
-    const result = await updateActivityTool.execute(
-      { id: "555", name: "Tempo" } as never,
-      "test-token",
-    );
+    const result = await call({ name: "Tempo" });
 
     const structured = ActivityWriteOutputSchema.parse(
       result.structuredContent,
@@ -735,12 +653,7 @@ describe("updateActivityTool.execute", () => {
     );
 
     const scope: CallScope = {};
-    const result = await runInCallScope(scope, () =>
-      updateActivityTool.execute(
-        { id: "555", name: "Tempo" } as never,
-        "test-token",
-      ),
-    );
+    const result = await runInCallScope(scope, () => call({ name: "Tempo" }));
 
     expect(result.isError).toBe(true);
     const text = result.content[0]?.text ?? "";
@@ -759,10 +672,7 @@ describe("updateActivityTool.execute", () => {
       ),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", name: "Tempo" } as never,
-      "test-token",
-    );
+    const result = await call({ name: "Tempo" });
 
     expect(result.isError).toBe(true);
     const text = result.content[0]?.text ?? "";
@@ -781,12 +691,7 @@ describe("updateActivityTool.execute", () => {
     );
 
     const scope: CallScope = {};
-    const result = await runInCallScope(scope, () =>
-      updateActivityTool.execute(
-        { id: "555", name: "Tempo" } as never,
-        "test-token",
-      ),
-    );
+    const result = await runInCallScope(scope, () => call({ name: "Tempo" }));
 
     expect(result.isError).toBe(true);
     const text = result.content[0]?.text ?? "";
@@ -808,10 +713,7 @@ describe("updateActivityTool.execute", () => {
       ),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", name: "Tempo" } as never,
-      "test-token",
-    );
+    const result = await call({ name: "Tempo" });
 
     expect(result.isError).toBe(true);
     const text = result.content[0]?.text ?? "";
@@ -829,10 +731,7 @@ describe("updateActivityTool.execute", () => {
       }),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", name: "Tempo" } as never,
-      "test-token",
-    );
+    const result = await call({ name: "Tempo" });
 
     expect(result.isError).toBe(true);
     const text = result.content[0]?.text ?? "";
@@ -850,10 +749,7 @@ describe("updateActivityTool.execute", () => {
       ),
     );
 
-    const result = await updateActivityTool.execute(
-      { id: "555", name: "Tempo" } as never,
-      "test-token",
-    );
+    const result = await call({ name: "Tempo" });
 
     expect(result.isError).toBe(true);
     const text = result.content[0]?.text ?? "";
@@ -866,12 +762,7 @@ describe("updateActivityTool.execute", () => {
     mockedGetActivity.mockRejectedValueOnce(new Error("network reset"));
 
     const scope: CallScope = {};
-    const result = await runInCallScope(scope, () =>
-      updateActivityTool.execute(
-        { id: "555", name: "Tempo" } as never,
-        "test-token",
-      ),
-    );
+    const result = await runInCallScope(scope, () => call({ name: "Tempo" }));
 
     expect(result.isError).toBe(true);
     const text = result.content[0]?.text ?? "";

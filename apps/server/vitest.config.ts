@@ -11,6 +11,8 @@ export default defineConfig({
     // No test fetches real map tiles: a test of the basemap turns it on and
     // fakes fetch.
     env: {
+      // "Today" is the UTC day unless a test stubs a zone.
+      TZ: "UTC",
       DATA_DIR: join(tmpdir(), `intervals-mcp-vitest-${process.pid}`),
       STATIC_MAP_TILE_URL: "none",
       TRACK_INDEX: "off",
@@ -37,7 +39,7 @@ export default defineConfig({
         statements: 93,
         branches: 87,
         functions: 94,
-        lines: 93,
+        lines: 94,
       },
     },
   },

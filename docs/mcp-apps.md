@@ -116,9 +116,11 @@ panels. Bias toward mobile: false-positive mobile on desktop is cosmetic;
 false-negative on mobile makes charts unreadable.
 
 Mobile token patterns: views take a `mode: "mobile" | "desktop"` prop and
-spread `getChartTokens(mode)` into their local tokens (axis font, stroke
-widths, dot scale). Per-chart layout values stay local — narrower chart aspect,
-tighter YAxis width, drop axis-label titles and dense overlays on mobile, hide
+read `getChartTokens(mode)` (axis font, stroke widths, dot scale).
+`axisTick(mode)` is the `tick` of an axis, and `yAxisTitle(mode, "km")` gives a Y
+axis its turned title, and none on mobile.
+Per-chart layout values stay local, in the chart's own props — margins, narrower
+chart aspect, tighter YAxis width, drop dense overlays on mobile, hide
 secondary controls that cost footer width, `Legend size="touch"` for tappable
 vertical padding.
 
@@ -142,9 +144,11 @@ outside the card (#621):
   as the run dots in cadence-trends, are not measured: a list or a button beside
   the chart must give the same choice.
 
-Storybook mobile previews use `globals: { viewport: { value: "claudeIosCard" } }`,
-`parameters: { layout: "fullscreen" }`, and a `MobileCardShell` decorator —
-what renders inside the host iframe, not Storybook's padded canvas.
+Storybook mobile previews spread `...mobileStory()` from `packages/ui`: the
+`claudeIosCard` viewport, `layout: "fullscreen"`, and the story inside
+`MobileCardShell`, which is what renders inside the host iframe, not
+Storybook's padded canvas. A view that does not set its own height gets it as
+`mobileStory({ height: 260 })`.
 
 ## Fullscreen layout
 
@@ -297,6 +301,12 @@ unknown key is rejected. The same test pins the tool's field names, bounds and
 prose with `advertisedViewTools` and `viewToolFields`. A field missing
 `.nullish()` or an object missing `.strict()` otherwise fails only when a host
 calls the tool.
+
+A story drives a card the same way with `ModelDriven`
+(`packages/ui/src/storyHost.tsx`): a button for each call, then the reply and
+the context summary, which `modelDrivenProbes` reads. For a card that asks
+Claude, `askingApp()` there is the host, and `asked` holds what it was sent.
+Only stories import that file, so it is not in a built app.
 
 ## Asking Claude from a card
 

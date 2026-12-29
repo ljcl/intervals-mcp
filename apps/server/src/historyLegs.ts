@@ -408,7 +408,7 @@ export function outAndBacksAlong(
   target_m: number,
 ): RouteCandidate[] {
   const half = target_m / 2;
-  const made: RouteCandidate[] = [];
+  const kept: RouteCandidate[] = [];
   for (const run of runs) {
     if (trackLength(run.track) < half) continue;
     const ways = isLoop(run.track)
@@ -417,7 +417,8 @@ export function outAndBacksAlong(
     for (const way of ways) {
       const out = sliceTrack(way, 0, half);
       const track = thereAndBack(out);
-      made.push({
+      if (kept.some((k) => sameRoute(k.track, track))) continue;
+      kept.push({
         kind: "stitched",
         activity_id: null,
         name: "Out and back on a past run",
@@ -432,9 +433,10 @@ export function outAndBacksAlong(
         summary: `Out and back on your run "${run.name}" ${run.date}${way === run.track ? "" : " the other way"}, turning at ${km(half)} km`,
         track,
       });
+      if (kept.length === PAST_POOL) return kept;
     }
   }
-  return dedupeRoutes(made).slice(0, PAST_POOL);
+  return kept;
 }
 
 /** A loop's end and the next piece's start this close are joined directly (starts from one place wander by tens of metres). */

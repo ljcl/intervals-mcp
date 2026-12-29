@@ -6,6 +6,7 @@ import {
   activityDisplayName,
   formatDuration,
   formatSigned,
+  plural,
   round,
 } from "../formatters";
 import { type IntervalsActivity, listActivities } from "../intervalsClient";
@@ -20,7 +21,7 @@ import {
 } from "../trainingBlocks";
 import { dateInputSchema, todayLocal } from "../utils/localDate";
 import { READ_ONLY } from "./_annotations";
-import { prefixedErrorText, toolErrorText } from "./_errors";
+import { errorResult, prefixedErrorText, toolErrorText } from "./_errors";
 import {
   CompareTrainingBlocksOutputSchema,
   warnOnSchemaDrift,
@@ -126,9 +127,6 @@ function blockFields(block: TrainingBlock) {
   };
 }
 
-const plural = (n: number, word: string, many = `${word}s`) =>
-  `${n} ${n === 1 ? word : many}`;
-
 /** Warnings about one block, each led by which block it is. */
 function blockWarnings(label: string, block: TrainingBlock): string[] {
   const warnings = block.missingLoad.map((w) => `${label} block: ${w}`);
@@ -196,12 +194,7 @@ export const compareTrainingBlocksTool = {
         today,
       });
       if ("error" in pair) {
-        return {
-          content: [
-            { type: "text" as const, text: prefixedErrorText(pair.error) },
-          ],
-          isError: true,
-        };
+        return errorResult(prefixedErrorText(pair.error));
       }
 
       const [earlier, later] = await Promise.all([

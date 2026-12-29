@@ -28,16 +28,15 @@ import {
   RACE_DISTANCES,
   RACE_WEIGHT,
   type RaceDistanceName,
-  racePace,
   riegelPredict,
   type SourceEffort,
   type SplitPlan,
   STANDARD_TARGETS,
 } from "../racePrediction";
 import { todayLocal } from "../utils/localDate";
-import { formatPaceSeconds } from "../utils/running";
+import { formatPaceSeconds, paceFromDistanceTime } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { prefixedErrorText, toolErrorText } from "./_errors";
+import { errorResult, prefixedErrorText, toolErrorText } from "./_errors";
 import { courseIdInput } from "./_ids";
 import { routeErrorResult } from "./_storedRoutes";
 import { RacePredictionOutputSchema, warnOnSchemaDrift } from "./outputs";
@@ -364,15 +363,9 @@ export const getRacePredictionTool = {
         : null;
     const goalSeconds = goal?.seconds ?? null;
     if (goalTime !== undefined && goal === null) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: `❌ Could not read "${goalTime}" as a race time. Use H:MM:SS ("1:45:00"), MM:SS ("45:30"), or shorthand ("1h45m").`,
-          },
-        ],
-        isError: true,
-      };
+      return errorResult(
+        `❌ Could not read "${goalTime}" as a race time. Use H:MM:SS ("1:45:00"), MM:SS ("45:30"), or shorthand ("1h45m").`,
+      );
     }
 
     let loadedCourse: LoadedRaceCourse | null = null;
@@ -393,12 +386,7 @@ export const getRacePredictionTool = {
         raceDistance,
       );
       if (mismatch) {
-        return {
-          content: [
-            { type: "text" as const, text: prefixedErrorText(mismatch) },
-          ],
-          isError: true,
-        };
+        return errorResult(prefixedErrorText(mismatch));
       }
     }
 
@@ -662,9 +650,9 @@ export const getRacePredictionTool = {
         output += `${sources.length} run${sources.length === 1 ? "" : "s"} used as inputs, one pace-curve point from each${leftOut.length > 0 ? `; ${leftOut.length} left out as easy` : ""}\n`;
       if (!goalOnly) output += "\nEquivalent performances\n";
       for (const p of predictions) {
-        const pace = racePace(p.predictedSeconds, p.distanceMeters);
+        const pace = paceFromDistanceTime(p.distanceMeters, p.predictedSeconds);
         output += `  ${p.label.padEnd(14, " ")} ${formatRaceTime(p.predictedSeconds)}`;
-        if (pace) output += `  (${pace.minPerKm} /km)`;
+        if (pace) output += `  (${pace} /km)`;
         output += ` [${p.confidence}]\n`;
         output += `     from ${p.primary.source.name}${raceTag(p.primary.source)} in ${formatDuration(p.primary.source.elapsedSeconds)} on ${p.primary.source.date}`;
         if (p.spread && p.spread.rangeSeconds > 0) {

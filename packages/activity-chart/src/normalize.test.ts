@@ -154,7 +154,6 @@ describe("toChartData", () => {
     const points = toChartData(tempoRun);
 
     expect(points).toHaveLength(tempoRun.streams.time!.length);
-    expect(points[0]?.timeFormatted).toBe("00:00");
     expect(points.some((p) => p.pace != null && p.pace > 0)).toBe(true);
   });
 
@@ -351,7 +350,6 @@ describe("smoothData", () => {
   const series = (count: number, interval: number): ChartDataPoint[] =>
     Array.from({ length: count }, (_, i) => ({
       time: i * interval,
-      timeFormatted: "",
       heartrate: i % 2 === 0 ? 100 : 200, // alternating → smoothing flattens
     }));
 
@@ -382,7 +380,6 @@ describe("smoothData", () => {
   it("smooths dynamics metrics but keeps their gaps as gaps", () => {
     const points: ChartDataPoint[] = Array.from({ length: 10 }, (_, i) => ({
       time: i,
-      timeFormatted: "",
       stanceTime: i === 5 ? null : 240 + i,
     }));
 

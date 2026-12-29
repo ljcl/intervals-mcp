@@ -1,5 +1,5 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { MobileCardShell, ViewToolRegistry } from "@intervals-mcp/ui";
+import { mobileStory, ViewToolRegistry } from "@intervals-mcp/ui";
 import { useState } from "react";
 import { expect, waitFor } from "storybook/test";
 import {
@@ -151,15 +151,7 @@ export const NoGeometry = meta.story({
 
 export const MobileActivityLoop = meta.story({
   args: { data: loopActivity, mode: "mobile", basemapEnabled: false },
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 export const AnnotatedTrack = meta.story({
@@ -205,54 +197,22 @@ export const DarkBasemap = meta.story({
 
 export const MobileBasemap = meta.story({
   args: { data: annotatedActivity, mode: "mobile" },
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 export const MobileWaypointedTrack = meta.story({
   args: { data: waypointedActivity, mode: "mobile", basemapEnabled: false },
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 export const MobileAnnotatedTrack = meta.story({
   args: { data: annotatedActivity, mode: "mobile", basemapEnabled: false },
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 export const MobileMetricColoredTrack = meta.story({
   args: { data: streamLoopActivity, mode: "mobile", basemapEnabled: false },
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" },
-  decorators: [
-    (StoryFn) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
+  ...mobileStory(),
 });
 
 /**

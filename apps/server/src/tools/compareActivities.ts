@@ -12,11 +12,15 @@ import {
 import { speedEfficiencyFactor } from "../aerobicAnalysis";
 import {
   activityGainSource,
-  type ElevationSource,
   mixedElevationNote,
   stretchPhrase,
 } from "../elevationSource";
-import { formatDuration, formatSigned, round } from "../formatters";
+import {
+  formatDuration,
+  formatSigned,
+  round,
+  roundOrNull,
+} from "../formatters";
 import {
   getActivity,
   type IntervalsActivity,
@@ -48,7 +52,6 @@ import {
   isPaceActivity,
   isRunning,
   paceFromDistanceTime,
-  type RunningDynamicsAvg,
   sportSpeed,
 } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
@@ -135,41 +138,11 @@ const inputSchema = z
 
 type CompareActivitiesInput = z.infer<typeof inputSchema>;
 
-interface ActivitySummary {
-  id: string;
-  name: string;
-  date: string;
-  type: string;
-  distance_km: number;
-  moving_time: string;
-  moving_time_s: number;
-  /** The activity's own `moving_time`, which the pace and the pace delta use. */
-  moving_time_source: "intervals.icu";
-  pace_min_per_km: string | null;
-  /** From `sportSpeed`: swims only. */
-  pace_min_per_100m: string | null;
-  /** From `sportSpeed`: every type that is neither a run nor a swim. */
-  speed_kmh: number | null;
-  gap_min_per_km: string | null;
-  /** GAP here is always intervals.icu's own `gap` field. */
-  gap_source: "intervals.icu";
-  average_hr: number | null;
-  max_hr: number | null;
-  cadence_spm: number | null;
-  /** Null without elevation data (an indoor run), never 0 (#513). */
-  elevation_gain_m: number | null;
-  /** What `elevation_gain_m` was computed from (`activityGainSource`). */
-  elevation_source: ElevationSource | null;
-  load: number | null;
-  decoupling_pct: number | null;
-  efficiency_factor: number | null;
-  running_dynamics: RunningDynamicsAvg | null;
-  weather: ActivityWeather | null;
-}
+type ActivitySummary = ComparisonResult["activity_1"];
 
 function extractActivitySummary(
   activity: IntervalsActivity,
-  weather: ActivityWeather | null,
+  weather: ActivityWeather | null = buildActivityWeather(activity, null),
 ): ActivitySummary {
   const type = activity.type ?? "Workout";
   const speed = sportSpeed(type, activity.distance, activity.moving_time);
@@ -196,18 +169,11 @@ function extractActivitySummary(
     average_hr: activity.average_heartrate ?? null,
     max_hr: activity.max_heartrate ?? null,
     cadence_spm: activityCadenceSpm(activity.average_cadence, type),
-    elevation_gain_m:
-      activity.total_elevation_gain == null
-        ? null
-        : round(activity.total_elevation_gain),
+    elevation_gain_m: roundOrNull(activity.total_elevation_gain),
     elevation_source: activityGainSource(activity),
     load: activity.icu_training_load ?? null,
-    decoupling_pct:
-      activity.decoupling == null ? null : round(activity.decoupling, 1),
-    efficiency_factor:
-      activity.icu_efficiency_factor == null
-        ? null
-        : round(activity.icu_efficiency_factor, 2),
+    decoupling_pct: roundOrNull(activity.decoupling, 1),
+    efficiency_factor: roundOrNull(activity.icu_efficiency_factor, 2),
     running_dynamics: buildRunningDynamics(activity, type),
     weather,
   };
@@ -227,6 +193,27 @@ function formatHrLine(summary: ActivitySummary): string | null {
   if (summary.average_hr == null) return null;
   const max = summary.max_hr == null ? "" : `, ${summary.max_hr} max`;
   return `  HR: ${summary.average_hr} avg${max}`;
+}
+
+/** Activity 2 minus activity 1 in whole units; null when either has no value. */
+const wholeDiff = (a: number | null, b: number | null) =>
+  a != null && b != null ? Math.round(b - a) : null;
+
+/** One side of the comparison as text. */
+function summaryLines(label: string, s: ActivitySummary): string[] {
+  const weather = formatWeatherLine(s.weather);
+  return [
+    `${label}: ${s.name} [${s.id}]`,
+    `  ${s.date} | ${s.type}`,
+    `  ${s.distance_km} km in ${s.moving_time} moving (${s.moving_time_source})`,
+    s.pace_min_per_km && `  Pace: ${s.pace_min_per_km} /km`,
+    s.pace_min_per_100m && `  Pace: ${s.pace_min_per_100m} /100m`,
+    s.speed_kmh != null && `  Speed: ${s.speed_kmh} km/h`,
+    formatHrLine(s),
+    s.cadence_spm != null && `  Cadence: ${s.cadence_spm} spm`,
+    elevationLine(s),
+    weather && `  ${weather}`,
+  ].filter((line): line is string => Boolean(line));
 }
 
 /** Signed `m:ss` string for a pace delta in seconds/km, e.g. `-0:12` or `+0:05`. `0` renders with no sign. */
@@ -425,41 +412,26 @@ export function buildComparison(
   activity2: IntervalsActivity,
   extras: ComparisonExtras = {},
 ): ComparisonResult {
-  const type1 = activity1.type ?? "Workout";
-  const type2 = activity2.type ?? "Workout";
-
   const warnings: string[] = [];
-  if (!isRunning(type1)) {
-    warnings.push(
-      `Activity 1 (${activity1.name ?? type1}) is not a running activity (${type1})`,
-    );
-  }
-  if (!isRunning(type2)) {
-    warnings.push(
-      `Activity 2 (${activity2.name ?? type2}) is not a running activity (${type2})`,
-    );
-  }
-  for (const [label, activity] of [
+  const sides = [
     ["Activity 1", activity1],
     ["Activity 2", activity2],
-  ] as const) {
+  ] as const;
+  for (const [label, activity] of sides) {
+    const type = activity.type ?? "Workout";
+    if (!isRunning(type))
+      warnings.push(
+        `${label} (${activity.name ?? type}) is not a running activity (${type})`,
+      );
+  }
+  for (const [label, activity] of sides) {
     for (const warning of ignoreWarnings(activity, { hr: true, pace: true })) {
       warnings.push(`${label}: ${warning}`);
     }
   }
 
-  const summary1 = extractActivitySummary(
-    activity1,
-    extras.weather1 !== undefined
-      ? extras.weather1
-      : buildActivityWeather(activity1, null),
-  );
-  const summary2 = extractActivitySummary(
-    activity2,
-    extras.weather2 !== undefined
-      ? extras.weather2
-      : buildActivityWeather(activity2, null),
-  );
+  const summary1 = extractActivitySummary(activity1, extras.weather1);
+  const summary2 = extractActivitySummary(activity2, extras.weather2);
   const weatherDiff = weatherDifference(summary1.weather, summary2.weather);
   const km = kmComparisonOf(
     extras.splits1,
@@ -469,10 +441,10 @@ export function buildComparison(
 
   const distanceDiff = round(summary2.distance_km - summary1.distance_km, 2);
 
-  const paceSec1 = isPaceActivity(type1)
+  const paceSec1 = isPaceActivity(summary1.type)
     ? rawPaceSecondsPerKm(activity1.distance, activity1.moving_time)
     : null;
-  const paceSec2 = isPaceActivity(type2)
+  const paceSec2 = isPaceActivity(summary2.type)
     ? rawPaceSecondsPerKm(activity2.distance, activity2.moving_time)
     : null;
 
@@ -486,21 +458,6 @@ export function buildComparison(
     paceDeltaInterpretation =
       diffSeconds < -5 ? "faster" : diffSeconds > 5 ? "slower" : "same";
   }
-
-  const hrDiff =
-    summary1.average_hr != null && summary2.average_hr != null
-      ? Math.round(summary2.average_hr - summary1.average_hr)
-      : null;
-
-  const cadenceDiff =
-    summary1.cadence_spm != null && summary2.cadence_spm != null
-      ? Math.round(summary2.cadence_spm - summary1.cadence_spm)
-      : null;
-
-  const elevationDiff =
-    summary1.elevation_gain_m != null && summary2.elevation_gain_m != null
-      ? Math.round(summary2.elevation_gain_m - summary1.elevation_gain_m)
-      : null;
 
   // Efficiency factor, the same speedEfficiencyFactor get-aerobic-analysis
   // reports: metres per minute per beat, higher is better. Grade-adjusted
@@ -556,9 +513,12 @@ export function buildComparison(
       pace_delta_sec_per_km: paceDeltaSecPerKm,
       pace_delta_min_per_km: paceDeltaMinPerKm,
       pace_delta_interpretation: paceDeltaInterpretation,
-      avg_hr: hrDiff,
-      cadence_spm: cadenceDiff,
-      elevation_gain_m: elevationDiff,
+      avg_hr: wholeDiff(summary1.average_hr, summary2.average_hr),
+      cadence_spm: wholeDiff(summary1.cadence_spm, summary2.cadence_spm),
+      elevation_gain_m: wholeDiff(
+        summary1.elevation_gain_m,
+        summary2.elevation_gain_m,
+      ),
       weather: weatherDiff,
     },
     // Heat and wind are separate sentences: either can stand alone.
@@ -780,73 +740,30 @@ export const compareActivitiesTool = {
       }
       progress(`Comparing activities ${id1} and ${id2}`);
       const result = await loadComparison(apiKey, id1, id2, progress);
-      const {
-        activity_1: summary1,
-        activity_2: summary2,
-        differences,
-        efficiency,
-      } = result;
-      const {
-        distance_km: distanceDiff,
-        pace_delta_sec_per_km: paceDeltaSecPerKm,
-        pace_delta_min_per_km: paceDeltaMinPerKm,
-        pace_delta_interpretation: paceDeltaInterpretation,
-        avg_hr: hrDiff,
-        cadence_spm: cadenceDiff,
-        elevation_gain_m: elevationDiff,
-      } = differences;
+      const { differences, efficiency } = result;
       const warnings = result.warnings ?? [];
 
-      const lines = [...head, `Activity 1: ${summary1.name} [${summary1.id}]`];
-      lines.push(`  ${summary1.date} | ${summary1.type}`);
-      lines.push(
-        `  ${summary1.distance_km} km in ${summary1.moving_time} moving (${summary1.moving_time_source})`,
-      );
-      if (summary1.pace_min_per_km)
-        lines.push(`  Pace: ${summary1.pace_min_per_km} /km`);
-      if (summary1.pace_min_per_100m)
-        lines.push(`  Pace: ${summary1.pace_min_per_100m} /100m`);
-      if (summary1.speed_kmh != null)
-        lines.push(`  Speed: ${summary1.speed_kmh} km/h`);
-      const hrLine1 = formatHrLine(summary1);
-      if (hrLine1) lines.push(hrLine1);
-      if (summary1.cadence_spm != null)
-        lines.push(`  Cadence: ${summary1.cadence_spm} spm`);
-      lines.push(elevationLine(summary1));
-      const weatherLine1 = formatWeatherLine(summary1.weather);
-      if (weatherLine1) lines.push(`  ${weatherLine1}`);
-
-      lines.push(`Activity 2: ${summary2.name} [${summary2.id}]`);
-      lines.push(`  ${summary2.date} | ${summary2.type}`);
-      lines.push(
-        `  ${summary2.distance_km} km in ${summary2.moving_time} moving (${summary2.moving_time_source})`,
-      );
-      if (summary2.pace_min_per_km)
-        lines.push(`  Pace: ${summary2.pace_min_per_km} /km`);
-      if (summary2.pace_min_per_100m)
-        lines.push(`  Pace: ${summary2.pace_min_per_100m} /100m`);
-      if (summary2.speed_kmh != null)
-        lines.push(`  Speed: ${summary2.speed_kmh} km/h`);
-      const hrLine2 = formatHrLine(summary2);
-      if (hrLine2) lines.push(hrLine2);
-      if (summary2.cadence_spm != null)
-        lines.push(`  Cadence: ${summary2.cadence_spm} spm`);
-      lines.push(elevationLine(summary2));
-      const weatherLine2 = formatWeatherLine(summary2.weather);
-      if (weatherLine2) lines.push(`  ${weatherLine2}`);
+      const lines = [
+        ...head,
+        ...summaryLines("Activity 1", result.activity_1),
+        ...summaryLines("Activity 2", result.activity_2),
+      ];
 
       lines.push("Differences (Activity 2 vs Activity 1):");
-      lines.push(`  Distance: ${formatSigned(distanceDiff)} km`);
-      if (paceDeltaSecPerKm != null) {
+      lines.push(`  Distance: ${formatSigned(differences.distance_km)} km`);
+      if (differences.pace_delta_sec_per_km != null) {
         lines.push(
-          `  Pace: ${paceDeltaMinPerKm} /km (${formatSigned(paceDeltaSecPerKm)} s/km, ${paceDeltaInterpretation})`,
+          `  Pace: ${differences.pace_delta_min_per_km} /km (${formatSigned(differences.pace_delta_sec_per_km)} s/km, ${differences.pace_delta_interpretation})`,
         );
       }
-      if (hrDiff !== null) lines.push(`  Avg HR: ${formatSigned(hrDiff)} bpm`);
-      if (cadenceDiff !== null)
-        lines.push(`  Cadence: ${formatSigned(cadenceDiff)} spm`);
-      if (elevationDiff !== null)
-        lines.push(`  Elevation: ${formatSigned(elevationDiff)} m`);
+      if (differences.avg_hr !== null)
+        lines.push(`  Avg HR: ${formatSigned(differences.avg_hr)} bpm`);
+      if (differences.cadence_spm !== null)
+        lines.push(`  Cadence: ${formatSigned(differences.cadence_spm)} spm`);
+      if (differences.elevation_gain_m !== null)
+        lines.push(
+          `  Elevation: ${formatSigned(differences.elevation_gain_m)} m`,
+        );
       if (result.elevation_note)
         lines.push(`Elevation note: ${result.elevation_note}`);
       const weatherDiffLine = formatWeatherDifferenceLine(result);

@@ -84,10 +84,9 @@ function bucketLast(
  * column's length, and reused for every column.
  *
  * `latlng` is not a column this function understands directly: a `[lat,
- * lng]` pair isn't a `(number | null)[]`. Callers downsample its two
- * coordinate arrays separately with {@link lastValuePerBucket}, which applies
- * the same last-of-bucket rule as `time`/`distance`, then zip the two
- * downsampled arrays back into pairs.
+ * lng]` pair isn't a `(number | null)[]`. Callers downsample its pairs with
+ * {@link lastValuePerBucket}, which applies the same last-of-bucket rule as
+ * `time`/`distance`.
  */
 export function downsampleColumns(
   columns: Columns,
@@ -111,17 +110,12 @@ export function downsampleColumns(
 /**
  * Downsamples one column with the same last-of-bucket rule `downsampleColumns`
  * applies to `time`/`distance`, for a column it doesn't understand directly
- * (e.g. one half of a `latlng` pair). Returns `data` unchanged, by reference,
- * when `data.length <= maxPoints`.
+ * (e.g. `latlng` pairs). Returns `data` unchanged, by reference, when
+ * `data.length <= maxPoints`.
  */
-export function lastValuePerBucket(
-  data: ColumnValue[],
-  maxPoints: number,
-): ColumnValue[] {
+export function lastValuePerBucket<T>(data: T[], maxPoints: number): T[] {
   if (data.length <= maxPoints) return data;
-  return bucketRanges(data.length, maxPoints).map(([start, end]) =>
-    bucketLast(data, start, end),
-  );
+  return bucketRanges(data.length, maxPoints).map(([, end]) => data[end - 1]!);
 }
 
 /**

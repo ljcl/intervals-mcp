@@ -25,7 +25,13 @@ import {
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import { isPaceActivity } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { prefixedErrorText, toolErrorText, unavailableReason } from "./_errors";
+import {
+  errorResult,
+  messageOf,
+  prefixedErrorText,
+  toolErrorText,
+  unavailableReason,
+} from "./_errors";
 import { AthleteZonesOutputSchema, warnOnSchemaDrift } from "./outputs";
 
 const name = "get-athlete-zones";
@@ -118,8 +124,7 @@ async function readHrCurves(
     });
     return { status: "read", curves };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`${name}: HR curve read failed: ${message}`);
+    console.error(`${name}: HR curve read failed: ${messageOf(error)}`);
     return { status: "failed", reason: unavailableReason(error) };
   }
 }
@@ -142,8 +147,7 @@ async function readPaceCurves(
     });
     return { status: "read", curves };
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`${name}: pace curve read failed: ${message}`);
+    console.error(`${name}: pace curve read failed: ${messageOf(error)}`);
     return { status: "failed", reason: unavailableReason(error) };
   }
 }
@@ -306,15 +310,7 @@ export const getAthleteZonesTool = {
       const groups = await listSportSettings(apiKey);
       const resolved = resolveSportGroup(groups, sport);
       if (!resolved) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: prefixedErrorText(noGroupText(groups, sport)),
-            },
-          ],
-          isError: true,
-        };
+        return errorResult(prefixedErrorText(noGroupText(groups, sport)));
       }
 
       const [hrCurve, paceCurve] = await Promise.all([

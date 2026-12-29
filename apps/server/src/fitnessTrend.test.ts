@@ -21,6 +21,7 @@ import {
   MAX_TAPER_DAILY_LOAD,
   MAX_TAPER_DAYS,
   projectFromWellness,
+  projectLoads,
   RAMP_RISK_PER_WEEK,
   RECENT_LOAD_DAYS,
   recentDailyLoad,
@@ -93,7 +94,7 @@ describe("buildFitnessTrend", () => {
       expect(day).toMatchObject({ load: 0, ctl: 0, atl: 0, tsb: 0 });
     }
     expect(trend.current).toEqual(trend.days[4]);
-    expect(trend.flags).toEqual([]);
+    expect(computeFlags(trend.days)).toEqual([]);
   });
 
   it("returns an empty result for an empty input", () => {
@@ -324,10 +325,16 @@ describe("planned-load projection", () => {
     expect(trend.taper).toBeNull();
   });
 
-  it("projects consecutive planned loads and defaults projectDays to their length", () => {
+  it("projects consecutive planned loads", () => {
     const trend = buildFitnessTrend(
       { days: block(12) },
-      { plannedLoads: [70, 0, 70] },
+      {
+        projectDays: 3,
+        plannedLoads: [
+          { date: "2026-06-29", load: 70 },
+          { date: "2026-07-01", load: 70 },
+        ],
+      },
     );
     expect(trend.projection).toHaveLength(3);
     expect(trend.projection.map((d) => [d.date, d.load])).toEqual([
@@ -372,7 +379,13 @@ describe("planned-load projection", () => {
   it("ignores planned days past the projection window", () => {
     const trend = buildFitnessTrend(
       { days: block(12) },
-      { projectDays: 1, plannedLoads: [50, 50, 50] },
+      {
+        projectDays: 1,
+        plannedLoads: [
+          { date: "2026-06-29", load: 50 },
+          { date: "2026-06-30", load: 50 },
+        ],
+      },
     );
     expect(trend.projection.map((d) => d.load)).toEqual([50]);
   });
@@ -462,28 +475,12 @@ describe("solveTaperPlan", () => {
       { targetDate: "2026-07-19", targetTsb: 10 },
       45,
     );
-    const rest = solveTaperPlan(
-      start,
-      "2026-06-28",
-      { targetDate: "2026-07-19", targetTsb: 10, weekWeights: [0, 0, 0] },
-      45,
-    );
+    const rest = projectLoads(start, "2026-06-29", new Array(21).fill(0));
     expect(plan.total_load).toBeGreaterThan(0);
     // Resting three weeks overshoots +10, which is exactly why a plan is
     // worth solving: it keeps the fitness the rest would shed.
-    expect(rest.achieved_tsb).toBeGreaterThan(plan.achieved_tsb - 0.001);
+    expect(rest.days[20]!.tsb).toBeGreaterThan(plan.achieved_tsb - 0.001);
     expect(plan.days[20]!.ctl).toBeGreaterThan(rest.days[20]!.ctl);
-  });
-
-  it("honours caller-supplied week weights", () => {
-    const plan = solveTaperPlan(
-      start,
-      "2026-06-28",
-      { targetDate: "2026-07-12", targetTsb: 5, weekWeights: [1, 1] },
-      40,
-    );
-    expect(plan.weeks[0]!.daily_load).toBeCloseTo(plan.weeks[1]!.daily_load, 1);
-    expect(plan.achieved_tsb).toBeCloseTo(5, 1);
   });
 
   it("reports a target that even complete rest cannot reach", () => {
@@ -1039,14 +1036,15 @@ describe("trendBands", () => {
     });
   });
 
-  it("comes back from buildFitnessTrend alongside the flags", () => {
-    const trend = buildFitnessTrend({
+  it("holds the reason of every flag", () => {
+    const { days } = buildFitnessTrend({
       days: window("2026-07-21", 60, rangeLoads("2026-07-01", 21, 150)),
     });
-    expect(trend.bands.length).toBeGreaterThan(0);
+    const bands = trendBands(days);
+    expect(bands.length).toBeGreaterThan(0);
     // Every flag is a band reason; bands may carry extra, older stretches.
-    for (const flag of trend.flags) {
-      expect(trend.bands.map((b) => b.reason)).toContain(flag);
+    for (const flag of computeFlags(days)) {
+      expect(bands.map((b) => b.reason)).toContain(flag);
     }
   });
 });

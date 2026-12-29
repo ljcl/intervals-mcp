@@ -6,7 +6,7 @@ import {
   decouplingSensitivity,
   ELEVATION_SENSITIVITY,
   elevationChoice,
-  elevationGainLine,
+  elevationGainLines,
   elevationLines,
   elevationSourcePhrase,
   gapDeltaSensitivity,
@@ -419,17 +419,25 @@ describe("streamGainM", () => {
   });
 });
 
-describe("elevationGainLine", () => {
+describe("elevationGainLines", () => {
   it("names each source's gain", () => {
-    expect(elevationGainLine({ corrected: 78, barometric: 79 })).toBe(
+    expect(
+      elevationGainLines({
+        corrected: { elevation_gain_m: 78 },
+        barometric: { elevation_gain_m: 79 },
+      })[0],
+    ).toBe(
       "Gain: corrected +78 m, barometric +79 m (summed from each altitude stream)",
     );
   });
 
   it("marks a missing source n/a", () => {
-    expect(elevationGainLine({ corrected: null, barometric: 61 })).toContain(
-      "corrected n/a, barometric +61 m",
-    );
+    expect(
+      elevationGainLines({
+        corrected: null,
+        barometric: { elevation_gain_m: 61 },
+      })[0],
+    ).toContain("corrected n/a, barometric +61 m");
   });
 });
 

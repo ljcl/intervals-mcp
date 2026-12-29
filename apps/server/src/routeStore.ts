@@ -30,6 +30,7 @@ import {
 } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { getDataDir, getRouteRetentionDays } from "./config";
+import { round } from "./formatters";
 import { type LatLng, type RouteTrack } from "./mapAnchors";
 import { type PlaceMatch } from "./orsClient";
 
@@ -170,10 +171,12 @@ function routePath(routeId: string): string {
   return join(routesDir(), `${routeId}.json`);
 }
 
-const round = (value: number, decimals: number) => {
-  const f = 10 ** decimals;
-  return Math.round(value * f) / f;
-};
+/** The store's file names; none before the first route is saved. */
+const routeFiles = () =>
+  readdir(routesDir()).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return [] as string[];
+    throw error;
+  });
 
 /** A track rounded for the file: 6 decimals of degree (about 0.1 m), 0.1 m of distance and altitude. */
 function compactTrack(track: RouteTrack): RouteTrack {
@@ -194,7 +197,7 @@ export function latestVersion(route: StoredRoute): StoredVersion {
 
 export function findVersion(
   route: StoredRoute,
-  version: number,
+  version: number | undefined,
 ): StoredVersion | undefined {
   return route.versions.find((v) => v.version === version);
 }
@@ -417,13 +420,7 @@ function maybeSweep(): Promise<void> {
  * left by a write that never finished. Returns how many routes it deleted.
  */
 export async function sweepRoutes(now = Date.now()): Promise<number> {
-  let names: string[];
-  try {
-    names = await readdir(routesDir());
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
-    throw error;
-  }
+  const names = await routeFiles();
   const draftCutoff = now - getRouteRetentionDays() * DAY_MS;
   const suggestionCutoff = now - SUGGESTION_RETENTION_DAYS * DAY_MS;
   let deleted = 0;
@@ -461,13 +458,7 @@ export class CorridorNotFoundError extends Error {
 
 /** Every saved corridor, by name. */
 export async function listCorridors(): Promise<StoredRoute[]> {
-  let names: string[];
-  try {
-    names = await readdir(routesDir());
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
+  const names = await routeFiles();
   const out: StoredRoute[] = [];
   for (const name of names) {
     const id = name.replace(/\.json$/, "");

@@ -5,7 +5,7 @@
  * `icu_intervals`, not the reps of `intervalAnalysis.ts`, which merge and drop
  * laps. `workoutSteps.ts` reads the steps.
  */
-import { round } from "./formatters";
+import { roundOrNull } from "./formatters";
 import { type IntervalsActivity, type IntervalsEvent } from "./intervalsClient";
 import { shortenText } from "./plannedWorkouts";
 import { formatPaceSeconds, gapPace, isPaceActivity } from "./utils/running";
@@ -744,7 +744,7 @@ export function comparePlanWithLaps(
           ? formatPaceSeconds((own.movingS / own.distanceM) * 1000)
           : null,
       gap_min_per_km: gapPace(own?.gapMps, type),
-      avg_hr: own?.hr == null ? null : round(own.hr),
+      avg_hr: roundOrNull(own?.hr),
       ...judgement,
     };
   });

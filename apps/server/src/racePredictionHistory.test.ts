@@ -106,6 +106,15 @@ describe("predictBefore", () => {
     expect(predictBefore(race, curves("2026-08-30", []))).toBeNull();
   });
 
+  it("has nothing to say for a race with no recorded distance", () => {
+    expect(
+      predictBefore(
+        { ...race, distance: null },
+        curves("2026-08-30", [earlier]),
+      ),
+    ).toBeNull();
+  });
+
   it("follows get-race-prediction's own rules for the same efforts", () => {
     const efforts = [
       earlier,
@@ -174,6 +183,17 @@ describe("raceCandidates", () => {
         run("far away and slower", "2026-08-01", 10, 3100, hard),
       ]),
     ).toEqual(["far away and slower", "race"]);
+  });
+
+  it("compares runs of different distances by Riegel, not by pace", () => {
+    const tenKm = run("10 km", "2026-05-01", 10, 2700, hard);
+    // The faster pace both times: a 5 km worth 45:52, then one worth 44:50.
+    expect(ids([tenKm, run("5 km", "2026-05-20", 5, 1320, hard)])).toEqual([
+      "10 km",
+    ]);
+    expect(ids([tenKm, run("5 km", "2026-05-20", 5, 1290, hard)])).toEqual([
+      "5 km",
+    ]);
   });
 
   it("finds a marathon that Riegel rates below a faster short run", () => {

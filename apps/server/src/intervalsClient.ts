@@ -851,6 +851,53 @@ function athletePath(suffix: string): string {
   return `/athlete/${getIntervalsAthleteId()}${suffix}`;
 }
 
+/** Newest first by local start. */
+const newestFirst = (a: IntervalsActivity, b: IntervalsActivity) =>
+  a.start_date_local < b.start_date_local
+    ? 1
+    : a.start_date_local > b.start_date_local
+      ? -1
+      : 0;
+
+/**
+ * One request: its error translated, its body parsed. The cached reads of each
+ * `invalidates` path are dropped in a `finally`, whatever the outcome: see
+ * {@link updateActivity}.
+ */
+async function request<T>(
+  apiKey: string,
+  context: string,
+  schema: z.ZodType<T>,
+  send: (headers: Record<string, string>) => Promise<{ data: unknown }>,
+  invalidates: string[] = [],
+): Promise<T> {
+  requireApiKey(apiKey);
+  let data: unknown;
+  try {
+    data = (await send(authHeaders(apiKey))).data;
+  } catch (error) {
+    handleApiError(error, context);
+  } finally {
+    for (const path of invalidates) intervalsApi.invalidateWritten(path);
+  }
+  return parseOrThrow(schema, data, context);
+}
+
+/** A GET through {@link request}. */
+function read<T>(
+  apiKey: string,
+  context: string,
+  schema: z.ZodType<T>,
+  path: string,
+  config: ReadOptions & {
+    params?: Record<string, string | number | boolean>;
+  } = {},
+): Promise<T> {
+  return request(apiKey, context, schema, (headers) =>
+    intervalsApi.get<unknown>(path, { headers, ...config }),
+  );
+}
+
 /** intervals.icu list endpoints paginate by date, not by page, and serve a
  * year or more in one request (docs/api-notes.md). Capped at list-activities'
  * own maximum range, so only a longer run-only runway takes a second request. */
@@ -912,35 +959,23 @@ export async function listActivities(
         `Listing activities ${window.oldest} to ${window.newest} (window ${index + 1} of ${windows.length})…`,
       );
     }
-    const context = `listActivities for ${window.oldest} to ${window.newest}`;
-    let data: unknown;
-    try {
-      const response = await intervalsApi.get<unknown>(
+    collected.push(
+      ...(await read(
+        apiKey,
+        `listActivities for ${window.oldest} to ${window.newest}`,
+        IntervalsActivitiesResponseSchema,
         athletePath("/activities"),
         {
-          headers: authHeaders(apiKey),
           params: { oldest: window.oldest, newest: window.newest },
           ...options,
         },
-      );
-      data = response.data;
-    } catch (error) {
-      handleApiError(error, context);
-    }
-    collected.push(
-      ...parseOrThrow(IntervalsActivitiesResponseSchema, data, context),
+      )),
     );
   }
 
   const byId = new Map<string, IntervalsActivity>();
   for (const activity of collected) byId.set(activity.id, activity);
-  return Array.from(byId.values()).sort((a, b) =>
-    a.start_date_local < b.start_date_local
-      ? 1
-      : a.start_date_local > b.start_date_local
-        ? -1
-        : 0,
-  );
+  return Array.from(byId.values()).sort(newestFirst);
 }
 
 /**
@@ -952,24 +987,21 @@ export async function listPlannedWorkouts(
   apiKey: string,
   range: DateRange,
 ): Promise<IntervalsEvent[]> {
-  requireApiKey(apiKey);
-  const context = `listPlannedWorkouts for ${range.oldest} to ${range.newest}`;
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(athletePath("/events"), {
-      headers: authHeaders(apiKey),
+  const rows = await read(
+    apiKey,
+    `listPlannedWorkouts for ${range.oldest} to ${range.newest}`,
+    IntervalsEventsResponseSchema,
+    athletePath("/events"),
+    {
       params: {
         oldest: range.oldest,
         newest: range.newest,
         category: "WORKOUT",
       },
-    });
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsEventsResponseSchema, data, context).sort(
-    (a, b) => a.start_date_local.localeCompare(b.start_date_local),
+    },
+  );
+  return rows.sort((a, b) =>
+    a.start_date_local.localeCompare(b.start_date_local),
   );
 }
 
@@ -981,21 +1013,13 @@ export async function listPlannedWorkouts(
 export async function getWeatherForecasts(
   apiKey: string,
 ): Promise<IntervalsForecast[]> {
-  requireApiKey(apiKey);
-  const context = "getWeatherForecasts";
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(
-      athletePath("/weather-forecast"),
-      { headers: authHeaders(apiKey) },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return (
-    parseOrThrow(IntervalsForecastResponseSchema, data, context).forecasts ?? []
+  const { forecasts } = await read(
+    apiKey,
+    "getWeatherForecasts",
+    IntervalsForecastResponseSchema,
+    athletePath("/weather-forecast"),
   );
+  return forecasts ?? [];
 }
 
 /**
@@ -1006,21 +1030,13 @@ export async function getWeatherForecasts(
 export async function getForecastLocations(
   apiKey: string,
 ): Promise<IntervalsForecastLocation[]> {
-  requireApiKey(apiKey);
-  const context = "getForecastLocations";
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(
-      athletePath("/weather-config"),
-      { headers: authHeaders(apiKey) },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return (
-    parseOrThrow(IntervalsWeatherConfigSchema, data, context).forecasts ?? []
+  const { forecasts } = await read(
+    apiKey,
+    "getForecastLocations",
+    IntervalsWeatherConfigSchema,
+    athletePath("/weather-config"),
   );
+  return forecasts ?? [];
 }
 
 /**
@@ -1034,26 +1050,14 @@ export async function searchActivities(
   query: string,
   limit: number,
 ): Promise<IntervalsActivity[]> {
-  requireApiKey(apiKey);
-  const context = `searchActivities for "${query}"`;
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(
-      athletePath("/activities/search-full"),
-      { headers: authHeaders(apiKey), params: { q: query, limit } },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsActivitiesResponseSchema, data, context).sort(
-    (a, b) =>
-      a.start_date_local < b.start_date_local
-        ? 1
-        : a.start_date_local > b.start_date_local
-          ? -1
-          : 0,
+  const rows = await read(
+    apiKey,
+    `searchActivities for "${query}"`,
+    IntervalsActivitiesResponseSchema,
+    athletePath("/activities/search-full"),
+    { params: { q: query, limit } },
   );
+  return rows.sort(newestFirst);
 }
 
 /** Query for {@link searchActivitiesByIntervals}; every field is sent. */
@@ -1087,8 +1091,6 @@ export async function searchActivitiesByIntervals(
   apiKey: string,
   query: IntervalsIntervalSearchQuery,
 ): Promise<IntervalsActivity[]> {
-  requireApiKey(apiKey);
-  const context = `searchActivitiesByIntervals for ${query.minSecs}-${query.maxSecs} s`;
   // The seven named fields only: a caller's wider object (the search band
   // also carries `intensityUsed`) must not leak extra query keys.
   const params = {
@@ -1100,24 +1102,14 @@ export async function searchActivitiesByIntervals(
     maxReps: query.maxReps,
     limit: query.limit,
   };
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(
-      athletePath("/activities/interval-search"),
-      { headers: authHeaders(apiKey), params },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsActivitiesResponseSchema, data, context).sort(
-    (a, b) =>
-      a.start_date_local < b.start_date_local
-        ? 1
-        : a.start_date_local > b.start_date_local
-          ? -1
-          : 0,
+  const rows = await read(
+    apiKey,
+    `searchActivitiesByIntervals for ${query.minSecs}-${query.maxSecs} s`,
+    IntervalsActivitiesResponseSchema,
+    athletePath("/activities/interval-search"),
+    { params },
   );
+  return rows.sort(newestFirst);
 }
 
 /**
@@ -1136,21 +1128,13 @@ export async function getActivitiesByIds(
 ): Promise<IntervalsActivity[]> {
   requireApiKey(apiKey);
   if (ids.length === 0) return [];
-  const context = `getActivitiesByIds for ${ids.length} ids`;
-  const params: Record<string, string | number | boolean> = {};
-  if (options.intervals) params.intervals = true;
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(
-      athletePath(`/activities/${ids.join(",")}`),
-      { headers: authHeaders(apiKey), params },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsActivitiesResponseSchema, data, context);
+  return read(
+    apiKey,
+    `getActivitiesByIds for ${ids.length} ids`,
+    IntervalsActivitiesResponseSchema,
+    athletePath(`/activities/${ids.join(",")}`),
+    { params: options.intervals ? { intervals: true } : {} },
+  );
 }
 
 /**
@@ -1166,21 +1150,16 @@ export async function getActivity(
   id: string,
   options: { skipCache?: boolean } = {},
 ): Promise<IntervalsActivity> {
-  requireApiKey(apiKey);
-  const context = `getActivity for ID ${id}`;
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(`/activity/${id}`, {
-      headers: authHeaders(apiKey),
+  return read(
+    apiKey,
+    `getActivity for ID ${id}`,
+    IntervalsActivitySchema,
+    `/activity/${id}`,
+    {
       params: { intervals: true },
       skipCache: options.skipCache,
-    });
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsActivitySchema, data, context);
+    },
+  );
 }
 
 /** Writable activity fields for {@link updateActivity}; only the keys the
@@ -1219,24 +1198,19 @@ export async function updateActivity(
   id: string,
   patch: IntervalsActivityUpdate,
 ): Promise<IntervalsActivity> {
-  requireApiKey(apiKey);
-  const context = `updateActivity for ID ${id}`;
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.put<unknown>(`/activity/${id}`, patch, {
-      headers: authHeaders(apiKey),
-    });
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  } finally {
-    intervalsApi.invalidateWritten(`/activity/${id}`);
-    intervalsApi.invalidateWritten(athletePath("/activities"));
-    intervalsApi.invalidateWritten(athletePath("/gear"));
-    intervalsApi.invalidateWritten(athletePath("/pace-curves.json"));
-  }
-  return parseOrThrow(IntervalsActivitySchema, data, context);
+  return request(
+    apiKey,
+    `updateActivity for ID ${id}`,
+    IntervalsActivitySchema,
+    (headers) =>
+      intervalsApi.put<unknown>(`/activity/${id}`, patch, { headers }),
+    [
+      `/activity/${id}`,
+      athletePath("/activities"),
+      athletePath("/gear"),
+      athletePath("/pace-curves.json"),
+    ],
+  );
 }
 
 /** A completed activity as {@link createManualActivity} sends it. Distance in
@@ -1269,32 +1243,23 @@ export async function createManualActivity(
   apiKey: string,
   entry: IntervalsManualActivity,
 ): Promise<{ id: string }> {
-  requireApiKey(apiKey);
-  const context = `createManualActivity for ${entry.start_date_local}`;
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.post<unknown>(
-      athletePath("/activities/manual"),
-      entry,
-      { headers: authHeaders(apiKey) },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  } finally {
-    for (const branch of [
+  return request(
+    apiKey,
+    `createManualActivity for ${entry.start_date_local}`,
+    IntervalsCreatedActivitySchema,
+    (headers) =>
+      intervalsApi.post<unknown>(athletePath("/activities/manual"), entry, {
+        headers,
+      }),
+    [
       "/activities",
       "/gear",
       "/wellness",
       "/pace-curves.json",
       "/hr-curves.json",
       "/events",
-    ]) {
-      intervalsApi.invalidateWritten(athletePath(branch));
-    }
-  }
-  return parseOrThrow(IntervalsCreatedActivitySchema, data, context);
+    ].map(athletePath),
+  );
 }
 
 /** Fetches an activity's interval (WORK/RECOVERY) breakdown. */
@@ -1302,20 +1267,12 @@ export async function getActivityIntervals(
   apiKey: string,
   id: string,
 ): Promise<IntervalsIntervals> {
-  requireApiKey(apiKey);
-  const context = `getActivityIntervals for ID ${id}`;
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(
-      `/activity/${id}/intervals`,
-      { headers: authHeaders(apiKey) },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsIntervalsSchema, data, context);
+  return read(
+    apiKey,
+    `getActivityIntervals for ID ${id}`,
+    IntervalsIntervalsSchema,
+    `/activity/${id}/intervals`,
+  );
 }
 
 /** How a background read asks for data, apart from the tool calls' cached reads. */
@@ -1333,20 +1290,13 @@ export async function getActivityStreams(
   types: string[],
   options: ReadOptions = {},
 ): Promise<IntervalsStream[]> {
-  requireApiKey(apiKey);
-  const context = `getActivityStreams for ID ${id}`;
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(
-      `/activity/${id}/streams.json?types=${types.join(",")}`,
-      { headers: authHeaders(apiKey), ...options },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsStreamsResponseSchema, data, context);
+  return read(
+    apiKey,
+    `getActivityStreams for ID ${id}`,
+    IntervalsStreamsResponseSchema,
+    `/activity/${id}/streams.json?types=${types.join(",")}`,
+    options,
+  );
 }
 
 /**
@@ -1368,23 +1318,13 @@ export async function getActivityWeatherSummary(
   id: string,
   range: { start: number; end: number },
 ): Promise<IntervalsWeatherSummary> {
-  requireApiKey(apiKey);
-  const context = `getActivityWeatherSummary for ID ${id}`;
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(
-      `/activity/${id}/weather-summary`,
-      {
-        headers: authHeaders(apiKey),
-        params: { start_index: range.start, end_index: range.end },
-      },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsWeatherSummarySchema, data, context);
+  return read(
+    apiKey,
+    `getActivityWeatherSummary for ID ${id}`,
+    IntervalsWeatherSummarySchema,
+    `/activity/${id}/weather-summary`,
+    { params: { start_index: range.start, end_index: range.end } },
+  );
 }
 
 /**
@@ -1421,20 +1361,13 @@ export async function listGear(
   apiKey: string,
   options: { skipCache?: boolean } = {},
 ): Promise<IntervalsGear[]> {
-  requireApiKey(apiKey);
-  const context = "listGear";
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(athletePath("/gear"), {
-      headers: authHeaders(apiKey),
-      skipCache: options.skipCache,
-    });
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsGearResponseSchema, data, context);
+  return read(
+    apiKey,
+    "listGear",
+    IntervalsGearResponseSchema,
+    athletePath("/gear"),
+    { skipCache: options.skipCache },
+  );
 }
 
 /** Writable gear fields for {@link updateGear}. `retired` is a local
@@ -1457,21 +1390,14 @@ export interface IntervalsGearReminderCreate {
  * get-activity and get-running-summary show, so this keeps them current too.
  * Every gear write answers with the gear item.
  */
-async function writeGear(
+function writeGear(
   apiKey: string,
   context: string,
-  send: () => Promise<{ data: unknown }>,
+  send: (headers: Record<string, string>) => Promise<{ data: unknown }>,
 ): Promise<IntervalsGear> {
-  requireApiKey(apiKey);
-  let data: unknown;
-  try {
-    data = (await send()).data;
-  } catch (error) {
-    handleApiError(error, context);
-  } finally {
-    intervalsApi.invalidateWritten(athletePath("/gear"));
-  }
-  return parseOrThrow(IntervalsGearSchema, data, context);
+  return request(apiKey, context, IntervalsGearSchema, send, [
+    athletePath("/gear"),
+  ]);
 }
 
 /** Updates a gear item via `PUT /athlete/{id}/gear/{gearId}`, sending only the
@@ -1481,9 +1407,9 @@ export async function updateGear(
   gearId: string,
   patch: IntervalsGearUpdate,
 ): Promise<IntervalsGear> {
-  return writeGear(apiKey, `updateGear for ID ${gearId}`, () =>
+  return writeGear(apiKey, `updateGear for ID ${gearId}`, (headers) =>
     intervalsApi.put<unknown>(athletePath(`/gear/${gearId}`), patch, {
-      headers: authHeaders(apiKey),
+      headers,
     }),
   );
 }
@@ -1494,11 +1420,11 @@ export async function createGearReminder(
   gearId: string,
   reminder: IntervalsGearReminderCreate,
 ): Promise<IntervalsGear> {
-  return writeGear(apiKey, `createGearReminder for gear ${gearId}`, () =>
+  return writeGear(apiKey, `createGearReminder for gear ${gearId}`, (headers) =>
     intervalsApi.post<unknown>(
       athletePath(`/gear/${gearId}/reminder`),
       reminder,
-      { headers: authHeaders(apiKey) },
+      { headers },
     ),
   );
 }
@@ -1516,11 +1442,11 @@ export async function resetGearReminder(
   return writeGear(
     apiKey,
     `resetGearReminder ${reminderId} for gear ${gearId}`,
-    () =>
+    (headers) =>
       intervalsApi.put<unknown>(
         athletePath(`/gear/${gearId}/reminder/${reminderId}`),
         {},
-        { headers: authHeaders(apiKey), params: { reset: true } },
+        { headers, params: { reset: true } },
       ),
   );
 }
@@ -1536,20 +1462,13 @@ export async function getWellnessDay(
   date: string,
   options: { skipCache?: boolean } = {},
 ): Promise<IntervalsWellness> {
-  requireApiKey(apiKey);
-  const context = `getWellnessDay for ${date}`;
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(
-      athletePath(`/wellness/${date}`),
-      { headers: authHeaders(apiKey), skipCache: options.skipCache },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsWellnessSchema, data, context);
+  return read(
+    apiKey,
+    `getWellnessDay for ${date}`,
+    IntervalsWellnessSchema,
+    athletePath(`/wellness/${date}`),
+    { skipCache: options.skipCache },
+  );
 }
 
 /** Writable wellness fields for {@link updateWellness}. A numeric field set
@@ -1578,23 +1497,16 @@ export async function updateWellness(
   date: string,
   patch: IntervalsWellnessUpdate,
 ): Promise<IntervalsWellness> {
-  requireApiKey(apiKey);
-  const context = `updateWellness for ${date}`;
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.put<unknown>(
-      athletePath(`/wellness/${date}`),
-      patch,
-      { headers: authHeaders(apiKey) },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  } finally {
-    intervalsApi.invalidateWritten(athletePath("/wellness"));
-  }
-  return parseOrThrow(IntervalsWellnessSchema, data, context);
+  return request(
+    apiKey,
+    `updateWellness for ${date}`,
+    IntervalsWellnessSchema,
+    (headers) =>
+      intervalsApi.put<unknown>(athletePath(`/wellness/${date}`), patch, {
+        headers,
+      }),
+    [athletePath("/wellness")],
+  );
 }
 
 /**
@@ -1608,8 +1520,6 @@ export async function getWellness(
   range: DateRange,
   options: { fields?: string[] } = {},
 ): Promise<IntervalsWellness[]> {
-  requireApiKey(apiKey);
-  const context = `getWellness for ${range.oldest} to ${range.newest}`;
   const params: Record<string, string> = {
     oldest: range.oldest,
     newest: range.newest,
@@ -1617,18 +1527,13 @@ export async function getWellness(
   if (options.fields && options.fields.length > 0) {
     params.fields = options.fields.join(",");
   }
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(athletePath("/wellness"), {
-      headers: authHeaders(apiKey),
-      params,
-    });
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsWellnessResponseSchema, data, context);
+  return read(
+    apiKey,
+    `getWellness for ${range.oldest} to ${range.newest}`,
+    IntervalsWellnessResponseSchema,
+    athletePath("/wellness"),
+    { params },
+  );
 }
 
 /** Fetches per-sport zone/threshold settings (e.g. `type: "Run"`). */
@@ -1636,20 +1541,12 @@ export async function getSportSettings(
   apiKey: string,
   type: string,
 ): Promise<IntervalsSportSettings> {
-  requireApiKey(apiKey);
-  const context = `getSportSettings for ${type}`;
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(
-      athletePath(`/sport-settings/${type}`),
-      { headers: authHeaders(apiKey) },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsSportSettingsSchema, data, context);
+  return read(
+    apiKey,
+    `getSportSettings for ${type}`,
+    IntervalsSportSettingsSchema,
+    athletePath(`/sport-settings/${type}`),
+  );
 }
 
 /**
@@ -1660,20 +1557,12 @@ export async function getSportSettings(
 export async function listSportSettings(
   apiKey: string,
 ): Promise<IntervalsSportSettings[]> {
-  requireApiKey(apiKey);
-  const context = "listSportSettings";
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(
-      athletePath("/sport-settings"),
-      { headers: authHeaders(apiKey) },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsSportSettingsListSchema, data, context);
+  return read(
+    apiKey,
+    "listSportSettings",
+    IntervalsSportSettingsListSchema,
+    athletePath("/sport-settings"),
+  );
 }
 
 /**
@@ -1687,23 +1576,13 @@ export async function getAthleteHrCurves(
   apiKey: string,
   options: { type: string; curves: string[] },
 ): Promise<IntervalsAthleteHrCurves> {
-  requireApiKey(apiKey);
-  const context = `getAthleteHrCurves for ${options.curves.join(",")}`;
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(
-      athletePath("/hr-curves.json"),
-      {
-        headers: authHeaders(apiKey),
-        params: { type: options.type, curves: options.curves.join(",") },
-      },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsAthleteHrCurvesSchema, data, context);
+  return read(
+    apiKey,
+    `getAthleteHrCurves for ${options.curves.join(",")}`,
+    IntervalsAthleteHrCurvesSchema,
+    athletePath("/hr-curves.json"),
+    { params: { type: options.type, curves: options.curves.join(",") } },
+  );
 }
 
 /**
@@ -1741,17 +1620,7 @@ async function getAthleteSelf(
   apiKey: string,
   context: string,
 ): Promise<z.infer<typeof IntervalsAthleteTimeZoneSchema>> {
-  requireApiKey(apiKey);
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(athletePath(""), {
-      headers: authHeaders(apiKey),
-    });
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsAthleteTimeZoneSchema, data, context);
+  return read(apiKey, context, IntervalsAthleteTimeZoneSchema, athletePath(""));
 }
 
 /**
@@ -1772,8 +1641,6 @@ export async function getAthletePaceCurves(
     gap?: boolean;
   },
 ): Promise<IntervalsAthletePaceCurves> {
-  requireApiKey(apiKey);
-  const context = `getAthletePaceCurves for ${options.curves.join(",")}`;
   const params: Record<string, string | number> = {
     type: options.type,
     curves: options.curves.join(","),
@@ -1782,16 +1649,11 @@ export async function getAthletePaceCurves(
     params.subMaxEfforts = options.subMaxEfforts;
   }
   if (options.gap) params.gap = "true";
-
-  let data: unknown;
-  try {
-    const response = await intervalsApi.get<unknown>(
-      athletePath("/pace-curves.json"),
-      { headers: authHeaders(apiKey), params },
-    );
-    data = response.data;
-  } catch (error) {
-    handleApiError(error, context);
-  }
-  return parseOrThrow(IntervalsAthletePaceCurvesSchema, data, context);
+  return read(
+    apiKey,
+    `getAthletePaceCurves for ${options.curves.join(",")}`,
+    IntervalsAthletePaceCurvesSchema,
+    athletePath("/pace-curves.json"),
+    { params },
+  );
 }

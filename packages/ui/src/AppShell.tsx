@@ -268,12 +268,8 @@ export function AppRootView<TArgs>({
   return <>{children({ app, hostCtx, mode, toolArgs, viewToolRegistry })}</>;
 }
 
-export interface AppRootProps<TArgs> extends UseHostRootOptions<TArgs> {
-  /** Skeleton shown while connecting and waiting for the host's tool input. */
-  loading: ReactNode;
-  /** Rendered once the app is connected and the tool input parsed. */
-  children: (root: ConnectedHostRoot<TArgs>) => ReactNode;
-}
+export type AppRootProps<TArgs> = UseHostRootOptions<TArgs> &
+  Pick<AppRootViewProps<TArgs>, "loading" | "children">;
 
 /**
  * Root every MCP App's `main.tsx` mounts: connects to the host, then renders

@@ -26,7 +26,13 @@ import {
 import { weekDistanceKm } from "../trainingLoad";
 import { dateInputSchema, todayLocal } from "../utils/localDate";
 import { READ_ONLY } from "./_annotations";
-import { prefixedErrorText, toolErrorText, unavailableReason } from "./_errors";
+import {
+  errorResult,
+  messageOf,
+  prefixedErrorText,
+  toolErrorText,
+  unavailableReason,
+} from "./_errors";
 import { fitListToBudget } from "./_responseBudget";
 import { curveEfforts, DEFAULT_DISTANCES } from "./getBestEfforts";
 import {
@@ -144,9 +150,7 @@ async function readBests(
   } catch (error) {
     // A cancelled call must stop here, not report missing bests.
     if (error instanceof CallCancelledError) throw error;
-    console.error(
-      `${name}: pace curve read failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    console.error(`${name}: pace curve read failed: ${messageOf(error)}`);
     return {
       bests: null,
       warnings: [
@@ -350,12 +354,7 @@ export const getRunningRecapTool = {
   ) => {
     const period = resolveRecapPeriod(input, todayLocal(getTimeZone()));
     if ("error" in period) {
-      return {
-        content: [
-          { type: "text" as const, text: prefixedErrorText(period.error) },
-        ],
-        isError: true,
-      };
+      return errorResult(prefixedErrorText(period.error));
     }
     const { previous } = period;
 

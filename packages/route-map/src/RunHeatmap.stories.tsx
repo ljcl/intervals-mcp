@@ -1,5 +1,5 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { ErrorState, MobileCardShell } from "@intervals-mcp/ui";
+import { ErrorState, mobileStory } from "@intervals-mcp/ui";
 import { expect } from "storybook/test";
 import {
   cappedHeatmap,
@@ -18,17 +18,7 @@ import { RunHeatmap } from "./RunHeatmap";
 const meta = preview.meta({ component: RunHeatmap });
 
 /** What the host puts round the card on a phone. */
-const mobile = {
-  globals: { viewport: { value: "claudeIosCard" } },
-  parameters: { layout: "fullscreen" as const },
-  decorators: [
-    (StoryFn: React.ComponentType) => (
-      <MobileCardShell>
-        <StoryFn />
-      </MobileCardShell>
-    ),
-  ],
-};
+const mobile = mobileStory();
 
 export const Year = meta.story({
   args: { data: yearHeatmap, basemapEnabled: false },

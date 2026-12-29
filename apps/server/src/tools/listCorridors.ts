@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { foundStretches, linesOverlap, runsThrough } from "../corridors";
+import { round } from "../formatters";
 import { placeNear } from "../osmIndex";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import { versionTrack } from "../routeBuilder";
@@ -20,10 +21,10 @@ import {
 } from "../startClusters";
 import { READ_ONLY } from "./_annotations";
 import { corridorEntry, corridorLine } from "./_corridors";
-import { noteToolFailure, prefixedErrorText, toolErrorText } from "./_errors";
+import { notedErrorText, toolErrorText } from "./_errors";
 import { placeText } from "./_storedRoutes";
 import { CorridorListOutputSchema, warnOnSchemaDrift } from "./outputs";
-import { routeSuggestionEnv } from "./suggestRunRoute";
+import { coarsePlace, routeSuggestionEnv } from "./suggestRunRoute";
 
 const name = "list-corridors";
 
@@ -73,8 +74,6 @@ const inputSchema = z.object({
 });
 
 type ListCorridorsInput = z.infer<typeof inputSchema>;
-
-const round3 = (v: number) => Math.round(v * 1e3) / 1e3;
 
 const overlapText = (f: {
   overlaps_found: number[];
@@ -148,10 +147,10 @@ export const listCorridorsTool = {
         overlaps_corridors: saved
           .filter((_, j) => linesOverlap(f.track, savedTracks[j]!))
           .map((c) => c.name),
-        start_lat: round3(f.start[0]),
-        start_lng: round3(f.start[1]),
-        end_lat: round3(f.end[0]),
-        end_lng: round3(f.end[1]),
+        start_lat: round(f.start[0], 3),
+        start_lng: round(f.start[1], 3),
+        end_lat: round(f.end[0], 3),
+        end_lng: round(f.end[1], 3),
         start_place: placeNear(f.start),
         end_place: placeNear(f.end),
       }));
@@ -165,13 +164,7 @@ export const listCorridorsTool = {
       if (note) warnings.push(note);
       const structured = {
         count: corridors.length,
-        near: near
-          ? {
-              label: near.label,
-              lat: round3(near.point[0]),
-              lng: round3(near.point[1]),
-            }
-          : null,
+        near: near && coarsePlace(near),
         corridors,
         found,
         through,
@@ -209,20 +202,14 @@ export const listCorridorsTool = {
         structuredContent: structured,
       };
     } catch (error) {
-      if (error instanceof RouteSuggestionError) {
-        noteToolFailure(error);
-        return {
-          content: [
-            { type: "text" as const, text: prefixedErrorText(error.message) },
-          ],
-          isError: true as const,
-        };
-      }
       return {
         content: [
           {
             type: "text" as const,
-            text: toolErrorText(error, { context: "list corridors" }),
+            text:
+              error instanceof RouteSuggestionError
+                ? notedErrorText(error)
+                : toolErrorText(error, { context: "list corridors" }),
           },
         ],
         isError: true as const,

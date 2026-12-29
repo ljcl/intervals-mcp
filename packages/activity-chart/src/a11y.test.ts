@@ -30,7 +30,6 @@ const swimMeta: ActivityMeta = {
 const runData: ChartDataPoint[] = [
   {
     time: 0,
-    timeFormatted: "00:00",
     heartrate: 120,
     pace: 6.05,
     altitude: 12,
@@ -38,13 +37,12 @@ const runData: ChartDataPoint[] = [
   },
   {
     time: 900,
-    timeFormatted: "15:00",
     heartrate: 176,
     pace: 4.2,
     altitude: 96,
     grade: 4.5,
   },
-  { time: 1800, timeFormatted: "30:00", heartrate: 150, pace: 5.0 },
+  { time: 1800, heartrate: 150, pace: 5.0 },
 ];
 
 describe("buildChartA11yTitle", () => {
@@ -89,8 +87,8 @@ describe("buildChartA11yDescription", () => {
     const desc = buildChartA11yDescription({
       meta: rideMeta,
       data: [
-        { time: 0, timeFormatted: "00:00", pace: 22.4, grade: 0 },
-        { time: 600, timeFormatted: "10:00", pace: 41.8, grade: 8.2 },
+        { time: 0, pace: 22.4, grade: 0 },
+        { time: 600, pace: 41.8, grade: 8.2 },
       ],
       visibleMetrics: ["pace", "grade"],
     });
@@ -102,8 +100,8 @@ describe("buildChartA11yDescription", () => {
     const desc = buildChartA11yDescription({
       meta: swimMeta,
       data: [
-        { time: 0, timeFormatted: "00:00", distance: 0, pace: 2.1 },
-        { time: 1500, timeFormatted: "25:00", distance: 1500, pace: 1.8 },
+        { time: 0, distance: 0, pace: 2.1 },
+        { time: 1500, distance: 1500, pace: 1.8 },
       ],
       visibleMetrics: ["pace"],
     });
@@ -115,8 +113,8 @@ describe("buildChartA11yDescription", () => {
     const desc = buildChartA11yDescription({
       meta: swimMeta,
       data: [
-        { time: 0, timeFormatted: "00:00", cadence: 20 },
-        { time: 1500, timeFormatted: "25:00", cadence: 24 },
+        { time: 0, cadence: 20 },
+        { time: 1500, cadence: 24 },
       ],
       visibleMetrics: ["cadence"],
     });
@@ -170,7 +168,6 @@ describe("buildChartA11yDescription", () => {
     const dynamicsData: ChartDataPoint[] = [
       {
         time: 0,
-        timeFormatted: "00:00",
         stanceTime: 250,
         verticalOscillation: 8.0,
         verticalRatio: 7.0,
@@ -178,7 +175,6 @@ describe("buildChartA11yDescription", () => {
       },
       {
         time: 10,
-        timeFormatted: "00:10",
         stanceTime: 240,
         verticalOscillation: 8.4,
         verticalRatio: 6.8,
@@ -206,8 +202,8 @@ describe("buildChartA11yDescription", () => {
     const desc = buildChartA11yDescription({
       meta: runMeta,
       data: [
-        { time: 0, timeFormatted: "00:00", stanceTime: null },
-        { time: 10, timeFormatted: "00:10", stanceTime: null },
+        { time: 0, stanceTime: null },
+        { time: 10, stanceTime: null },
       ],
       visibleMetrics: ["stanceTime"],
     });

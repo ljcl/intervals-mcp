@@ -10,6 +10,7 @@ import {
   type IntervalsInterval,
 } from "../intervalsClient";
 import { formatActivityLapsText, getActivityLapsTool } from "./getActivityLaps";
+import { ActivityLapsOutputSchema } from "./outputs";
 
 vi.mock("../intervalsClient", async () => {
   const actual =
@@ -190,6 +191,8 @@ describe("getActivityLapsTool.execute", () => {
     });
   });
 
+  // A tool with an outputSchema must send structuredContent on success: the
+  // SDK client raises InvalidRequest without it.
   it("returns a valid empty payload when the activity has no intervals", async () => {
     mockedGetActivity.mockResolvedValueOnce({
       id: "i777",
@@ -210,6 +213,9 @@ describe("getActivityLapsTool.execute", () => {
     expect(result.content[0]?.text).toContain(
       "No intervals recorded for this activity.",
     );
+    expect(
+      ActivityLapsOutputSchema.safeParse(result.structuredContent).success,
+    ).toBe(true);
     expect(result.structuredContent).toEqual({
       activity_id: "i777",
       activity_name: "Rest Day Walk",

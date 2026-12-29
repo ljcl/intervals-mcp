@@ -552,8 +552,8 @@ describe("loadIntervalsStreams", () => {
       ]).catch((e) => e);
 
       expect(error).toBeInstanceOf(IntervalsStreamsUnavailableError);
-      expect((error as IntervalsStreamsUnavailableError).activityId).toBe(
-        "i189807578",
+      expect((error as Error).message).toBe(
+        "No data streams are recorded for activity i189807578.",
       );
     });
 

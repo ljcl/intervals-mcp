@@ -23,7 +23,7 @@ import { loadWindowActivities } from "../trainingLoadInputs";
 import { addDays, dayLabel, nowLocal } from "../utils/localDate";
 import { baselineOldest, toUsualRange } from "../wellnessBaseline";
 import { READ_ONLY } from "./_annotations";
-import { toolErrorText, unavailableReason } from "./_errors";
+import { messageOf, toolErrorText, unavailableReason } from "./_errors";
 import { DAYLIGHT_TEXT } from "./getRunConditions";
 import { loadWellness } from "./getWellness";
 import { DailyBriefOutputSchema, warnOnSchemaDrift } from "./outputs";
@@ -240,9 +240,7 @@ async function readPart<T>(
     return { value: await read(), error: null };
   } catch (error) {
     if (error instanceof CallCancelledError) throw error;
-    console.error(
-      `${name}: ${what} failed: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    console.error(`${name}: ${what} failed: ${messageOf(error)}`);
     return { value: null, error };
   }
 }

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { PLAN_GAP_DAYS } from "../calendarPlan";
 import { CallCancelledError } from "../callScope";
 import { getTimeZone } from "../config";
-import { formatDuration } from "../formatters";
+import { formatDuration, plural } from "../formatters";
 import {
   type IntervalsActivity,
   listActivities,
@@ -27,7 +27,13 @@ import {
   validateRange,
 } from "../utils/localDate";
 import { READ_ONLY } from "./_annotations";
-import { prefixedErrorText, toolErrorText, unavailableReason } from "./_errors";
+import {
+  errorResult,
+  messageOf,
+  prefixedErrorText,
+  toolErrorText,
+  unavailableReason,
+} from "./_errors";
 import { fitListToBudget } from "./_responseBudget";
 import { PlannedWorkoutsOutputSchema, warnOnSchemaDrift } from "./outputs";
 
@@ -84,8 +90,6 @@ const inputSchema = z.object({
 
 type GetPlannedWorkoutsInput = z.infer<typeof inputSchema>;
 type PlannedWorkoutsResponse = z.infer<typeof PlannedWorkoutsOutputSchema>;
-
-const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 const amounts = (parts: (string | null)[]) => parts.filter(Boolean).join(", ");
 
@@ -304,15 +308,7 @@ export const getPlannedWorkoutsTool = {
       input.oldest ?? startOfWeekMonday(newest < today ? newest : today);
     const rangeError = validateRange(oldest, newest, MAX_RANGE_DAYS);
     if (rangeError) {
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: prefixedErrorText(rangeError.message),
-          },
-        ],
-        isError: true,
-      };
+      return errorResult(prefixedErrorText(rangeError.message));
     }
 
     try {
@@ -330,9 +326,7 @@ export const getPlannedWorkoutsTool = {
           );
         } catch (error) {
           if (error instanceof CallCancelledError) throw error;
-          const message =
-            error instanceof Error ? error.message : String(error);
-          console.error(`${name}: activities read failed: ${message}`);
+          console.error(`${name}: activities read failed: ${messageOf(error)}`);
           warnings.push(
             `The activities could not be read (${unavailableReason(error)}), so what was run is left out. "Done" still comes from the calendar.`,
           );

@@ -1,18 +1,16 @@
 import { z } from "zod";
 import {
-  type CadenceLabel,
   cadenceLabel,
   cadenceUnit,
   formatLapLine,
   intervalTimeNotes,
-  type LapEntry,
   mapIntervalsToLaps,
 } from "../intervalLaps";
 import { getActivity as getActivityClient } from "../intervalsClient";
 import { NO_PROGRESS, type ReportProgress } from "../progress";
 import { withSwimIntervalTimes } from "../swimIntervals";
 import { READ_ONLY } from "./_annotations";
-import { toolErrorText } from "./_errors";
+import { errorResult, toolErrorText } from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
 import { fitListToBudget } from "./_responseBudget";
 import { ActivityLapsOutputSchema, warnOnSchemaDrift } from "./outputs";
@@ -61,28 +59,7 @@ const inputSchema = z.object({
 
 type GetActivityLapsInput = z.infer<typeof inputSchema>;
 
-interface ActivityLapsResponse {
-  activity_id: string;
-  activity_name: string;
-  sport_type: string;
-  lap_count: number;
-  lap_source: "intervals.icu intervals";
-  device_lap_count: number | null;
-  intervals_edited: boolean | null;
-  units: {
-    distance: "km";
-    pace: "min/km";
-    swim_pace: "min/100m";
-    speed: "km/h";
-    time: "s";
-    hr: "bpm";
-    elevation: "m";
-    cadence: "spm" | "rpm";
-    cadence_label: CadenceLabel;
-    gradient: "%";
-  };
-  laps: LapEntry[];
-}
+type ActivityLapsResponse = z.infer<typeof ActivityLapsOutputSchema>;
 
 /** Builds the tool's text response. Exported for direct testing. */
 export function formatActivityLapsText(response: ActivityLapsResponse): string {
@@ -156,15 +133,9 @@ export const getActivityLapsTool = {
       const intervals = activity.icu_intervals ?? [];
       const allLaps = mapIntervalsToLaps(activity, intervals);
       if (fromLap > 1 && fromLap > allLaps.length) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: `❌ fromLap ${fromLap} is past the last lap: activity ${id} has ${allLaps.length} laps.`,
-            },
-          ],
-          isError: true,
-        };
+        return errorResult(
+          `❌ fromLap ${fromLap} is past the last lap: activity ${id} has ${allLaps.length} laps.`,
+        );
       }
       const laps = allLaps.slice(fromLap - 1);
 

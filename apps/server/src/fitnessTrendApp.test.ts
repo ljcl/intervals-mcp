@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   buildFitnessTrend,
+  computeFlags,
   type FitnessTrendDay,
   type FitnessTrendLoadDay,
+  type FitnessTrendOptions,
+  trendBands,
 } from "./fitnessTrend";
 import { mapFitnessTrendApp } from "./fitnessTrendApp";
+import { type FitnessTrendLoadResult } from "./loadFitnessTrend";
 import { addDays } from "./utils/localDate";
 
 /** 90 days ending 2026-06-28, load 120 for the last three weeks, else zero. */
@@ -18,24 +22,68 @@ function block(): FitnessTrendLoadDay[] {
   });
 }
 
-const META = {
-  days: 90,
-  ctl7dDelta: 4.2,
-  activitiesIncluded: 21,
-  activitiesMissingLoad: 2,
-};
+/** What the loader returns for `loads`, with the trend and bands it computes. */
+function loaded(
+  loads: FitnessTrendLoadDay[],
+  options?: FitnessTrendOptions,
+): FitnessTrendLoadResult {
+  const { days: series, ...trend } = buildFitnessTrend(
+    { days: loads },
+    options,
+  );
+  return {
+    ...trend,
+    series,
+    projection: trend.projection.map((day) => ({
+      ...day,
+      load_source: "calendar",
+    })),
+    bands: trendBands(series),
+    flags: computeFlags(series),
+    windowStart: "2026-03-31",
+    endDate: "2026-06-28",
+    endsToday: true,
+    source: "intervals.icu",
+    asOf: trend.current?.date ?? null,
+    activityTypesIncluded: ["Run", "Ride"],
+    activitiesIncluded: 21,
+    activitiesMissingLoad: 2,
+    warnings: ["A warning."],
+    ctl7dDelta: 4.2,
+    tsb7dDelta: -3.1,
+    formDisplay: "absolute",
+    tsbPositiveSource: "calendar",
+    plannedLoadsAfter: "2026-07-05",
+    plannedLoadsAfterCertain: true,
+    calendarPlanEnd: {
+      date: "2026-07-05",
+      certain: true,
+      nextDate: null,
+      laterRest: [],
+    },
+    restPositiveDate: "2026-07-08",
+    projectionSource: "intervals.icu calendar",
+  };
+}
+
+const REQUEST = { days: 90, runOnly: false };
 
 describe("mapFitnessTrendApp", () => {
   it("carries the series, projection, and meta through unchanged", () => {
-    const trend = buildFitnessTrend({ days: block() }, { projectDays: 14 });
+    const trend = loaded(block(), { projectDays: 14 });
 
-    const data = mapFitnessTrendApp(trend, META);
+    const data = mapFitnessTrendApp(trend, REQUEST);
 
     expect(data.days).toBe(90);
     // The days go over without form_percent, which the app does not read.
     const wire = ({ form_percent: _, ...day }: FitnessTrendDay) => day;
-    expect(data.series).toEqual(trend.days.map(wire));
-    expect(data.projection).toEqual(trend.projection.map(wire));
+    expect(data.series).toEqual(trend.series.map(wire));
+    expect(data.projection).toEqual(
+      trend.projection.map(({ load_source: loadSource, ...day }) => ({
+        ...wire(day),
+        loadSource,
+      })),
+    );
     expect(data.current).toEqual(wire(trend.current!));
     expect(data.tsbPositiveDate).toBe(trend.tsbPositiveDate);
     expect(data.flags).toBe(trend.flags);
@@ -45,32 +93,29 @@ describe("mapFitnessTrendApp", () => {
     expect(data.taper).toBeNull();
     expect(data.asOf).toBe(trend.current!.date);
     expect(data.source).toBe("intervals.icu");
-    // A window ends today unless the caller says otherwise.
     expect(data.endsToday).toBe(true);
+    expect(data.runOnly).toBe(false);
+    expect(data.activityTypesIncluded).toEqual(["Run", "Ride"]);
+    expect(data.warnings).toEqual(["A warning."]);
+    expect(data.projectionSource).toBe("intervals.icu calendar");
+    expect(data.calendarPlanEnd).toEqual(trend.calendarPlanEnd);
+    expect(data.restPositiveDate).toBe("2026-07-08");
+    expect(data.plannedLoadsAfter).toBe("2026-07-05");
+    expect(data.tsbPositiveSource).toBe("calendar");
   });
 
   it("carries endsToday false for a past window (#80)", () => {
-    const trend = buildFitnessTrend({ days: block() });
-
-    const data = mapFitnessTrendApp(trend, {
-      ...META,
-      endDate: "2026-06-28",
-      endsToday: false,
-    });
+    const data = mapFitnessTrendApp(
+      { ...loaded(block()), endsToday: false },
+      REQUEST,
+    );
 
     expect(data.endsToday).toBe(false);
     expect(data.endDate).toBe("2026-06-28");
   });
 
   it("carries a null asOf when there is no current day", () => {
-    const trend = buildFitnessTrend({ days: [] }, { projectDays: 14 });
-
-    const data = mapFitnessTrendApp(trend, {
-      days: 90,
-      ctl7dDelta: null,
-      activitiesIncluded: 0,
-      activitiesMissingLoad: 0,
-    });
+    const data = mapFitnessTrendApp(loaded([], { projectDays: 14 }), REQUEST);
 
     expect(data.current).toBeNull();
     expect(data.asOf).toBeNull();
@@ -78,9 +123,9 @@ describe("mapFitnessTrendApp", () => {
   });
 
   it("renames the band fields to camelCase without losing any", () => {
-    const trend = buildFitnessTrend({ days: block() });
+    const trend = loaded(block());
 
-    const data = mapFitnessTrendApp(trend, META);
+    const data = mapFitnessTrendApp(trend, REQUEST);
 
     expect(data.bands).toHaveLength(trend.bands.length);
     expect(data.bands.length).toBeGreaterThan(0);
@@ -97,12 +142,11 @@ describe("mapFitnessTrendApp", () => {
   });
 
   it("renames the taper plan and its weeks", () => {
-    const trend = buildFitnessTrend(
-      { days: block() },
-      { taper: { targetDate: "2026-07-19", targetTsb: 10 } },
-    );
+    const trend = loaded(block(), {
+      taper: { targetDate: "2026-07-19", targetTsb: 10 },
+    });
 
-    const taper = mapFitnessTrendApp(trend, META).taper!;
+    const taper = mapFitnessTrendApp(trend, REQUEST).taper!;
     const source = trend.taper!;
 
     expect(taper.targetDate).toBe(source.target_date);
@@ -128,12 +172,12 @@ describe("mapFitnessTrendApp", () => {
   });
 
   it("leaves no snake_case key in the payload the app parses", () => {
-    const trend = buildFitnessTrend(
-      { days: block() },
-      { projectDays: 7, taper: { targetDate: "2026-07-12", targetTsb: 5 } },
-    );
+    const trend = loaded(block(), {
+      projectDays: 7,
+      taper: { targetDate: "2026-07-12", targetTsb: 5 },
+    });
 
-    const json = JSON.stringify(mapFitnessTrendApp(trend, META));
+    const json = JSON.stringify(mapFitnessTrendApp(trend, REQUEST));
     for (const key of json.match(/"[a-z_]+":/g) ?? []) {
       expect(key, `${key} should be camelCase`).not.toContain("_");
     }

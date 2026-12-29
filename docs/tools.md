@@ -1281,8 +1281,7 @@ second sentence with both shares and no cause (`windNote`, #595). It is rare: a
 route that returns to its start has about as much headwind as tailwind.
 
 `km_comparison` pairs the full km both runs covered, at the same distance,
-from the same 1 km splits as get-split-analysis (`loadSplitAnalysis`, its
-own stream path), and `compareKmSplits` (`kmComparison.ts`) gives each km's
+from the same 1 km splits as get-split-analysis (`analyseSplits`), and `compareKmSplits` (`kmComparison.ts`) gives each km's
 pace, HR and efficiency factor on both runs with the differences. The
 efficiency is `speedEfficiencyFactor` on grade-adjusted pace when both runs
 have elevation data (`basis: "gap"`), else on moving pace. The verdict fits

@@ -122,6 +122,12 @@ const faster = fakeActivity({
   icu_training_load: 70,
 });
 
+const call = (args: { sameRoute?: boolean } = {}) =>
+  compareActivitiesTool.execute(
+    { activityId1: "i100", activityId2: "i200", ...args },
+    "test-token",
+  );
+
 describe("buildComparison", () => {
   it("computes activity2 - activity1 differences with interpretations", () => {
     const result = buildComparison(fakeActivity({}), faster);
@@ -353,10 +359,7 @@ describe("compare-activities execute", () => {
       syntheticStreams(kmLegs(6, () => (id === "i100" ? 150 : 159))),
     );
 
-    const result = await compareActivitiesTool.execute(
-      { activityId1: "i100", activityId2: "i200" },
-      "test-token",
-    );
+    const result = await call();
 
     const structured = CompareActivitiesOutputSchema.parse(
       result.structuredContent,
@@ -394,10 +397,7 @@ describe("compare-activities execute", () => {
       syntheticStreams(kmLegs(8, (k) => (id === "i100" ? 150 : 150 + 2 * k))),
     );
 
-    const result = await compareActivitiesTool.execute(
-      { activityId1: "i100", activityId2: "i200" },
-      "test-token",
-    );
+    const result = await call();
 
     const km = CompareActivitiesOutputSchema.parse(
       result.structuredContent,
@@ -421,10 +421,7 @@ describe("compare-activities execute", () => {
       syntheticStreams(kmLegs(8, () => (id === "i100" ? 150 : 159))),
     );
 
-    const result = await compareActivitiesTool.execute(
-      { activityId1: "i100", activityId2: "i200" },
-      "test-token",
-    );
+    const result = await call();
 
     expect(result.content[0]?.text).toContain(
       "from km 3, the warm-up km 1 to 2",
@@ -435,10 +432,7 @@ describe("compare-activities execute", () => {
     mockedGetActivity.mockResolvedValueOnce(fakeActivity({}));
     mockedGetActivity.mockResolvedValueOnce(faster);
 
-    const result = await compareActivitiesTool.execute(
-      { activityId1: "i100", activityId2: "i200" },
-      "test-token",
-    );
+    const result = await call();
 
     const structured = CompareActivitiesOutputSchema.parse(
       result.structuredContent,
@@ -456,10 +450,7 @@ describe("compare-activities execute", () => {
       fakeActivity({ id: "i200", type: "Ride" }),
     );
 
-    const result = await compareActivitiesTool.execute(
-      { activityId1: "i100", activityId2: "i200" },
-      "test-token",
-    );
+    const result = await call();
 
     expect(mockedGetActivityStreams).not.toHaveBeenCalled();
     expect(
@@ -475,10 +466,7 @@ describe("compare-activities execute", () => {
       handledRateLimit("getActivityStreams"),
     );
 
-    const result = await compareActivitiesTool.execute(
-      { activityId1: "i100", activityId2: "i200" },
-      "test-token",
-    );
+    const result = await call();
 
     expect(result.isError).toBe(true);
   });
@@ -496,10 +484,7 @@ describe("compare-activities execute", () => {
       id === "i100" ? weatherFile(12, 60) : weatherFile(26, 75),
     );
 
-    const result = await compareActivitiesTool.execute(
-      { activityId1: "i100", activityId2: "i200" },
-      "test-token",
-    );
+    const result = await call();
 
     const structured = CompareActivitiesOutputSchema.parse(
       result.structuredContent,
@@ -542,10 +527,7 @@ describe("compare-activities execute", () => {
       headwind_percent: 45,
     });
 
-    const result = await compareActivitiesTool.execute(
-      { activityId1: "i100", activityId2: "i200" },
-      "test-token",
-    );
+    const result = await call();
 
     const structured = CompareActivitiesOutputSchema.parse(
       result.structuredContent,
@@ -572,10 +554,7 @@ describe("compare-activities execute", () => {
       id === "i100" ? weatherFile(18, 70) : weatherFile(20, 70),
     );
 
-    const result = await compareActivitiesTool.execute(
-      { activityId1: "i100", activityId2: "i200" },
-      "test-token",
-    );
+    const result = await call();
 
     expect(
       CompareActivitiesOutputSchema.parse(result.structuredContent)
@@ -588,13 +567,7 @@ describe("compare-activities execute", () => {
     mockedGetActivity.mockResolvedValueOnce(fakeActivity({}));
     mockedGetActivity.mockResolvedValueOnce(faster);
 
-    const result = await compareActivitiesTool.execute(
-      {
-        activityId1: "i100",
-        activityId2: "i200",
-      },
-      "test-token",
-    );
+    const result = await call();
 
     expect(result.isError).toBeUndefined();
     // The compare app's URL (`?intervals=true`), so a chat using both reads
@@ -645,13 +618,7 @@ describe("compare-activities execute", () => {
     );
     mockedGetActivity.mockResolvedValueOnce(faster);
 
-    const result = await compareActivitiesTool.execute(
-      {
-        activityId1: "i100",
-        activityId2: "i200",
-      },
-      "test-token",
-    );
+    const result = await call();
 
     const lines = (result.content[0]?.text ?? "").split("\n");
     expect(lines.filter((l) => l.startsWith("  HR:"))).toEqual([
@@ -664,13 +631,7 @@ describe("compare-activities execute", () => {
   it("maps a 404 to a not-found message", async () => {
     mockedGetActivity.mockRejectedValue(handledNotFound("getActivity"));
 
-    const result = await compareActivitiesTool.execute(
-      {
-        activityId1: "i100",
-        activityId2: "i200",
-      },
-      "test-token",
-    );
+    const result = await call();
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toBe(
@@ -681,13 +642,7 @@ describe("compare-activities execute", () => {
   it("renders the rate-limit window on a RateLimitError", async () => {
     mockedGetActivity.mockRejectedValue(handledRateLimit("getActivity"));
 
-    const result = await compareActivitiesTool.execute(
-      {
-        activityId1: "i100",
-        activityId2: "i200",
-      },
-      "test-token",
-    );
+    const result = await call();
 
     expect(result.isError).toBe(true);
     const text = result.content[0]?.text ?? "";
@@ -701,13 +656,7 @@ describe("compare-activities execute", () => {
   it("reports other failures with details", async () => {
     mockedGetActivity.mockRejectedValue(new Error("Bad Gateway"));
 
-    const result = await compareActivitiesTool.execute(
-      {
-        activityId1: "i100",
-        activityId2: "i200",
-      },
-      "test-token",
-    );
+    const result = await call();
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toBe(
@@ -1104,10 +1053,7 @@ describe("compare-activities elevation and GAP sources (#509, #513)", () => {
     );
     mockedGetActivity.mockResolvedValueOnce(faster);
 
-    const result = await compareActivitiesTool.execute(
-      { activityId1: "i100", activityId2: "i200" },
-      "test-token",
-    );
+    const result = await call();
 
     const structured = CompareActivitiesOutputSchema.parse(
       result.structuredContent,
@@ -1135,10 +1081,7 @@ describe("compare-activities elevation and GAP sources (#509, #513)", () => {
         : streams;
     });
 
-    const result = await compareActivitiesTool.execute(
-      { activityId1: "i100", activityId2: "i200" },
-      "test-token",
-    );
+    const result = await call();
 
     const km = CompareActivitiesOutputSchema.parse(
       result.structuredContent,
@@ -1177,10 +1120,7 @@ describe("compare-activities elevation and GAP sources (#509, #513)", () => {
       return withCorrectedAltitude(streams, id === "i100" ? 4 : 1);
     });
 
-    const result = await compareActivitiesTool.execute(
-      { activityId1: "i100", activityId2: "i200" },
-      "test-token",
-    );
+    const result = await call();
 
     const note = CompareActivitiesOutputSchema.parse(result.structuredContent)
       .km_comparison?.basis_note;
@@ -1197,10 +1137,7 @@ describe("compare-activities elevation and GAP sources (#509, #513)", () => {
       syntheticStreams(kmLegs(6, () => 150)),
     );
 
-    const result = await compareActivitiesTool.execute(
-      { activityId1: "i100", activityId2: "i200" },
-      "test-token",
-    );
+    const result = await call();
 
     const km = CompareActivitiesOutputSchema.parse(
       result.structuredContent,
