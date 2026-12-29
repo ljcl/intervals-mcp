@@ -74,23 +74,12 @@ export interface PlannedLoad {
   load: number;
 }
 
-/**
- * Planned load for the projection, either as loads for consecutive days
- * starting the day after `endDate`, or dated (gaps count as rest days).
- */
-export type PlannedLoads = number[] | PlannedLoad[];
-
 /** What the taper solver is asked to land on. */
 export interface TaperRequest {
   /** The day to arrive at `targetTsb` on (YYYY-MM-DD, past endDate). */
   targetDate: string;
   /** TSB wanted on the target date (e.g. +10 for a race). */
   targetTsb: number;
-  /**
-   * Relative weekly load weights, first projected week first. Defaults to
-   * `taperWeekWeights` (geometric step-down toward the target date).
-   */
-  weekWeights?: number[];
 }
 
 /** One week of the solved taper plan. */
@@ -132,11 +121,8 @@ export interface TaperPlan {
 export interface FitnessTrendOptions {
   /** Project this many days past the last input day (zero load unless plannedLoads says otherwise). */
   projectDays?: number;
-  /**
-   * Load to project with instead of rest. `projectDays` defaults to its
-   * length, and days it does not cover project as rest.
-   */
-  plannedLoads?: PlannedLoads;
+  /** Load to project with instead of rest; days it does not name project as rest. */
+  plannedLoads?: PlannedLoad[];
   /** Solve a load taper landing on a target TSB. */
   taper?: TaperRequest;
 }
@@ -155,9 +141,6 @@ export interface FitnessTrendResult {
   tsbPositiveDate: string | null;
   /** Solved taper plan when `taper` was requested, else null. */
   taper: TaperPlan | null;
-  /** Dated stretches worth annotating on a chart. */
-  bands: TrendBand[];
-  flags: string[];
 }
 
 /** CTL time constant in days (chronic / "fitness"). */
@@ -329,10 +312,7 @@ export function buildFitnessTrend(
   input: FitnessTrendInput,
   options: FitnessTrendOptions = {},
 ): FitnessTrendResult {
-  const { plannedLoads, taper } = options;
-  const projectDays =
-    options.projectDays ??
-    (plannedLoads !== undefined ? plannedLoads.length : 0);
+  const { projectDays = 0, plannedLoads, taper } = options;
 
   const series: FitnessTrendDay[] = [];
   const seed = input.seed ?? { ctl: 0, atl: 0 };
@@ -352,8 +332,6 @@ export function buildFitnessTrend(
       projection: [],
       tsbPositiveDate: null,
       taper: null,
-      bands: [],
-      flags: [],
     };
   }
 
@@ -380,42 +358,25 @@ export function buildFitnessTrend(
           recentDailyLoad(series, RECENT_LOAD_DAYS),
         )
       : null,
-    bands: trendBands(series),
-    flags: computeFlags(series),
   };
 }
 
-/**
- * Line up planned load with the projected days. Numbers are consecutive days
- * from `startDate`; dated entries are matched by date, so a plan that names
- * only its hard days rests on the rest.
- */
+/** Line up planned load with the projected days by date; an unnamed day rests. */
 export function resolvePlannedLoads(
   startDate: string,
   days: number,
-  planned?: PlannedLoads,
+  planned: PlannedLoad[] = [],
 ): number[] {
-  const loads = new Array<number>(Math.max(days, 0)).fill(0);
-  if (!planned || planned.length === 0) return loads;
-
-  if (typeof planned[0] === "number") {
-    const numbers = planned as number[];
-    for (let i = 0; i < loads.length && i < numbers.length; i++) {
-      loads[i] = numbers[i]!;
-    }
-    return loads;
-  }
-
   // Two entries on one date (an AM/PM double day) add up; a Map built from
   // the entries kept only the last (#223).
   const byDate = new Map<string, number>();
-  for (const { date, load } of planned as PlannedLoad[]) {
+  for (const { date, load } of planned) {
     byDate.set(date, (byDate.get(date) ?? 0) + load);
   }
-  for (let i = 0; i < loads.length; i++) {
-    loads[i] = byDate.get(addDays(startDate, i)) ?? 0;
-  }
-  return loads;
+  return Array.from(
+    { length: Math.max(days, 0) },
+    (_, i) => byDate.get(addDays(startDate, i)) ?? 0,
+  );
 }
 
 /**
@@ -573,7 +534,7 @@ export function solveTaperPlan(
 
   const taperDays = Math.min(days, TAPER_SOLVE_DAYS);
   const leadInDays = days - taperDays;
-  const weekWeights = request.weekWeights ?? taperWeekWeights(taperDays);
+  const weekWeights = taperWeekWeights(taperDays);
   const shape = Array.from(
     { length: taperDays },
     (_, i) => weekWeights[Math.min(Math.floor(i / 7), weekWeights.length - 1)]!,
@@ -587,13 +548,7 @@ export function solveTaperPlan(
   let note: string | null = null;
   let feasible = true;
   let scale = 0;
-  if (slope >= 0) {
-    // Not reachable with the default shape over TAPER_SOLVE_DAYS: only a
-    // degenerate caller shape (all zero, or loaded only far from the target)
-    // fails to lower TSB, and then rest is the only answer.
-    feasible = false;
-    note = `This plan shape cannot lower TSB by ${targetDate}; complete rest lands on TSB ${formatSigned(round(restTsb, 1))}.`;
-  } else if (restTsb < targetTsb) {
+  if (restTsb < targetTsb) {
     feasible = false;
     note =
       leadInDays > 0
@@ -677,7 +632,7 @@ export interface ProjectFromWellnessInput {
 export interface ProjectFromWellnessOptions {
   /** Days to project past `endDate`; 0 (or a `taper` request) means no projection. */
   projectDays: number;
-  plannedLoads?: PlannedLoads;
+  plannedLoads?: PlannedLoad[];
   taper?: TaperRequest;
 }
 
@@ -711,16 +666,15 @@ export function projectFromWellness(
   const { series, seed, asOfDate, endDate, lookback = [] } = input;
   const { projectDays, plannedLoads, taper } = options;
   const warnings: string[] = [];
+  const none: ProjectFromWellnessResult = {
+    projection: [],
+    tsbPositiveDate: null,
+    taper: null,
+    unsyncedDays: 0,
+    warnings,
+  };
 
-  if (!seed || !asOfDate) {
-    return {
-      projection: [],
-      tsbPositiveDate: null,
-      taper: null,
-      unsyncedDays: 0,
-      warnings,
-    };
-  }
+  if (!seed || !asOfDate) return none;
 
   const unsyncedDays = daysBetween(asOfDate, endDate);
   const firstProjectedDate = addDays(asOfDate, 1);
@@ -743,8 +697,7 @@ export function projectFromWellness(
           ).days.at(-1)!
         : seed;
     return {
-      projection: [],
-      tsbPositiveDate: null,
+      ...none,
       taper: solveTaperPlan(
         { ctl: todaySeed.ctl, atl: todaySeed.atl },
         endDate,
@@ -752,28 +705,17 @@ export function projectFromWellness(
         recentDailyLoad([...lookback, ...series], RECENT_LOAD_DAYS),
       ),
       unsyncedDays,
-      warnings,
     };
   }
 
-  if (projectDays <= 0) {
-    return {
-      projection: [],
-      tsbPositiveDate: null,
-      taper: null,
-      unsyncedDays,
-      warnings,
-    };
-  }
+  if (projectDays <= 0) return { ...none, unsyncedDays };
 
   // The projection always ends at endDate + projectDays, regardless of how
   // far as_of trails endDate: the unsynced days in between are projected as
   // rest, then the actual projectDays continue past endDate. An explicit
   // projectDays always means "N days past today", not "N days past as_of".
   const totalProjectDays = unsyncedDays + projectDays;
-  const futurePlannedLoads = (
-    plannedLoads as PlannedLoad[] | undefined
-  )?.filter((p) => p.date > endDate);
+  const futurePlannedLoads = plannedLoads?.filter((p) => p.date > endDate);
   const loads = resolvePlannedLoads(
     firstProjectedDate,
     totalProjectDays,
@@ -1078,13 +1020,6 @@ export function dailyLoadByDate(
   return loads;
 }
 
-export interface RunOnlyFitnessTrend {
-  trend: FitnessTrendResult;
-  /** First date of the zero-seeded runway (before the displayed window). */
-  runwayStart: string;
-  runwayDays: number;
-}
-
 /**
  * Builds the run-only CTL/ATL/TSB trend: sums `icu_training_load` per local
  * day over `runActivities` (caller-filtered to {@link RUN_TYPES}),
@@ -1099,11 +1034,10 @@ export function buildRunOnlyFitnessTrend(
   options: {
     endDate: string;
     days: number;
-    runwayDays?: number;
     fitnessOptions?: FitnessTrendOptions;
   },
-): RunOnlyFitnessTrend {
-  const runwayDays = options.runwayDays ?? options.days + RUN_ONLY_RUNWAY_DAYS;
+): FitnessTrendResult {
+  const runwayDays = options.days + RUN_ONLY_RUNWAY_DAYS;
   const runwayStart = addDays(options.endDate, -(runwayDays - 1));
   const loadByDate = dailyLoadByDate(runActivities);
 
@@ -1116,10 +1050,5 @@ export function buildRunOnlyFitnessTrend(
     },
   );
 
-  const trend = buildFitnessTrend(
-    { days: runwaySeries },
-    options.fitnessOptions ?? {},
-  );
-
-  return { trend, runwayStart, runwayDays };
+  return buildFitnessTrend({ days: runwaySeries }, options.fitnessOptions);
 }

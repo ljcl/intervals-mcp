@@ -9,6 +9,7 @@
  */
 import {
   buildRunOnlyFitnessTrend,
+  type FitnessTrendDay,
   RUN_ONLY_RUNWAY_DAYS,
   RUN_TYPES,
 } from "./fitnessTrend";
@@ -52,6 +53,9 @@ export interface TrainingLoadInputs {
 
 const localDay = (a: IntervalsActivity) => a.start_date_local.split("T")[0]!;
 const isRun = (a: IntervalsActivity) => RUN_TYPES.includes(a.type ?? "");
+/** A day's CTL/ATL/TSB, without the fields the training-load tools do not send. */
+const fitnessOf = (day: FitnessTrendDay | null | undefined) =>
+  day ? { date: day.date, ctl: day.ctl, atl: day.atl, tsb: day.tsb } : null;
 
 /**
  * Every activity of `lookback`, its runs, and the runs of the 4 weeks before
@@ -132,26 +136,14 @@ export async function loadTrainingLoadInputs(
     const runActivities = activities.filter(isRun);
     const windowRuns = runActivities.filter(inWindow);
 
-    const { trend } = buildRunOnlyFitnessTrend(runActivities, {
-      endDate,
-      days,
-      runwayDays,
-    });
-    const current = trend.current
-      ? {
-          date: trend.current.date,
-          ctl: trend.current.ctl,
-          atl: trend.current.atl,
-          tsb: trend.current.tsb,
-        }
-      : null;
+    const trend = buildRunOnlyFitnessTrend(runActivities, { endDate, days });
 
     return {
       lookback,
       runs: windowRuns,
       baselineRuns: runActivities.filter(inBaseline),
       loadActivities: windowRuns,
-      current,
+      current: fitnessOf(trend.current),
       source: "computed",
       activityTypesIncluded: [...RUN_TYPES],
       missingLoad: missingLoadWarnings(runActivities, { runOnly, windowStart }),
@@ -169,17 +161,13 @@ export async function loadTrainingLoadInputs(
     oldest: windowStart,
     newest: endDate,
   });
-  const last = series[series.length - 1];
-  const current = last
-    ? { date: last.date, ctl: last.ctl, atl: last.atl, tsb: last.tsb }
-    : null;
 
   return {
     lookback,
     runs,
     baselineRuns,
     loadActivities: activities,
-    current,
+    current: fitnessOf(series.at(-1)),
     source: "intervals.icu",
     activityTypesIncluded: typesWithLoad(activities),
     missingLoad: missingLoadWarnings(activities, { runOnly, windowStart }),

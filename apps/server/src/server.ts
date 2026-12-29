@@ -1438,24 +1438,12 @@ async function loadTrainingLoadAppData(
   const days = args.days as number;
   const runOnly = args.runOnly as boolean;
 
-  const {
-    lookback,
-    runs,
-    baselineRuns,
-    loadActivities,
-    current,
-    source,
-    missingLoad,
-  } = await loadTrainingLoadInputs(apiKey, { days, runOnly, end }, progress);
-
-  return buildTrainingLoadData(runs, lookback, {
-    loadActivities,
-    baselineRuns,
-    runOnly,
-    current,
-    source,
-    missingLoad,
-  });
+  const { lookback, runs, ...inputs } = await loadTrainingLoadInputs(
+    apiKey,
+    { days, runOnly, end },
+    progress,
+  );
+  return buildTrainingLoadData(runs, lookback, { ...inputs, runOnly });
 }
 
 async function handleGetTrainingLoadData(
@@ -1579,34 +1567,7 @@ async function loadFitnessTrendAppData(
     progress,
   );
 
-  return mapFitnessTrendApp(
-    {
-      days: loaded.series,
-      current: loaded.current,
-      projection: loaded.projection,
-      tsbPositiveDate: loaded.tsbPositiveDate,
-      taper: loaded.taper,
-      bands: loaded.bands,
-      flags: loaded.flags,
-    },
-    {
-      days,
-      endDate: loaded.endDate,
-      endsToday: loaded.endsToday,
-      ctl7dDelta: loaded.ctl7dDelta,
-      projectionSource: loaded.projectionSource,
-      calendarPlanEnd: loaded.calendarPlanEnd,
-      restPositiveDate: loaded.restPositiveDate,
-      plannedLoadsAfter: loaded.plannedLoadsAfter,
-      tsbPositiveSource: loaded.tsbPositiveSource,
-      activitiesIncluded: loaded.activitiesIncluded,
-      activitiesMissingLoad: loaded.activitiesMissingLoad,
-      source: loaded.source,
-      runOnly,
-      activityTypesIncluded: loaded.activityTypesIncluded,
-      warnings: loaded.warnings,
-    },
-  );
+  return mapFitnessTrendApp(loaded, { days, runOnly });
 }
 
 /** The card's `projectDays`: a fortnight, unless `plannedLoads` say how far. */
