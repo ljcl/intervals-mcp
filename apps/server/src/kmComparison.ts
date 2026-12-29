@@ -10,9 +10,9 @@
  * reports, and the efficiency factor is `speedEfficiencyFactor`'s.
  */
 import { speedEfficiencyFactor } from "./aerobicAnalysis";
-import { formatSigned, round } from "./formatters";
+import { formatSigned, round, roundOrNull } from "./formatters";
 import { type Split } from "./splitAnalysis";
-import { formatPaceSeconds } from "./utils/running";
+import { paceMinPerKm } from "./utils/running";
 
 /** One km of both runs, activity 2 minus activity 1 in the deltas. */
 export interface KmComparisonRow {
@@ -85,9 +85,6 @@ function warmupKmCount(full: Split[], seconds: number): number {
   return full.length;
 }
 
-const pace = (seconds: number | null) =>
-  seconds == null ? null : formatPaceSeconds(seconds);
-
 function efficiency(paceSecPerKm: number | null, hr: number | null) {
   if (paceSecPerKm == null || paceSecPerKm <= 0 || hr == null || hr <= 0)
     return null;
@@ -153,8 +150,8 @@ export function compareKmSplits(
     }
     rows.push({
       km,
-      pace_1_min_per_km: pace(a.paceSecPerKm),
-      pace_2_min_per_km: pace(b.paceSecPerKm),
+      pace_1_min_per_km: paceMinPerKm(a.paceSecPerKm),
+      pace_2_min_per_km: paceMinPerKm(b.paceSecPerKm),
       pace_delta_sec_per_km:
         a.paceSecPerKm != null && b.paceSecPerKm != null
           ? Math.round(b.paceSecPerKm - a.paceSecPerKm)
@@ -163,9 +160,9 @@ export function compareKmSplits(
       hr_2: b.avgHr,
       hr_delta_bpm:
         a.avgHr != null && b.avgHr != null ? b.avgHr - a.avgHr : null,
-      efficiency_1: ef1 == null ? null : round(ef1, 3),
-      efficiency_2: ef2 == null ? null : round(ef2, 3),
-      efficiency_delta_pct: effGap == null ? null : round(effGap, 1),
+      efficiency_1: roundOrNull(ef1, 3),
+      efficiency_2: roundOrNull(ef2, 3),
+      efficiency_delta_pct: roundOrNull(effGap, 1),
     });
   }
 

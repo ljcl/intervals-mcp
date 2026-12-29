@@ -13,7 +13,7 @@ import {
   speedDisplayForSport,
   speedSport,
 } from "@intervals-mcp/data";
-import { round } from "../formatters";
+import { round, roundOrNull } from "../formatters";
 import { type IntervalsActivity } from "../intervalsClient";
 
 /**
@@ -349,7 +349,7 @@ export function activityCadenceSpm(
 ): number | null {
   if (!isRunning(type)) return null;
   const spm = cadenceSpm(rawCadence, type);
-  return spm == null ? null : Math.round(spm);
+  return roundOrNull(spm);
 }
 
 /** `within` the target (VO's only band, or GCT's middle band); `high`/`low`
@@ -471,16 +471,9 @@ export function buildRunningDynamics(
   if (!isRunning(type) || a.average_stance_time == null) return null;
   return {
     stance_time_ms: round(a.average_stance_time),
-    vertical_oscillation_mm:
-      a.average_vertical_oscillation == null
-        ? null
-        : round(a.average_vertical_oscillation),
-    vertical_ratio_pct:
-      a.average_vertical_ratio == null
-        ? null
-        : round(a.average_vertical_ratio, 1),
-    step_length_mm:
-      a.average_step_length == null ? null : round(a.average_step_length),
-    stride_m: a.average_stride == null ? null : round(a.average_stride, 2),
+    vertical_oscillation_mm: roundOrNull(a.average_vertical_oscillation),
+    vertical_ratio_pct: roundOrNull(a.average_vertical_ratio, 1),
+    step_length_mm: roundOrNull(a.average_step_length),
+    stride_m: roundOrNull(a.average_stride, 2),
   };
 }

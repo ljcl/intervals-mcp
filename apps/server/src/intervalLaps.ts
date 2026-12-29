@@ -9,7 +9,7 @@
  * mapper rather than re-deriving laps from intervals a second time.
  */
 import { type CadenceLabel, cadenceLabel } from "@intervals-mcp/data";
-import { formatDuration, round } from "./formatters";
+import { formatDuration, round, roundOrNull } from "./formatters";
 import {
   type IntervalsActivity,
   type IntervalsInterval,
@@ -147,12 +147,9 @@ function mapOneInterval(
     speed_kmh: speed.speed_kmh,
     average_hr: interval.average_heartrate ?? null,
     max_hr: interval.max_heartrate ?? null,
-    average_cadence: cadence == null ? null : Math.round(cadence),
+    average_cadence: roundOrNull(cadence),
     average_watts: interval.average_watts ?? null,
-    elevation_gain_m:
-      interval.total_elevation_gain == null
-        ? null
-        : round(interval.total_elevation_gain),
+    elevation_gain_m: roundOrNull(interval.total_elevation_gain),
     // `average_gradient` is a fraction, not already a percent: confirmed
     // against the multi-lap fixture's first interval, whose
     // average_gradient (0.0039488245) times its distance (759.72 m) gives

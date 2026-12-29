@@ -12,7 +12,7 @@ import {
   type PaceZone,
   windowLabel,
 } from "@intervals-mcp/data";
-import { formatSigned, round } from "./formatters";
+import { formatSigned, plural, round } from "./formatters";
 import { type IntervalsActivity } from "./intervalsClient";
 import {
   activityCadenceSpm,
@@ -184,8 +184,6 @@ function zoneRangeText(zone: PaceZone): string {
   return `${pace(zone.maxPace)}-${pace(zone.minPace)} /km`;
 }
 
-const runsText = (count: number) => `${count} ${count === 1 ? "run" : "runs"}`;
-
 /**
  * The view-cadence-trends text: each run's cadence (with its id, which the
  * app's set-view takes), cadence by pace zone, and the cadence-against-pace
@@ -231,14 +229,16 @@ export function cadenceTrendLines(data: CadenceTrendData): string[] {
   }
   const more = runs.length - MAX_CADENCE_RUN_LINES;
   if (more > 0)
-    lines.push(`  (${runsText(more)} more; a shorter days window lists them)`);
+    lines.push(
+      `  (${plural(more, "run")} more; a shorter days window lists them)`,
+    );
 
   lines.push("", PACE_ZONE_HEADINGS[data.paceZoneSource]);
   for (const stat of computeZoneStats(runs, data.paceZones)) {
     const label = `  ${stat.zone.label} (${zoneRangeText(stat.zone)})`;
     lines.push(
       stat.count > 0
-        ? `${label}: ${runsText(stat.count)}, mean ${stat.mean} spm (${stat.min} to ${stat.max})`
+        ? `${label}: ${plural(stat.count, "run")}, mean ${stat.mean} spm (${stat.min} to ${stat.max})`
         : `${label}: no runs`,
     );
   }
@@ -262,7 +262,7 @@ export function cadenceTrendLines(data: CadenceTrendData): string[] {
         : `cadence falls ${-perMinuteFaster} spm for each 1:00 /km faster`;
   lines.push(
     "",
-    `Cadence against pace: slope ${formatSigned(round(fit.slope, 1), 1)} spm per min/km over ${runsText(fit.runs)}: ${reading}.`,
+    `Cadence against pace: slope ${formatSigned(round(fit.slope, 1), 1)} spm per min/km over ${plural(fit.runs, "run")}: ${reading}.`,
   );
   return lines;
 }

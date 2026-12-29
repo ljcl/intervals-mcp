@@ -17,6 +17,7 @@
  * part out (`paceIgnoredMask`), because it is this server's pace curve.
  */
 import { z } from "zod";
+import { plural } from "./formatters";
 
 /** The flags and parts this module reads, all optional and nullable. */
 export interface IgnoreMarks {
@@ -35,9 +36,6 @@ const PartsSchema = z.array(
     })
     .passthrough(),
 );
-
-const partsText = (count: number) =>
-  `${count} ${count === 1 ? "part" : "parts"}`;
 
 /** The athlete marked this activity's heart rate, or a part of it, to ignore. */
 export function hasIgnoredHr(activity: IgnoreMarks): boolean {
@@ -70,7 +68,7 @@ export function ignoreWarnings(
       );
     } else if (hrParts > 0) {
       warnings.push(
-        `You marked ${partsText(hrParts)} of this activity to ignore for heart rate in intervals.icu. ${kept}: a heart-rate number that covers such a part is not reliable.`,
+        `You marked ${plural(hrParts, "part")} of this activity to ignore for heart rate in intervals.icu. ${kept}: a heart-rate number that covers such a part is not reliable.`,
       );
     }
   }
@@ -81,7 +79,7 @@ export function ignoreWarnings(
       );
     } else if (paceParts > 0) {
       warnings.push(
-        `You marked ${partsText(paceParts)} of this activity to ignore for pace in intervals.icu. ${kept}: a pace number that covers such a part is not reliable.`,
+        `You marked ${plural(paceParts, "part")} of this activity to ignore for pace in intervals.icu. ${kept}: a pace number that covers such a part is not reliable.`,
       );
     }
   }

@@ -16,7 +16,7 @@
 
 import { speedDisplayForSport } from "@intervals-mcp/data";
 import { type FitWeather, readFitWeather } from "./fitWeather";
-import { formatSigned, round } from "./formatters";
+import { formatSigned, round, roundOrNull } from "./formatters";
 import {
   getActivityFile,
   getActivityWeatherSummary,
@@ -73,16 +73,11 @@ const NO_WIND: ActivityWind = {
 };
 
 /** intervals.icu sends wind in m/s; the one place it becomes km/h. */
-const windKmh = (mps: number | null | undefined): number | null => {
-  const kmh = speedDisplayForSport("other").fromMps(mps);
-  return kmh == null ? null : round(kmh, 1);
-};
+const windKmh = (mps: number | null | undefined): number | null =>
+  roundOrNull(speedDisplayForSport("other").fromMps(mps), 1);
 
 const COMPASS_POINTS =
   "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW".split(" ");
-
-const roundOrNull = (value: number | null | undefined): number | null =>
-  value == null ? null : round(value);
 
 /**
  * The wind of an activity record or a weather summary, which use the same
@@ -157,13 +152,10 @@ export function buildActivityWeather(
   }
   const wind = windOf(activity);
   const weather: ActivityWeather = {
-    temperature_c: temperature == null ? null : round(temperature, 1),
+    temperature_c: roundOrNull(temperature, 1),
     temperature_source: source,
-    feels_like_c:
-      activity.average_feels_like == null
-        ? null
-        : round(activity.average_feels_like, 1),
-    humidity_pct: humidity == null ? null : round(humidity),
+    feels_like_c: roundOrNull(activity.average_feels_like, 1),
+    humidity_pct: roundOrNull(humidity),
     dew_point_c:
       humidity != null && fileTemperature != null
         ? round(dewPointC(fileTemperature, humidity), 1)
@@ -171,10 +163,7 @@ export function buildActivityWeather(
     ...(wind ?? NO_WIND),
     // Read only beside a wind: a 0 without weather is not a dry run. Two
     // decimals, so that a trace of rain does not become a 0.
-    max_rain_mm_per_h:
-      wind == null || activity.max_rain == null
-        ? null
-        : round(activity.max_rain, 2),
+    max_rain_mm_per_h: wind ? roundOrNull(activity.max_rain, 2) : null,
   };
   return Object.values(weather).every((v) => v == null) ? null : weather;
 }
@@ -335,7 +324,7 @@ export function temperatureReading(
 ): TemperatureReading {
   const indoor = isIndoor(activity);
   const celsius = (value: number | null | undefined) =>
-    indoor || value == null ? null : round(value, 1);
+    indoor ? null : roundOrNull(value, 1);
   return {
     seconds,
     temperatures: {
