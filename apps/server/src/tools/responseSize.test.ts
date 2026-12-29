@@ -562,6 +562,40 @@ const everyActivityType = () =>
  * coverage check below, so a new tool cannot skip the budget.
  */
 const CASES: Record<string, SizeCase[]> = {
+  "check-race-predictions": [
+    {
+      label: "10 years, a race with a long name every day",
+      args: { days: 3650 },
+      setup: () => {
+        vi.mocked(client.listActivities).mockImplementation(
+          async (_key, range) =>
+            activitiesIn(range).map((a) => ({
+              ...a,
+              type: "Run",
+              race: true,
+              name: "Club handicap race, second lap of the series ".repeat(3),
+            })),
+        );
+        vi.mocked(client.getAthletePaceCurves).mockImplementation(
+          async (_key, { curves }) =>
+            ({
+              ...paceCurvesFixture,
+              list: curves.map((id) => ({ ...paceCurvesFixture.list[0]!, id })),
+              // Ten years back, so that they are before every race.
+              activities: Object.fromEntries(
+                Object.entries(paceCurvesFixture.activities).map(([id, a]) => [
+                  id,
+                  { ...a, start_date_local: "2010-01-01T07:00:00" },
+                ]),
+              ),
+            }) as unknown as client.IntervalsAthletePaceCurves,
+        );
+      },
+      check: (result) => {
+        expect(result.structuredContent).toMatchObject({ judged: 10 });
+      },
+    },
+  ],
   "compare-training-blocks": [
     {
       label: "26 weeks, a race with a long name every day",

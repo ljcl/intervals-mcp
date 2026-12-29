@@ -169,7 +169,20 @@ vi.mock("./intervalsClient", async (importOriginal) => {
     getSportSettings: vi.fn(async () => structuredClone(sportSettingsRun)),
     listSportSettings: vi.fn(async () => structuredClone(sportSettings)),
     getAthleteHrCurves: vi.fn(async () => structuredClone(hrCurves)),
-    getAthletePaceCurves: vi.fn(async () => structuredClone(paceCurves)),
+    // Custom ranges come back under the ids asked for, as upstream does.
+    getAthletePaceCurves: vi.fn(
+      async (_key: string, { curves }: { curves: string[] }) => {
+        const answer = structuredClone(paceCurves);
+        const custom = curves.filter((id) => id.startsWith("r."));
+        return {
+          ...answer,
+          list: [
+            ...answer.list,
+            ...custom.map((id) => ({ ...answer.list[0]!, id })),
+          ],
+        };
+      },
+    ),
   };
 });
 
@@ -202,6 +215,8 @@ const STITCHED_ID = makeRouteId(
 const CALLS: Array<[tool: string, args: Record<string, unknown>]> = [
   ["get-athlete-stats", {}],
   ["get-running-recap", {}],
+  ["check-race-predictions", {}],
+  ["check-race-predictions", { activityIds: [activity.id] }],
   ["compare-training-blocks", { earlierEnd: "2026-06-28" }],
   ["compare-training-blocks", { earlierEnd: "2025-10-12", days: 182 }],
   ["get-running-recap", { oldest: "2026-01-01", newest: "2026-12-31" }],

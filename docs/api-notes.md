@@ -110,6 +110,11 @@ at `apps/server/src/__fixtures__/intervals/`.
   stretch counts: the 2,800 m point read 2,895 s from a 2,850 m pool swim with 2,676 s moving and
   3,473 s elapsed. The `all` curve showed a dubious 5 s at 45.7 m and 50 m (an upstream data
   glitch); nothing filters it.
+- `pace-curves.json?type=Run&curves=r.2010-01-01.2026-08-29,r.2026-06-01.2026-08-29`
+  (2026-12-29, read-only, #698): 200 in under 0.5 s. Custom ranges that end in the past hold
+  only the efforts of their own dates, and `activities{}` had no run after the end date, so
+  the prediction from the day before a race takes one request and no stream read. The curve
+  ids come back as sent. The curves are today's: a run uploaded or edited later changes them.
 - `pace-curves.json` gives each grid distance to the run that is fastest there, so one long run
   owns a long stretch of the grid. In the 2026-09-25 probe (`pace-curves.json` fixture), the 91
   points of 1,500 m and up on each of `all` and `90d` came from 6 runs, and one 42.8 km run held

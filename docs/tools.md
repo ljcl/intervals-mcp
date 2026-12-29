@@ -116,6 +116,7 @@ descriptions.
 | `get-interval-analysis` | Interval detection with urban-stop-aware rest classification and rep fade; the steps of the paired planned workout beside the laps that ran them; with findSimilar, earlier sessions with the same reps |
 | `get-best-efforts` | Best times at standard running distances, or pool swim distances with pace per 100 m: over your history from intervals.icu's pace curves (optionally by month, quarter or year, with critical speed), or inside one run with where each started |
 | `get-race-prediction` | Predicted race times from intervals.icu pace-curve points (Riegel) alongside intervals.icu's own critical-speed model, with confidence, source point, and km goal-pace splits |
+| `check-race-predictions` | Past race results against the prediction from the day before each one, with the climb and temperature of each race and the average difference over 3 races or more; runs that look like an unmarked race are listed to ask about |
 | `get-athlete-stats` | Run totals and totals for every sport (count, moving time, distance, whole-body load and calories per activity type) for this week, the last 4 weeks, this month and YTD, plus last year to date (totals only for all sports) and any `oldest`/`newest` range, each run set naming its longest run, aggregated from list-activities data |
 | `get-running-recap` | A month, a year or any range up to 366 days of running: totals against the period before, a row per calendar month, the biggest month and week, active days, streaks, the longest and hilliest run, races, and the best times set in the period |
 | `compare-training-blocks` | Two training blocks of the same length, lined up by the days before each last day (usually race day): run distance, time, climb, load, long runs, rep sessions, HR zone split, efficiency with its temperature, CTL at the start and end, the differences, and the weeks side by side. A later block that is not over is compared with the same first days of the earlier one |
@@ -1795,6 +1796,30 @@ pace curves use, so a stop inside the stretch counts (verified 2026-10-08,
 docs/api-notes.md). The response's `note` says so. Before #82 the tool called
 it a moving-time curve; that was wrong. Pace is a bare `m:ss` string in
 `pace_min_per_km`, never miles.
+
+`check-race-predictions` (#698, `racePredictionHistory.ts`) sets past races
+against the prediction from the day before. One pace-curve request per race asks
+for two custom ranges that end on that day (docs/api-notes.md), and
+`predictionSources` and `predictRace` do the rest, as for
+`get-race-prediction`, so both follow one set of rules. The race, and every other
+effort of that day or later, is also dropped from the answer by date. The
+prediction is made for the standard distance within 3% of what the watch
+recorded, else for the nearest distance on the curves, and then brought to the
+recorded distance by Riegel's formula. Asked for the recorded 10,070 m itself, it
+would lose the rule that no prediction is slower than a recent time at the
+distance, which reads the curves' own grid. The result is the elapsed time.
+
+- **Finding a race.** It judges runs with intervals.icu's race mark, and the ids in
+  `activityIds` together with them. On a real account no race was marked, so a call without ids also
+  lists `candidates`: runs of 5 km or more, hard by heart rate when it is known, that were the fastest
+  for their distance of the 6 weeks on each side, and runs of marathon length, which
+  Riegel's formula rates too low. There they were the marathon, City2Surf, a 10 km
+  race, a half marathon and two fast 7 km runs.
+- **Candidates are never judged.** The best run of each block beats most
+  predictions by selection, so the average would show predictions that are too
+  slow. The model asks the athlete, then calls again with the ids.
+- **Average.** Only with 3 races or more. It is not used to correct a prediction.
+- **Climb and temperature** are given beside each race, not put into the numbers.
 
 `get-race-prediction` predicts race times from intervals.icu's `all` and `90d`
 pace curves rather than scanning activities: each curve's distance-grid points

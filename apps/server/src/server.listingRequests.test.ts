@@ -65,6 +65,7 @@ describe("activity-list requests per aggregate call (#321)", () => {
     ["get-athlete-stats", {}],
     ["get-running-recap", {}],
     ["get-daily-brief", {}],
+    ["check-race-predictions", {}],
     ["compare-training-blocks", { earlierEnd: "2025-04-27", days: 182 }],
     ["get-running-recap", { oldest: "2024-01-01", newest: "2024-12-31" }],
     ["list-activities", { days: 366 }],

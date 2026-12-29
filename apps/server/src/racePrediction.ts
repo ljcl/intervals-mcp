@@ -276,7 +276,9 @@ export function riegelPredict(
  * An effort's time scaled to a common distance by Riegel's formula, up to a
  * constant factor: lower is the stronger performance, whatever the distance.
  */
-function riegelScore(effort: SourceEffort): number {
+function riegelScore(
+  effort: Pick<SourceEffort, "distanceMeters" | "elapsedSeconds">,
+): number {
   return effort.elapsedSeconds / effort.distanceMeters ** RIEGEL_EXPONENT;
 }
 
@@ -371,6 +373,13 @@ export function selectSourceEfforts(
     .sort((a, b) => a.distanceMeters - b.distanceMeters);
 }
 
+/** True for a time faster than world-record level for its distance (Riegel). */
+export function isImpossibleTime(
+  effort: Pick<SourceEffort, "distanceMeters" | "elapsedSeconds">,
+): boolean {
+  return riegelScore(effort) < RECORD_5K_SECONDS / 5000 ** RIEGEL_EXPONENT;
+}
+
 /**
  * Takes out every activity with an effort faster than world-record level. As
  * the best effort, one such GPS error would make every real run look easy. The
@@ -381,13 +390,12 @@ export function dropImpossibleEfforts(efforts: readonly SourceEffort[]): {
   /** The fastest impossible effort of each activity taken out. */
   impossible: SourceEffort[];
 } {
-  const limit = RECORD_5K_SECONDS / 5000 ** RIEGEL_EXPONENT;
   const worst = new Map<string, SourceEffort>();
   for (const effort of efforts) {
     if (
       effort.distanceMeters < MIN_SOURCE_DISTANCE_M ||
       effort.elapsedSeconds <= 0 ||
-      riegelScore(effort) >= limit
+      !isImpossibleTime(effort)
     )
       continue;
     const current = worst.get(effort.activityId);
@@ -1112,4 +1120,29 @@ export function paceCurveSourceEfforts(
     ...sourceEffortsFromCurve(allCurve, activities, minDistance),
     ...sourceEffortsFromCurve(recentCurve, activities, minDistance),
   ];
+}
+
+/**
+ * The efforts a prediction made on `referenceDate` uses, from an all-time
+ * and a 90-day curve: impossible ones out, one point per run, easy runs out.
+ * `get-race-prediction` and `check-race-predictions` both read them here, so
+ * a past prediction follows the rules of today's.
+ */
+export function predictionSources(
+  activities: IntervalsAthletePaceCurves["activities"],
+  allCurve: IntervalsAthletePaceCurves["list"][number] | undefined,
+  recentCurve: IntervalsAthletePaceCurves["list"][number] | undefined,
+  referenceDate: string,
+) {
+  const { efforts, impossible } = dropImpossibleEfforts(
+    paceCurveSourceEfforts(activities, allCurve, recentCurve),
+  );
+  return {
+    efforts,
+    impossible,
+    ...leaveOutEasyRuns(
+      selectSourceEfforts(efforts, referenceDate),
+      referenceDate,
+    ),
+  };
 }

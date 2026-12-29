@@ -19,13 +19,11 @@ import {
   CS_MODEL_MIN_SECONDS,
   criticalSpeedModel,
   criticalSpeedPredict,
-  dropImpossibleEfforts,
   formatRaceTime,
   isWithinCriticalSpeedValidity,
-  leaveOutEasyRuns,
   NEGATIVE_SPLIT_PCT,
-  paceCurveSourceEfforts,
   parseGoalTimeForDistance,
+  predictionSources,
   predictRace,
   RACE_DISTANCES,
   RACE_WEIGHT,
@@ -35,7 +33,6 @@ import {
   type SourceEffort,
   type SplitPlan,
   STANDARD_TARGETS,
-  selectSourceEfforts,
 } from "../racePrediction";
 import { todayLocal } from "../utils/localDate";
 import { formatPaceSeconds } from "../utils/running";
@@ -56,7 +53,8 @@ follow its hills at an even effort, and its main climbs. Use it for "what
 could I run?", "is my goal realistic, and what are my splits?" or "how do I
 pace this hilly race?".
 
-For recorded best times, use get-best-efforts.
+For recorded best times, use get-best-efforts; for how close its predictions
+were to past races, check-race-predictions.
 
 Notes:
 - Riegel's formula (T2 = T1 x (D2/D1)^1.06) over one pace-curve point per
@@ -414,18 +412,19 @@ export const getRacePredictionTool = {
       const allCurve = curves.list.find((c) => c.id === "all");
       const recentCurve = curves.list.find((c) => c.id === "90d");
 
-      const { efforts, impossible } = dropImpossibleEfforts(
-        paceCurveSourceEfforts(curves.activities, allCurve, recentCurve),
-      );
       const referenceDate = todayLocal(getTimeZone());
       const {
+        efforts,
+        impossible,
         used: sources,
         leftOut,
         reference,
         slowSideNote,
         olderBest,
-      } = leaveOutEasyRuns(
-        selectSourceEfforts(efforts, referenceDate),
+      } = predictionSources(
+        curves.activities,
+        allCurve,
+        recentCurve,
         referenceDate,
       );
 
