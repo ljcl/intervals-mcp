@@ -5,7 +5,7 @@
  * (about 45 km and 3-hourly outside Europe). No text here says that the air
  * is safe, because the model can miss local smoke.
  */
-import { round } from "./formatters";
+import { round, roundOrNull } from "./formatters";
 import { type HourlyAir } from "./openMeteoClient";
 import { type RunWindow, wallMinutes } from "./runConditions";
 import { nowLocal } from "./utils/localDate";
@@ -158,9 +158,9 @@ export function airOfWindow(
   const ozone = highestOf("ozone");
   const uv = highestOf("uv_index");
   return {
-    pm2_5_max_ug_m3: pm === null ? null : round(pm, 1),
-    ozone_max_ug_m3: ozone === null ? null : round(ozone),
-    uv_index_max: uv === null ? null : round(uv),
+    pm2_5_max_ug_m3: roundOrNull(pm, 1),
+    ozone_max_ug_m3: roundOrNull(ozone),
+    uv_index_max: roundOrNull(uv),
   };
 }
 

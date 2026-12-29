@@ -4,7 +4,7 @@
  * the activities. It gives counts and dates only, and never says that a pair
  * is worn out.
  */
-import { round } from "./formatters";
+import { round, roundOrNull } from "./formatters";
 import { type IntervalsActivity, type IntervalsGear } from "./intervalsClient";
 import { isRepSession } from "./repSession";
 import { isGearRetired } from "./utils/activityWrite";
@@ -202,7 +202,7 @@ export function buildGearUsage(
       share_pct: item && typeKm > 0 ? Math.round((km / typeKm) * 100) : null,
       longest_run_km: longest > 0 ? round(longest, 1) : null,
       rep_sessions: itemRuns.filter(isRepSession).length,
-      km_per_week: kmPerWeek != null ? round(kmPerWeek, 1) : null,
+      km_per_week: roundOrNull(kmPerWeek, 1),
       reminders: retired ? [] : reminderUsage(item, kmPerWeek, newest),
     };
   });

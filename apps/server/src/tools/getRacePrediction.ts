@@ -28,14 +28,13 @@ import {
   RACE_DISTANCES,
   RACE_WEIGHT,
   type RaceDistanceName,
-  racePace,
   riegelPredict,
   type SourceEffort,
   type SplitPlan,
   STANDARD_TARGETS,
 } from "../racePrediction";
 import { todayLocal } from "../utils/localDate";
-import { formatPaceSeconds } from "../utils/running";
+import { formatPaceSeconds, paceFromDistanceTime } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
 import { prefixedErrorText, toolErrorText } from "./_errors";
 import { courseIdInput } from "./_ids";
@@ -662,9 +661,9 @@ export const getRacePredictionTool = {
         output += `${sources.length} run${sources.length === 1 ? "" : "s"} used as inputs, one pace-curve point from each${leftOut.length > 0 ? `; ${leftOut.length} left out as easy` : ""}\n`;
       if (!goalOnly) output += "\nEquivalent performances\n";
       for (const p of predictions) {
-        const pace = racePace(p.predictedSeconds, p.distanceMeters);
+        const pace = paceFromDistanceTime(p.distanceMeters, p.predictedSeconds);
         output += `  ${p.label.padEnd(14, " ")} ${formatRaceTime(p.predictedSeconds)}`;
-        if (pace) output += `  (${pace.minPerKm} /km)`;
+        if (pace) output += `  (${pace} /km)`;
         output += ` [${p.confidence}]\n`;
         output += `     from ${p.primary.source.name}${raceTag(p.primary.source)} in ${formatDuration(p.primary.source.elapsedSeconds)} on ${p.primary.source.date}`;
         if (p.spread && p.spread.rangeSeconds > 0) {

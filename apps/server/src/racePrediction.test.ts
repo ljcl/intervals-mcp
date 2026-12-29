@@ -21,7 +21,6 @@ import {
   predictRace,
   RACE_DISTANCES,
   RACE_WEIGHT,
-  racePace,
   recencyWeight,
   riegelPredict,
   type SourceEffort,
@@ -960,16 +959,6 @@ describe("formatters", () => {
     expect(formatRaceTime(6300)).toBe("1:45:00");
     expect(formatRaceTime(3661)).toBe("1:01:01");
     expect(formatRaceTime(-5)).toBe("0:00");
-  });
-
-  it("derives km pace for a race", () => {
-    const pace = racePace(2400, 10000)!;
-    expect(pace.minPerKm).toBe("4:00");
-  });
-
-  it("returns null pace for a degenerate race", () => {
-    expect(racePace(0, 10000)).toBeNull();
-    expect(racePace(2400, 0)).toBeNull();
   });
 });
 

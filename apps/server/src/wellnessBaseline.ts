@@ -13,7 +13,7 @@ import {
   USUAL_DAYS,
   type UsualRange,
 } from "@intervals-mcp/data";
-import { round } from "./formatters";
+import { round, roundOrNull } from "./formatters";
 import { type IntervalsWellness } from "./intervalsClient";
 import { addDays } from "./utils/localDate";
 
@@ -70,9 +70,9 @@ function measure(recent: number[], usual: number[]): WellnessBaselineMeasure {
     else status = "within";
   }
   return {
-    avg_7d: avg7d != null ? round(avg7d, 1) : null,
+    avg_7d: roundOrNull(avg7d, 1),
     days_7d: recent.length,
-    avg_60d: avg60d != null ? round(avg60d, 1) : null,
+    avg_60d: roundOrNull(avg60d, 1),
     days_60d: usual.length,
     usual_low: avg60d != null ? round(avg60d - sd, 1) : null,
     usual_high: avg60d != null ? round(avg60d + sd, 1) : null,
