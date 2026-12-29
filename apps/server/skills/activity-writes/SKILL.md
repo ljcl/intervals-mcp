@@ -70,8 +70,8 @@ logged run can take a minute to show in `list-activities`, so check twice.
    synced, and log only the day's scores.
 2. The day to log is the run's date, or today when today's run has not synced.
    Call `get-wellness` for that day's scores and comments, and, with a run,
-   `get-activity` for the RPE and feel it has now. `get-running-summary` has no
-   RPE or feel.
+   `get-activity` for the RPE and feel it has now. The text of
+   `get-running-summary` does not show them.
 3. Turn the words into values with
    [Wellness scores](references/wellness-scores.md), which also has RPE and
    feel. Leave out what was not said. Ask at most one question, and only when a

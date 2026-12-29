@@ -29,24 +29,29 @@ comment text before you send them.
 ## Effort and feel of a run, for update-activity
 
 These two are on other scales, and `feel` runs the other way from `rpe`: a low
-number is good.
+number is good. The names are the ones that intervals.icu shows.
 
 | The athlete says | `rpe`, 1 (easiest) to 10 (hardest) |
 | --- | --- |
 | "7 out of 10" | 7: always use a number they give |
+| "nothing at all" | 1 |
 | "very easy", "a jog" | 2 |
-| "easy", "comfortable" | 3 |
-| "steady", "moderate" | 5 |
-| "hard" | 7 or 8: ask which |
-| "all out", "nothing left" | 10 |
+| "easy" | 3 |
+| "comfortable": could hold a full conversation | 4 |
+| "slightly challenging", "steady", "moderate": could still talk easily | 5 |
+| "difficult": short sentences only | 6 |
+| "hard" | 7 |
+| "very hard": single words only | 8 |
+| "extremely hard" | 9 |
+| "max effort", "all out", "nothing left" | 10 |
 
 | The athlete says | `feel`, 1 (strongest) to 5 (weakest) |
 | --- | --- |
 | "strong", "great" | 1 |
 | "good" | 2 |
 | "OK", "normal" | 3 |
-| "flat", "heavy" | 4 |
-| "awful", "nothing there" | 5 |
+| "poor", "flat", "heavy" | 4 |
+| "weak", "awful", "nothing there" | 5 |
 
 How hard a run was and how the athlete felt are two facts. A hard race can feel
 strong. Do not work one out from the other.

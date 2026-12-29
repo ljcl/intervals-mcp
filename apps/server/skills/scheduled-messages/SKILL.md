@@ -37,7 +37,8 @@ Write my short training note for this morning. Nobody is here to answer you.
 Use my intervals.icu connector (Intervals Extra). Call get-daily-brief once,
 with no inputs. Call nothing else.
 
-Write at most 80 words, in plain sentences, with no table:
+Write at most 80 words in all, the closing line included. Count them before you
+send. Use plain sentences, with no table:
 1. Today's session and its target. If sessions_today is empty, say that no
    workout is on the calendar. If it is null, say that the plan could not be
    read.
@@ -68,13 +69,15 @@ summary:
 - a session with reps: get-interval-analysis
 - any other run: get-split-analysis
 
-Write at most 100 words, in plain sentences, with no table:
+Write at most 100 words in all, the closing question included. Count them before
+you send. Use plain sentences, with no table:
 1. The verdict in one sentence, against the planned workout when the summary
    has one. With no planned workout, do not guess what the run was for.
-2. At most three numbers behind it.
+2. At most three numbers behind it. A planned target counts as one.
 3. One thing to carry into the next run.
 
-End by asking how hard it felt from 1 to 10, so that I can reply later.
+End with one question that I can reply to later: how hard it felt from 1 to 10
+or, if the summary already has an RPE, how my legs feel.
 
 Rules: only read. Never call a tool that logs, updates, creates or deletes
 anything, and never call a tool whose name starts with view-. Use only numbers
@@ -94,7 +97,8 @@ others:
 2. get-planned-workouts with oldest set to this week's Monday and newest set to
    next Sunday: what was planned and done, and next week's sessions.
 
-Write at most 150 words, in plain sentences, with no table:
+Write at most 150 words in all, the closing line included. Count them before you
+send. Use plain sentences, with no table:
 1. The week in one sentence, then distance, long run and the split.
 2. Planned against done. Call a session that is not paired with a run "not
    done", never "missed" or "failed": it can have been moved.
