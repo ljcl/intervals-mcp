@@ -138,7 +138,7 @@ export function buildStats(
     // Spm per min/km: a faster pace is a smaller number, so the sign turns.
     const gain = Math.round(-slope * 10) / 10 || 0;
     stats.push({
-      label: "1:00 /km faster",
+      label: "Per 1:00 /km faster",
       value: `${gain > 0 ? "+" : ""}${gain}`,
       unit: "spm",
     });
@@ -379,7 +379,7 @@ export function paceAxis(paces: readonly number[]): {
 export function trendTickLabel(ts: number, domain: [number, number]): string {
   return formatShortDate(
     new Date(ts).toISOString(),
-    domain[1] - domain[0] > 300 * DAY_MS ? "short" : "none",
+    domain[1] - domain[0] > 300 * DAY_MS ? "full" : "none",
   );
 }
 
@@ -550,7 +550,7 @@ export function overlayRunLabel(
     (other) => other.id !== run.id && other.name === run.name,
   );
   return shared
-    ? `${run.name} · ${formatShortDate(run.date, "short")}`
+    ? `${run.name} · ${formatShortDate(run.date, "full")}`
     : run.name;
 }
 

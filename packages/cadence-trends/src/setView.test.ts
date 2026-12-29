@@ -161,7 +161,7 @@ describe("describeSetView", () => {
         nothingSelected,
       ),
     ).toBe(
-      "Showing the comparison of Long Run · 11 Jan 26 and Long Run · 25 Jan 26 by distance.",
+      "Showing the comparison of Long Run · 11 Jan 2026 and Long Run · 25 Jan 2026 by distance.",
     );
   });
 

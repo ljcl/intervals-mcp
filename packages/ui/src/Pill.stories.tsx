@@ -1,6 +1,6 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { expect } from "storybook/test";
-import { Pill, PillGroup } from "./Pill";
+import { expect, fn } from "storybook/test";
+import { Pill, PillButton, PillGroup } from "./Pill";
 
 const meta = preview.meta({
   component: Pill,
@@ -75,5 +75,33 @@ export const MultipleActive = meta.story({
     await expect(
       canvas.getByRole("button", { name: "Cadence", pressed: false }),
     ).toBeVisible();
+  },
+});
+
+const send = fn();
+
+/** Actions: one that runs, one that has to wait, and one that sends a form. */
+export const Actions = meta.story({
+  beforeEach: () => void send.mockClear(),
+  render: () => (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        send();
+      }}
+    >
+      <PillButton>Try again</PillButton>{" "}
+      <PillButton disabled>Replace section</PillButton>{" "}
+      <PillButton type="submit">Move</PillButton>
+    </form>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await expect(send).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Move" }));
+    await expect(send).toHaveBeenCalledOnce();
+    await expect(
+      canvas.getByRole("button", { name: "Replace section" }),
+    ).toBeDisabled();
   },
 });

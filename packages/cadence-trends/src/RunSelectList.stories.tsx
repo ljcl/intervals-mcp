@@ -12,6 +12,7 @@ const chosen = (...ids: string[]) => ({
 
 const meta = preview.meta({
   component: RunSelectList,
+  parameters: { cardPart: true },
   args: { runs: mockRuns, onToggleRun: fn(), ...chosen() },
   render: (args) => (
     <CardStack>

@@ -94,7 +94,7 @@ describe("buildCadenceContextSummary", () => {
       ]),
     });
     expect(text).toBe(
-      "Cadence trends, last 6 weeks. View: run comparison. Comparing: Long Run · 11 Jan 26 (168 spm), Long Run · 25 Jan 26 (170 spm), Tempo (172 spm).",
+      "Cadence trends, last 6 weeks. View: run comparison. Comparing: Long Run · 11 Jan 2026 (168 spm), Long Run · 25 Jan 2026 (170 spm), Tempo (172 spm).",
     );
   });
 

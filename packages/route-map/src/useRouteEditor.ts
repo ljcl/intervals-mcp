@@ -23,8 +23,8 @@ export function useRouteEditor(
 ) {
   const busy = amend?.busy ?? false;
   const available = route.editable && amend !== null;
-  // A new version is a new card. The notice of the change that made it is in
-  // the editor, so the editor opens with it.
+  // A new version is a new card. A change made it, so the editor stays open
+  // for the next one.
   const [open, setOpen] = useState(() => Boolean(amend?.notice));
   const [addMode, setAddMode] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);

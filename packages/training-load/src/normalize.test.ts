@@ -118,6 +118,14 @@ describe("buildStats", () => {
     );
   });
 
+  it("gives no average distance when no week has a run, only the load has one", () => {
+    const labels = read({
+      ...mockTrainingLoadData,
+      weeklyAverage: { weeks: 0, distanceKm: 0, runs: 0, load: 400 },
+    }).map(([label]) => label);
+    expect(labels).not.toContain("Average");
+  });
+
   it("does not average the weeks itself for an older feed", () => {
     expect(read(mockOldTrainingLoadData).map(([label]) => label)).toEqual([
       "Week so far",
@@ -138,8 +146,8 @@ describe("cardNotices", () => {
   it("falls back to an older feed's warning, with the date of a card", () => {
     const [notice, ...rest] = cardNotices(mockOldTrainingLoadData);
     expect(rest).toEqual([]);
-    expect(notice).toContain('18 Jun "Lunch ride"');
-    expect(notice).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(notice?.text).toContain('18 Jun "Lunch ride"');
+    expect(notice?.text).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 });
 
@@ -339,6 +347,13 @@ describe("buildLoadBreakdown", () => {
       { type: "Ride", load: 50 },
       { type: "Run", load: 50 },
     ]);
+  });
+
+  it("names one type only when it is not a run", () => {
+    expect(buildLoadBreakdown({ loadByType: { Ride: 150 } })).toEqual([
+      { type: "Ride", load: 150 },
+    ]);
+    expect(buildLoadBreakdown({ loadByType: { TrailRun: 150 } })).toEqual([]);
   });
 
   it("is empty for a week with no load or no breakdown", () => {

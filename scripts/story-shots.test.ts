@@ -1,7 +1,13 @@
 /** Unit tests for story-shots.ts. Runs on `bun test scripts`. */
 import { describe, expect, test } from "bun:test";
-import { describeChange, parseArgs, unknownIds } from "./story-shots";
-import { storyUrl } from "./storybook-browser";
+import {
+  describeChange,
+  pairFailure,
+  parseArgs,
+  shootAll,
+  unknownIds,
+} from "./story-shots";
+import { shownState, storyUrl } from "./storybook-browser";
 
 describe("parseArgs", () => {
   test("reads ids and flags in any order", () => {
@@ -42,11 +48,52 @@ describe("unknownIds", () => {
 
 describe("describeChange", () => {
   test("says how much of a pair differs", () => {
-    expect(describeChange(null)).toBe("on one side only");
+    expect(describeChange(null)).toBe("new, on this side only");
     expect(describeChange(0)).toBe("same");
     expect(describeChange(0.00001)).toBe("<0.1% changed");
     expect(describeChange(0.1942)).toBe("19.4% changed");
   });
+});
+
+describe("pairFailure", () => {
+  const png = { png: Buffer.from("") };
+
+  test("a story that throws is not one that the ref does not have", () => {
+    expect(pairFailure({ absent: "not in main" }, png)).toBeNull();
+    expect(pairFailure(png, png)).toBeNull();
+    expect(pairFailure(png, { error: "boom" })).toBe("failed now: boom");
+    expect(pairFailure({ error: "old" }, { error: "boom" })).toBe(
+      "failed before: old; failed now: boom",
+    );
+  });
+});
+
+test("shootAll goes on after a story that throws, and names it", async () => {
+  const drawn: string[] = [];
+  const failed: string[] = [];
+  const ids = ["a", "b", "c", "d", "e", "f", "g"];
+  await shootAll(
+    ids,
+    async (id) => {
+      if (id === "b") throw new Error("Execution context was destroyed\nlog");
+      drawn.push(id);
+    },
+    (id, reason) => failed.push(`${id}: ${reason}`),
+  );
+  expect(drawn).toEqual(["a", "c", "d", "e", "f", "g"]);
+  expect(failed).toEqual(["b: Execution context was destroyed"]);
+});
+
+test("shownState waits for the story, and not for the spinner", () => {
+  const state = (shown: string, filled: boolean) =>
+    shownState({
+      body: { classList: { contains: (name: string) => name === shown } },
+      querySelector: () => ({ hasChildNodes: () => filled }),
+    } as unknown as Document);
+  expect(state("sb-show-preparing-story", false)).toBeNull();
+  expect(state("sb-show-main", false)).toBeNull();
+  expect(state("sb-show-main", true)).toBe("story");
+  expect(state("sb-show-errordisplay", false)).toBe("error");
 });
 
 test("storyUrl joins globals and args as Storybook reads them", () => {

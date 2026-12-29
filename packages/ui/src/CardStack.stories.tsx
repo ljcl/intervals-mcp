@@ -5,6 +5,7 @@ import {
   yAxisProps,
 } from "@intervals-mcp/design-system";
 import { checkCohesion } from "@intervals-mcp/design-system/cohesion-checks";
+import { crowdedTicks } from "@intervals-mcp/design-system/mobile-checks";
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import { useState } from "react";
 import {
@@ -193,19 +194,56 @@ export const RulesCatchDrift = meta.story({
       <p style="font-size: 10px">Tiny</p>
       <p><b>9.98</b>km on 2026-06-28</p>
     </div>`;
-    canvasElement.append(bad);
+    const story = document.createElement("div");
+    story.append(bad);
+    canvasElement.append(story);
     try {
       const check = (options: { phone: boolean; tall?: string }) => () =>
-        checkCohesion(bad, options);
+        checkCohesion(story, options);
       await expect(check({ phone: true })).toThrow(/8\.0 px off the left edge/);
       await expect(check({ phone: true })).toThrow(/"Tiny" is 10 px/);
       await expect(check({ phone: true })).toThrow(/"8km"/);
       await expect(check({ phone: true })).toThrow(/"2026-06-28"/);
       await expect(check({ phone: true })).toThrow(/900 px high on a phone/);
       await expect(check({ phone: true, tall: "why" })).not.toThrow(/high/);
+
+      const stack = bad.querySelector("[data-card-stack]")!;
+      stack.innerHTML = "<p>intervals.icu did not answer in time.</p>";
+      const untitled = /not a CardStack with a CardHeader/;
+      await expect(check({ phone: false })).toThrow(untitled);
+      stack.innerHTML = '<h2 style="font-size: 16px">Training load</h2>';
+      await expect(check({ phone: false })).not.toThrow();
+      bad.innerHTML = "<p>A card with no stack</p>";
+      await expect(check({ phone: false })).toThrow(untitled);
+      await expect(() =>
+        checkCohesion(story, { phone: false, part: true }),
+      ).not.toThrow();
     } finally {
-      bad.remove();
+      story.remove();
     }
+  },
+});
+
+/** The labels of an axis too low for them, which `checkMobileLayout` finds. */
+export const LabelsCollide = meta.story({
+  args: { mode: "mobile" },
+  tags: ["!autodocs", "!dev"],
+  play: async ({ canvasElement }) => {
+    const axis = (pitch: number) => {
+      const box = document.createElement("div");
+      box.innerHTML = `<svg width="60" height="80" font-size="12">${[160, 150]
+        .map(
+          (value, i) =>
+            `<text class="recharts-cartesian-axis-tick-value" x="0" y="${20 + i * pitch}">${value}</text>`,
+        )
+        .join("")}</svg>`;
+      canvasElement.append(box);
+      const found = crowdedTicks(box);
+      box.remove();
+      return found;
+    };
+    await expect(axis(7)).toEqual(['axis labels "160" and "150" overlap']);
+    await expect(axis(16)).toEqual([]);
   },
 });
 

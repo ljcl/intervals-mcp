@@ -1,14 +1,11 @@
 /** The grid map's frame per layout, in SVG viewBox units, and its marks. */
 
-import { WAYPOINT_COLORS } from "./annotations";
 import { type ViewBox } from "./panZoom";
 
 export type LayerKey = "splits" | "waypoints";
 
-export const LAYER_COLORS: Record<LayerKey, string> = {
-  splits: "var(--color-text-info)",
-  waypoints: WAYPOINT_COLORS.custom,
-};
+/** The ring of a km mark or a lap. */
+export const SPLIT_COLOR = "var(--color-text-info)";
 
 export const DIMS = {
   desktop: { width: 640, height: 380, padding: 28, stroke: 3, marker: 6 },

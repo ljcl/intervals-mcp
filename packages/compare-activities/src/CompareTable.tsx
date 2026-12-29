@@ -122,7 +122,7 @@ function HeadText({ side }: { side: RunSide }) {
           {side.name}
         </span>
       )}
-      {side.date && <span className={styles.date}>{side.date}</span>}
+      {side.date && <span>{side.date}</span>}
     </>
   );
 }

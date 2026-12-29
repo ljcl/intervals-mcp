@@ -96,7 +96,7 @@ function describeSeries(
       return `Speed ranges from ${speed.format(range.min)} to ${speed.format(range.max)} ${unit}.`;
     }
     case "altitude":
-      return `Altitude ranges from ${Math.round(range.min)} to ${Math.round(range.max)} m.`;
+      return `Elevation ranges from ${Math.round(range.min)} to ${Math.round(range.max)} m.`;
     case "cadence":
       return `Cadence ranges from ${Math.round(range.min)} to ${Math.round(range.max)} ${cadenceLabel(meta.activityType)}.`;
     case "grade":

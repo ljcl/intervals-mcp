@@ -49,7 +49,7 @@ function loaded(
     activitiesIncluded: 21,
     activitiesMissingLoad: 2,
     warnings: ["A warning."],
-    notices: ["A notice."],
+    notices: [{ text: "A notice.", level: "info" }],
     about: ["A standing note."],
     ctl7dDelta: 4.2,
     tsb7dDelta: -3.1,
@@ -99,7 +99,7 @@ describe("mapFitnessTrendApp", () => {
     expect(data.runOnly).toBe(false);
     expect(data.activityTypesIncluded).toEqual(["Run", "Ride"]);
     expect(data.warnings).toEqual(["A warning."]);
-    expect(data.notices).toEqual(["A notice."]);
+    expect(data.notices).toEqual([{ text: "A notice.", level: "info" }]);
     expect(data.about).toEqual(["A standing note."]);
     expect(data.formUnit).toBe("points");
     expect(data.projectionSource).toBe("intervals.icu calendar");
@@ -183,6 +183,16 @@ describe("mapFitnessTrendApp", () => {
       ).toEqual({ text: "Form is +16, fresh since 19 Jun.", level: "info" });
     });
 
+    it("does not date the start of a fresh run that fills the window", () => {
+      const trend = loaded(block());
+      expect(
+        of({
+          current: { ...today, tsb: 16 },
+          bands: [{ ...band("fresh"), start_date: trend.series[0]!.date }],
+        })?.text,
+      ).toBe("Form is +16, fresh since 31 Mar or earlier.");
+    });
+
     it("dates a band of a past window and leaves an ended one out", () => {
       const past = { current: today, endsToday: false, ctl7dDelta: 6.3 };
       expect(of({ ...past, bands: [band("deep-fatigue")] })?.text).toBe(
@@ -202,6 +212,19 @@ describe("mapFitnessTrendApp", () => {
       expect(of({ current: today, ...percent })?.text).toBe(
         "Form is -25%: fatigue above fitness.",
       );
+      // The state is of the number shown, not of the -0.4% behind it.
+      expect(
+        of({
+          current: {
+            ...today,
+            ctl: 50,
+            atl: 50.2,
+            tsb: -0.2,
+            form_percent: -0.4,
+          },
+          ...percent,
+        })?.text,
+      ).toBe("Form is 0%: fitness and fatigue level.");
       // No fitness to be a percentage of.
       expect(
         of({ current: { ...today, ctl: 0, form_percent: null }, ...percent })

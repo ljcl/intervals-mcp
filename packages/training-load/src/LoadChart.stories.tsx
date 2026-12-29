@@ -8,7 +8,10 @@ import {
 } from "./__fixtures__/weeks";
 import { LoadChart } from "./LoadChart";
 
-const meta = preview.meta({ component: LoadChart });
+const meta = preview.meta({
+  component: LoadChart,
+  parameters: { cardPart: true },
+});
 
 const shown = { showTrend: true, showWarnings: true, showLoad: true };
 

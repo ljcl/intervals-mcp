@@ -315,3 +315,25 @@ export const allZonesFeed: CadenceTrendData = {
     })),
   ],
 };
+
+/** Cadence levels off at the fastest pace, so the fitted line ends above every run. */
+export const steepFitFeed: CadenceTrendData = {
+  ...oneRunFeed,
+  activities: (
+    [
+      [6.2, 165],
+      [6, 166],
+      [5.8, 168],
+      [5.5, 172],
+      [5.2, 175],
+      [4.9, 179],
+      [4.2, 180],
+    ] as const
+  ).map(([averagePace, averageCadence], i) => ({
+    ...mockRuns[0]!,
+    id: `i1010${i}`,
+    date: daysLater("2026-02-01", i * 4),
+    averagePace,
+    averageCadence,
+  })),
+};

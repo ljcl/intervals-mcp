@@ -79,12 +79,11 @@ function WeekFacts({ week }: { week: LoadRow }) {
       {week.trendKm !== null && (
         <Fact name="3-week trend">{formatKmTotal(week.trendKm)} km</Fact>
       )}
-      {breakdown.length > 1 &&
-        breakdown.map(({ type, load }) => (
-          <Fact key={type} name={`${type} load`}>
-            {load.toLocaleString()}
-          </Fact>
-        ))}
+      {breakdown.map(({ type, load }) => (
+        <Fact key={type} name={`${type} load`}>
+          {load.toLocaleString()}
+        </Fact>
+      ))}
     </div>
   );
 }

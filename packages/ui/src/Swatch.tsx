@@ -9,6 +9,8 @@ export type SwatchShape =
   | "band"
   | "dot"
   | "ring"
+  /** A square on its corner, such as a pin on a map. */
+  | "diamond"
   /** An upright tick across a bar, such as a grade-adjusted pace. */
   | "mark";
 

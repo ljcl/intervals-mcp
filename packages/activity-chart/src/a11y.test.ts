@@ -66,7 +66,7 @@ describe("buildChartA11yDescription", () => {
       "Chart over 30:00, by time. " +
         "Heart rate ranges from 120 to 176 bpm. " +
         "Pace ranges between 4:12 and 6:03 min/km. " +
-        "Altitude ranges from 12 to 96 m. " +
+        "Elevation ranges from 12 to 96 m. " +
         "3 laps marked above the plots.",
     );
   });

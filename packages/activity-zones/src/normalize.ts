@@ -8,6 +8,7 @@ import {
   speedDisplay,
   zoneIntensity,
 } from "@intervals-mcp/data";
+import { formatShare } from "@intervals-mcp/ui";
 import { type ActivityZonesData, type ZoneBucket, type ZoneSet } from "./types";
 
 /** One list row per zone bucket. */
@@ -36,14 +37,6 @@ export function formatZoneRange(
   return type === "heartrate"
     ? hrZoneRangeText({ min: bucket.min, max: bucket.max }, ` ${unit}`)
     : `${bucket.min}–${bucket.max} ${unit}`;
-}
-
-/**
- * A share as the card prints it: whole percents, as the intensity bar above
- * the rows has them.
- */
-export function formatShare(pct: number): string {
-  return pct > 0 && pct < 0.5 ? "<1%" : `${Math.round(pct)}%`;
 }
 
 export function buildZoneRows(set: ZoneSet, activityType: string): ZoneRow[] {
@@ -83,7 +76,7 @@ export function zoneSetTitle(set: ZoneSet): string {
 }
 
 /**
- * "Run · 12 Jul · 1h 07m in heart rate zones". It names the set because the
+ * "Run · 12 Jul 2026 · 1h 07m in heart rate zones". It names the set because the
  * pills are there only when the activity has two, and it has no set when
  * there is none to show.
  */
@@ -93,7 +86,7 @@ export function buildZonesSubtitle(
 ): string {
   const time =
     set && `${formatDurationShort(set.totalSeconds)} in ${zoneSetPhrase(set)}`;
-  return [data.type, formatShortDate(data.date), time]
+  return [data.type, formatShortDate(data.date, "full"), time]
     .filter(Boolean)
     .join(" · ");
 }

@@ -799,7 +799,7 @@ export const MissingLoad = meta.story({
   args: { app: null, data: mockMissingLoadData, dataArgs: wholeBodyArgs },
   play: async ({ canvas, userEvent }) => {
     await expect(
-      canvas.getByText(mockMissingLoadData.notices![0]!),
+      canvas.getByText(mockMissingLoadData.notices![0]!.text),
     ).toBeVisible();
     await userEvent.click(
       canvas.getByRole("button", { name: "Previous week" }),
@@ -999,10 +999,15 @@ export const WeekPanelNoRunsMobile = meta.story({
     mode: "mobile",
   },
   play: async ({ canvas, userEvent }) => {
+    const ride = mockTrainingLoadData.weeks[4]!;
     canvas.getByRole("button", { name: "Previous week" }).focus();
     await userEvent.keyboard("{Enter}");
     await expect(canvas.getByText("No runs this week.")).toBeVisible();
     await expect(canvas.queryByRole("list", { name: "Runs" })).toBeNull();
+    // The one sport of the week is not a run, so the panel names it.
+    await expect(canvas.getByText("Ride load")).toHaveTextContent(
+      `Ride load ${ride.load}`,
+    );
   },
 });
 

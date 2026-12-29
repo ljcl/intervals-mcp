@@ -1,3 +1,4 @@
+import { formatShare } from "./formatShare";
 import styles from "./IntensityBar.module.css";
 import { Swatch } from "./Swatch";
 
@@ -41,7 +42,7 @@ export function IntensityBar({ split }: IntensityBarProps) {
               <Swatch color={color} shape="bar" />
               {name}
             </dt>
-            <dd className={styles.value}>{Math.round(split[key])}%</dd>
+            <dd className={styles.value}>{formatShare(split[key])}</dd>
           </div>
         ))}
       </dl>

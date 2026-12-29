@@ -1,3 +1,4 @@
+import { type CardNotice } from "@intervals-mcp/data";
 /**
  * Success and error paths for the MCP App tool handlers in server.ts (ljcl/strava-mcp#115).
  * Table-driven through dispatchToolCall, the same path the host uses, with
@@ -125,6 +126,9 @@ const APP_TOOL_CALLS: Array<[string, Record<string, unknown>]> = [
   ["view-wellness", {}],
   ["get-wellness-trend-data", {}],
 ];
+
+const info = (text: string): CardNotice => ({ text, level: "info" });
+const care = (text: string): CardNotice => ({ text, level: "care" });
 
 describe("app handlers with no key configured", () => {
   it.each(APP_TOOL_CALLS)(
@@ -866,7 +870,7 @@ describe("training load handlers", () => {
 
     const load = (await dataOf("get-training-load-data")) as {
       weeks: { warning: boolean; warningReasons: string[] }[];
-      notices: string[];
+      notices: CardNotice[];
     };
     expect(load.weeks[0]).toMatchObject({
       warning: false,
@@ -877,16 +881,16 @@ describe("training load handlers", () => {
 
     const fitness = (await dataOf("get-fitness-trend-data")) as {
       warnings: string[];
-      notices: string[];
+      notices: CardNotice[];
     };
     expect(fitness.warnings.join(" ")).toContain(
       '2026-05-27 "Tempo" (i1, Run, pace load 71)',
     );
     // Both cards say it in the same words, with no id.
     const notice =
-      '1 activity has no training load and counts as 0: "Tempo" on 27 May. Load totals, fatigue and fitness are too low.';
-    expect(load.notices).toEqual([notice]);
-    expect(fitness.notices).toContain(notice);
+      '1 activity has no training load and counts as 0: "Tempo" on 27 May. Load totals are too low, and from that day on fatigue and fitness too, by less as time passes.';
+    expect(load.notices).toEqual([care(notice)]);
+    expect(fitness.notices).toContainEqual(care(notice));
   });
 
   it("get-training-load and get-training-load-data compare with the 4 weeks before the window alike (#60)", async () => {
@@ -1261,7 +1265,7 @@ describe("fitness trend handlers", () => {
 
   describe("the card's sentences", () => {
     const FITNESS_NOTE =
-      "Fitness is an average of your daily load over about 42 days, and fatigue the same over 7. Form is fitness minus fatigue.";
+      "Fitness is an average of your daily load over about 42 days, and fatigue the same over 7, unless you set other days in intervals.icu. Form is fitness minus fatigue.";
     /** What a card must not show: a tool, an argument or an ISO date. */
     const NOT_FOR_A_CARD =
       /plannedLoads|calendarPlan|projectDays|targetDate|runOnly|newest|days value|CTL|ATL|TSB|\b(get|view|list)-|\d{4}-\d{2}-\d{2}/;
@@ -1287,13 +1291,13 @@ describe("fitness trend handlers", () => {
       expect(result.isError).toBeUndefined();
       const data = JSON.parse(result.content[0]?.text ?? "") as {
         takeaway: { text: string; level: string };
-        notices: string[];
+        notices: CardNotice[];
         about: string[];
         warnings: string[];
       };
       for (const line of [
         data.takeaway?.text ?? "",
-        ...data.notices,
+        ...data.notices.map((notice) => notice.text),
         ...data.about,
       ])
         expect(line).not.toMatch(NOT_FOR_A_CARD);
@@ -1315,9 +1319,13 @@ describe("fitness trend handlers", () => {
     it("says for runs only where the numbers are from", async () => {
       const data = await feed({ runOnly: true, calendarPlan: true });
 
+      // Computed here, so on 42 and 7 days whatever the athlete set.
+      expect(data.about[0]).toContain("over 7. Form is");
       expect(data.about[1]).toMatch(/^These numbers are computed here/);
       expect(data.notices).toEqual([
-        "The calendar plan is not used for runs only, so days ahead count as rest.",
+        info(
+          "The calendar plan is not used for runs only, so days ahead count as rest.",
+        ),
       ]);
     });
 
@@ -1371,7 +1379,7 @@ describe("fitness trend handlers", () => {
         "The calendar plan is not used for runs only, so days ahead without a planned load count as rest.",
       ],
     ])("words %s for the card", async (_name, args, notice) => {
-      expect((await feed(args)).notices).toContain(notice);
+      expect((await feed(args)).notices).toContainEqual(info(notice));
     });
 
     it("says where the calendar plan ends and what the days after it are", async () => {
@@ -1386,7 +1394,7 @@ describe("fitness trend handlers", () => {
       const rows = [...wellnessSeries(TODAY, 91, 21, 80), ...ahead(14, 2)];
 
       const plan = await feed({ calendarPlan: true }, rows);
-      expect(plan.notices[0]).toContain("planned workouts up to 21 Aug");
+      expect(plan.notices[0]?.text).toContain("planned workouts up to 21 Aug");
 
       const both = await feed(
         {
@@ -1400,8 +1408,12 @@ describe("fitness trend handlers", () => {
         rows,
       );
       expect(both.notices).toEqual([
-        "1 planned load is on days that the calendar plan covers (20 Aug); the calendar is used there.",
-        "The intervals.icu calendar has planned workouts up to 21 Aug. The days after it to 2 Sep are an estimate from the planned loads, and a day with none is rest.",
+        info(
+          "1 planned load is on days that the calendar plan covers (20 Aug); the calendar is used there.",
+        ),
+        info(
+          "The intervals.icu calendar has planned workouts up to 21 Aug. The days after it to 2 Sep are an estimate from the planned loads, and a day with none is rest.",
+        ),
       ]);
     });
 
@@ -1414,15 +1426,21 @@ describe("fitness trend handlers", () => {
       ]);
 
       expect(data.notices).toEqual([
-        "3 of 90 days have no fitness or fatigue, so the lines have a gap there. 18 Aug to 19 Aug have not synced yet and count as rest.",
-        '1 activity has no training load and counts as 0: "Tempo" on 16 Aug. Load totals, fatigue and fitness are too low.',
+        care(
+          "3 of 90 days have no fitness or fatigue, so the lines have a gap there. 18 Aug to 19 Aug have not synced yet and count as rest.",
+        ),
+        care(
+          '1 activity has no training load and counts as 0: "Tempo" on 16 Aug. Load totals are too low, and from that day on fatigue and fitness too, by less as time passes.',
+        ),
       ]);
       const synced = await feed(
         {},
         wellnessSeries(TODAY, 91, 21, 80).slice(0, -1),
       );
       expect(synced.notices).toEqual([
-        "1 of 90 days has no fitness or fatigue, so the lines have a gap there. 19 Aug has not synced yet and counts as rest.",
+        care(
+          "1 of 90 days has no fitness or fatigue, so the lines have a gap there. 19 Aug has not synced yet and counts as rest.",
+        ),
       ]);
     });
 
@@ -1434,11 +1452,41 @@ describe("fitness trend handlers", () => {
       );
 
       expect(data).not.toHaveProperty("takeaway");
-      expect(data.notices).toContain("No activities in this window.");
-      expect(data.notices).toContain(
-        "This window has no fitness or fatigue, so there is nothing to project from.",
-      );
+      // The card has no chart and says why itself: no word on gaps in lines
+      // that are not drawn, and none on what cannot be projected.
+      expect(data.notices).toEqual([info("No activities in this window.")]);
+      expect(data.warnings.join(" ")).toContain("nothing to project");
+      expect(data.warnings.join(" ")).toContain("90 of 90 days");
     });
+
+    it.each<[string, Record<string, unknown>]>([
+      ["a taper", { targetDate: "2026-09-02" }],
+      ["no days ahead", { projectDays: 0 }],
+    ])(
+      "does not say that days ahead are rest with %s for runs only",
+      async (_name, args) => {
+        const data = await feed({ runOnly: true, calendarPlan: true, ...args });
+        expect(data.notices).toEqual([
+          info("The calendar plan is not used for runs only."),
+        ]);
+      },
+    );
+
+    it.each([false, true])(
+      "says once that a taper reads no planned loads (runs only: %s)",
+      async (runOnly) => {
+        const data = await feed({
+          runOnly,
+          targetDate: "2026-09-02",
+          projectDays: 3,
+          plannedLoads: [{ date: "2026-08-25", load: 40 }],
+        });
+        expect(data.notices).toEqual([
+          info("The planned loads are not used, because this is a taper plan."),
+        ]);
+        expect(data.warnings.join(" ")).toContain("plannedLoads is ignored");
+      },
+    );
 
     it("draws form and its bands on one scale for a percent athlete", async () => {
       resetFormDisplay();

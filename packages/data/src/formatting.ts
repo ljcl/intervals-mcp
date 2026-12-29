@@ -24,10 +24,10 @@ const MONTHS = [
 ];
 
 /** How much of the year a short date carries, if any. */
-export type ShortDateYear = "none" | "short" | "full";
+export type ShortDateYear = "none" | "full";
 
 /**
- * "5 Jan", "5 Jan 25", or "5 Jan 2026". Reads the leading `YYYY-MM-DD` as
+ * "5 Jan" or "5 Jan 2026". Reads the leading `YYYY-MM-DD` as
  * written and ignores any time or offset after it, so the label is the day
  * the string names. It never builds a `Date`. `new Date` reads a date-time
  * with no offset (intervals.icu's `start_date_local`) as the viewer's local
@@ -35,18 +35,17 @@ export type ShortDateYear = "none" | "short" | "full";
  * hardcoded, so labels, and the tests that assert them, do not depend on
  * the runtime locale either.
  *
- * Chart axis labels want no year until the range crosses one ("short");
- * screen-reader narration always spells it out ("full").
+ * The year has four digits or is left out: "1 Jun 26" reads as two days.
+ * Chart axis labels want no year until the range crosses one; screen-reader
+ * narration always has it ("full").
  */
 export function formatShortDate(
   iso: string,
   year: ShortDateYear = "none",
 ): string {
-  const fullYear = iso.slice(0, 4);
   const month = MONTHS[Number(iso.slice(5, 7)) - 1];
   const day = `${Number(iso.slice(8, 10))} ${month}`;
-  if (year === "none") return day;
-  return `${day} ${year === "short" ? fullYear.slice(2) : fullYear}`;
+  return year === "none" ? day : `${day} ${iso.slice(0, 4)}`;
 }
 
 /**
@@ -97,6 +96,12 @@ export function windowLabel(days: number): string {
   if (days % 7 !== 0) return `${days} days`;
   const weeks = days / 7;
   return weeks === 1 ? "1 week" : `${weeks} weeks`;
+}
+
+/** What changes how a card reads today; `care` when data is missing. */
+export interface CardNotice {
+  text: string;
+  level: "info" | "care";
 }
 
 /** The card's answer in one sentence, written by the server. */

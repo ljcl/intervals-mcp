@@ -21,6 +21,7 @@ const noop = () => {};
 // exercise them show the defaults and ignore changes.
 const meta = preview.meta({
   component: OverlayView,
+  parameters: { cardPart: true },
   args: {
     xMode: "distance" as const,
     hiddenRuns: new Set<string>(),
@@ -367,10 +368,10 @@ export const DuplicateNames = meta.story({
       ).toBe(2),
     );
     await expect(
-      canvas.getByRole("button", { name: "Toggle Long Run · 11 Jan 26" }),
+      canvas.getByRole("button", { name: "Toggle Long Run · 11 Jan 2026" }),
     ).toBeVisible();
     await expect(
-      canvas.getByRole("button", { name: "Toggle Long Run · 25 Jan 26" }),
+      canvas.getByRole("button", { name: "Toggle Long Run · 25 Jan 2026" }),
     ).toBeVisible();
 
     const surface = canvasElement.querySelector(".recharts-wrapper")!;
@@ -384,8 +385,8 @@ export const DuplicateNames = meta.story({
     });
     await waitFor(async () => {
       const tooltip = canvasElement.querySelector(".recharts-tooltip-wrapper");
-      await expect(tooltip).toHaveTextContent("Long Run · 11 Jan 26");
-      await expect(tooltip).toHaveTextContent("Long Run · 25 Jan 26");
+      await expect(tooltip).toHaveTextContent("Long Run · 11 Jan 2026");
+      await expect(tooltip).toHaveTextContent("Long Run · 25 Jan 2026");
     });
   },
 });

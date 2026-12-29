@@ -1,15 +1,22 @@
 /**
- * What makes eleven views one set of cards, measured after every story whose
- * card is a `CardStack` (`preview.tsx`):
+ * What makes eleven views one set of cards, measured after every story that
+ * shows a card (`preview.tsx`):
  *
+ * - the card is a `CardStack` with a `CardHeader`, also when it shows only an
+ *   error. A story of one part of a card says so in `parameters.cardPart`;
  * - every part starts at the card's one left edge;
  * - text has a size from the scale: 12, 14, 16 or 20 px, and 11 px in a plot;
- * - no ISO date, no pace as 5'16", no number joined to its unit;
+ * - no ISO date, no year of two digits, no pace as 5'16", no number joined to
+ *   its unit. Minutes and hours are joined ("1h 07m"), and so "12m" passes: it
+ *   can be a time. From 60 up, and with a decimal, it cannot. "/100m" is the
+ *   unit of a swim's pace, written as the text tools write it;
  * - an inline phone card is not taller than one screen of the chat. A card
  *   that must be says why in `parameters.tallCard`.
  *
  * The rules are the ones of "Card anatomy" in docs/mcp-apps.md.
  */
+
+import { textProblems } from "./card-text-rules";
 
 /** About what Claude iOS shows of a card before it clips or scrolls. */
 export const MAX_PHONE_CARD_PX = 720;
@@ -17,19 +24,6 @@ export const MAX_PHONE_CARD_PX = 720;
 const TEXT_SIZES_PX = [12, 14, 16, 20];
 const PLOT_TEXT_PX = 11;
 const EDGE_TOLERANCE_PX = 1;
-
-/** The breaches of the wording rules in one piece of visible text. */
-export function textProblems(text: string): string[] {
-  const problems: string[] = [];
-  const say = (pattern: RegExp, what: string) => {
-    const found = text.match(pattern);
-    if (found) problems.push(`${what}: "${found[0]}"`);
-  };
-  say(/\b\d{4}-\d{2}-\d{2}\b/, "an ISO date");
-  say(/\d'\d{2}/, "a pace that is not m:ss");
-  say(/\d(?:km\/h|km|bpm|spm|ms|kg)\b/, "a number joined to its unit");
-  return problems;
-}
 
 /** The parts of the stack, through a wrapper that has no box of its own. */
 function partsOf(el: Element): Element[] {
@@ -69,12 +63,23 @@ function visibleText(stack: Element): { text: string; parent: Element }[] {
   return found;
 }
 
-/** Throws when a card breaks a rule above. `tall` is the declared reason. */
+/** A placeholder has no title yet: the card waits for its data. */
+const isWaiting = (card: Element) =>
+  card.querySelector(':scope > [role="status"]') !== null;
+
+/**
+ * Throws when a card breaks a rule above. `tall` is the declared reason, and
+ * `part` is true for a story that shows one part and not a whole card.
+ */
 export function checkCohesion(
   root: HTMLElement,
-  { phone, tall }: { phone: boolean; tall?: string },
+  { phone, tall, part }: { phone: boolean; tall?: string; part?: boolean },
 ): void {
   const problems = new Set<string>();
+  if (!part)
+    for (const card of root.querySelectorAll("[data-app-mode]"))
+      if (!card.querySelector("[data-card-stack] h2") && !isWaiting(card))
+        problems.add("the card is not a CardStack with a CardHeader");
   for (const stack of root.querySelectorAll("[data-card-stack]")) {
     const card = stack.closest<HTMLElement>("[data-app-mode]");
     const wide = card?.dataset.fill === "wide";

@@ -1,5 +1,5 @@
 import { useViewTool, type ViewToolRegistry } from "@intervals-mcp/ui";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type CameraFrame, type CameraReport } from "./basemapCamera";
 import { boundsContain, frameBoundsForRange, trackBounds } from "./basemapData";
 import { type MapDims } from "./mapFrame";
@@ -108,6 +108,9 @@ export function useMapCamera({
     setViewMessage(describeGrid(next).text);
   };
 
+  /** The section that the map was last moved to, until it moves elsewhere. */
+  const [section, setSection] = useState<number | null>(null);
+
   // The basemap owns its camera: this hands it a frame to fit, and every move
   // (the model's or the user's own pan, zoom or resize) reports the bounds in
   // view back here.
@@ -133,6 +136,7 @@ export function useMapCamera({
     setReport(next);
     setViewMessage(describeCamera(next).text);
     setUnapplied(null);
+    if (next.byHand) setSection(null);
   };
 
   // The fallback grid starts from the whole route, so a camera the basemap
@@ -152,8 +156,6 @@ export function useMapCamera({
     else setViewMessage("");
   }
 
-  /** The section that the map was last moved to, until it moves elsewhere. */
-  const [section, setSection] = useState<number | null>(null);
   const showWhole = () => {
     setSection(null);
     const whole = showBasemap ? trackBounds(fit) : null;
@@ -211,7 +213,33 @@ export function useMapCamera({
     ? report !== null && (!seen?.whole || report.zoomFactor < FAR_OUT)
     : isZoomed(view, base);
 
-  const grid: GridCamera = { base, view, setView, applyView };
+  // Another line on the same map (a suggested route that is chosen): the
+  // whole of it is in view, or the camera goes back to everything.
+  const line = useRef(coordinates);
+  useEffect(() => {
+    if (line.current === coordinates) return;
+    line.current = coordinates;
+    const partial = unapplied
+      ? unapplied.range !== null
+      : seen !== null && !seen.whole;
+    if (partial) showWhole();
+    else if (seen && viewMessage) setViewMessage(seen.text);
+  });
+
+  // What the grid itself does is a move by hand.
+  const setViewByHand = useCallback<GridCamera["setView"]>((next) => {
+    setSection(null);
+    setView(next);
+  }, []);
+  const grid: GridCamera = {
+    base,
+    view,
+    setView: setViewByHand,
+    applyView: (next) => {
+      setSection(null);
+      applyView(next);
+    },
+  };
   return {
     showBasemap,
     fit,

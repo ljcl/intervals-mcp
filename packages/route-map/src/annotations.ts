@@ -38,6 +38,14 @@ export const WAYPOINT_COLORS: Record<WaypointKind, string> = {
   custom: "#14b8a6",
 };
 
+/** A kind of waypoint by name, in the order of the key. */
+export const WAYPOINT_NAMES: Record<WaypointKind, string> = {
+  fuel: "Fuel",
+  water: "Water",
+  climb: "Climb",
+  custom: "Waypoint",
+};
+
 /** Numbered marks stay readable on a phone up to this count. */
 const MAX_KM_MARKERS = 15;
 

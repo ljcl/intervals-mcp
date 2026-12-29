@@ -22,6 +22,20 @@ const NOTICE_TONES: Record<EditNotice["tone"], NoteTone> = {
   error: "danger",
 };
 
+/** What became of the last change. */
+export function EditStatus({ notice }: { notice: EditNotice | null }) {
+  return (
+    <div role={notice?.tone === "error" ? "alert" : "status"}>
+      {notice && (
+        <Note tone={NOTICE_TONES[notice.tone]}>
+          {/* The tool's text for the chat starts with its own sign. */}
+          {notice.text.replace(/^❌\s*/, "")}
+        </Note>
+      )}
+    </div>
+  );
+}
+
 /** Why a km range cannot be replaced, or null. */
 function rangeProblem(
   fromKm: string,
@@ -60,14 +74,7 @@ export function RouteEditPanel({
         <SectionHeading>Edit route</SectionHeading>
         <PillButton onClick={editor.hide}>Done</PillButton>
       </div>
-      <div role={notice?.tone === "error" ? "alert" : "status"}>
-        {notice && (
-          <Note tone={NOTICE_TONES[notice.tone]}>
-            {/* The tool's text for the chat starts with its own sign. */}
-            {notice.text.replace(/^❌\s*/, "")}
-          </Note>
-        )}
-      </div>
+      <EditStatus notice={notice} />
       {/* A disabled fieldset disables every control in it, the toggles too. */}
       <fieldset
         className={styles.controls}
@@ -144,23 +151,17 @@ function MoveForm({
           onChange={(e) => setPlace(e.target.value)}
         />
       </Field>
-      <button
-        type="submit"
-        className={styles.button}
-        disabled={place.trim().length < 2}
-      >
+      <PillButton type="submit" disabled={place.trim().length < 2}>
         Move
-      </button>
-      <button
-        type="button"
-        className={styles.button}
+      </PillButton>
+      <PillButton
         onClick={() => {
           editor.send({ op: "remove_via", via_id: via.id });
           editor.select(null);
         }}
       >
         Remove {viaName(via)}
-      </button>
+      </PillButton>
     </form>
   );
 }
@@ -222,9 +223,9 @@ function ReplaceForm({
             onChange={(e) => setThrough(e.target.value)}
           />
         </Field>
-        <button type="submit" className={styles.button} disabled={!ready}>
+        <PillButton type="submit" disabled={!ready}>
           Replace section
-        </button>
+        </PillButton>
       </div>
       {problem && (
         <p className={styles.problem} role="alert">

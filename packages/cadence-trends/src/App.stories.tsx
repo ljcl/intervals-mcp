@@ -80,7 +80,7 @@ export const Default = meta.story({
     const change = canvas.getByText("+3 spm, was 169");
     await expect(change).toBeVisible();
     await expect(change).not.toHaveAttribute("data-tone");
-    await expect(canvas.getByText("1:00 /km faster")).toBeVisible();
+    await expect(canvas.getByText("Per 1:00 /km faster")).toBeVisible();
     await expect(
       canvas.getByText("Left out: 2 runs with no cadence, 1 run under 1 km."),
     ).toBeVisible();
@@ -428,7 +428,7 @@ export const OneRun = meta.story({
   play: async ({ canvas, canvasElement }) => {
     await expect(canvas.getByText("Average")).toBeVisible();
     await expect(canvas.queryByText(/Last 3 weeks/)).toBeNull();
-    await expect(canvas.queryByText("1:00 /km faster")).toBeNull();
+    await expect(canvas.queryByText("Per 1:00 /km faster")).toBeNull();
     await expect(canvas.queryByText("14-day average")).toBeNull();
     await waitFor(() =>
       expect(
@@ -539,7 +539,7 @@ export const FullscreenLandscape = meta.story({
     const [last, average, slope] = [
       "Last 3 weeks",
       "Average",
-      "1:00 /km faster",
+      "Per 1:00 /km faster",
     ].map((label) => canvas.getByText(label).getBoundingClientRect());
     await expect(last!.right).toBeLessThan(average!.left);
     await expect(average!.right).toBeLessThan(slope!.left);

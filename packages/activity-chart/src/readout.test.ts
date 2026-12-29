@@ -81,7 +81,7 @@ describe("describePoint", () => {
         altitude: 12.4,
       }),
     ).toBe(
-      "20:00, Ground contact time 248 ms, Vertical oscillation 8.1 mm, Vertical ratio 6.9 %, Step length 1210 mm, Altitude 12 m",
+      "20:00, Ground contact time 248 ms, Vertical oscillation 8.1 mm, Vertical ratio 6.9 %, Step length 1210 mm, Elevation 12 m",
     );
   });
 

@@ -14,7 +14,9 @@ than in each app.
   → waiting for input → content. `children` is a render prop, so it only runs
   once `app` and `toolArgs` are non-null and the content component never
   re-checks them. Each pre-content state renders inside the same `AppShell` as
-  the loaded app, so the card chrome is stable from first paint.
+  the loaded app, so the card chrome is stable from first paint. An error state
+  is a card too: `AppRoot`'s `title`, and an app's own `ErrorState title`, give
+  it the header that the loaded card has.
 - **Host context updates are partial.** A `hostcontextchanged` notification
   carries only the fields that changed. The SDK merges it into
   `getHostContext()` before any listener runs. `useHostRoot` listens with
@@ -119,7 +121,7 @@ out a part that it does not need. The story `UI/CardStack` draws all of them.
 | 5 | View | `PillGroup` | Pills that change **how** the same data is drawn, directly above it |
 | 6 | Chart or map | `ChartFrame`, `ChartPanel` | One unit per plot. A second unit is a second panel |
 | 7 | Readout | `AskDay` | The chosen day, week or point, with its steps and the ask button |
-| 8 | Legend | `Legend` | Only the marks that no panel heading names |
+| 8 | Legend | `Legend` | Only the marks that no panel heading names. Keys first, then "Show" and the toggles; `Legend` writes the word |
 | 9 | Notices | `Note` | What changes how the card reads today: missing data, a plan that ends |
 | 10 | Details | `SectionHeading`, `RowGrid` | Rows and lists |
 | 11 | Source | `SourceNote` | Where the numbers are from. What is true of them on every call is folded away |
@@ -128,14 +130,16 @@ out a part that it does not need. The story `UI/CardStack` draws all of them.
 Rules, most of them checked after every story of a `CardStack` by
 `checkCohesion` (`packages/design-system/src/cohesion-checks.ts`):
 
-- **One root, one edge.** An app's root element is `CardStack`. `AppShell` alone
+- **One root, one edge.** An app's root element is `CardStack` with a
+  `CardHeader`, and the check fails a card with none. A story of one part of a
+  card says so with `parameters.cardPart`. `AppShell` alone
   insets the content, and the stack alone sets the space between parts, so a
   part has no outer margin and no side padding.
 - **Text** is 16 px for a title or a stat, 14 px for a sentence or a row, 12 px
   for a label or a caption, and 11 px only inside a plot. 20 px is for the one
   `lead` stat. Sentence case everywhere, no capitals. Body text is primary or
   secondary; tertiary is for axis labels.
-- **Formats**: "10 Jul" (with the year when it is needed), "9.98 km",
+- **Formats**: "10 Jul" (with all four digits of the year when it is needed), "9.98 km",
   "5:16 /km", "142 bpm". No ISO date, no `5'16"`, a space before the unit.
   `formatShortDate`, `formatKm` and `speedDisplay` in `packages/data` write them.
 - **An inline phone card is 720 px high or less**, because the host clips a tall
@@ -153,10 +157,10 @@ The server writes the sentences of a card; an app only lays them out. All fields
 | Field | Feeds | Meaning |
 | --- | --- | --- |
 | `takeaway` `{ text, level }` | training load, fitness, wellness (daily) | The card's answer in one sentence: a fact, never a verdict or advice. Absent with no data. `level` is `care` only for a volume spike of the last or previous week, deep fatigue or a steep ramp; else `info`. |
-| `notices` | training load, fitness | What changes how the card reads for this call (gaps, days not synced, loads left out). Often empty. |
+| `notices` `{ text, level }[]` | training load, fitness | What changes how the card reads for this call. `level` is `care` only when data is missing, so that a number is wrong or old (a load left out, days not synced); a plan that ends or an ignored option is `info`. Often empty. |
 | `about` | training load, fitness | What is true on every call of this scope. For the "About these numbers" disclosure. |
 | `summary` | activity chart, route map (whole activity only) | The record's own date and numbers. `null` is "not recorded", never 0. |
-| `weeklyAverage` | training load | `{ weeks, distanceKm, runs, load }` over complete weeks; `null` with none. The same numbers as the text tool. |
+| `weeklyAverage` | training load | `{ weeks, distanceKm, runs, load }` over complete weeks; `null` with none. `distanceKm` and `runs` are the text tool's: they start at the first week with a run and count `weeks` (0 with no run). `load` is over every complete week in `weeks[]`, so that it is the average of the load bars. |
 | `formUnit`, `formPercent` | fitness | `percent` for an athlete whose intervals.icu shows form that way. Each day then carries `formPercent`, on the scale of the bands. Plot it instead of `tsb`, so that line and bands share one axis. |
 
 `warnings` stays in the fitness feed for the model context and for an app from before `notices`; do not draw it next to `notices`. The route feed's `elevationGain` is `null` when the climb is unknown.
@@ -228,8 +232,8 @@ outside the card (#621):
 - A last tick on a distance or date axis needs room at the right:
   `CHART_MARGIN` has it.
 - `packages/design-system/src/mobile-checks.ts` checks all this after every
-  story in the `claudeIosCard` viewport: cut axis labels, controls off the
-  card, and tap height. It asks the browser what is under each point, so an
+  story in the `claudeIosCard` viewport: axis labels that are cut or run into
+  each other, controls off the card, and tap height. It asks the browser what is under each point, so an
   area that a neighbour covers does not count. Data marks inside a chart, such
   as the run dots in cadence-trends, are not measured: a list or a button beside
   the chart must give the same choice.
@@ -335,6 +339,10 @@ ext-apps 2.2.0 moved `availableDisplayModes` from the app's capabilities to this
   band under every chart.
 - **Every Y axis is `Y_AXIS_WIDTH` wide**, so the plots of stacked panels line up.
   Its unit is in the panel's heading, not turned beside the axis.
+- **A mark on the first day** needs `ifOverflow="visible"` on its
+  `ReferenceArea` or `ReferenceLine`. At some widths a rounding error puts the
+  first point just before the plot, and the default drops a mark that is outside
+  it. A line with an end beyond the data, such as a fit, needs `"extendDomain"`.
 - **Highlight dots**: custom `dot` renderers beat extra `Scatter` series —
   Scatter draws a symbol for every row including nulls, so highlights arrive
   with phantom points attached.
@@ -483,20 +491,23 @@ session a Reps view (#624).
   the stats come from the feed's optional `summary` (`summary.ts`). A number
   that is missing has no stat, and an older feed with no `summary` shows the
   type alone. The takeaway is the server's `splits.verdict`, or in the Reps view
-  its fade sentence.
+  its fade sentence. Until the reps are there, or with no fade, that view has
+  none.
 - **One unit per plot.** `StreamPanels.tsx` draws one Recharts chart per metric
   on one numeric X axis (time, or distance for a swim). `metrics.ts` is the one
   list of metrics: order, name, unit, colour and minimum span. `axis.ts` sets
-  the domains and ticks. A pace far outside the usual range is cut off, so one
-  stop does not squash the run.
+  the domains and ticks: two labels at least, and no more than the measured
+  height of the plot has room for. A pace far outside the usual range is cut
+  off, so one stop does not squash the run.
 - **Panels.** The preset pills choose a set; "Choose metrics" opens or closes
-  one panel. Each toggle is drawn only while the list is open.
+  one panel, or opens them all. Each toggle is drawn only while the list is open.
 - **Cursor.** One `role="slider"` layer over all panels takes the mouse, a touch
   and the arrow keys. It replaces the Recharts tooltip and `accessibilityLayer`,
   so there is one tab stop and it works on a phone. The row above the chart
   gives distance and time, and each heading gives its value (`readout.ts`). The
-  row keeps its height, so a touch does not move the chart. A touched point
-  stays. The first plot holds the narration (`a11y.ts`).
+  row keeps its height, so a touch does not move the chart. A tap or a sideways
+  drag chooses a point, and it stays. A second tap there, a tap outside the view,
+  Escape or a new zoom takes it away. The first plot holds the narration (`a11y.ts`).
 - **Zoom.** `ActivityChart` holds one `zoom` (an index range, and the split it
   came from). The strip's handles, a press on a split and `set-brush-window` all
   write it; the full range is `null`. It survives preset, metric, Smooth and
@@ -504,19 +515,24 @@ session a Reps view (#624).
   smooth. With a split, the headings show the server's own numbers for it.
 - **Strip** (`ZoomBrush.tsx`). Its chart holds only a Brush, so its plot has no
   height and Recharts would clip an area with `allowDataOverflow` to nothing:
-  limit the values instead.
+  limit the values instead. Pass it the data as recorded and not the smoothed
+  copy: with new data Recharts moves the handles to the two ends. The strip runs
+  on samples, so a pause has no width in it.
 - **Laps.** `lapLabels.ts` places the names in a band above the top panel with
   the measured plot width. Reps go first; a rest is named only inside its own
   band. Rests are shaded, or every second lap when there are none. A swim's
   rests cover no distance and have no band.
 - **Gaps.** A `null` is a break in the line and a 0 is a reading. See `gappyRun`.
+  A pause of the watch is a step in `time` with no samples, so `breakAtPauses`
+  breaks the lines there too.
 - **No streams.** `noStreams: true` shows the header and the EmptyState, with no
   retry, because a retry cannot succeed (#65). `set-brush-window` then answers
   an error, reset included.
 - **`set-brush-window`** (`resolveZoomRequest`): a time window works on a swim
   too, through its `time` values. Km and seconds in one call are refused. The
   reply uses the unit that was asked.
-- **Splits.** One row per km with a mark for the grade-adjusted pace. A press
+- **Splits.** One row per km with a mark for the grade-adjusted pace. The rows
+  of the fastest and the slowest km say so. A press
   zooms the streams to that km and names it. More than 12 km (10 on a phone,
   `MAX_INLINE_SPLITS`) opens in the server's 5 km groups, because Claude clips a
   tall card. A column with no data is left out, never 0.
@@ -527,7 +543,7 @@ session a Reps view (#624).
   view the activity does not have opens on the streams. The model context
   describes the view on screen.
 - **Fullscreen on its side.** The Streams view hides the takeaway, the stats and
-  "Choose metrics", and puts each panel's name inside its plot.
+  "Choose metrics", and puts each panel's name on a low line above its plot.
 
 ### Cadence Trends
 
@@ -646,7 +662,8 @@ HTML serves four views, each a `CardStack`:
 - All candidates are on one map: the chosen line is thick, the others thin. A
   pill, a tap on a thin line (`tappedLine` in `basemapData.ts`) or
   `select-route` changes the choice. The map is not made again: do not give it a
-  `key` per candidate.
+  `key` per candidate. When the chosen line is not all in view, the camera goes
+  back to every candidate (`useMapCamera.ts`).
 - The numbers come from `suggest-run-route`'s own `toStructured` run
   (`suggestionStats.ts` only formats them), so the card and the text agree. The
   card has three stats; the rest is under "Why this score".
@@ -684,7 +701,8 @@ HTML serves four views, each a `CardStack`:
   and an optional compared version, all as indices into `coordinates`.
 - The map has a colour per section (`routeLayers.ts`) and the compared version
   dashed under the changed part. `RouteSections.tsx` has a row per section with
-  its climb; a row shows its section on the map, and again the whole route.
+  its climb; a row shows its section on the map, and again the whole route. A
+  move by hand ends the selection, so the next press shows the section.
 - The editor (`useRouteEditor.ts`, `RouteEditPanel.tsx`) is closed until "Edit
   route" is pressed, and exists only when `route.editable` and an app is
   connected. A dragged via point asks first: nothing is sent before "Move here".
@@ -709,13 +727,14 @@ HTML serves four views, each a `CardStack`:
 - `normalize.ts` projects (longitude scaled by `cos(latitude)`), `metrics.ts`
   colours, `panZoom.ts` and `useGridGestures.ts` move the grid. The grid's
   `touch-action` is `pan-y` at base zoom and `none` once zoomed.
-- Marks, each with a legend toggle: the end of each WORK interval (never
+- Marks with a legend toggle: the end of each WORK interval (never
   RECOVERY), numbered km marks (`annotations.ts`, thinned to 15 at most) and
   waypoints. Interval ends are found by time (`indexAtOrAfterTime`), because
   intervals.icu's own indices are for the full stream.
 - Waypoints (`km`, `label`, `kind: fuel|climb|water|custom`) are anchored by
   distance in `apps/server/src/mapAnchors.ts`; one out of range goes to
-  `waypointWarnings`. `WAYPOINT_COLORS` are fixed hex values in both themes.
+  `waypointWarnings`. `WAYPOINT_COLORS` are fixed hex values in both themes, and
+  `MapKey.tsx` has a key for each kind on the map.
 
 **Viewport and narration**
 
@@ -790,8 +809,8 @@ CTL/ATL/TSB follow `runOnly`.
   tool (#43). The split (`intensity`) and `longRun` come from the same buckets
   (#395); the app never re-derives them.
 - **Top of the card.** The takeaway is the server's `trainingTakeaway`: a spike
-  of the last week or the one before it, in the care tone, else the volume
-  trend. `buildStats` gives four numbers at most: this week ("Week so far" while
+  of the last week or the one before it, in the care tone, else the last 2
+  complete weeks against the 2 before. `buildStats` gives four numbers at most: this week ("Week so far" while
   it is not over, "Final week" for a past window), the server's `weeklyAverage`,
   the longest run and the easy share. One that is not known is left out. The
   subtitle has the window and its totals ("13 weeks to 24 Jun · 49 runs ·
@@ -877,7 +896,8 @@ streams once (#71).
   two points under the pointer.
 - One table (`CompareTable.tsx`, rows from `compareRows.ts`): metric, run 1,
   run 2, change. The column heads are the colour key, with the number, name and
-  date (`runSides.ts`), and over the chart they show and hide the lines. Two
+  date (`runSides.ts`; with the year when a run is not of this year), and over
+  the chart they show and hide the lines. Two
   activities with one name show it once, under the title. On a phone the table
   folds after three rows, or two over a fullscreen chart.
 - Alignment is pure and unit-tested in `src/align.ts`: both activities
@@ -890,6 +910,9 @@ streams once (#71).
 - One metric at a time (what both recorded), with a distance/time axis toggle.
 - Warnings are one `Note` each with the care tone, never red. `weather_note`,
   `elevation_note` and the per-km `basis_note` show below the view.
+  `cardText.ts` fits the feed's sentences to the card: "activity 1" is "Run 1"
+  as in the table, one elevation fact is said once, and a pair of walks has no
+  warning that it is no run, because the title says it.
 - The comparison degrades away if that fetch fails, and the overlay still
   renders. Every field added after the first feed is optional; the `OldPayload`
   stories hold that.
@@ -1011,18 +1034,21 @@ card's subtitle is `lookbackLabel` (`packages/data`): "Last 90 days", or
 - Forward half = solved taper when the caller named a target date, else
   intervals.icu's calendar plan projection when `calendarPlan` is set (the
   payload's `projectionSource`), else `plannedLoads`, else rest projection. The
-  handover label, the legend (`projectionLabel`) and each day's heading and
-  tooltip (`dayKind`) say which, because a prescribed number reading as recorded
-  is the worst outcome. When a calendar projection runs past the last planned day
-  (`calendarPlanEnd`), `restAfterDate` gives a second dashed line ("rest"), a
+  legend, or on a phone the first panel's heading (`planLabel`), and each day's
+  heading and tooltip (`dayKind`) say which, because a prescribed number reading
+  as recorded is the worst outcome. No name is in the plot: the days ahead are too
+  narrow for it, so it covered the last recorded weeks. When a calendar
+  projection runs past the last planned day (`calendarPlanEnd`), `restAfterDate` gives a second dashed line, a
   later planned day ends the rest (`restUntilDate`), and the narration and
   context summary have the form on that day. With `plannedLoads` after the plan
-  (#618) the second line says "planned loads" (`loadsAfterDate`), and each day's
+  (#618) the second line is where those start (`loadsAfterDate`), and each day's
   name comes from its `loadSource`. `TaperPlanList.tsx` lists the weeks under the
-  chart and hides with the plan.
+  chart, each with its load per day because a plan can start or end with a part
+  of a week, and hides with the plan.
 - **Legend:** the panel headings name the lines, so the legend has only what is
   hidden (a press brings it back) and, on a desktop card, the plan toggle. A
-  phone card has no plan toggle until the plan is hidden.
+  phone card has no plan toggle until the plan is hidden, so there the first
+  panel's heading names the dashed part.
 - On a phone there is no tooltip: the line under the chart (`DayReadout` in
   `AskDay`) shows the chosen day, and the last recorded day at first. On the day
   that the stats are for, it gives only the load.

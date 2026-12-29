@@ -20,7 +20,11 @@ import {
 } from "./activityWeather";
 import { speedEfficiencyFactor } from "./aerobicAnalysis";
 import { type CardNote, type CardText, cardNotes } from "./cardText";
-import { RUN_TYPES } from "./fitnessTrend";
+import {
+  ATL_TIME_CONSTANT_DAYS,
+  CTL_TIME_CONSTANT_DAYS,
+  RUN_TYPES,
+} from "./fitnessTrend";
 import { activityDisplayName, plural, round } from "./formatters";
 import { isRepSession } from "./repSession";
 import { addDays, daysBetween, startOfWeekMonday } from "./utils/localDate";
@@ -417,16 +421,45 @@ function withoutLoadByType(
 const CARD_NAMED_MISSING = 2;
 
 /**
+ * After this many time constants 5% of a load is left in fitness or fatigue.
+ * A card says nothing of a missing load that old when its window starts.
+ */
+const SETTLED_TIME_CONSTANTS = 3;
+
+/** What a missing load leaves too low in a card whose window starts on `windowStart`. */
+function missingLoadEffect(
+  missing: TrainingLoadActivity[],
+  windowStart: string,
+): string {
+  const one = missing.length === 1;
+  if (missing.some((a) => activityDay(a) >= windowStart))
+    return `Load totals are too low, and from ${one ? "that day" : "those days"} on fatigue and fitness too, by less as time passes.`;
+  const fatigueFrom = addDays(
+    windowStart,
+    -SETTLED_TIME_CONSTANTS * ATL_TIME_CONSTANT_DAYS,
+  );
+  return missing.some((a) => activityDay(a) >= fatigueFrom)
+    ? "Fatigue and fitness start too low, by less as time passes."
+    : "Fitness is slightly too low.";
+}
+
+/**
  * {@link missingLoadWarnings} for a card: a load that should be there is a
- * notice, and an activity that no load is expected for a standing note.
+ * notice, and an activity that no load is expected for a standing note. A
+ * run-only window also reads the runs of the months before it: the notice
+ * leaves out one whose load would hardly show any more.
  */
 export function missingLoadCardNotes(
   activities: TrainingLoadActivity[],
   { windowStart }: { windowStart: string },
 ): CardNote[] {
   const notes: CardNote[] = [];
+  const fitnessFrom = addDays(
+    windowStart,
+    -SETTLED_TIME_CONSTANTS * CTL_TIME_CONSTANT_DAYS,
+  );
   const missing = activities
-    .filter(isLoadMissing)
+    .filter((a) => isLoadMissing(a) && activityDay(a) >= fitnessFrom)
     .sort((a, b) => b.start_date_local.localeCompare(a.start_date_local));
   if (missing.length > 0) {
     const named = missing
@@ -438,12 +471,11 @@ export function missingLoadCardNotes(
     const more = missing.length - named.length;
     const list =
       more > 0 ? `${named.join(", ")} and ${more} more` : named.join(" and ");
-    const tooLow = missing.some((a) => activityDay(a) >= windowStart)
-      ? "Load totals, fatigue and fitness"
-      : "Fatigue and fitness";
+    const before = activityDay(missing[0]!) < windowStart;
     notes.push({
       text: null,
-      card: `${missing.length === 1 ? "1 activity has no training load and counts" : `${missing.length} activities have no training load and count`} as 0: ${list}. ${tooLow} are too low.`,
+      card: `${plural(missing.length, "activity", "activities")}${before ? " before this window" : ""} ${missing.length === 1 ? "has no training load and counts" : "have no training load and count"} as 0: ${list}. ${missingLoadEffect(missing, windowStart)}`,
+      care: true,
     });
   }
   const others = withoutLoadByType(activities);
@@ -536,11 +568,15 @@ export interface TrainingLoadAppData extends CardText {
   source: "intervals.icu" | "computed" | null;
   /** Warnings for activities with no training load, as the text tool words them. */
   missingLoad: string[];
-  /** Per week over the complete weeks; null before the first one. */
-  weeklyAverage: Pick<
-    WeeklyAverages,
-    "weeks" | "distanceKm" | "runs" | "load"
-  > | null;
+  /**
+   * Per complete week; null before the first one. `distanceKm` and `runs` are
+   * over the `weeks` from the first one with a run ({@link selectRunWeeks}):
+   * 0 weeks with no run. `load` is over every complete week of `weeks` below,
+   * so it is the average of the bars it stands over.
+   */
+  weeklyAverage:
+    | (Pick<WeeklyAverages, "weeks" | "distanceKm" | "runs"> & { load: number })
+    | null;
 }
 
 /** One week's raw (unrounded) totals, keyed by Monday-start date. */
@@ -975,7 +1011,7 @@ export function isRecentWeek(
   return weekStarting >= addDays(lookback.lastWeekStart, -7);
 }
 
-/** Run volume and load per week. */
+/** Run volume per week. */
 export interface WeeklyAverages {
   /** Weeks averaged. */
   weeks: number;
@@ -985,23 +1021,26 @@ export interface WeeklyAverages {
   runs: number;
   /** To 0.01 h. */
   timeHours: number;
-  /** Load of every type the weeks count. */
-  load: number;
 }
+
+/** The mean of `pick` over `weeks`; 0 with no week. */
+const perWeek = (
+  weeks: WeekBucket[],
+  pick: (b: WeekBucket) => number,
+  dp: number,
+) =>
+  round(weeks.reduce((sum, b) => sum + pick(b), 0) / (weeks.length || 1), dp);
 
 /**
  * The averages of `weeks` ({@link selectRunWeeks}), from each week's figures
  * as they are shown. Zeros with no week.
  */
 export function weeklyAverages(weeks: WeekBucket[]): WeeklyAverages {
-  const perWeek = (pick: (b: WeekBucket) => number, dp: number) =>
-    round(weeks.reduce((sum, b) => sum + pick(b), 0) / (weeks.length || 1), dp);
   return {
     weeks: weeks.length,
-    distanceKm: perWeek(weekDistanceKm, 2),
-    runs: perWeek((b) => b.runs, 1),
-    timeHours: perWeek((b) => round(b.timeS / 3600, 2), 2),
-    load: perWeek((b) => Math.round(b.load), 0),
+    distanceKm: perWeek(weeks, weekDistanceKm, 2),
+    runs: perWeek(weeks, (b) => b.runs, 1),
+    timeHours: perWeek(weeks, (b) => round(b.timeS / 3600, 2), 2),
   };
 }
 
@@ -1012,6 +1051,8 @@ export interface VolumeTrend {
   label: string;
   /** Mondays of the weeks compared, oldest first: 2 earlier, then 2 recent. Empty with no verdict. */
   weeks: string[];
+  /** The recent 2 against the earlier 2, %, not rounded. Absent with no verdict. */
+  changePct?: number;
 }
 
 /**
@@ -1034,9 +1075,11 @@ export function volumeTrend(complete: WeekBucket[]): VolumeTrend {
     return none(recent <= 0 ? NO_RECENT_VOLUME : "insufficient data");
   }
 
+  const changePct = ((recent - previous) / previous) * 100;
   return {
-    label: trendLabel(((recent - previous) / previous) * 100),
+    label: trendLabel(changePct),
     weeks: compared.map((b) => b.weekStarting),
+    changePct,
   };
 }
 
@@ -1046,6 +1089,36 @@ function trendLabel(changePct: number): string {
   if (changePct < -15) return "decreasing significantly";
   if (changePct < -5) return "decreasing";
   return "stable";
+}
+
+/** A spike of the last week or the one before it, for the card. */
+function spikeSentence(spike: VolumeSpike, lookback: TrainingLoadWindow) {
+  const { endsToday, endDate } = lookback;
+  const soFar = !spike.inProgress
+    ? ""
+    : endsToday
+      ? " so far"
+      : ` up to ${formatShortDate(endDate)}`;
+  return `Volume spike in the week of ${formatShortDate(spike.weekStarting)}: ${spike.distanceKm} km${soFar} ${endsToday ? "is" : "was"} ${spike.ratio} times the ${spike.averageKm} km average of the ${spike.averageWeeks} weeks before.`;
+}
+
+/**
+ * {@link volumeTrend} for the card. It says what was compared: a trend word
+ * alone reads as wrong next to a week in progress that goes the other way.
+ */
+function trendSentence(
+  { label, changePct }: VolumeTrend,
+  recentWeeks: string,
+): string | null {
+  if (changePct === undefined) return null;
+  if (changePct === -100) return `${recentWeeks} had no run distance.`;
+  const size =
+    label === "stable"
+      ? "about the same distance as"
+      : changePct >= 100
+        ? `${round(1 + changePct / 100, 1)} times the distance of`
+        : `${Math.abs(Math.round(changePct))}% ${changePct > 0 ? "more" : "less"} distance than`;
+  return `${recentWeeks} had ${size} the 2 before.`;
 }
 
 /**
@@ -1059,10 +1132,7 @@ function trainingTakeaway(
 ): CardTakeaway | null {
   const spike = spikes.at(-1);
   if (spike && isRecentWeek(spike.weekStarting, lookback))
-    return {
-      text: `Volume spike in the week of ${formatShortDate(spike.weekStarting)}: ${spike.distanceKm} km${spike.inProgress ? " so far" : ""} is ${spike.ratio} times the ${spike.averageKm} km average of the ${spike.averageWeeks} weeks before.`,
-      level: "care",
-    };
+    return { text: spikeSentence(spike, lookback), level: "care" };
   const last = complete.at(-1);
   if (!last) return null;
 
@@ -1070,13 +1140,19 @@ function trainingTakeaway(
   const past = !lookback.endsToday;
   const lastDay = formatShortDate(addDays(last.weekStarting, 6));
   const four = past ? `the 4 weeks to ${lastDay}` : "the last 4 complete weeks";
-  const { label, weeks } = volumeTrend(complete);
-  if (label === NO_RECENT_VOLUME) return info(`No runs in ${four}.`);
+  const verdict = volumeTrend(complete);
+  if (verdict.label === NO_RECENT_VOLUME)
+    // A treadmill or manual run can have no distance: 0 km is not "no runs".
+    return info(
+      complete.slice(-4).some((b) => b.runs > 0)
+        ? `No run distance recorded in ${four}.`
+        : `No runs in ${four}.`,
+    );
 
-  const trend =
-    weeks.length > 0
-      ? `Volume ${past ? "was" : "is"} ${label} over ${four}.`
-      : null;
+  const trend = trendSentence(
+    verdict,
+    past ? `The 2 weeks to ${lastDay}` : "The last 2 complete weeks",
+  );
   if (spike) {
     const earlier = `${trend ? "The last volume spike" : "Volume spike"} was in the week of ${formatShortDate(spike.weekStarting)}.`;
     return info(trend ? `${trend} ${earlier}` : earlier);
@@ -1101,7 +1177,7 @@ function trainingAbout(runOnly: boolean): CardNote[] {
       `Distance, runs and volume spikes count runs only. Load counts ${runOnly ? "the same runs" : "every sport"}.`,
     ),
     standing(
-      `A volume spike is a week over ${SPIKE_RATIO} times the average distance of the ${CHRONIC_WEEKS} weeks before it.`,
+      `A volume spike is a week over ${SPIKE_RATIO} times the average distance of the ${CHRONIC_WEEKS} weeks before it, or of ${MIN_CHRONIC_WEEKS} when there are no more.`,
     ),
     standing("Averages and the trend use complete weeks only."),
   ];
@@ -1159,11 +1235,12 @@ export function buildTrainingLoadData(
     baselineWeeks(options.baselineRuns ?? [], lookback),
   );
   const takeaway = trainingTakeaway(runWeeks, lookback);
-  const { timeHours: _timeHours, ...weeklyAverage } = weeklyAverages(
-    runWeeks.complete,
-  );
   const inProgress = (b: WeekBucket) =>
     weekIsPartial(b.weekStarting, lookback.partialWeekStart);
+  const complete = buckets.filter((b) => !inProgress(b));
+  const { timeHours: _timeHours, ...runAverages } = weeklyAverages(
+    runWeeks.complete,
+  );
 
   const warningsByWeek = Map.groupBy(runWeeks.warnings, (w) => w.week_starting);
   const weekOf = (a: TrainingLoadActivity) => getWeekStart(a.start_date_local);
@@ -1178,9 +1255,7 @@ export function buildTrainingLoadData(
   // it down at the right edge. Buckets are sorted and only the last one can
   // be partial, so trend[i] belongs to buckets[i] and the partial week gets
   // none.
-  const trend = rollingTrend(
-    buckets.filter((b) => !inProgress(b)).map(weekDistanceKm),
-  );
+  const trend = rollingTrend(complete.map(weekDistanceKm));
 
   const activityTypesIncluded = runOnly
     ? [...RUN_TYPES]
@@ -1247,7 +1322,13 @@ export function buildTrainingLoadData(
       ...(options.missingLoadNotes ?? []),
       ...trainingAbout(runOnly),
     ]),
-    weeklyAverage: weeklyAverage.weeks > 0 ? weeklyAverage : null,
+    weeklyAverage:
+      complete.length > 0
+        ? {
+            ...runAverages,
+            load: perWeek(complete, (b) => Math.round(b.load), 0),
+          }
+        : null,
     totals: {
       load: Math.round(weeks.reduce((sum, w) => sum + w.load, 0)),
       runs: weeks.reduce((sum, w) => sum + w.runs, 0),

@@ -364,7 +364,9 @@ bun run shots --url http://localhost:6006 <id>    # shoot a running dev server, 
 ```
 
 `--hover-at x,y` aims within the hovered element; `--wait` extends settle time
-for slow-mounting charts.
+for slow-mounting charts. A shot waits until Storybook shows the story. A story
+that throws or never shows is printed with its error, the others are still
+taken, and the run exits 1.
 
 ### Designing a card with Storybook
 
@@ -388,7 +390,7 @@ The page shows what is *built*. `bun run storybook` and `build:storybook` build 
 bun run shots --compare origin/main <story-id>…   # <id>.compare.png: before and after, and % changed
 ```
 
-This builds the merge base in a temporary git worktree and removes it. The pictures are for your eyes and for a PR; there is no visual gate and no baseline in the repository. An id that does not exist fails and writes nothing.
+This builds the merge base in a temporary git worktree and removes it. The pictures are for your eyes and for a PR; there is no visual gate and no baseline in the repository. An id that does not exist fails and writes nothing. A story that fails on one side is reported as failed on that side, never as new.
 
 Rules:
 

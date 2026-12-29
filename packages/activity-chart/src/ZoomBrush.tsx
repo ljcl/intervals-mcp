@@ -18,7 +18,10 @@ import { type ActivityMeta, type ChartDataPoint } from "./types";
 import styles from "./ZoomBrush.module.css";
 
 interface ZoomBrushProps {
-  /** The whole activity. */
+  /**
+   * The whole activity as recorded. Keep its identity: with new data Recharts
+   * puts the handles back at the two ends, whatever `range` is.
+   */
   data: ChartDataPoint[];
   /** Drawn in the strip, so that a hard part can be found by its shape. */
   metric: Metric;
@@ -63,7 +66,8 @@ export const ZoomBrush = memo(function ZoomBrush({
         <ComposedChart
           accessibilityLayer={false}
           data={shape}
-          // As the plots above, so that the strip lines up with them.
+          // It starts and ends where the plots do. Between its ends it runs on
+          // samples, not on time, so a pause has no width in it.
           margin={{ ...CHART_MARGIN, left: Y_AXIS_WIDTH, top: 0, bottom: 0 }}
         >
           <Brush

@@ -494,7 +494,7 @@ describe("buildStats", () => {
         delta: { text: "+4 spm, was 169" },
       },
       { label: "Average", value: "171", unit: "spm", lead: false },
-      { label: "1:00 /km faster", value: "+5.6", unit: "spm" },
+      { label: "Per 1:00 /km faster", value: "+5.6", unit: "spm" },
     ]);
   });
 
@@ -616,7 +616,7 @@ describe("trendTickLabel", () => {
     const start = dayTimestamp("2025-04-01");
     const end = (days: number) => start + days * 24 * 60 * 60 * 1000;
     expect(trendTickLabel(start, [start, end(42)])).toBe("1 Apr");
-    expect(trendTickLabel(start, [start, end(364)])).toBe("1 Apr 25");
+    expect(trendTickLabel(start, [start, end(364)])).toBe("1 Apr 2025");
   });
 });
 
@@ -703,7 +703,7 @@ describe("overlayRunLabel", () => {
 
   it("adds the date only when another selected run shares the name", () => {
     expect(overlayRunLabel(a, [a, b, c])).toBe(
-      `Long Run · ${formatShortDate("2026-01-11", "short")}`,
+      `Long Run · ${formatShortDate("2026-01-11", "full")}`,
     );
     expect(overlayRunLabel(c, [a, b, c])).toBe("Tempo");
     expect(overlayRunLabel(a, [a, c])).toBe("Long Run");

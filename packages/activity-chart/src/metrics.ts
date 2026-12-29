@@ -97,7 +97,7 @@ export const METRICS: readonly Metric[] = [
   },
   {
     key: "altitude",
-    label: "Altitude",
+    label: "Elevation",
     unit: "m",
     color: "var(--chart-altitude)",
     decimals: 0,

@@ -1,5 +1,6 @@
 import { dominantBucket } from "@intervals-mcp/data";
-import { formatShare, zoneSetPhrase } from "./normalize";
+import { formatShare } from "@intervals-mcp/ui";
+import { zoneSetPhrase } from "./normalize";
 import { type ZoneSet } from "./types";
 
 /**

@@ -29,11 +29,11 @@ import {
   YAxis,
 } from "recharts";
 import {
+  breakAtPauses,
   nearestIndex,
   type XKey,
   xExtent,
   xTicks,
-  type YScale,
   yScale,
 } from "./axis";
 import { lapMarks } from "./lapLabels";
@@ -48,7 +48,6 @@ interface MetricPlotProps {
   metric: Metric;
   meta: ActivityMeta;
   mode: ChartMode;
-  scale: YScale;
   xKey: XKey;
   extent: [number, number];
   /** The lowest panel, which has the labels of the shared X axis. */
@@ -58,13 +57,15 @@ interface MetricPlotProps {
   desc?: string;
 }
 
+/** The lowest label is centred on the lower edge of the plot. */
+const UPPER_MARGIN = { ...CHART_MARGIN, bottom: 8 };
+
 /** Memoized: a move of the cursor must not draw the lines again. */
 const MetricPlot = memo(function MetricPlot({
   points,
   metric,
   meta,
   mode,
-  scale,
   xKey,
   extent,
   last,
@@ -72,6 +73,15 @@ const MetricPlot = memo(function MetricPlot({
   desc,
 }: MetricPlotProps) {
   const tokens = getChartTokens(mode);
+  const margin = last ? CHART_MARGIN : UPPER_MARGIN;
+  // Measured, because a phone's plot has the room for two labels, not four.
+  const [box, setBox] = useState(80);
+  const height =
+    box - margin.top - margin.bottom - (last ? xAxisProps(mode).height : 0);
+  const scale = useMemo(
+    () => yScale(points, metric, meta, height) ?? { domain: [0, 1], ticks: [] },
+    [points, metric, meta, height],
+  );
   const series = {
     dataKey: metric.key,
     type: "monotone",
@@ -82,7 +92,11 @@ const MetricPlot = memo(function MetricPlot({
     isAnimationActive: false,
   } as const;
   return (
-    <ResponsiveContainer width="100%" height="100%">
+    <ResponsiveContainer
+      width="100%"
+      height="100%"
+      onResize={(_, tall) => setBox(tall)}
+    >
       <ComposedChart
         // The cursor over all panels is the one way in for the keyboard.
         accessibilityLayer={false}
@@ -90,8 +104,7 @@ const MetricPlot = memo(function MetricPlot({
         title={title}
         desc={desc}
         data={points}
-        // The lowest label is centred on the lower edge of the plot.
-        margin={last ? CHART_MARGIN : { ...CHART_MARGIN, bottom: 8 }}
+        margin={margin}
       >
         <CartesianGrid {...gridProps} syncWithTicks />
         <XAxis
@@ -142,11 +155,18 @@ function usePlotWidth(mode: ChartMode) {
   return { ref, width };
 }
 
+/** How far a finger moves before it is a drag, and how near to the point a tap
+ * is to take it away. */
+const DRAG_PX = 8;
+const SAME_PLACE_PX = 16;
+
 const percent = (share: number) => `${share * 100}%`;
 
 export interface StreamPanelsProps {
   /** The part of the activity on screen. */
   points: ChartDataPoint[];
+  /** The longest step in time, in seconds, that is not a pause of the watch. */
+  longestStep: number;
   /** One panel each, from top to bottom. */
   metrics: Metric[];
   meta: ActivityMeta;
@@ -170,6 +190,7 @@ export interface StreamPanelsProps {
  */
 export function StreamPanels({
   points,
+  longestStep,
   metrics,
   meta,
   laps,
@@ -188,18 +209,10 @@ export function StreamPanels({
     () => lapMarks(laps, xKey, extent, width),
     [laps, xKey, extent, width],
   );
-  const scales = useMemo(
-    () =>
-      new Map(
-        metrics.map((metric) => [
-          metric.key,
-          yScale(points, metric, meta, 3.5) ?? {
-            domain: [0, 1],
-            ticks: [],
-          },
-        ]),
-      ) as Map<string, YScale>,
-    [metrics, points, meta],
+  // On distance a pause has no width, so there is nothing to leave open.
+  const drawn = useMemo(
+    () => (xKey === "time" ? breakAtPauses(points, longestStep) : points),
+    [points, longestStep, xKey],
   );
 
   const at = cursor === null ? undefined : points[cursor]?.[xKey];
@@ -211,7 +224,42 @@ export function StreamPanels({
     const across = (event.clientX - box.left) / box.width;
     onCursor(nearestIndex(points, xKey, extent[0] + across * span));
   };
+
+  // Where a finger went down. A scroll of the chat also starts with a touch,
+  // so only a tap or a sideways drag chooses a point.
+  const touch = useRef<{ x: number; y: number; drags: boolean } | null>(null);
+  const down = (event: PointerEvent<HTMLElement>) => {
+    if (event.pointerType === "mouse") pointAt(event);
+    else touch.current = { x: event.clientX, y: event.clientY, drags: false };
+  };
+  const move = (event: PointerEvent<HTMLElement>) => {
+    if (event.pointerType === "mouse") return pointAt(event);
+    const from = touch.current;
+    if (!from) return;
+    const across = Math.abs(event.clientX - from.x);
+    from.drags ||=
+      across > DRAG_PX && across > Math.abs(event.clientY - from.y);
+    if (from.drags) pointAt(event);
+  };
+  const up = (event: PointerEvent<HTMLElement>) => {
+    const from = touch.current;
+    touch.current = null;
+    if (!from || from.drags) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    const line =
+      at === undefined
+        ? Number.NaN
+        : box.left + (box.width * (at - extent[0])) / span;
+    // A second tap at the same place takes the point away.
+    if (Math.abs(event.clientX - line) < SAME_PLACE_PX) onCursor(null);
+    else pointAt(event);
+  };
+
   const step = (event: KeyboardEvent) => {
+    if (event.key === "Escape") {
+      onCursor(null);
+      return;
+    }
     const end = points.length - 1;
     const from = cursor ?? -1;
     const page = Math.max(1, Math.round(end / 10));
@@ -275,11 +323,10 @@ export function StreamPanels({
           >
             <div className={styles.plot} aria-hidden={i > 0 || undefined}>
               <MetricPlot
-                points={points}
+                points={drawn}
                 metric={metric}
                 meta={meta}
                 mode={mode}
-                scale={scales.get(metric.key)!}
                 xKey={xKey}
                 extent={extent}
                 last={last}
@@ -299,8 +346,12 @@ export function StreamPanels({
         aria-valuenow={cursor ?? 0}
         aria-valuetext={cursorText}
         onKeyDown={step}
-        onPointerDown={pointAt}
-        onPointerMove={pointAt}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={() => {
+          touch.current = null;
+        }}
         onPointerLeave={(event) => {
           // A finger's point stays, so that its values can be read.
           if (event.pointerType === "mouse") onCursor(null);

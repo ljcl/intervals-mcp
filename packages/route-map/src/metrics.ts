@@ -126,7 +126,7 @@ export function buildMetricSeries(data: RouteMapData): MetricSeries[] {
   if (grade) {
     series.push({
       key: "gradient",
-      label: "Gradient",
+      label: "Grade",
       shortLabel: "Grade",
       values: grade,
       ...domainOf(grade),

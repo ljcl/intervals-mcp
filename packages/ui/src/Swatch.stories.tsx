@@ -8,6 +8,7 @@ const SHAPES: [SwatchShape, string][] = [
   ["band", "A shaded band"],
   ["dot", "A point"],
   ["ring", "A chosen point"],
+  ["diamond", "A pin on a map"],
   ["mark", "A tick across a bar"],
 ];
 

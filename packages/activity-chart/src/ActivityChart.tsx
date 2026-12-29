@@ -32,7 +32,7 @@ import {
   metricsWithData,
   presetsFor,
 } from "./metrics";
-import { type ChartLap, smoothData } from "./normalize";
+import { type ChartLap } from "./normalize";
 import { repsSummary, sentence, splitsSummary } from "./paceRows";
 import { RepsView } from "./RepsView";
 import { SplitsView } from "./SplitsView";
@@ -106,10 +106,6 @@ export function ActivityChart({
   // Derived for a phone, so that a card that narrows is smoothed too.
   const [smooth, setSmooth] = useState(false);
   const smoothed = isMobile || smooth;
-  const displayData = useMemo(
-    () => (smoothed ? smoothData(data) : data),
-    [data, smoothed],
-  );
   // One window for every panel, the handles, a split and the model's tool. Its
   // indexes stay valid with smoothing, which keeps the number of points.
   const [zoom, setZoom] = useState<Zoom | null>(null);
@@ -263,8 +259,10 @@ export function ActivityChart({
     [laps, meta.isSwimming],
   );
 
-  const fade = view === "reps" ? repsFeed?.reps?.data?.fade?.summary : null;
-  const takeaway = fade ? sentence(fade) : splits?.verdict;
+  // The verdict on the halves of a run is no answer to how the reps went, so
+  // the Reps view has no line until its own sentence is there.
+  const fade = repsFeed?.reps?.data?.fade?.summary;
+  const takeaway = view === "reps" ? fade && sentence(fade) : splits?.verdict;
 
   return (
     <CardStack>
@@ -316,7 +314,7 @@ export function ActivityChart({
         />
       ) : (
         <StreamsView
-          data={displayData}
+          data={data}
           meta={meta}
           laps={bandLaps}
           mode={mode}

@@ -28,6 +28,7 @@ import {
 } from "./align";
 import styles from "./CompareActivities.module.css";
 import { CompareTable } from "./CompareTable";
+import { cardWarnings, elevationNotes, withSideNames } from "./cardText";
 import { compareRows } from "./compareRows";
 import { buildCompareContextSummary } from "./contextSummary";
 import { KmRows } from "./KmRows";
@@ -146,14 +147,16 @@ export function CompareActivities({
 
   const dateA = compare?.activity_1.date ?? a.summary?.date;
   const dateB = compare?.activity_2.date ?? b.summary?.date;
+  const thisYear = new Date().getFullYear();
   const [sides, title] = useMemo(() => {
     const first = { name: a.name, type: a.activityType, date: dateA };
     const second = { name: b.name, type: b.activityType, date: dateB };
-    return [runSides(first, second), comparisonTitle(first, second)];
-  }, [a.name, a.activityType, dateA, b.name, b.activityType, dateB]);
+    return [runSides(first, second, thisYear), comparisonTitle(first, second)];
+  }, [a.name, a.activityType, dateA, b.name, b.activityType, dateB, thisYear]);
   const rows = useMemo(() => (compare ? compareRows(compare) : []), [compare]);
 
-  const verdict = km?.verdict ? km.interpretation : null;
+  const inWords = (text: string) => withSideNames(text, sides);
+  const verdict = km?.verdict ? inWords(km.interpretation) : null;
   const takeaway =
     compare?.takeaway ?? (verdict && { text: verdict, level: "info" as const });
   // With a short takeaway the full verdict, with its numbers, is in the notes.
@@ -249,18 +252,23 @@ export function CompareActivities({
         </div>
       </div>
 
-      {compare?.warnings?.map((warning) => (
-        <Note key={warning} tone="care">
-          {warning}
-        </Note>
+      {compare &&
+        cardWarnings(compare).map((warning) => (
+          <Note key={warning} tone="care">
+            {inWords(warning)}
+          </Note>
+        ))}
+      {compare?.weather_note && <Note>{inWords(compare.weather_note)}</Note>}
+      {elevationNotes(
+        compare?.elevation_note,
+        view === "km" ? km?.basis_note : null,
+      ).map((note) => (
+        <Note key={note}>{inWords(note)}</Note>
       ))}
-      {compare?.weather_note && <Note>{compare.weather_note}</Note>}
-      {compare?.elevation_note && <Note>{compare.elevation_note}</Note>}
-      {km && view === "km" && km.basis_note && <Note>{km.basis_note}</Note>}
-      {km && !km.verdict && <Note>{km.interpretation}</Note>}
+      {km && !km.verdict && <Note>{inWords(km.interpretation)}</Note>}
       {/* A pair that is not two runs has a warning that says so already. */}
       {isRunPair && !km && compare?.km_comparison_note && (
-        <Note>No table by km: {compare.km_comparison_note}.</Note>
+        <Note>No table by km: {inWords(compare.km_comparison_note)}.</Note>
       )}
       {about.length > 0 && <SourceNote about={about} />}
     </CardStack>

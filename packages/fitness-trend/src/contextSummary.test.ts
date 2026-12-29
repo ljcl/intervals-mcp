@@ -57,6 +57,33 @@ describe("buildFitnessTrendContextSummary", () => {
     );
   });
 
+  it("gives every projected form in both units, and the target in points", () => {
+    const summary = buildFitnessTrendContextSummary(mockPercentData)!;
+    expect(summary).toContain(
+      "targeting form +12 points and landing on +12 (+29% of fitness).",
+    );
+
+    const { taper, ...percent } = mockPercentData;
+    const day = (date: string, tsb: number, formPercent: number | null) => ({
+      ...mockPlanThenRestData.projection[0]!,
+      date,
+      tsb,
+      formPercent,
+    });
+    const rest = buildFitnessTrendContextSummary({
+      ...percent,
+      taper: null,
+      tsbPositiveDate: null,
+      restPositiveDate: null,
+      projectionSource: "calendar",
+      calendarPlanEnd: { date: "2026-07-03", certain: true },
+      projection: [day("2026-07-03", -9, -20), day("2026-07-04", -4.2, null)],
+    })!;
+    expect(rest).toContain("at form -9 (-20% of fitness), then rest");
+    // A day with no fitness has no percentage.
+    expect(rest).toContain("reaching form -4.2.");
+  });
+
   it("passes the flags through so the model can talk about them", () => {
     const summary = buildFitnessTrendContextSummary(mockFitnessTrendData)!;
     expect(summary).toContain(mockFitnessTrendData.flags[0]!);

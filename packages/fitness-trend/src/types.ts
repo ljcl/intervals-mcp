@@ -1,4 +1,4 @@
-import { type CardTakeaway } from "@intervals-mcp/data";
+import { type CardNotice, type CardTakeaway } from "@intervals-mcp/data";
 
 /** One day of the performance-management chart. */
 export interface TrendDay {
@@ -171,7 +171,7 @@ export interface FitnessTrendData {
   /** The card's answer in one sentence. Absent in older payloads. */
   takeaway?: CardTakeaway;
   /** What changes how the card reads today. Absent in older payloads. */
-  notices?: string[];
+  notices?: CardNotice[];
   /** What is true of these numbers on every call. Absent in older payloads. */
   about?: string[];
   /** The bands that run to the window's last day — what the text tool prints. */

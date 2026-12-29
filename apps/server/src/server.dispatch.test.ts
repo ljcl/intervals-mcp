@@ -313,7 +313,7 @@ describe("dispatchToolCall input validation", () => {
       notices: [],
       about: [
         "Distance, runs and volume spikes count runs only. Load counts every sport.",
-        "A volume spike is a week over 1.5 times the average distance of the 4 weeks before it.",
+        "A volume spike is a week over 1.5 times the average distance of the 4 weeks before it, or of 3 when there are no more.",
         "Averages and the trend use complete weeks only.",
       ],
       weeklyAverage: null,

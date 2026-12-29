@@ -97,6 +97,12 @@ export const SplitsDark = meta.story({
 export const SplitsMobile = meta.story({
   ...mobile,
   args: { ...argsOf(hillyTen), initialView: "splits", mode: "mobile" },
+  play: async ({ canvas }) => {
+    // The bars of km 6 and km 9 look the same, and the pale one is the last.
+    const row = (name: RegExp) => canvas.getByRole("button", { name });
+    await expect(row(/^Km 9,/)).toHaveTextContent(/^9fastest/);
+    await expect(row(/^Km 5,/)).toHaveTextContent(/^5slowest/);
+  },
 });
 
 /** 43 km opens in 5 km groups, and each km is one press away. */
@@ -126,7 +132,7 @@ export const TreadmillSplitsMobile = meta.story({
   args: { ...argsOf(treadmill), initialView: "splits", mode: "mobile" },
   play: async ({ canvas }) => {
     await expect(canvas.getAllByRole("listitem")).toHaveLength(6);
-    await expect(canvas.queryByText("Elev")).toBeNull();
+    await expect(canvas.queryByText("Rise")).toBeNull();
     await expect(canvas.queryByText("grade-adjusted")).toBeNull();
     await expect(canvas.queryByText("bpm")).toBeNull();
   },
@@ -261,12 +267,22 @@ export const RepsSearchError = meta.story({
   },
 });
 
+/** The split verdict is no answer to how the reps went. */
+const expectNoSplitVerdict = (canvas: {
+  queryByText: (text: string) => HTMLElement | null;
+}) => expect(canvas.queryByText(intervalRun.splits!.verdict!)).toBeNull();
+
 export const RepsLoading = meta.story({
   ...desktop,
   args: {
     ...argsOf(intervalRun),
     initialView: "reps",
     repsFeed: feedOf(state(null, { loading: true }), undefined),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await expectNoSplitVerdict(canvas);
+    await userEvent.click(canvas.getByRole("radio", { name: "Splits" }));
+    await expect(canvas.getByText(intervalRun.splits!.verdict!)).toBeVisible();
   },
 });
 
@@ -278,6 +294,7 @@ export const RepsError = meta.story({
     repsFeed: feedOf(state(null, { error: "Timed out" }), undefined),
   },
   play: async ({ args, canvas, userEvent }) => {
+    await expectNoSplitVerdict(canvas);
     await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
     await expect(args.repsFeed!.retryReps).toHaveBeenCalled();
   },

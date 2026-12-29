@@ -113,6 +113,7 @@ export const LoadFailed = meta.story({
   args: { data: yearHeatmap },
   render: () => (
     <ErrorState
+      title="Run heatmap"
       message="intervals.icu did not answer in time."
       onRetry={() => {}}
     />

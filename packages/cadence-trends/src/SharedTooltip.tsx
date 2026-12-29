@@ -48,7 +48,7 @@ export function SharedTooltip({ active, payload, runsAt }: SharedTooltipProps) {
   const runs = runsAt?.(run) ?? [run];
 
   return (
-    <Tooltip timestamp={formatShortDate(run.date, "short")}>
+    <Tooltip timestamp={formatShortDate(run.date, "full")}>
       {runs.map((r) => (
         <RunEntries key={r.id} run={r} />
       ))}

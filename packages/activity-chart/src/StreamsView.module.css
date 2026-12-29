@@ -67,6 +67,11 @@
   min-height: var(--control-tap);
 }
 
+/* Clear of the toggles, whose tap areas end at their own edge. */
+.all {
+  margin-top: var(--space-2);
+}
+
 [data-fill] .metrics {
   order: 1;
 }

@@ -1,12 +1,15 @@
 import { speedDisplay } from "@intervals-mcp/data";
 import { describe, expect, it } from "vitest";
 import {
+  breakAtPauses,
+  longestStep,
   nearestIndex,
   niceTicks,
   xExtent,
   xKeyOf,
   xTicks,
   yScale,
+  yTicks,
 } from "./axis";
 import { METRICS } from "./metrics";
 import {
@@ -63,6 +66,56 @@ describe("X axis", () => {
   });
 });
 
+describe("a pause of the watch", () => {
+  const at = (...times: number[]) => times.map((time) => ({ time, pace: 5 }));
+
+  it("leaves an empty point in it, so that the line breaks", () => {
+    const points = at(0, 5, 10, 910, 915, 920);
+    expect(breakAtPauses(points, longestStep(points))).toEqual([
+      ...points.slice(0, 3),
+      { time: 460 },
+      ...points.slice(3),
+    ]);
+  });
+
+  it("does not take the usual step of a thinned feed for one", () => {
+    // A 5 h run in 1,000 points.
+    const points = at(0, 18, 36, 54, 72);
+    expect(breakAtPauses(points, longestStep(points))).toEqual(points);
+    // Nor a watch that skips a few seconds.
+    const skips = at(0, 1, 2, 10, 11, 12);
+    expect(breakAtPauses(skips, longestStep(skips))).toEqual(skips);
+    expect(longestStep([])).toBeGreaterThan(0);
+  });
+});
+
+describe("yTicks", () => {
+  const steps = [0.5, 1, 2, 2.5, 4, 5, 10, 15, 20, 25, 50, 100, 200];
+
+  it("gives two labels or more for every range, with room for each", () => {
+    // From a phone's low plot to a tall one.
+    for (const height of [22, 30, 45, 80, 160])
+      for (let low = -12; low < 60; low += 3)
+        for (let range = 6.6; range < 270; range *= 1.07) {
+          const domain = [low, low + range] as const;
+          const ticks = yTicks(domain, steps, height);
+          expect(ticks.length).toBeGreaterThan(1);
+          for (const [i, tick] of ticks.entries()) {
+            expect(tick).toBeGreaterThanOrEqual(domain[0] - 1e-6);
+            expect(tick).toBeLessThanOrEqual(domain[1] + 1e-6);
+            if (i > 0)
+              expect(((tick - ticks[i - 1]!) / range) * height).toBeGreaterThan(
+                15,
+              );
+          }
+        }
+  });
+
+  it("does not fail on a plot with no height", () => {
+    expect(() => yTicks([120, 160], steps, -4)).not.toThrow();
+  });
+});
+
 describe("niceTicks", () => {
   it("keeps to the range, below 0 too", () => {
     expect(niceTicks([-7, 6], [1, 2, 5], 3)).toEqual([-5, 0, 5]);
@@ -75,8 +128,10 @@ describe("niceTicks", () => {
 
 describe("yScale", () => {
   it("has no axis for a metric with no value", () => {
-    expect(yScale(pointsOf("pace", [null]), metric("pace"), run, 3)).toBeNull();
-    expect(yScale(pointsOf("power", []), metric("power"), run, 3)).toBeNull();
+    expect(
+      yScale(pointsOf("pace", [null]), metric("pace"), run, 60),
+    ).toBeNull();
+    expect(yScale(pointsOf("power", []), metric("power"), run, 60)).toBeNull();
   });
 
   it("does not let a flat run fill the height", () => {
@@ -84,7 +139,7 @@ describe("yScale", () => {
       pointsOf("altitude", [28, 34]),
       metric("altitude"),
       run,
-      3,
+      60,
     )!;
     expect(domain[1] - domain[0]).toBeGreaterThanOrEqual(50);
     // All of the extra room is above the ground.
@@ -96,10 +151,17 @@ describe("yScale", () => {
       pointsOf("altitude", [580, 640]),
       metric("altitude"),
       run,
-      3,
+      60,
     )!;
     expect(domain[0]).toBeGreaterThan(570);
     expect(domain[1]).toBeLessThan(650);
+  });
+
+  it("gives an easy run and a rolling one more than one label", () => {
+    const ticks = (key: MetricKey, values: number[]) =>
+      yScale(pointsOf(key, values), metric(key), run, 80)!.ticks;
+    expect(ticks("heartrate", [124, 156]).length).toBeGreaterThan(1);
+    expect(ticks("grade", [-3.5, 4]).length).toBeGreaterThan(1);
   });
 
   it("centres a small change in the metric's least span", () => {
@@ -107,7 +169,7 @@ describe("yScale", () => {
       pointsOf("stanceTime", [244, 247]),
       metric("stanceTime"),
       run,
-      3,
+      60,
     )!;
     expect(domain[1] - domain[0]).toBeGreaterThanOrEqual(40);
     expect((domain[0] + domain[1]) / 2).toBeCloseTo(245.5);
@@ -122,7 +184,7 @@ describe("yScale", () => {
       pointsOf("pace", paces),
       metric("pace"),
       run,
-      3,
+      60,
     )!;
     expect(domain[1]).toBeLessThan(6.2);
     for (const tick of ticks) expect((tick * 60) % 5).toBeCloseTo(0);
@@ -134,14 +196,14 @@ describe("yScale", () => {
       pointsOf("pace", [...paces, 6.2]),
       metric("pace"),
       run,
-      3,
+      60,
     )!;
     expect(domain[1]).toBeGreaterThan(6.2);
   });
 
   it("never goes below 0 for power, and does for grade", () => {
     const low = (key: MetricKey, values: number[]) =>
-      yScale(pointsOf(key, values), metric(key), run, 3)!.domain[0];
+      yScale(pointsOf(key, values), metric(key), run, 60)!.domain[0];
     expect(low("power", [0, 300])).toBe(0);
     expect(low("grade", [-4, 5])).toBeLessThan(-4);
   });

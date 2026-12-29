@@ -2,11 +2,12 @@ import { formatPace, formatShortDate } from "@intervals-mcp/data";
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import { CardStack, desktopStory, mobileStory } from "@intervals-mcp/ui";
 import { expect, waitFor, within } from "storybook/test";
-import { feed, oldFeed, oneRunFeed } from "./__fixtures__/runs";
+import { feed, oldFeed, oneRunFeed, steepFitFeed } from "./__fixtures__/runs";
 import { PaceView } from "./PaceView";
 
 const meta = preview.meta({
   component: PaceView,
+  parameters: { cardPart: true },
   args: { data: feed },
   render: (args) => (
     <CardStack>
@@ -81,7 +82,7 @@ export const HoverNamesRun = meta.story({
       const tooltip = canvasElement.querySelector(".recharts-tooltip-wrapper");
       await waitFor(() => expect(tooltip).toHaveTextContent(paced[at]!.name));
       await expect(tooltip).toHaveTextContent(
-        formatShortDate(paced[at]!.date, "short"),
+        formatShortDate(paced[at]!.date, "full"),
       );
       await expect(tooltip).toHaveTextContent(
         `${formatPace(paced[at]!.averagePace!)} /km`,
@@ -122,6 +123,28 @@ export const OneRun = meta.story({
     await expect(
       canvasElement.querySelector(".recharts-reference-line"),
     ).toBeNull();
+  },
+});
+
+/** The line is drawn whole, also where it ends above the highest run. */
+export const LineAboveEveryRun = meta.story({
+  ...desktopStory(),
+  args: { data: steepFitFeed },
+  play: async ({ canvas, canvasElement }) => {
+    await waitFor(() =>
+      expect(runMarks(canvasElement)).toHaveLength(
+        steepFitFeed.activities.length,
+      ),
+    );
+    await expect(canvas.getByText("Trend")).toBeVisible();
+    const line = canvasElement.querySelector(".recharts-reference-line-line");
+    await expect(line).not.toBeNull();
+    const plot = canvasElement.querySelector(".recharts-cartesian-grid")!;
+    const { top, bottom } = line!.getBoundingClientRect();
+    await expect(top).toBeGreaterThanOrEqual(plot.getBoundingClientRect().top);
+    await expect(bottom).toBeLessThanOrEqual(
+      plot.getBoundingClientRect().bottom,
+    );
   },
 });
 

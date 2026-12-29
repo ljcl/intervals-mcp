@@ -278,9 +278,24 @@ export const MobileAnnotatedTrack = meta.story({
   args: { data: annotatedActivity, mode: "mobile", basemapEnabled: false },
 });
 
+/** A pointer on a diamond of the profile finds its name there. */
 export const WaypointedTrack = meta.story({
   ...desktop,
   args: { data: waypointedActivity, basemapEnabled: false },
+  play: async ({ canvas }) => {
+    const strip = canvas.getByRole("slider", { name: /^Elevation profile/ });
+    const marks = [...strip.querySelectorAll<HTMLElement>("[title]")];
+    await expect(marks.length).toBeGreaterThan(0);
+    strip.scrollIntoView({ block: "center" });
+    for (const mark of marks) {
+      const { left, top, width, height } = mark.getBoundingClientRect();
+      const under = document.elementFromPoint(
+        left + width / 2,
+        top + height / 2,
+      );
+      await expect(under).toHaveAttribute("title", mark.title);
+    }
+  },
 });
 
 export const MobileWaypointedTrack = meta.story({
@@ -300,12 +315,17 @@ export const ToggleWaypoints = meta.story({
       ...canvasElement.querySelectorAll("[title='Gel 1 · 0.5 km']"),
     ];
     await waitFor(() => expect(gelMarkers()).toHaveLength(2));
+    // The key names each kind of pin that the map has, in its own color.
+    const kinds = ["Fuel", "Water", "Waypoint"];
+    for (const kind of kinds)
+      await expect(canvas.getByText(kind)).toBeVisible();
 
     await userEvent.click(
       canvas.getByRole("button", { name: "Toggle Waypoints" }),
     );
 
     await waitFor(() => expect(gelMarkers()).toHaveLength(0));
+    for (const kind of kinds) await expect(canvas.queryByText(kind)).toBeNull();
   },
 });
 

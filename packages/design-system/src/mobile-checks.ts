@@ -4,6 +4,7 @@
  *
  * - no axis tick label crosses the edge of its chart. A clipped "172" reads
  *   as "72", which is worse than no label (#621);
+ * - no two axis labels of one chart run into each other;
  * - no control ends outside the card. A strip that scrolls sideways is
  *   measured by its own box;
  * - each control answers a tap over at least 44 px of height. This asks the
@@ -40,6 +41,27 @@ function cutTicks(root: HTMLElement): string[] {
     return cut > TOLERANCE_PX
       ? [`axis label ${nameOf(tick)} is cut by ${cut.toFixed(1)} px`]
       : [];
+  });
+}
+
+/** A label's box is higher than its digits: this much of it is empty. */
+const LABEL_AIR_PX = 3;
+
+/** The axis labels that lie on another label of their chart. */
+export function crowdedTicks(root: HTMLElement): string[] {
+  return [...root.querySelectorAll("svg")].flatMap((chart) => {
+    const labels = [...chart.querySelectorAll(TICKS)]
+      .filter(isShown)
+      .map((tick) => ({ tick, box: tick.getBoundingClientRect() }));
+    return labels.flatMap(({ tick, box }, i) =>
+      labels.slice(i + 1).flatMap(({ tick: other, box: b }) => {
+        const x = Math.min(box.right, b.right) - Math.max(box.left, b.left);
+        const y = Math.min(box.bottom, b.bottom) - Math.max(box.top, b.top);
+        return x > TOLERANCE_PX && y > LABEL_AIR_PX
+          ? [`axis labels ${nameOf(tick)} and ${nameOf(other)} overlap`]
+          : [];
+      }),
+    );
   });
 }
 
@@ -108,7 +130,7 @@ export async function checkMobileLayout(root: HTMLElement): Promise<void> {
   for (;;) {
     const problems = pendingCharts(root)
       ? ["a chart did not mount"]
-      : [...cutTicks(root), ...badControls(root)];
+      : [...cutTicks(root), ...crowdedTicks(root), ...badControls(root)];
     if (problems.length === 0) break;
     if (Date.now() > deadline) {
       throw new Error(`Mobile layout:\n- ${problems.join("\n- ")}`);

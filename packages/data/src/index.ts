@@ -19,6 +19,7 @@ export {
 } from "./cadence";
 export { fitnessSourceLabel, formatSignedTsb } from "./fitness";
 export {
+  type CardNotice,
   type CardTakeaway,
   formatDistance,
   formatDurationShort,

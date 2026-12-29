@@ -95,7 +95,7 @@ async function cameraReports(camera: {
   bounds: [[number, number], [number, number]];
 }) {
   await act(async () => {
-    basemap.props!.onCamera!(camera);
+    basemap.props!.onCamera!({ ...camera, byHand: true });
   });
 }
 

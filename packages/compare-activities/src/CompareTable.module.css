@@ -113,7 +113,6 @@ button.head[aria-pressed="false"] {
   text-align: right;
 }
 
-.date,
 .word {
   white-space: nowrap;
 }

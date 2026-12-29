@@ -122,7 +122,7 @@ export default definePreview({
     hostTheme: "claude",
   },
   beforeEach: () => startStoryClock(),
-  afterEach: async ({ canvasElement, globals, parameters }) => {
+  afterEach: async ({ canvasElement, globals, parameters, title }) => {
     const viewport = String(globals.viewport?.value);
     if (viewport === "claudeIosCard" || viewport.startsWith("fullscreen")) {
       await checkMobileLayout(canvasElement);
@@ -133,6 +133,8 @@ export default definePreview({
     checkCohesion(canvasElement, {
       phone: viewport === "claudeIosCard",
       tall: parameters.tallCard,
+      // The stories of packages/ui show the parts that a card is made of.
+      part: parameters.cardPart === true || title.startsWith("UI/"),
     });
   },
   decorators: [

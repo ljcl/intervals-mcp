@@ -45,12 +45,46 @@ export function nearestIndex(
   return best;
 }
 
+/** A step in time longer than this and than three usual ones is a pause. */
+const SHORTEST_PAUSE_S = 15;
+
+/**
+ * The longest step between two samples that is not a pause, in seconds. The
+ * feed is thinned, so a long activity has a long usual step. Give it the whole
+ * activity: a window can hold a pause and little else.
+ */
+export function longestStep(data: readonly ChartDataPoint[]): number {
+  const steps = data
+    .slice(1)
+    .map((point, i) => point.time - data[i]!.time)
+    .sort((a, b) => a - b);
+  const usual = steps[Math.floor(steps.length / 2)] ?? 0;
+  return Math.max(SHORTEST_PAUSE_S, 3 * usual);
+}
+
+/**
+ * The points with an empty one in each pause of the watch. Nothing was
+ * recorded there, so a line must break and not cross the pause as a value.
+ */
+export function breakAtPauses(
+  points: ChartDataPoint[],
+  longest: number,
+): ChartDataPoint[] {
+  return points.flatMap((point, i) => {
+    const before = points[i - 1]?.time ?? point.time;
+    return point.time - before > longest
+      ? [{ time: (before + point.time) / 2 }, point]
+      : [point];
+  });
+}
+
 const TIME_STEPS = [
   5, 10, 15, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200, 14400,
 ];
 const PACE_STEPS = [5, 10, 15, 30, 60, 120, 300, 600].map((s) => s / 60);
 const NUMBER_STEPS = [
-  0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000, 5000,
+  0.5, 1, 2, 2.5, 4, 5, 10, 15, 20, 25, 50, 100, 200, 250, 500, 1000, 2000,
+  5000,
 ];
 
 /** Round values between `min` and `max`: at most `most` + 1 of them. */
@@ -66,6 +100,32 @@ export function niceTicks(
   for (let n = Math.ceil(min / step - 1e-9); n * step <= max + 1e-9; n += 1)
     // Plus 0, or a range that starts at 0 gets a label "-0".
     ticks.push(n * step + 0);
+  return ticks;
+}
+
+/** The labels of a Y axis: 4 at most, and room for each one's 12 px text. */
+const MOST_Y_GAPS = 3.5;
+const LABEL_PITCH_PX = 16;
+
+/**
+ * Round values for a Y axis of `height` px: at least two, because one label
+ * gives no scale, and none that runs into the next one.
+ */
+export function yTicks(
+  domain: readonly [number, number],
+  steps: readonly number[],
+  height: number,
+): number[] {
+  const fit = height / LABEL_PITCH_PX;
+  const ticks = niceTicks(domain, steps, Math.min(MOST_Y_GAPS, fit));
+  if (ticks.length > 1) return ticks;
+  // No round step has two values with that room: the first and the last value
+  // of a smaller one do.
+  for (const step of steps.toReversed()) {
+    const finer = niceTicks(domain, [step], fit);
+    const [first, last] = [finer[0]!, finer.at(-1)!];
+    if ((last - first) * fit >= domain[1] - domain[0]) return [first, last];
+  }
   return ticks;
 }
 
@@ -91,7 +151,8 @@ export function yScale(
   points: readonly ChartDataPoint[],
   metric: Metric,
   meta: ActivityMeta,
-  mostTicks: number,
+  /** Of the plot, in px. */
+  height: number,
 ): YScale | null {
   const values = points.map((point) => point[metric.key]);
   const all = valueRange(values);
@@ -116,5 +177,5 @@ export function yScale(
   ];
   const steps =
     metric.key === "pace" && meta.speed.reversed ? PACE_STEPS : NUMBER_STEPS;
-  return { domain, ticks: niceTicks(domain, steps, mostTicks) };
+  return { domain, ticks: yTicks(domain, steps, height) };
 }

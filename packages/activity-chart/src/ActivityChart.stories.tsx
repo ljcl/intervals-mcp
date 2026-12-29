@@ -42,6 +42,27 @@ const panelNames = (canvasElement: HTMLElement) =>
     (name) => name.textContent,
   );
 
+/** Every plot has two labels or more, and none is on top of another. */
+async function expectReadableYAxes(canvasElement: HTMLElement) {
+  await waitFor(async () => {
+    const axes = [
+      ...canvasElement.querySelectorAll("section .recharts-yAxis-tick-labels"),
+    ];
+    await expect(axes.length).toBeGreaterThan(0);
+    for (const axis of axes) {
+      const boxes = [...axis.querySelectorAll("text")]
+        .map((label) => label.getBoundingClientRect())
+        .sort((a, b) => a.top - b.top);
+      await expect(boxes.length).toBeGreaterThan(1);
+      for (const [i, box] of boxes.entries())
+        if (i > 0)
+          await expect(box.top).toBeGreaterThanOrEqual(
+            boxes[i - 1]!.bottom - 1,
+          );
+    }
+  });
+}
+
 /** Plots, one per panel; the strip with the zoom handles is not one. */
 const plots = (canvasElement: HTMLElement) => [
   ...canvasElement.querySelectorAll(".recharts-cartesian-grid"),
@@ -63,7 +84,7 @@ export const TempoRun = meta.story({
     await expect(panelNames(canvasElement)).toEqual([
       "Pace",
       "Heart rate",
-      "Altitude",
+      "Elevation",
     ]);
     const boxes = plots(canvasElement).map((el) => el.getBoundingClientRect());
     for (const box of boxes) {
@@ -124,7 +145,7 @@ export const MetricTogglesOpenPanels = meta.story({
 
     await expect(heartRate).toHaveAttribute("aria-pressed", "false");
     await waitFor(() =>
-      expect(panelNames(canvasElement)).toEqual(["Pace", "Altitude"]),
+      expect(panelNames(canvasElement)).toEqual(["Pace", "Elevation"]),
     );
     await expect(descText(canvasElement)).not.toContain("Heart rate ranges");
     await expect(descText(canvasElement)).toContain("Pace ranges");
@@ -136,9 +157,13 @@ export const MetricTogglesOpenPanels = meta.story({
       expect(panelNames(canvasElement)).toEqual([
         "Pace",
         "Cadence",
-        "Altitude",
+        "Elevation",
       ]),
     );
+
+    // One press opens all that was recorded, whatever the presets are.
+    await userEvent.click(canvas.getByRole("button", { name: "All metrics" }));
+    await waitFor(() => expect(plots(canvasElement)).toHaveLength(6));
   },
 });
 
@@ -148,7 +173,7 @@ export const NoPanelChosen = meta.story({
   args: argsOf(tempoRun),
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByText("Choose metrics"));
-    for (const name of ["Pace", "Heart rate", "Altitude"])
+    for (const name of ["Pace", "Heart rate", "Elevation"])
       await userEvent.click(
         await canvas.findByRole("button", { name: `Toggle ${name}` }),
       );
@@ -212,28 +237,74 @@ export const CursorByKeyboard = meta.story({
     await expect(altitude).toHaveTextContent(/\d m$/);
     await expect(cursor).toHaveAttribute(
       "aria-valuetext",
-      expect.stringMatching(/km · .*, Pace .* \/km, Heart rate \d+ bpm, Alt/),
+      expect.stringMatching(
+        /km · .*, Pace .* \/km, Heart rate \d+ bpm, Elevation/,
+      ),
     );
   },
 });
 
-/** A finger's point stays after the touch, so its values can be read. */
+/**
+ * A finger's point stays after the touch, so its values can be read. A second
+ * tap there, a tap beside the chart, Escape or another window takes it away.
+ */
 export const TouchedPointMobile = meta.story({
   ...mobileStory(),
   args: { ...argsOf(tempoRun), mode: "mobile" },
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await waitFor(() => expect(plots(canvasElement)).toHaveLength(3));
     const cursor = canvas.getByRole("slider", { name: "Point on the chart" });
     const box = cursor.getBoundingClientRect();
-    const touch = {
+    const at = (x: number, y = 40) => ({
       pointerType: "touch",
-      clientX: box.left + box.width / 2,
-      clientY: box.top + 40,
+      clientX: box.left + box.width / 2 + x,
+      clientY: box.top + y,
+    });
+    const tap = async (x = 0) => {
+      await fireEvent.pointerDown(cursor, at(x));
+      await fireEvent.pointerUp(cursor, at(x));
+      await fireEvent.pointerLeave(cursor, at(x));
     };
-    await fireEvent.pointerDown(cursor, touch);
-    await fireEvent.pointerLeave(cursor, touch);
-    await expect(windowRow(canvas)).toHaveTextContent(/km · \d\d:\d\d$/);
+    const row = windowRow(canvas);
+    const chosen = () => expect(row).toHaveTextContent(/km · \d\d:\d\d$/);
+    const cleared = () =>
+      expect(row).toHaveTextContent("touch the chart for values");
+
+    await tap();
+    await chosen();
     await expect(canvasElement.querySelector("h3")).toHaveTextContent(/\/km$/);
+    await tap(5);
+    await cleared();
+
+    await tap();
+    await chosen();
+    await fireEvent.pointerDown(canvas.getByText("Tempo 3-2-1"));
+    await cleared();
+
+    await tap();
+    await chosen();
+    cursor.focus();
+    await userEvent.keyboard("{Escape}");
+    await cleared();
+
+    // A scroll of the chat starts on the chart, and the browser takes it over.
+    await fireEvent.pointerDown(cursor, at(0));
+    await fireEvent.pointerMove(cursor, at(2, 70));
+    await fireEvent.pointerCancel(cursor, at(2, 70));
+    await cleared();
+
+    // A sideways drag moves the point.
+    await fireEvent.pointerDown(cursor, at(0));
+    await fireEvent.pointerMove(cursor, at(40, 45));
+    await fireEvent.pointerUp(cursor, at(40, 45));
+    await chosen();
+
+    // A zoom has its own text in the row.
+    canvasElement
+      .querySelector<HTMLElement>(".recharts-brush-traveller")!
+      .focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+    await waitFor(() => expect(row).toHaveTextContent(/^00:20–\d\d:\d\d$/));
   },
 });
 
@@ -253,7 +324,7 @@ export const CyclingRide = meta.story({
       expect(panelNames(canvasElement)).toEqual([
         "Power",
         "Heart rate",
-        "Altitude",
+        "Elevation",
       ]),
     );
     await expect(canvas.getByText("Avg speed")).toBeVisible();
@@ -283,6 +354,36 @@ export const GappyRunMobile = meta.story({
     mode: "mobile",
   },
   ...mobileStory(),
+  play: async ({ canvasElement }) => {
+    await expectReadableYAxes(canvasElement);
+  },
+});
+
+/** The tempo run with a stop of 15 min at 25:00, where the watch was paused. */
+const pausedRun: ActivityStreamData = {
+  ...tempoRun,
+  name: "Run with a coffee stop",
+  streams: {
+    ...tempoRun.streams,
+    time: tempoRun.streams.time!.map((t) => (t > 1500 ? t + 900 : t)),
+  },
+};
+
+/** Nothing was recorded in a pause, so no line goes through it. */
+export const PausedRun = meta.story({
+  ...desktopStory(),
+  args: argsOf(pausedRun),
+  play: async ({ canvasElement }) => {
+    const parts = (metric: string) =>
+      canvasElement
+        .querySelector(`path[class*="-curve"][stroke="var(--chart-${metric})"]`)
+        ?.getAttribute("d")
+        ?.match(/M/g)?.length;
+    await waitFor(() => expect(parts("pace")).toBe(2));
+    // The sensor dropout of this run is a break too.
+    await expect(parts("heartrate")).toBe(3);
+    await expect(parts("altitude")).toBe(2);
+  },
 });
 
 /**
@@ -331,6 +432,9 @@ export const MobileRun = meta.story({
     mode: "mobile",
   },
   ...mobileStory(),
+  play: async ({ canvasElement }) => {
+    await expectReadableYAxes(canvasElement);
+  },
 });
 
 export const MobileRunDark = meta.story({
@@ -345,6 +449,9 @@ export const MobileSwim = meta.story({
     mode: "mobile",
   },
   ...mobileStory(),
+  play: async ({ canvasElement }) => {
+    await expectReadableYAxes(canvasElement);
+  },
 });
 
 /**
@@ -456,7 +563,8 @@ export const MobileNoStreams = meta.story({
 
 /**
  * The strip with the zoom handles (#35). The window is one state for all
- * panels: it survives another preset, has a name on screen, and has a way back.
+ * panels: it survives another preset and Smooth, has a name on screen, and has a
+ * way back.
  */
 export const BrushZoom = meta.story({
   ...desktopStory(),
@@ -483,6 +591,23 @@ export const BrushZoom = meta.story({
     const zoomed = row.textContent;
     await userEvent.click(canvas.getByRole("radio", { name: "Form" }));
     await expect(row).toHaveTextContent(zoomed!);
+
+    // The handles stay with the window, so the next key moves one step.
+    const end = canvasElement.querySelectorAll<HTMLElement>(
+      ".recharts-brush-traveller",
+    )[1]!;
+    end.focus();
+    await userEvent.keyboard("{ArrowLeft>30/}");
+    const right = () => end.getBoundingClientRect().right;
+    const before = right();
+    const window = row.textContent;
+    await expect(window).not.toBe(zoomed);
+    await userEvent.click(canvas.getByRole("button", { name: "Smooth" }));
+    await waitFor(() =>
+      expect(descText(canvasElement)).toContain("Values are smoothed."),
+    );
+    await expect(row).toHaveTextContent(window!);
+    await expect(Math.abs(right() - before)).toBeLessThan(1);
 
     await userEvent.click(canvas.getByRole("button", { name: "Show all" }));
     await expect(row).toHaveTextContent("Whole run");
@@ -587,9 +712,10 @@ export const TerrainMobile = meta.story({
   play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByRole("radio", { name: "Terrain" }));
     await waitFor(() =>
-      expect(panelNames(canvasElement)).toEqual(["Pace", "Grade", "Altitude"]),
+      expect(panelNames(canvasElement)).toEqual(["Pace", "Grade", "Elevation"]),
     );
     await expect(descText(canvasElement)).toContain("Grade ranges");
+    await expectReadableYAxes(canvasElement);
   },
 });
 
@@ -849,6 +975,13 @@ export const FullscreenLandscape = meta.story({
   args: {
     ...argsOf(tempoRun),
     mode: "mobile",
+  },
+  // A name on its plot covers the start of the run.
+  play: async ({ canvasElement }) => {
+    for (const name of canvasElement.querySelectorAll("section h3"))
+      await expect(name.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        name.nextElementSibling!.getBoundingClientRect().top + 1,
+      );
   },
 });
 

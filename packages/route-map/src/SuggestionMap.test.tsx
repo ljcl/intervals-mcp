@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { awaySuggestions } from "./__fixtures__/suggestions";
 import { type BasemapView } from "./BasemapView";
+import { trackBounds } from "./basemapData";
 import { SuggestionMap } from "./SuggestionMap";
 import { type RouteSuggestionsData } from "./types";
 
@@ -39,10 +40,15 @@ const app: ModelContextApp = {
   },
 };
 
-async function mount(data: RouteSuggestionsData) {
+async function mount(data: RouteSuggestionsData, basemapEnabled = true) {
   await act(async () => {
     root.render(
-      <SuggestionMap data={data} app={app} viewToolRegistry={registry} />,
+      <SuggestionMap
+        data={data}
+        app={app}
+        viewToolRegistry={registry}
+        basemapEnabled={basemapEnabled}
+      />,
     );
   });
 }
@@ -109,6 +115,61 @@ describe("SuggestionMap", () => {
     expect(basemap.props?.alternatives?.map((a) => a.id)).toEqual(["a"]);
     expect(basemap.props?.fit).toEqual(both);
     expect(basemap.mounts).toBe(1);
+  });
+
+  describe("when the map was moved before the choice", () => {
+    const box = (route: Array<[number, number]>) => trackBounds(route)!;
+    const cameraShows = (bounds: ReturnType<typeof box>) =>
+      act(async () =>
+        basemap.props?.onCamera?.({ zoomFactor: 4, bounds, byHand: true }),
+      );
+    const said = () => container.querySelector("[aria-live]")?.textContent;
+    const choose = () =>
+      act(async () => {
+        await registry.invoke("select-route", { option: 2 });
+      });
+    const EVERYTHING = box([FIRST, SECOND].flatMap((c) => c!.map.coordinates));
+
+    it("goes back to every option when the chosen one is not all in view", async () => {
+      await mount(awaySuggestions);
+      await cameraShows(box(FIRST!.map.coordinates.slice(0, 5)));
+      expect(basemap.props?.frame).toBeUndefined();
+      await choose();
+      expect(basemap.props?.frame?.bounds).toEqual(EVERYTHING);
+    });
+
+    it("stays where the chosen one is all in view, and says so", async () => {
+      await mount(awaySuggestions);
+      await cameraShows(box(SECOND!.map.coordinates));
+      expect(said()).not.toBe("Showing the whole route");
+      await choose();
+      expect(basemap.props?.frame).toBeUndefined();
+      expect(said()).toBe("Showing the whole route");
+    });
+
+    it("drops a stretch of the other route that the map still flies to", async () => {
+      await mount(awaySuggestions);
+      await act(async () => {
+        await registry.invoke("set-viewport", { fromKm: 0.8, toKm: 1.2 });
+      });
+      expect(basemap.props?.frame?.bounds).not.toEqual(EVERYTHING);
+      await choose();
+      expect(basemap.props?.frame?.bounds).toEqual(EVERYTHING);
+    });
+
+    it("does the same on the grid", async () => {
+      await mount(awaySuggestions, false);
+      const viewBox = () =>
+        container.querySelector("svg[role='img']")?.getAttribute("viewBox");
+      const whole = viewBox();
+      await act(async () => {
+        await registry.invoke("set-viewport", { fromKm: 0.8, toKm: 1.2 });
+      });
+      expect(viewBox()).not.toBe(whole);
+      await choose();
+      expect(viewBox()).toBe(whole);
+      expect(said()).toBe("Showing the whole route");
+    });
   });
 
   it("lets a chosen point go with its route", async () => {

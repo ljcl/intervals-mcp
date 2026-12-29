@@ -8,6 +8,11 @@
   color: var(--color-text-secondary);
 }
 
+.rank {
+  margin-left: var(--space-1);
+  font-size: var(--font-text-xs-size);
+}
+
 .pace {
   font-weight: var(--font-weight-semibold);
 }

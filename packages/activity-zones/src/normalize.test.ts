@@ -11,7 +11,6 @@ import {
   buildEmptyMessage,
   buildZoneRows,
   buildZonesSubtitle,
-  formatShare,
   formatZoneRange,
 } from "./normalize";
 
@@ -95,38 +94,30 @@ describe("buildZoneRows", () => {
   });
 });
 
-describe("formatShare", () => {
-  it("prints whole percents, and never 0% for a zone with time in it", () => {
-    expect(formatShare(22.5)).toBe("23%");
-    expect(formatShare(0.4)).toBe("<1%");
-    expect(formatShare(0)).toBe("0%");
-  });
-});
-
 describe("buildZonesSubtitle", () => {
   it("names the sport, date, time and the set on screen", () => {
     expect(buildZonesSubtitle(mockZonesData, hrZoneSet)).toBe(
-      "Run · 10 Jul · 1h 07m in heart rate zones",
+      "Run · 10 Jul 2026 · 1h 07m in heart rate zones",
     );
   });
 
   it("names the pace set and its basis", () => {
     expect(buildZonesSubtitle(mockZonesData, paceZoneSet)).toBe(
-      "Run · 10 Jul · 1h 06m in pace zones (GAP)",
+      "Run · 10 Jul 2026 · 1h 06m in pace zones (GAP)",
     );
     expect(
       buildZonesSubtitle(mockZonesData, { ...paceZoneSet, basis: "pace" }),
-    ).toBe("Run · 10 Jul · 1h 06m in pace zones (pace)");
+    ).toBe("Run · 10 Jul 2026 · 1h 06m in pace zones (pace)");
   });
 
   it("names the power set when power is active", () => {
     expect(buildZonesSubtitle(mockZonesData, powerZoneSet)).toBe(
-      "Run · 10 Jul · 1h 07m in power zones",
+      "Run · 10 Jul 2026 · 1h 07m in power zones",
     );
   });
 
   it("names no set when there is none", () => {
-    expect(buildZonesSubtitle(emptyZonesData)).toBe("Yoga · 10 Jul");
+    expect(buildZonesSubtitle(emptyZonesData)).toBe("Yoga · 10 Jul 2026");
   });
 
   describe("in a time zone other than UTC", () => {
@@ -149,7 +140,7 @@ describe("buildZonesSubtitle", () => {
       // Proves the zone applies: parsed as a Date, the day moves.
       expect(new Date(data.date).getUTCDate()).not.toBe(10);
       expect(buildZonesSubtitle(data, hrZoneSet)).toBe(
-        "Run · 10 Jul · 1h 07m in heart rate zones",
+        "Run · 10 Jul 2026 · 1h 07m in heart rate zones",
       );
     });
   });

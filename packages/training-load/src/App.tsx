@@ -25,7 +25,6 @@ import {
 } from "@intervals-mcp/ui";
 import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import styles from "./App.module.css";
 import { buildTrainingLoadContextSummary } from "./contextSummary";
 import { LoadChart } from "./LoadChart";
 import {
@@ -291,25 +290,22 @@ export function App({
             />
           )}
           {toggles.length > 0 && (
-            <CardRow>
-              <span className={styles.show}>Show</span>
-              <Legend size={getChartTokens(mode).legendSize}>
-                {toggles.map(({ label, color, shape, shown, set }) => (
-                  <LegendItem
-                    key={label}
-                    color={color}
-                    shape={shape}
-                    label={label}
-                    hidden={!shown}
-                    onClick={() => set(!shown)}
-                  />
-                ))}
-              </Legend>
-            </CardRow>
+            <Legend size={getChartTokens(mode).legendSize}>
+              {toggles.map(({ label, color, shape, shown, set }) => (
+                <LegendItem
+                  key={label}
+                  color={color}
+                  shape={shape}
+                  label={label}
+                  hidden={!shown}
+                  onClick={() => set(!shown)}
+                />
+              ))}
+            </Legend>
           )}
           {cardNotices(data).map((notice) => (
-            <Note key={notice} tone="care">
-              {notice}
+            <Note key={notice.text} tone={notice.level}>
+              {notice.text}
             </Note>
           ))}
           <SourceNote

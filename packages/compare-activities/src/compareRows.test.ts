@@ -38,7 +38,7 @@ describe("compareRows", () => {
       a: "1.23",
       b: "1.23",
       change: "+0.1%",
-      word: "unchanged",
+      word: "same",
     });
     expect(row(compareDataLongRuns, "distance")).toMatchObject({
       a: "21.49",

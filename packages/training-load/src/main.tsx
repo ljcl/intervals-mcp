@@ -50,6 +50,7 @@ function AppContent({
         <LoadingSkeleton progress={progress} />
       ) : error || !data ? (
         <ErrorState
+          title="Training load"
           message={error ?? "No training load data available"}
           onRetry={retry}
         />
@@ -71,6 +72,7 @@ const TOOL_ARG_KEYS = ["days", "runOnly", "newest"];
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppRoot<ToolArgs>
+      title="Training load"
       appInfo={{ name: "Training Load", version: "1.0.0" }}
       // Every argument is optional, so no input can be unusable and no
       // `missingArgsMessage` applies — the window falls back to a default.

@@ -156,6 +156,8 @@ function SeriesPanel({
               <ReferenceLine
                 x={selectedDate}
                 stroke="var(--color-border-primary)"
+                // The first day can be a rounding error outside the axis.
+                ifOverflow="visible"
               />
               {!isMobile && (
                 <RechartsTooltip

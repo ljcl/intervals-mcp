@@ -9,7 +9,7 @@ import {
 import { type BasemapLayerVisibility } from "./BasemapView";
 import { type BasemapRouteOverlay } from "./basemapOverlays";
 import { GridVias } from "./GridVias";
-import { diamondPath, LAYER_COLORS, type MapDims } from "./mapFrame";
+import { diamondPath, type MapDims, SPLIT_COLOR } from "./mapFrame";
 import { type TrackSegment } from "./metrics";
 import { type Point, type ProjectedRoute, pointsPath } from "./normalize";
 import { canZoomIn, isZoomed, KEYBOARD_ZOOM_FACTOR } from "./panZoom";
@@ -360,7 +360,7 @@ function SplitMark({
       <circle
         r={numbered ? 8 : radius * 0.65}
         fill="var(--color-background-primary)"
-        stroke={LAYER_COLORS.splits}
+        stroke={SPLIT_COLOR}
         strokeWidth={numbered ? 1.5 : 2}
       >
         <title>{split.label}</title>

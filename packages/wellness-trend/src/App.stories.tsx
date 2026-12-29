@@ -321,3 +321,29 @@ export const DayValuesMobile = meta.story({
     ).toBeNull();
   },
 });
+
+/**
+ * The first day keeps its mark. At this width its place on the axis is a
+ * rounding error before the plot, where Recharts drops a line by default.
+ */
+export const FirstDayMarked = meta.story({
+  ...desktopStory(),
+  tags: ["!autodocs"],
+  args: { app: null, today: TODAY, data: dailyData },
+  render: (args) => (
+    <div style={{ width: 536 }}>
+      <App {...args} />
+    </div>
+  ),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await charts(canvasElement);
+    const previous = canvas.getByRole("button", { name: "Previous day" });
+    while (previous.getAttribute("aria-disabled") !== "true")
+      await userEvent.click(previous);
+    await expect(
+      canvasElement.querySelectorAll(
+        '.recharts-reference-line-line[stroke="var(--color-border-primary)"]',
+      ),
+    ).toHaveLength(3);
+  },
+});

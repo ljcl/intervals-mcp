@@ -45,6 +45,12 @@ export function buildTrendA11y(sortedRuns: RunSummary[]): ChartA11y {
   const cadence = rangeOf(sortedRuns.map((run) => run.averageCadence));
   const first = sortedRuns[0]!;
   const last = sortedRuns[sortedRuns.length - 1]!;
+  // One run has no line, and the panel heading names none.
+  if (sortedRuns.length === 1)
+    return {
+      title,
+      desc: `1 run on ${fullDate(first.date)}, with an average cadence of ${Math.round(cadence.min)} spm.`,
+    };
   const desc =
     `${runCount(sortedRuns.length)} from ${fullDate(first.date)} to ${fullDate(last.date)}. ` +
     `Average cadence ranges from ${Math.round(cadence.min)} to ${Math.round(cadence.max)} spm; ` +

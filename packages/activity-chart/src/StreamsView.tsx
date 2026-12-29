@@ -12,12 +12,13 @@ import {
   type ReactNode,
   useCallback,
   useDeferredValue,
+  useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { buildChartA11yDescription, buildChartA11yTitle } from "./a11y";
-import { xKeyOf } from "./axis";
+import { longestStep, xKeyOf } from "./axis";
 import { type BrushRange, type Zoom } from "./brushWindow";
 import {
   activePreset,
@@ -28,7 +29,7 @@ import {
   presetsFor,
   readMetric,
 } from "./metrics";
-import { type ChartLap } from "./normalize";
+import { type ChartLap, smoothData } from "./normalize";
 import { signedMetres, splitName } from "./paceRows";
 import { describePoint, pointPosition, windowSpan } from "./readout";
 import { StreamPanels } from "./StreamPanels";
@@ -42,7 +43,7 @@ import {
 import { ZoomBrush } from "./ZoomBrush";
 
 interface StreamsViewProps {
-  /** Smoothed already, where `smooth` is on. */
+  /** As recorded. `smooth` changes the panels alone. */
   data: ChartDataPoint[];
   meta: ActivityMeta;
   laps: ChartLap[];
@@ -112,13 +113,24 @@ export function StreamsView({
   );
   // The handles follow the finger, and the panels follow when they can.
   const { startIndex, endIndex } = useDeferredValue(range);
-  const points = useMemo(
-    () => data.slice(startIndex, endIndex + 1),
-    [data, startIndex, endIndex],
+  const lines = useMemo(
+    () => (smooth ? smoothData(data) : data),
+    [data, smooth],
   );
+  const points = useMemo(
+    () => lines.slice(startIndex, endIndex + 1),
+    [lines, startIndex, endIndex],
+  );
+  const step = useMemo(() => longestStep(data), [data]);
 
-  // An index in `data`, so that it stays on its point through a zoom.
+  // An index in `data`. A new window takes the point away: the row then has
+  // the times of the window, and the headings the numbers of its split.
   const [chosen, setChosen] = useState<number | null>(null);
+  const [chosenIn, setChosenIn] = useState(zoom);
+  if (chosenIn !== zoom) {
+    setChosenIn(zoom);
+    setChosen(null);
+  }
   const cursor =
     chosen !== null && chosen >= startIndex && chosen <= endIndex
       ? chosen - startIndex
@@ -128,6 +140,17 @@ export function StreamsView({
   const [choosing, setChoosing] = useState(false);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const isChosen = chosen !== null;
+  // A touched point stays, so a tap beside the chart and its controls is one
+  // way to take it away.
+  useEffect(() => {
+    if (!isChosen) return;
+    const clear = ({ target }: PointerEvent) => {
+      if (!rootRef.current?.contains(target as Node)) setChosen(null);
+    };
+    document.addEventListener("pointerdown", clear);
+    return () => document.removeEventListener("pointerdown", clear);
+  }, [isChosen]);
   const changeRange = useCallback(
     (next: BrushRange) =>
       onZoom(
@@ -221,6 +244,7 @@ export function StreamsView({
         ) : (
           <StreamPanels
             points={points}
+            longestStep={step}
             metrics={shown}
             meta={meta}
             laps={laps}
@@ -257,22 +281,29 @@ export function StreamsView({
         >
           <summary>Choose metrics</summary>
           {choosing && (
-            <Legend size={getChartTokens(mode).legendSize}>
-              {recorded.map((metric) => (
-                <LegendItem
-                  key={metric.key}
-                  color={metric.color}
-                  shape={metric.key === "altitude" ? "band" : "line"}
-                  label={metricName(metric, meta.speed)}
-                  hidden={hidden.has(metric.key)}
-                  onClick={() => {
-                    const next = new Set(hidden);
-                    if (!next.delete(metric.key)) next.add(metric.key);
-                    onHiddenChange(next);
-                  }}
-                />
-              ))}
-            </Legend>
+            <>
+              <Legend size={getChartTokens(mode).legendSize}>
+                {recorded.map((metric) => (
+                  <LegendItem
+                    key={metric.key}
+                    color={metric.color}
+                    shape={metric.key === "altitude" ? "band" : "line"}
+                    label={metricName(metric, meta.speed)}
+                    hidden={hidden.has(metric.key)}
+                    onClick={() => {
+                      const next = new Set(hidden);
+                      if (!next.delete(metric.key)) next.add(metric.key);
+                      onHiddenChange(next);
+                    }}
+                  />
+                ))}
+              </Legend>
+              <div className={styles.all}>
+                <PillButton onClick={() => onHiddenChange(new Set())}>
+                  All metrics
+                </PillButton>
+              </div>
+            </>
           )}
         </details>
       )}

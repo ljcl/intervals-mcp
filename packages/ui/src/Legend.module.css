@@ -1,18 +1,23 @@
 @import "@intervals-mcp/design-system/tokens.css";
 
-.legend {
+/* The toggles stay together: they wrap as one, after the keys. */
+.legend,
+.toggles {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
   align-items: center;
+}
+
+.legend {
   font-family: var(--font-sans);
   font-size: var(--font-text-xs-size);
   line-height: var(--font-text-xs-line-height);
   color: var(--color-text-secondary);
 }
 
-.legend[data-size="touch"] {
-  gap: 0 var(--space-3);
+.legend[data-size="touch"] .toggles {
+  row-gap: 0;
 }
 
 .legendButton {

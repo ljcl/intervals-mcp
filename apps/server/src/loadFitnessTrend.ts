@@ -13,7 +13,7 @@
  * before the window so the 42-day CTL average has settled.
  */
 
-import { formatShortDate } from "@intervals-mcp/data";
+import { type CardNotice, formatShortDate } from "@intervals-mcp/data";
 import {
   CALENDAR_UNREAD_NOTE,
   type CalendarPlanEnd,
@@ -42,6 +42,7 @@ import {
   RECENT_LOAD_DAYS,
   RUN_ONLY_RUNWAY_DAYS,
   RUN_TYPES,
+  TAPER_IGNORES_LOADS,
   type TaperPlan,
   TREND_LOOKBACK_DAYS,
   type TrendBand,
@@ -145,7 +146,7 @@ export interface FitnessTrendLoadResult {
   activitiesMissingLoad: number;
   warnings: string[];
   /** The same facts for the card: those of this call, and the standing ones. */
-  notices: string[];
+  notices: CardNotice[];
   about: string[];
   bands: TrendBand[];
   flags: string[];
@@ -181,9 +182,18 @@ function tsbSource(
     : source;
 }
 
-/** What the three lines are, for a reader who does not know the terms. */
-const fitnessAbout = (formDisplay: FormDisplay): string =>
-  `Fitness is an average of your daily load over about ${CTL_TIME_CONSTANT_DAYS} days, and fatigue the same over ${ATL_TIME_CONSTANT_DAYS}. Form is fitness minus fatigue${formDisplay === "percent" ? ", as a percentage of fitness" : ""}.`;
+/**
+ * What the three lines are, for a reader who does not know the terms. The
+ * whole-body ones are intervals.icu's own, on the days the athlete set there.
+ */
+const fitnessAbout = (formDisplay: FormDisplay, runOnly: boolean): string =>
+  `Fitness is an average of your daily load over about ${CTL_TIME_CONSTANT_DAYS} days, and fatigue the same over ${ATL_TIME_CONSTANT_DAYS}${runOnly ? "" : ", unless you set other days in intervals.icu"}. Form is fitness minus fatigue${formDisplay === "percent" ? ", as a percentage of fitness" : ""}.`;
+
+/** The one line for a taper card that was given loads. */
+const taperIgnoresLoads = (text: string): CardNote => ({
+  text,
+  card: "The planned loads are not used, because this is a taper plan.",
+});
 
 /** Why the lines have gaps, and the days up to today that have no data yet. */
 function gapCardNote({
@@ -260,22 +270,34 @@ export async function loadFitnessTrend(
   let activitiesIncluded: number;
   let activitiesMissingLoad: number;
   const notes: CardNote[] = endsToday
-    ? plannedLoadWarnings(plannedLoads, endDate, projectDays)
+    ? plannedLoadWarnings(plannedLoads, endDate, projectDays).map((note) =>
+        // A taper card draws no projection for them to be outside of.
+        taper ? { ...note, card: null } : note,
+      )
     : [
         {
           text: `This window ends on ${endDate}, before today (${today}). It is a past block: CTL/ATL/TSB are as of its last day with data, and there is no projection or taper plan.`,
           card: `This window ends on ${formatShortDate(endDate)}, before today, so it has no projection.`,
         },
       ];
-  notes.push({ text: null, card: fitnessAbout(formDisplay), standing: true });
+  notes.push({
+    text: null,
+    card: fitnessAbout(formDisplay, runOnly),
+    standing: true,
+  });
 
   if (options.calendarPlan && !calendarPlan) {
-    const loads = runOnly && endsToday && usableLoads.length > 0;
+    const loads = runOnly && endsToday && !taper && usableLoads.length > 0;
+    // Only a projection has days that count as rest: a taper has its own loads.
+    const rest =
+      projectDays > 0 && !taper
+        ? `, so days ahead ${loads ? "without a planned load " : ""}count as rest`
+        : "";
     notes.push({
       text: `calendarPlan is ignored: ${runOnly ? "run-only CTL/ATL are computed locally, with no intervals.icu projection" : "a window that ends before today has no projection"}.${loads ? " Days without a plannedLoads entry count as rest, also where the calendar has workouts." : ""}`,
       // A past window has said already that it has no projection.
       card: endsToday
-        ? `The calendar plan is not used for runs only, so days ahead ${loads ? "without a planned load " : ""}count as rest.`
+        ? `The calendar plan is not used for runs only${rest}.`
         : null,
     });
   } else if (calendarPlan && projectDays === 0) {
@@ -320,6 +342,8 @@ export async function loadFitnessTrend(
     projection = trend.projection;
     tsbPositiveDate = trend.tsbPositiveDate;
     taperPlan = trend.taper;
+    if (taper && plannedLoads?.length)
+      notes.push(taperIgnoresLoads(TAPER_IGNORES_LOADS));
 
     source = "computed";
     activityTypesIncluded = [...RUN_TYPES];
@@ -436,7 +460,7 @@ export async function loadFitnessTrend(
         plannedLoadsAfterCertain = coverage.read;
         // Nothing followed the calendar: this is a plannedLoads projection.
         if (plannedLoadsAfter === null) projectionSource = null;
-        if (!coverage.read) notes.push(sameNote(CALENDAR_UNREAD_NOTE));
+        if (!coverage.read) notes.push(sameNote(CALENDAR_UNREAD_NOTE, true));
         notes.push(...continued.warnings);
       } else if (planEnd) {
         calendarPlanEnd = planEnd;
@@ -456,7 +480,7 @@ export async function loadFitnessTrend(
           ),
         );
       } else if (!coverage.read) {
-        notes.push(sameNote(CALENDAR_UNREAD_NOTE));
+        notes.push(sameNote(CALENDAR_UNREAD_NOTE, true));
       }
       if (!labelled) {
         notes.push(...coveredLoadsWarnings(usableLoads.filter(isIgnored)));
@@ -475,23 +499,19 @@ export async function loadFitnessTrend(
       const noLoad = daysWithoutLoadNote(
         coverage.daysWithoutLoad.filter((date) => !loaded.has(date)),
       );
-      if (noLoad) notes.push(sameNote(noLoad));
+      if (noLoad) notes.push(sameNote(noLoad, true));
       if (!labelled && planned.length < projectDays) {
         notes.push(
           sameNote(
             `intervals.icu returned ${planned.length} of ${projectDays} projected days; dates it has no row for are left out.`,
+            true,
           ),
         );
       }
     }
     taperPlan = projected.taper;
     // Its one warning: a taper is solved, so the loads are not read.
-    notes.push(
-      ...projected.warnings.map((text) => ({
-        text,
-        card: "The planned loads are not used, because this is a taper plan.",
-      })),
-    );
+    notes.push(...projected.warnings.map(taperIgnoresLoads));
     const unsyncedDays = projected.unsyncedDays;
 
     if (!seed || !asOfDate) {
@@ -499,7 +519,8 @@ export async function loadFitnessTrend(
       if (taper || (projectDays > 0 && projection.length === 0)) {
         notes.push({
           text: "No wellness CTL/ATL is available in the window, so there is nothing to project or solve a taper from.",
-          card: "This window has no fitness or fatigue, so there is nothing to project from.",
+          // The card has no chart then, and says why.
+          card: null,
         });
       }
     }
@@ -524,13 +545,19 @@ export async function loadFitnessTrend(
           `have no wellness CTL/ATL recorded; ${many ? "those are gaps" : "that is a gap"}, ` +
           `not zero load, and ${many ? "are" : "is"} left out of the series.` +
           trailingClause,
-        card: gapCardNote({
-          gaps: gapDates.length,
-          days,
-          unsyncedFrom: unsyncedDays > 0 ? addDays(asOfDate!, 1) : null,
-          endDate,
-          projectedAsRest: willProject && !projectionSource,
-        }),
+        // With no day at all the card has no lines, and says why.
+        card:
+          series.length === 0
+            ? null
+            : gapCardNote({
+                gaps: gapDates.length,
+                days,
+                unsyncedFrom: unsyncedDays > 0 ? addDays(asOfDate!, 1) : null,
+                endDate,
+                projectedAsRest: willProject && !projectionSource,
+              }),
+        // A gap in the past is a fact; a missing today makes the numbers old.
+        care: unsyncedDays > 0,
       });
     }
 

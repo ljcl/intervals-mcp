@@ -98,7 +98,10 @@ export function Pill({ active, onClick, children, value, choice }: PillProps) {
 }
 
 interface PillButtonProps {
-  onClick: () => void;
+  /** Not needed for a `submit`, which the form handles. */
+  onClick?: () => void;
+  type?: "button" | "submit";
+  disabled?: boolean;
   /** The accessible name when it says more than the text, which it starts with. */
   label?: string;
   children: ReactNode;
@@ -108,10 +111,17 @@ interface PillButtonProps {
  * A one-shot action with the pill look. A plain button, not a Toggle: a
  * Toggle announces a pressed state the action never has.
  */
-export function PillButton({ onClick, label, children }: PillButtonProps) {
+export function PillButton({
+  onClick,
+  type = "button",
+  disabled,
+  label,
+  children,
+}: PillButtonProps) {
   return (
     <button
-      type="button"
+      type={type}
+      disabled={disabled}
       onClick={onClick}
       className={styles.pill}
       data-action=""

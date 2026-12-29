@@ -275,7 +275,7 @@ const mockFlags: string[] = [
 /** The standing sentences of the whole-body scope, on every call. */
 const mockAbout = [
   "Load counts every sport. Some, such as strength training, can count toward fatigue only; your intervals.icu settings decide that.",
-  "Fitness is an average of your daily load over about 42 days, and fatigue the same over 7. Form is fitness minus fatigue.",
+  "Fitness is an average of your daily load over about 42 days, and fatigue the same over 7, unless you set other days in intervals.icu. Form is fitness minus fatigue.",
 ];
 const ATL_ONLY_WARNING =
   "Some activity types (e.g. strength/weight training) may count toward fatigue (ATL) only, not fitness (CTL), depending on this athlete's intervals.icu settings.";
@@ -368,7 +368,10 @@ export const mockPlanThenRestData: FitnessTrendData = {
   calendarPlanEnd: { date: "2026-07-03", certain: true },
   restPositiveDate: "2026-07-05",
   notices: [
-    "The intervals.icu calendar has planned workouts up to 3 Jul. Later projected days (to 12 Jul) count as rest because no workout is planned there yet. Form turns positive on 5 Jul only if those days are rest; it is not a result of the plan.",
+    {
+      text: "The intervals.icu calendar has planned workouts up to 3 Jul. Later projected days (to 12 Jul) count as rest because no workout is planned there yet. Form turns positive on 5 Jul only if those days are rest; it is not a result of the plan.",
+      level: "info",
+    },
   ],
   warnings: [
     "The intervals.icu calendar has planned workouts up to 2026-07-03. Later projected days (to 2026-07-12) count as rest because no workout is planned there yet. Form turns positive on 2026-07-05 only if those days are rest; it is not a result of the plan.",
@@ -402,7 +405,10 @@ export const mockPlanThenLoadsData: FitnessTrendData = {
   tsbPositiveSource: "plannedLoads",
   plannedLoadsAfter: "2026-07-03",
   notices: [
-    "The intervals.icu calendar has planned workouts up to 3 Jul. The days after it to 12 Jul are an estimate from the planned loads, and a day with none is rest.",
+    {
+      text: "The intervals.icu calendar has planned workouts up to 3 Jul. The days after it to 12 Jul are an estimate from the planned loads, and a day with none is rest.",
+      level: "info",
+    },
   ],
   warnings: [
     "The intervals.icu calendar has planned workouts up to 2026-07-03. The days after it to 2026-07-12 are an estimate: they follow plannedLoads, each read as running load, and a day with no entry is rest.",
@@ -429,7 +435,10 @@ export const mockEmptyCalendarData: FitnessTrendData = {
   calendarPlanEnd: { date: null, certain: true },
   restPositiveDate: "2026-07-02",
   notices: [
-    "The intervals.icu calendar has no planned workouts in the projection (to 12 Jul), so all of it counts as rest. Form turns positive on 2 Jul only if those days are rest; it is not a result of the plan.",
+    {
+      text: "The intervals.icu calendar has no planned workouts in the projection (to 12 Jul), so all of it counts as rest. Form turns positive on 2 Jul only if those days are rest; it is not a result of the plan.",
+      level: "info",
+    },
   ],
   warnings: [
     "The intervals.icu calendar has no planned workouts in the projection (to 2026-07-12), so all of it counts as rest. Form turns positive on 2026-07-02 only if those days are rest; it is not a result of the plan.",
@@ -485,7 +494,8 @@ export const mockRunOnlyFitnessTrendData: FitnessTrendData = {
   notices: [],
   about: [
     "These numbers are computed here from the load of runs only. The fitness page of intervals.icu counts every sport, so it shows other values.",
-    mockAbout[1]!,
+    // Computed here, so not on the days set in intervals.icu.
+    mockAbout[1]!.replace(/, unless [^.]+\.icu/, ""),
   ],
   warnings: [
     "Run-only CTL/ATL is computed locally from Run/TrailRun/VirtualRun " +
@@ -519,7 +529,10 @@ export const mockNoLoadData: FitnessTrendData = {
   ctl7dDelta: 0,
   takeaway: { text: "Form is 0: fitness and fatigue level.", level: "info" },
   notices: [
-    'Activities with no training load count as 0: "Easy lap" on 27 Jun, "Track" on 25 Jun and 10 more. Load totals, fatigue and fitness are too low.',
+    {
+      text: 'Activities with no training load count as 0: "Easy lap" on 27 Jun, "Track" on 25 Jun and 10 more. Load totals are too low, and from those days on fatigue and fitness too, by less as time passes.',
+      level: "care",
+    },
   ],
 };
 
@@ -548,7 +561,10 @@ export const mockPastFitnessTrendData: FitnessTrendData = {
     level: "care",
   },
   notices: [
-    "This window ends on 28 Jun, before today, so it has no projection.",
+    {
+      text: "This window ends on 28 Jun, before today, so it has no projection.",
+      level: "info",
+    },
   ],
   warnings: [
     "This window ends on 2026-06-28, before today (2026-10-08). It is a past block: CTL/ATL/TSB are as of its last day with data, and there is no projection or taper plan.",
@@ -565,7 +581,10 @@ export const mockTypicalData: FitnessTrendData = {
   ...mockRestProjectionData,
   series: mockSeries.filter((day) => !GAP_DAYS.includes(day.date)),
   notices: [
-    "3 of 90 days have no fitness or fatigue, so the lines have a gap there.",
+    {
+      text: "3 of 90 days have no fitness or fatigue, so the lines have a gap there.",
+      level: "info",
+    },
   ],
   warnings: [
     "3 of 90 days in the window have no wellness CTL/ATL recorded; those are gaps, not zero load, and are left out of the series.",

@@ -192,6 +192,8 @@ function PaceChart({
                 stroke="var(--chart-trend)"
                 strokeDasharray={PLANNED_DASHARRAY}
                 strokeWidth={1.5}
+                // An end of the line can be above or below every run.
+                ifOverflow="extendDomain"
               />
             )}
             {/* Animation off: Recharts grows each symbol from 0 and rekeys it

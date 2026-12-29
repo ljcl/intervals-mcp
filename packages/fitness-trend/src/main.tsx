@@ -48,6 +48,7 @@ function AppContent({
         <LoadingSkeleton progress={progress} />
       ) : error || !data ? (
         <ErrorState
+          title="Fitness trend"
           message={error ?? "No fitness trend data available"}
           onRetry={retry}
         />
@@ -79,6 +80,7 @@ const TOOL_ARG_KEYS = [
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppRoot<ToolArgs>
+      title="Fitness trend"
       appInfo={{ name: "Fitness Trend", version: "1.0.0" }}
       // Every argument is optional, so no input can be unusable and no
       // `missingArgsMessage` applies — the window falls back to a default.

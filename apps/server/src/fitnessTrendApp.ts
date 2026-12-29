@@ -143,6 +143,7 @@ const BAND_ORDER = ["deep-fatigue", "steep-ramp", "fresh"] as const;
  */
 function fitnessTakeaway({
   current,
+  series,
   bands,
   ctl7dDelta,
   formDisplay,
@@ -155,11 +156,11 @@ function fitnessTakeaway({
   const lastDays = (days: number) =>
     now ? `the last ${days} days` : `the ${days} days to ${day}`;
   const percent = formDisplay === "percent" && current.form_percent !== null;
-  const form = `Form ${now ? "is" : "was"} ${
-    percent
-      ? `${formatSigned(Math.round(current.form_percent!))}%`
-      : formatSigned(current.tsb)
-  }${now ? "" : ` on ${day}`}`;
+  // The state is of the number as shown, so 0% never reads as "above fitness".
+  const shown = percent ? Math.round(current.form_percent!) : current.tsb;
+  const form = `Form ${now ? "is" : "was"} ${formatSigned(
+    shown,
+  )}${percent ? "%" : ""}${now ? "" : ` on ${day}`}`;
 
   const currentBands = bands.filter((b) => b.end_date === current.date);
   const band = BAND_ORDER.flatMap((kind) =>
@@ -183,7 +184,8 @@ function fitnessTakeaway({
       };
     case "fresh":
       return {
-        text: `${form}, fresh since ${formatShortDate(band.start_date)}.`,
+        // The days before the window have no band: form can be fresh for longer.
+        text: `${form}, fresh since ${formatShortDate(band.start_date)}${band.start_date === series[0]?.date ? " or earlier" : ""}.`,
         level: "info",
       };
   }
@@ -194,7 +196,7 @@ function fitnessTakeaway({
         ? ` Fitness did not change in ${lastDays(7)}.`
         : ` Fitness went ${ctl7dDelta > 0 ? "up" : "down"} ${Math.abs(ctl7dDelta)} in ${lastDays(7)}.`;
   return {
-    text: `${form}: ${formState(current.tsb)}.${change}`,
+    text: `${form}: ${formState(shown)}.${change}`,
     level: "info",
   };
 }

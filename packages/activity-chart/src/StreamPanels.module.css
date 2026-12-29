@@ -77,21 +77,17 @@
   background: var(--color-text-secondary);
 }
 
-/* A phone on its side: each name goes into its own plot, which is low. */
-[data-fill="wide"] .stack section {
-  position: relative;
-}
-
+/* A phone on its side: low plots, each under a name of one short line. The
+ * name is never on the plot, where it would cover the start of the run. */
 [data-fill="wide"] .stack h3 {
-  position: absolute;
-  inset: 0 var(--axis-right) auto calc(var(--axis-left) + var(--space-1));
-  z-index: 1;
+  line-height: 14px;
 }
 
-[data-fill="wide"] .stack h3 > span {
-  background: color-mix(
-    in srgb,
-    var(--color-background-primary) 80%,
-    transparent
-  );
+[data-fill="wide"] .stack h3 + div {
+  min-height: 40px;
+}
+
+/* The X axis takes a part of the lowest one. */
+[data-fill="wide"] .stack section:last-of-type h3 + div {
+  min-height: calc(40px + var(--x-axis));
 }

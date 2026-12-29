@@ -19,7 +19,7 @@ export interface CompareRow {
   b: string;
   /** Activity 2 minus activity 1. Null where the server gives no difference. */
   change: string | null;
-  /** The server's word for the change: "faster", "unchanged". */
+  /** The server's word for the change: "faster", "less efficient". */
   word?: string;
 }
 
@@ -113,7 +113,11 @@ export function compareRows(compare: CompareData): CompareRow[] {
       a: efficiency.activity_1.toFixed(2),
       b: efficiency.activity_2.toFixed(2),
       change: `${signed(efficiency.change_percent, 1)}%`,
-      word: efficiency.interpretation,
+      // The word that the pace row has for no change.
+      word:
+        efficiency.interpretation === "unchanged"
+          ? "same"
+          : efficiency.interpretation,
     });
   }
   rows.push(

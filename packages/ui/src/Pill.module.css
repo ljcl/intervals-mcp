@@ -37,6 +37,11 @@
   background: var(--color-background-secondary);
 }
 
+.pill:disabled {
+  color: var(--color-text-tertiary);
+  cursor: default;
+}
+
 /* Touch: a 32px pill with a 44px tap area. The group wraps, because a card
  * must not scroll sideways, and the row gap keeps two rows' areas apart. The
  * radius is half of one row's height: round for one row, a plain corner for

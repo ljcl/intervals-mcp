@@ -65,6 +65,7 @@ function AppContent({
         <LoadingSkeleton />
       ) : streamError || !streamsA.data || !streamsB.data ? (
         <ErrorState
+          title="Activity comparison"
           message={streamError ?? "No activity data available"}
           onRetry={retryStreams}
         />
@@ -86,6 +87,7 @@ function AppContent({
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppRoot<ToolArgs>
+      title="Activity comparison"
       appInfo={{ name: "Compare Activities", version: "1.0.0" }}
       parseToolInput={parseToolArgs}
       missingArgsMessage="Two activity ids are needed to compare activities; the host provided fewer."

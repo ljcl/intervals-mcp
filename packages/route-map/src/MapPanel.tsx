@@ -1,6 +1,6 @@
 import { FillChart, VisuallyHidden } from "@intervals-mcp/ui";
 import { type ReactNode, useMemo } from "react";
-import { isLoop } from "./a11yDescription";
+import { endsMeet } from "./a11yDescription";
 import { BasemapView } from "./BasemapView";
 import { type BasemapRouteOverlay } from "./basemapOverlays";
 import { ElevationStrip } from "./ElevationStrip";
@@ -84,7 +84,7 @@ export function MapPanel({
 
   const altitude = data.streams?.altitude;
   const shared = {
-    loop: isLoop(data.coordinates, data.distance / 1000),
+    loop: endsMeet(data.coordinates),
     alternatives,
     onPickAlternative,
     splitMarkers: drawing.splitMarkers,
@@ -98,7 +98,13 @@ export function MapPanel({
 
   return (
     <>
-      <FillChart className={styles.map}>
+      <FillChart
+        className={styles.map}
+        // The grid and the canvas both take the focus on a tap.
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onScrub(null, "hold");
+        }}
+      >
         {camera.showBasemap ? (
           <>
             <VisuallyHidden>{description}</VisuallyHidden>

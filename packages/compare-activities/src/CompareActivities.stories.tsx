@@ -155,8 +155,8 @@ export const LongRunsSameName = meta.story({
   ...desktop,
   args: { a: longRunPair[0], b: longRunPair[1], compare: compareDataLongRuns },
   play: async ({ canvas, userEvent }) => {
-    await expect(canvas.getByText("16 Nov 25")).toBeVisible();
-    await expect(canvas.getByText("10 May 26")).toBeVisible();
+    await expect(canvas.getByText("16 Nov 2025")).toBeVisible();
+    await expect(canvas.getByText("10 May 2026")).toBeVisible();
     const km = () =>
       within(canvas.getByRole("list", { name: /^Each km/ })).getAllByRole(
         "listitem",
@@ -171,11 +171,9 @@ export const LongRunsSameName = meta.story({
       canvas.getByText(/^Km 14: .* No heart rate in both\.$/),
     ).toBeInTheDocument();
     await expect(
-      canvas.getByText(/^Activity 1's elevation gain is from/),
+      canvas.getByText(/^Run 1's elevation gain is from/),
     ).toBeVisible();
-    await expect(
-      canvas.getByText(/^Activity 2: You marked 1 part/),
-    ).toBeVisible();
+    await expect(canvas.getByText(/^Run 2: You marked 1 part/)).toBeVisible();
   },
 });
 
@@ -188,7 +186,7 @@ export const WithoutSummary = meta.story({
     compare: null,
   },
   play: async ({ canvas, canvasElement }) => {
-    await expect(canvas.getByText("15 Jun 26")).toBeVisible();
+    await expect(canvas.getByText("15 Jun")).toBeVisible();
     await expect(canvas.queryByRole("radio", { name: "By km" })).toBeNull();
     await waitFor(() =>
       expect(canvasElement.querySelector("desc")).not.toBeNull(),
@@ -245,15 +243,11 @@ export const WalkPair = meta.story({
       "",
     ]);
     await expect(canvas.getByText(/The dew point differs/)).toBeVisible();
-    // One line for each warning, and none in the color of a failure.
-    const warnings = canvas.getAllByText(/is not a running activity/);
-    await expect(warnings).toHaveLength(2);
-    for (const warning of warnings) {
-      await expect(warning.closest("[data-tone]")).toHaveAttribute(
-        "data-tone",
-        "care",
-      );
-    }
+    // The title says that these are walks, so no warning does.
+    await expect(
+      canvas.getByRole("heading", { name: "Walk comparison" }),
+    ).toBeVisible();
+    await expect(canvas.queryByText(/not a running activity/)).toBeNull();
   },
 });
 
@@ -261,8 +255,7 @@ export const MobileWalkPair = meta.story({
   ...mobile,
   parameters: {
     ...mobile.parameters,
-    tallCard:
-      "a long weather note and a warning for each side, under the chart",
+    tallCard: "a long weather note under the chart",
   },
   args: {
     a: walkPair[0],
@@ -299,7 +292,7 @@ export const HeartRateOnly = meta.story({
     );
     await expect(canvas.queryByRole("radio")).toBeNull();
     await expect(
-      canvas.getByText(/^No table by km: activity 1 has no splits/),
+      canvas.getByText(/^No table by km: Run 1 has no splits/),
     ).toBeVisible();
   },
 });
@@ -363,7 +356,7 @@ export const OneSideNoStreams = meta.story({
       ),
     ).toBeVisible();
     await expect(
-      canvas.getByText("No table by km: activity 2 has no streams."),
+      canvas.getByText("No table by km: Run 2 has no streams."),
     ).toBeVisible();
     await expect(canvas.queryByRole("alert")).toBeNull();
     await expect(
@@ -483,7 +476,7 @@ export const ModelDrivenMetric = meta.story({
     await userEvent.click(button("call-power"));
     await waitFor(() =>
       expect(said()).toBe(
-        "These activities did not both record power. Available metrics: pace, heartrate (shown as heart rate), cadence, altitude.",
+        "These activities did not both record power. Available metrics: pace, heartrate (shown as heart rate), cadence, altitude (shown as elevation).",
       ),
     );
     await expect(isError()).toBe(true);
@@ -522,7 +515,7 @@ export const ModelDrivenMetricMixedSport = meta.story({
     await userEvent.click(button("call-power"));
     await waitFor(() =>
       expect(said()).toBe(
-        "These activities did not both record power. Available metrics: pace (shown as speed), heartrate (shown as heart rate), cadence, altitude.",
+        "These activities did not both record power. Available metrics: pace (shown as speed), heartrate (shown as heart rate), cadence, altitude (shown as elevation).",
       ),
     );
     await expect(isError()).toBe(true);
@@ -570,7 +563,7 @@ export const MobileCompare = meta.story({
   args: { a: baselineRun, b: raceRun, compare: compareData, mode: "mobile" },
   play: async ({ canvas, canvasElement, userEvent }) => {
     // Three rows answer the question; the rest is one tap away.
-    await expect(cells(canvasElement, "efficiency")[3]).toBe("+0.1% unchanged");
+    await expect(cells(canvasElement, "efficiency")[3]).toBe("+0.1% same");
     await expect(cells(canvasElement, "time")).toEqual([]);
     const more = canvas.getByRole("button", {
       name: "More: time, distance, climb, cadence",
@@ -599,7 +592,9 @@ export const MobileTakeaway = meta.story({
     mode: "mobile",
   },
   play: async ({ canvas, userEvent }) => {
-    await expect(canvas.getByText(/^The gap was there/)).toBeVisible();
+    await expect(
+      canvas.getByText(/^The two runs were about equally/),
+    ).toBeVisible();
     await expect(canvas.getByText(/^Constant offset:/)).not.toBeVisible();
     const about = canvas.getByText("About these numbers");
     await userEvent.click(about);

@@ -33,6 +33,7 @@ import {
 } from "@intervals-mcp/ui";
 import { useDocumentTheme } from "@modelcontextprotocol/ext-apps/react";
 import { useMemo, useState } from "react";
+import { boundsContain } from "./basemapData";
 import { CardTop } from "./CardTop";
 import { HeatmapBasemap, type HeatmapViewProps } from "./HeatmapBasemap";
 import { HeatmapGrid } from "./HeatmapGrid";
@@ -90,7 +91,7 @@ export function RunHeatmap({
     bounds: HeatBounds;
     nonce: number;
   } | null>(null);
-  /** The map was moved by hand. */
+  /** The view is not the area that the map opened on. */
   const [away, setAway] = useState(false);
   const [pick, setPick] = useState<HeatPick | null>(null);
   const [announced, setAnnounced] = useState("");
@@ -149,6 +150,7 @@ export function RunHeatmap({
     );
   }
 
+  const { focus } = data;
   const onPoint: HeatmapViewProps["onPoint"] = (at) => {
     const next = at && pickLine(lines, at.point, at.reach_m);
     // The pointer crosses many pixels of one line: the first of them stays picked.
@@ -239,8 +241,13 @@ export function RunHeatmap({
             {...view}
             bounds={data.focus}
             frame={frame}
-            onCamera={({ zoomFactor }) =>
-              setAway(Math.abs(Math.log2(zoomFactor)) > 0.1)
+            onCamera={({ zoomFactor, bounds }) =>
+              setAway(
+                Math.abs(Math.log2(zoomFactor)) > 0.1 ||
+                  !focus.every(([lng, lat]) =>
+                    boundsContain(bounds, [lat, lng]),
+                  ),
+              )
             }
             onFail={() => {
               setFailed(true);

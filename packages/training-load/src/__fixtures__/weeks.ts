@@ -329,7 +329,7 @@ export const layoffWeeks: WeekSummary[] = [
 /** `trainingAbout` of the server: these come with every call. */
 const about = (runOnly: boolean) => [
   `Distance, runs and volume spikes count runs only. Load counts ${runOnly ? "the same runs" : "every sport"}.`,
-  "A volume spike is a week over 1.5 times the average distance of the 4 weeks before it.",
+  "A volume spike is a week over 1.5 times the average distance of the 4 weeks before it, or of 3 when there are no more.",
   "Averages and the trend use complete weeks only.",
 ];
 
@@ -363,7 +363,7 @@ const payloadFor = (
   >,
 ): TrainingLoadData => ({
   takeaway: {
-    text: "Volume is decreasing significantly over the last 4 complete weeks. The last volume spike was in the week of 25 May.",
+    text: "The last 2 complete weeks had 33% less distance than the 2 before. The last volume spike was in the week of 25 May.",
     level: "info",
   },
   notices: [],
@@ -418,7 +418,7 @@ export const mockPastTrainingLoadData: TrainingLoadData = {
   ...mockTrainingLoadData,
   endsToday: false,
   takeaway: {
-    text: "Volume was decreasing significantly over the 4 weeks to 21 Jun. The last volume spike was in the week of 25 May.",
+    text: "The 2 weeks to 21 Jun had 33% less distance than the 2 before. The last volume spike was in the week of 25 May.",
     level: "info",
   },
 };
@@ -459,7 +459,10 @@ export const mockMissingLoadData: TrainingLoadData = {
     '1 activity has no training load in intervals.icu and counts as 0: 2026-06-18 "Lunch ride" (i300001, Ride). Load totals that cover it are too low. From that date on, fatigue (ATL) is too low, and so is fitness (CTL) for types that count toward it, by less as time passes.',
   ],
   notices: [
-    '1 activity has no training load and counts as 0: "Lunch ride" on 18 Jun. Load totals, fatigue and fitness are too low.',
+    {
+      text: '1 activity has no training load and counts as 0: "Lunch ride" on 18 Jun. Load totals are too low, and from that day on fatigue and fitness too, by less as time passes.',
+      level: "care",
+    },
   ],
   about: [
     "Activities with no heart rate, pace or power load count as 0: WeightTraining 6.",

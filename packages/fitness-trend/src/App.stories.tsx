@@ -40,6 +40,24 @@ type PlayContext = Parameters<
   NonNullable<(typeof WholeBody)["input"]["play"]>
 >[0];
 
+/**
+ * The dashed lines where a projection starts and where its plan ends, in the
+ * first panel, with no text in the plot: a name there covered the last weeks.
+ */
+const projectionLines = async (root: HTMLElement, lines: number) => {
+  const plot = () => root.querySelector(".recharts-surface")!;
+  await waitFor(() =>
+    expect(
+      plot().querySelectorAll(
+        '.recharts-reference-line-line[stroke-dasharray="5 4"]',
+      ),
+    ).toHaveLength(lines),
+  );
+  await expect(
+    plot().querySelectorAll(".recharts-reference-line text"),
+  ).toHaveLength(0);
+};
+
 /** A phone card that is taller than one screen, and why. */
 const tallMobileStory = (tallCard: string) => {
   const story = mobileStory();
@@ -131,7 +149,12 @@ export const WholeBody = meta.story({
     // The plan reads in words as well as curves.
     await expect(canvas.getByText(/Plan to/)).toBeVisible();
     await expect(canvas.getByText("29 Jun – 5 Jul")).toBeVisible();
-    await expect(canvas.getByText("295 load · 83% of recent")).toBeVisible();
+    await expect(
+      canvas
+        .getAllByRole("listitem")
+        .map((row) => row.textContent)
+        .slice(0, 1),
+    ).toEqual(["29 Jun – 5 Jul295 load, 42.2 a day, 83% of recent"]);
     // Scope toggle: whole body is active, and it says where the numbers came from.
     await expect(
       canvas.getByRole("radio", { name: "Whole body" }),
@@ -647,11 +670,6 @@ export const CalendarProjection = meta.story({
       canvas.getByRole("button", { name: "Toggle Calendar plan projection" }),
     ).toBeVisible();
     await expect(canvas.queryByText("Rest projection")).toBeNull();
-    // The handover line names the calendar plan, not rest.
-    await waitFor(() =>
-      expect(canvas.getByText("calendar plan")).toBeInTheDocument(),
-    );
-    await expect(canvas.queryByText("rest")).toBeNull();
   },
 });
 
@@ -662,15 +680,13 @@ const calendarPlanEndsEarly = {
     baseArgs: { ...mockBaseArgs, calendarPlan: true },
     initialRunOnly: false,
   },
-  play: async ({ canvas }: PlayContext) => {
+  play: async ({ canvas, canvasElement }: PlayContext) => {
     await expect(
       canvas.getByText(/has planned workouts up to 3 Jul/),
     ).toBeVisible();
     await expect(canvas.getByText("Above 0 on 5 Jul if resting")).toBeVisible();
-    await waitFor(() =>
-      expect(canvas.getByText("calendar plan")).toBeInTheDocument(),
-    );
-    await expect(canvas.getByText("rest")).toBeInTheDocument();
+    await expect(canvas.getByText("Calendar plan, then rest")).toBeVisible();
+    await projectionLines(canvasElement, 2);
   },
 };
 
@@ -701,13 +717,12 @@ const calendarPlanThenPlannedLoads = {
     baseArgs: { ...mockBaseArgs, calendarPlan: true },
     initialRunOnly: false,
   },
-  play: async ({ canvas }: PlayContext) => {
+  play: async ({ canvas, canvasElement }: PlayContext) => {
     await expect(canvas.getByText("Above 0 on 7 Jul (estimate)")).toBeVisible();
-    await waitFor(() =>
-      expect(canvas.getByText("calendar plan")).toBeInTheDocument(),
-    );
-    await expect(canvas.getByText("planned loads")).toBeInTheDocument();
-    await expect(canvas.queryByText("rest")).toBeNull();
+    await expect(
+      canvas.getByText("Calendar plan, then planned loads"),
+    ).toBeVisible();
+    await projectionLines(canvasElement, 2);
   },
 };
 
@@ -740,13 +755,11 @@ export const PlannedLoadsProjection = meta.story({
     baseArgs: mockBaseArgs,
     initialRunOnly: false,
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(
       canvas.getByRole("button", { name: "Toggle Planned loads projection" }),
     ).toBeVisible();
-    await waitFor(() =>
-      expect(canvas.getByText("planned loads")).toBeInTheDocument(),
-    );
+    await projectionLines(canvasElement, 1);
   },
 });
 
@@ -759,13 +772,12 @@ export const CalendarWithNoPlan = meta.story({
     baseArgs: { ...mockBaseArgs, calendarPlan: true },
     initialRunOnly: false,
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement }) => {
     await expect(
       canvas.getByRole("button", { name: "Toggle Rest projection" }),
     ).toBeVisible();
     await expect(canvas.getByText(/has no planned workouts/)).toBeVisible();
-    await waitFor(() => expect(canvas.getByText("rest")).toBeInTheDocument());
-    await expect(canvas.queryByText("calendar plan")).toBeNull();
+    await projectionLines(canvasElement, 1);
   },
 });
 
@@ -986,7 +998,7 @@ export const PastWindow = meta.story({
     await expect(
       canvas.getByText(buildTrendSubtitle(mockPastFitnessTrendData)),
     ).toBeVisible();
-    await expect(canvas.getByText(/– 28 Jun 2026$/)).toBeVisible();
+    await expect(canvas.getByText(/to 28 Jun 2026$/)).toBeVisible();
     await expect(
       canvas.queryByRole("button", { name: "Toggle Rest projection" }),
     ).toBeNull();
@@ -1044,6 +1056,10 @@ export const Mobile = meta.story({
       form!.closest("dl")!.getBoundingClientRect().bottom,
     ).toBeLessThan(260);
     await expect(canvas.getByText(/lines have a gap there/)).toBeVisible();
+    // No plan toggle on a phone, so the heading names the dashed part.
+    await expect(
+      canvas.getByRole("heading", { name: "Fitness Fatigue Rest projection" }),
+    ).toBeVisible();
     await expect(canvas.queryByRole("button", { name: /^Toggle/ })).toBeNull();
     await expect(canvas.getByText(/Load counts every sport/)).not.toBeVisible();
   },
@@ -1360,9 +1376,11 @@ export const FullscreenDayValuesPanel = meta.story({
     initialRunOnly: false,
     mode: "mobile",
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Next day" }));
     await expect(canvas.getByText(/· taper plan$/)).toBeVisible();
-    await expect(canvas.getByText("42.2")).toBeVisible();
+    await expect(
+      canvasElement.querySelector("[data-values]"),
+    ).toHaveTextContent("Load 42.2");
   },
 });

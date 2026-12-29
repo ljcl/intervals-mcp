@@ -40,7 +40,9 @@ import {
   type Served,
   serveStorybook,
   steadyPicture,
+  storyError,
   storyUrl,
+  waitForStory,
 } from "./storybook-browser";
 
 export interface Options {
@@ -154,8 +156,11 @@ export function unknownIds(
     });
 }
 
-/** A picture of one story, or the error that Storybook shows in its place. */
-type Shot = { png: Buffer } | { error: string };
+/**
+ * A picture of one story, the error that Storybook shows in its place, or
+ * `absent` for a story that the ref of `--compare` does not have.
+ */
+export type Shot = { png: Buffer } | { error: string } | { absent: string };
 
 async function shoot(
   browser: Browser,
@@ -171,13 +176,13 @@ async function shoot(
     await page.goto(storyUrl(origin, storyId, { globals: options.globals }), {
       waitUntil: "networkidle",
     });
+    const failed = await waitForStory(page);
+    if (failed) return { error: failed };
     // Charts mount on a ResponsiveContainer resize tick, and MapLibre
     // needs its first frame, so a settle beat beats any single selector.
     await page.waitForTimeout(options.waitMs);
-    if (await page.$("body.sb-show-errordisplay"))
-      return {
-        error: (await page.innerText("#error-message")).split("\n")[0]!,
-      };
+    const thrown = await storyError(page);
+    if (thrown) return { error: thrown };
 
     // Before the hover, because a resize moves what is under it.
     await fitHeight(page);
@@ -199,14 +204,26 @@ async function shoot(
 /** Stories drawn at the same time. More makes each page slower to settle. */
 const PAGES = 4;
 
-async function shootAll<T>(
+function reportFailure(storyId: string, reason: string): void {
+  console.error(`${storyId}: ${reason}`);
+  process.exitCode = 1;
+}
+
+/** Do `each` for every story. One that throws does not stop the others. */
+export async function shootAll(
   storyIds: string[],
-  each: (storyId: string) => Promise<T>,
+  each: (storyId: string) => Promise<void>,
+  onFailure = reportFailure,
 ): Promise<void> {
   const queue = [...storyIds];
   await Promise.all(
     Array.from({ length: PAGES }, async () => {
-      for (let id = queue.shift(); id; id = queue.shift()) await each(id);
+      for (let id = queue.shift(); id; id = queue.shift())
+        try {
+          await each(id);
+        } catch (error) {
+          onFailure(id, (error as Error).message.split("\n")[0]!);
+        }
     }),
   );
 }
@@ -259,6 +276,9 @@ async function withCheckout(
   }
 }
 
+const textOf = (shot: Exclude<Shot, { png: Buffer }>) =>
+  "error" in shot ? shot.error : shot.absent;
+
 /** Two shots side by side with their names, and how much of it changed. */
 async function pairUp(
   browser: Browser,
@@ -278,7 +298,7 @@ async function pairUp(
         "png" in shot
           ? `data:image/png;base64,${shot.png.toString("base64")}`
           : null,
-      error: "error" in shot ? shot.error : null,
+      error: "png" in shot ? null : textOf(shot),
     }));
     await page.setContent(`<style>
       body { margin: 0; padding: 16px; width: max-content;
@@ -341,9 +361,18 @@ async function pairUp(
   }
 }
 
+/** Why a pair has no comparison, when a side of it did not render. */
+export function pairFailure(before: Shot, after: Shot): string | null {
+  const failed = [
+    "error" in before && `failed before: ${before.error}`,
+    "error" in after && `failed now: ${after.error}`,
+  ].filter(Boolean);
+  return failed.join("; ") || null;
+}
+
 /** One word for a pair, for the line in the terminal. */
 export function describeChange(changed: number | null): string {
-  if (changed === null) return "on one side only";
+  if (changed === null) return "new, on this side only";
   if (changed === 0) return "same";
   return `${changed < 0.001 ? "<0.1" : (changed * 100).toFixed(1)}% changed`;
 }
@@ -366,10 +395,7 @@ async function writePictures(
   await shootAll(options.storyIds, async (id) => {
     const shot = await shoot(browser, origin, id, options);
     if ("png" in shot) console.log(await save(options, id, shot.png));
-    else {
-      console.error(`${id}: ${shot.error}`);
-      process.exitCode = 1;
-    }
+    else reportFailure(id, textOf(shot));
   });
 }
 
@@ -388,13 +414,15 @@ async function writePairs(
         const [before, after] = await Promise.all([
           had.has(id)
             ? shoot(browser, old.origin, id, options)
-            : { error: `This story is not in ${ref}.` },
+            : { absent: `This story is not in ${ref}.` },
           shoot(browser, origin, id, options),
         ]);
         const name = `${ref} (${commit})`;
         const pair = await pairUp(browser, id, before, after, name);
         const file = await save(options, `${id}.compare`, pair.png);
-        console.log(`${file}  ${describeChange(pair.changed)}`);
+        const failure = pairFailure(before, after);
+        console.log(`${file}  ${failure ?? describeChange(pair.changed)}`);
+        if (failure) process.exitCode = 1;
       });
     } finally {
       old.stop();

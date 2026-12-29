@@ -9,12 +9,7 @@ import {
   scopeName,
   settleSetScope,
 } from "@intervals-mcp/ui";
-import {
-  hasRecordedLoad,
-  isPlanned,
-  planDays,
-  projectionLabel,
-} from "./normalize";
+import { hasRecordedLoad, planDays, planLabel } from "./normalize";
 import { type FitnessTrendData } from "./types";
 
 export type { Landing, Scope };
@@ -35,7 +30,7 @@ export type SetScopeResult = SharedSetScopeResult<SeriesKey>;
  */
 export interface PlanInfo {
   hasPlan: boolean;
-  /** "taper plan", or `projectionLabel` in lower case; absent when there is no plan to name. */
+  /** `planLabel` in lower case, such as "taper plan"; absent when there is no plan to name. */
   label?: string;
 }
 
@@ -53,7 +48,7 @@ export function planInfo(data: FitnessTrendData | null): PlanInfo {
   if (planDays(data).length === 0) return { hasPlan: false };
   return {
     hasPlan: true,
-    label: isPlanned(data) ? "taper plan" : projectionLabel(data).toLowerCase(),
+    label: planLabel(data).toLowerCase(),
   };
 }
 

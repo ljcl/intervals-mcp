@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Browser, chromium, type Page } from "playwright";
+import { type Browser, chromium, errors, type Page } from "playwright";
 import { resolveChromiumExecutablePath } from "./playwright-chromium";
 
 export const repoRoot = path.dirname(
@@ -88,6 +88,41 @@ export function storyUrl(
 
 export function launchBrowser(): Promise<Browser> {
   return chromium.launch({ executablePath: resolveChromiumExecutablePath() });
+}
+
+/** What Storybook shows: null while it still loads the story. Runs in the page. */
+export function shownState(
+  page: Pick<Document, "body" | "querySelector"> = document,
+): "story" | "error" | null {
+  const shows = (state: string) =>
+    page.body.classList.contains(`sb-show-${state}`);
+  if (shows("errordisplay")) return "error";
+  const filled = page.querySelector("#storybook-root")?.hasChildNodes();
+  return shows("main") && filled ? "story" : null;
+}
+
+/**
+ * Wait until Storybook shows the story. Before that the page is a spinner, and
+ * with its animation frozen that looks like a page that has stopped. Returns
+ * what went wrong, or null.
+ */
+export async function waitForStory(
+  page: Page,
+  timeout = 60_000,
+): Promise<string | null> {
+  try {
+    await page.waitForFunction(shownState, undefined, { timeout });
+  } catch (error) {
+    if (!(error instanceof errors.TimeoutError)) throw error;
+    return `Storybook did not show the story in ${timeout / 1000} s`;
+  }
+  return storyError(page);
+}
+
+/** The first line of the error that Storybook shows in the story's place. */
+export async function storyError(page: Page): Promise<string | null> {
+  if (!(await page.$("body.sb-show-errordisplay"))) return null;
+  return (await page.innerText("#error-message")).split("\n")[0]!;
 }
 
 /**

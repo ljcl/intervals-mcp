@@ -1,4 +1,5 @@
 import {
+  type CardNotice,
   fitnessSourceLabel,
   formatKm,
   formatShortDate,
@@ -127,7 +128,8 @@ export function buildStats(data: TrainingLoadData): Stat[] {
       lead: true,
     });
   }
-  if (data.weeklyAverage)
+  // No week counts before the first one with a run: its 0 km is not an average.
+  if (data.weeklyAverage?.weeks)
     stats.push({
       label: "Average",
       value: formatKmTotal(data.weeklyAverage.distanceKm),
@@ -154,8 +156,14 @@ export const cardText = (text: string): string =>
   text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (iso) => formatShortDate(iso));
 
 /** The notices under the chart. An older feed has only the text tool's warnings. */
-export function cardNotices(data: TrainingLoadData): string[] {
-  return data.notices ?? (data.missingLoad ?? []).map(cardText);
+export function cardNotices(data: TrainingLoadData): CardNotice[] {
+  return (
+    data.notices ??
+    (data.missingLoad ?? []).map((text) => ({
+      text: cardText(text),
+      level: "care" as const,
+    }))
+  );
 }
 
 /** What a press on the ask button sends. It names the scope for the text tool. */
@@ -241,12 +249,15 @@ export function loadTypes(weeks: Pick<WeekSummary, "loadByType">[]): string[] {
 
 /**
  * A week's load by activity type, largest first. Equal loads fall back to
- * the type name so the types do not reorder between renders.
+ * the type name so the types do not reorder between renders. Empty for a week
+ * of runs alone, where it would repeat the week's load.
  */
 export function buildLoadBreakdown(week: {
   loadByType?: Record<string, number>;
 }): Array<{ type: string; load: number }> {
-  return Object.entries(week.loadByType ?? {})
+  const loads = Object.entries(week.loadByType ?? {});
+  if (loads.length === 1 && isRunType(loads[0]![0])) return [];
+  return loads
     .map(([type, load]) => ({ type, load }))
     .sort((a, b) => b.load - a.load || a.type.localeCompare(b.type));
 }

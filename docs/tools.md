@@ -1290,8 +1290,11 @@ covering the larger `icu_warmup_time` of the two runs (heart rate is still
 rising in a cold first km). Those km stay in `rows`, and `interpretation` says
 where the fit starts. A change of 3 points or more from the first fitted km to
 the last is `growing drift` (fatigue or heat building up during the run),
-anything less is a `constant offset` (the gap is there from the start:
-conditions or recovery). `interpretation` gives the fitted efficiency and HR
+anything less is a `constant offset`. Of that one the words depend on the size
+(`offsetKind`): a gap over 3% at the first fitted km is there from the start
+(conditions or recovery), one over 3% only at the last opened during the run,
+too little to say why, and else the runs were about equally efficient.
+`interpretation` gives the fitted efficiency and HR
 gaps at the first and last fitted km, and names the run that lost efficiency.
 With fewer than 3 fitted km of heart rate in both runs there is no verdict. A
 side that is not a run or has no streams gives `km_comparison: null` and

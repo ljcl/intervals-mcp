@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./cohesion-checks": "./src/cohesion-checks.ts",
     "./host-themes": "./src/host-themes.ts",
+    "./mobile-checks": "./src/mobile-checks.ts",
     "./preview": "./src/preview.tsx",
     "./reset.css": "./src/reset.css",
     "./tokens.css": "./src/tokens.css"

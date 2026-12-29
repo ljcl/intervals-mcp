@@ -47,7 +47,7 @@ export function metricLabel(metric: MetricKey, display: SpeedDisplay): string {
     case "cadence":
       return "Cadence";
     case "altitude":
-      return "Altitude";
+      return "Elevation";
   }
 }
 

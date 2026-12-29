@@ -60,6 +60,33 @@ describe("RouteMap accessibility wiring", () => {
     }
   });
 
+  it("marks a finish that is not at the start, also where the run is a loop", () => {
+    const marathon = (finishKm: number) => {
+      const markup = renderToStaticMarkup(
+        <RouteMap
+          data={{
+            ...loopActivity,
+            distance: 42_195,
+            coordinates: [
+              [0, 0],
+              [0.06, 0.06],
+              [0.06, -0.06],
+              [finishKm / 111.32, 0],
+            ],
+          }}
+          basemapEnabled={false}
+        />,
+      );
+      expect(markup).toContain("A loop returning to its start,");
+      return {
+        ends: [...markup.matchAll(/<circle/g)].length,
+        startAndFinish: markup.includes("Start and finish"),
+      };
+    };
+    expect(marathon(0.8)).toEqual({ ends: 2, startAndFinish: false });
+    expect(marathon(0.1)).toEqual({ ends: 1, startAndFinish: true });
+  });
+
   it("labels and describes the elevation strip", () => {
     const withAltitude = {
       ...loopActivity,
@@ -78,7 +105,7 @@ describe("RouteMap accessibility wiring", () => {
       ) ?? [];
     expect(stripDescribedBy).toBeTruthy();
     expect(markup).toContain(
-      `<span id="${stripDescribedBy}">Altitude ranges from 10 m to ${10 + loopActivity.coordinates.length - 1} m over 8.2 km.</span>`,
+      `<span id="${stripDescribedBy}">Elevation ranges from 10 m to ${10 + loopActivity.coordinates.length - 1} m over 8.2 km.</span>`,
     );
   });
 });

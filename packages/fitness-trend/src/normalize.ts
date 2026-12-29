@@ -217,6 +217,11 @@ export function projectionLabel(data: FitnessTrendData): string {
     : "Rest projection";
 }
 
+/** What the dashed half of the chart is called: in the legend, or the heading on a phone. */
+export function planLabel(data: FitnessTrendData): string {
+  return isPlanned(data) ? "Taper plan" : projectionLabel(data);
+}
+
 /** The same for one projected day, so a day after the plan never reads as planned. */
 export function projectionDayLabel(
   data: FitnessTrendData,
@@ -454,9 +459,9 @@ export function sourceLine(data: FitnessTrendData): string {
 }
 
 /**
- * "90 days · 2 May – 30 Jul", plus the taper target when one was solved —
+ * "90 days · 2 May to 30 Jul", plus the taper target when one was solved —
  * the card is otherwise detached from the tool call that produced it. A
- * past window (#80) spells out the last day's year ("90 days · 13 Jan –
+ * past window (#80) spells out the last day's year ("90 days · 13 Jan to
  * 12 Apr 2026"), so an old block never reads as this year's. With no days,
  * the window itself ("Last 90 days", or "90 days to 12 Apr 2026").
  */
@@ -475,7 +480,7 @@ export function buildTrendSubtitle(data: FitnessTrendData): string {
   const span =
     first.date === last.date
       ? formatShortDate(first.date, endYear)
-      : `${formatShortDate(first.date, startYear)} – ${formatShortDate(last.date, endYear)}`;
+      : `${formatShortDate(first.date, startYear)} to ${formatShortDate(last.date, endYear)}`;
   const base = `${data.days} day${data.days === 1 ? "" : "s"} · ${span}`;
   return data.taper
     ? `${base} · taper to ${formatShortDate(data.taper.targetDate)}`

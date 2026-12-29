@@ -18,6 +18,11 @@
 .dot,
 .cursor {
   position: absolute;
+}
+
+/* The pointer goes through them to the waypoints, which say their name. */
+.dot,
+.cursor {
   pointer-events: none;
 }
 

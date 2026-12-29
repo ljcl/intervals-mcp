@@ -41,6 +41,7 @@ const content = () => (
 const base = {
   hostCtx: {},
   mode: "desktop",
+  title: "Activity zones",
   loading,
   children: content,
   // These branches all render before an app is connected, so there is no
@@ -84,6 +85,10 @@ export const MissingRequiredArgument = meta.story({
     await expect(
       canvas.getByText("No activity id was provided to the zones view."),
     ).toBeInTheDocument();
+    // With several cards in a chat, the name says which one this is.
+    await expect(
+      canvas.getByRole("heading", { name: "Activity zones" }),
+    ).toBeVisible();
     await expect(canvas.queryByRole("status")).toBeNull();
   },
 });

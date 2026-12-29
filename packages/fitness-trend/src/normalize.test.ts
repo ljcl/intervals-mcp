@@ -474,7 +474,7 @@ describe("buildTrendSubtitle", () => {
   it("spans the recorded window and names the taper target", () => {
     const { series, taper } = mockFitnessTrendData;
     expect(buildTrendSubtitle(mockFitnessTrendData)).toBe(
-      `90 days · ${formatShortDate(series[0]!.date)} – ${formatShortDate(
+      `90 days · ${formatShortDate(series[0]!.date)} to ${formatShortDate(
         series[series.length - 1]!.date,
       )} · taper to ${formatShortDate(taper!.targetDate)}`,
     );
@@ -503,7 +503,7 @@ describe("buildTrendSubtitle for a past window (#80)", () => {
   it("spells out the last day's year", () => {
     const { series } = mockPastFitnessTrendData;
     expect(buildTrendSubtitle(mockPastFitnessTrendData)).toBe(
-      `90 days · ${formatShortDate(series[0]!.date)} – 28 Jun 2026`,
+      `90 days · ${formatShortDate(series[0]!.date)} to 28 Jun 2026`,
     );
   });
 
@@ -516,7 +516,7 @@ describe("buildTrendSubtitle for a past window (#80)", () => {
       ],
     };
     expect(buildTrendSubtitle(crossing)).toBe(
-      "90 days · 30 Dec 2025 – 28 Jun 2026",
+      "90 days · 30 Dec 2025 to 28 Jun 2026",
     );
   });
 

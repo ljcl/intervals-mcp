@@ -48,7 +48,7 @@ export function SplitsView({
         : index + 1 === splits.slowest
           ? "slowest"
           : null;
-  // A phone has the height for each km or for this line. The bars show it too.
+  // A phone has the height for each km or for this line. The rows name the two.
   const extremes =
     mode === "mobile" && !grouped ? null : extremesText(splits, speed);
 
@@ -74,7 +74,7 @@ export function SplitsView({
             </span>
           ),
           ...(hasHr ? ["bpm"] : []),
-          ...(hasElevation ? ["Elev"] : []),
+          ...(hasElevation ? ["Rise"] : []),
         ]}
       >
         {rows.map((row, i) => (
@@ -83,7 +83,10 @@ export function SplitsView({
             label={`${describeSplit(row, speed, markOf(i))}. Show on the chart`}
             onClick={() => onSelect(row)}
           >
-            <span className={styles.label}>{splitLabel(row)}</span>
+            <span className={styles.label}>
+              {splitLabel(row)}
+              {markOf(i) && <span className={styles.rank}>{markOf(i)}</span>}
+            </span>
             <span className={styles.pace}>
               {paceText(row.paceSecPerKm, speed)}
             </span>

@@ -13,7 +13,7 @@ import { CardTop } from "./CardTop";
 import { MapKey } from "./MapKey";
 import { MapPanel } from "./MapPanel";
 import { DIMS } from "./mapFrame";
-import { RouteEditPanel } from "./RouteEditPanel";
+import { EditStatus, RouteEditPanel } from "./RouteEditPanel";
 import { RouteSections } from "./RouteSections";
 import {
   buildSectionRuns,
@@ -162,9 +162,13 @@ export function StoredRouteMap({
             editor={editor}
           />
         ) : (
-          <div className={styles.action}>
-            <PillButton onClick={editor.show}>Edit route</PillButton>
-          </div>
+          <>
+            {/* "Done" does not wait for the answer to a change. */}
+            {editor.notice && <EditStatus notice={editor.notice} />}
+            <div className={styles.action}>
+              <PillButton onClick={editor.show}>Edit route</PillButton>
+            </div>
+          </>
         ))}
       <RouteSections sections={sections} camera={camera} />
       {routeWarnings(data).map(({ range, text }) => (

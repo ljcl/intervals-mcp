@@ -123,6 +123,7 @@ describe("describeKmRow", () => {
   const sides = runSides(
     { name: "A", type: "Run" },
     { name: "B", type: "Run" },
+    2026,
   );
   const row: KmRow = {
     km: 3,

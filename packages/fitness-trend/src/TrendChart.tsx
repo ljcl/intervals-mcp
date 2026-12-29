@@ -35,13 +35,12 @@ import {
   BAND_COLORS,
   BAND_LABELS,
   buildChartRows,
-  dayKind,
   formAhead,
   handoverDate,
   isFormBand,
-  isPlanned,
   loadsAfterDate,
   planDays,
+  planLabel,
   restAfterDate,
 } from "./normalize";
 import styles from "./TrendChart.module.css";
@@ -155,17 +154,24 @@ export function TrendChart({
 
   const handover = handoverDate(data);
   // Where a calendar projection stops following a plan: the later days are
-  // rest, or the athlete's own loads. With nothing planned
-  // that is the handover itself, whose own label then says "rest".
+  // rest, or the athlete's own loads. With nothing planned that is the
+  // handover itself.
   const restAfter = restAfterDate(data);
-  const loadsAfter = loadsAfterDate(data);
-  const partLine = loadsAfter ?? (restAfter !== handover ? restAfter : null);
-  // The label goes on the roomier side of the line: a plan of a few days
-  // leaves no space before it, a rest of a few days none after it.
-  const planDates = planDays(data).map((day) => day.date);
-  const partLabelRight =
-    partLine !== null &&
-    planDates.indexOf(partLine) + 1 <= planDates.length / 2;
+  const partLine =
+    loadsAfterDate(data) ?? (restAfter !== handover ? restAfter : null);
+  const hasPlan = showPlan && planDays(data).length > 0;
+  // A desktop card has the plan's name in its legend. In the plot it would
+  // cover the last recorded weeks: the days ahead are too narrow for it.
+  const planKey: PanelSeries[] =
+    isMobile && hasPlan
+      ? [
+          {
+            label: planLabel(data),
+            color: "var(--color-text-secondary)",
+            shape: "dash",
+          },
+        ]
+      : [];
 
   const loadCurves = [
     ...(showCtl ? [FITNESS] : []),
@@ -188,9 +194,10 @@ export function TrendChart({
     return (
       <ChartPanel
         key={isForm ? "form" : "load"}
-        series={curves.map(
-          ({ label, color }): PanelSeries => ({ label, color }),
-        )}
+        series={[
+          ...curves.map(({ label, color }): PanelSeries => ({ label, color })),
+          ...(first ? planKey : []),
+        ]}
         unit={
           isForm && data.formUnit === "percent" ? "% of fitness" : undefined
         }
@@ -233,6 +240,8 @@ export function TrendChart({
                 x2={band.endDate}
                 fill={BAND_COLORS[band.kind]}
                 fillOpacity={0.16}
+                // The first day can be a rounding error outside the axis.
+                ifOverflow="visible"
                 label={
                   named.has(band)
                     ? bandName(band, CHART_MARGIN.left + yAxisProps.width)
@@ -256,52 +265,24 @@ export function TrendChart({
                 }}
               />
             )}
-            {showPlan && handover && planDates.length > 0 && (
-              <ReferenceLine
-                x={handover}
-                stroke="var(--color-border-primary)"
-                strokeDasharray={PLANNED_DASHARRAY}
-                label={
-                  first
-                    ? {
-                        value: isPlanned(data)
-                          ? "plan"
-                          : (dayKind(data, planDates[0]!) ?? undefined),
-                        position: "insideTopRight",
-                        ...plotText,
-                      }
-                    : undefined
-                }
-              />
-            )}
-            {showPlan && partLine && (
-              <ReferenceLine
-                x={partLine}
-                stroke="var(--color-border-primary)"
-                strokeDasharray={PLANNED_DASHARRAY}
-                label={
-                  first
-                    ? {
-                        value: loadsAfter ? "planned loads" : "rest",
-                        // The longer label can fit on neither side on a phone,
-                        // so it goes under the handover label, where the chart
-                        // is wide.
-                        position:
-                          partLabelRight && !loadsAfter
-                            ? "insideTopLeft"
-                            : "insideTopRight",
-                        dy: loadsAfter ? 12 : 0,
-                        ...plotText,
-                      }
-                    : undefined
-                }
-              />
-            )}
+            {hasPlan &&
+              [handover, partLine].map(
+                (date) =>
+                  date && (
+                    <ReferenceLine
+                      key={date}
+                      x={date}
+                      stroke="var(--color-border-primary)"
+                      strokeDasharray={PLANNED_DASHARRAY}
+                    />
+                  ),
+              )}
 
             {selectedDate && (
               <ReferenceLine
                 x={selectedDate}
                 stroke="var(--color-border-primary)"
+                ifOverflow="visible"
               />
             )}
 

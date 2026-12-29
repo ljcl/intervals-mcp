@@ -42,6 +42,12 @@ describe("buildTrendA11y", () => {
     );
   });
 
+  it("speaks of no line for one run, which has none", () => {
+    expect(buildTrendA11y(runs.slice(0, 1)).desc).toBe(
+      "1 run on 2 Mar 2026, with an average cadence of 164 spm.",
+    );
+  });
+
   it("handles an empty period", () => {
     expect(buildTrendA11y([]).desc).toBe("No runs to display.");
   });

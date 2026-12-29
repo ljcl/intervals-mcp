@@ -340,3 +340,31 @@ export const FullscreenPanel = meta.story({
     );
   },
 });
+
+/** Ten seconds in Z4: the bar above the rows does not call that 0% either. */
+export const TinyHardShare = meta.story({
+  ...desktopStory(),
+  args: {
+    app: null,
+    data: {
+      ...hrOnlyData,
+      zoneSets: [
+        {
+          ...hrZoneSet,
+          totalSeconds: 3600,
+          buckets: hrZoneSet.buckets.map((bucket, i) => ({
+            ...bucket,
+            seconds: [1800, 1750, 40, 10, 0][i]!,
+            pct: [50, 48.6, 1.1, 0.3, 0][i]!,
+          })),
+        },
+      ],
+    },
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText("Hard").closest("dt")!.nextElementSibling,
+    ).toHaveTextContent("<1%");
+    await expect(rows(canvas)[3]).toMatch(/<1%$/);
+  },
+});

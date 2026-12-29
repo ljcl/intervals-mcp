@@ -288,6 +288,78 @@ describe("RouteView", () => {
     ).toHaveLength(1);
   });
 
+  it("says what became of a change also when the editor was closed", async () => {
+    let answer!: (result: ToolResult) => void;
+    const host = fakeHost(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await mount(host);
+    await settle();
+    await removeV2();
+    await click(button("Done"));
+    expect(button("Edit route")).toBeDefined();
+    expect(noticeText()).toEqual(["Sending the change…"]);
+
+    await act(async () =>
+      answer({
+        isError: true,
+        content: [{ type: "text", text: LEGACY_REFUSAL }],
+      }),
+    );
+    await settle();
+    expect(host.messages).toHaveLength(1);
+    expect(noticeText().join(" ")).toContain("It went to the chat.");
+  });
+
+  it("goes back to a section that the user moved the map away from", async () => {
+    await mount(fakeHost(async () => applied(4)));
+    await settle();
+    const map = () => container.querySelector("svg[role='img']")!;
+    const viewBox = () => map().getAttribute("viewBox");
+    const row = () =>
+      container.querySelector<HTMLElement>("[aria-label^='Show Bay Run']")!;
+    const whole = viewBox();
+    await click(row());
+    const section = viewBox();
+    expect(section).not.toBe(whole);
+    expect(row().getAttribute("aria-pressed")).toBe("true");
+
+    await act(async () => {
+      map().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "0", bubbles: true }),
+      );
+    });
+    expect(viewBox()).toBe(whole);
+    expect(row().getAttribute("aria-pressed")).toBe("false");
+    await click(row());
+    expect(viewBox()).toBe(section);
+    // A drag moves it too.
+    map().getBoundingClientRect = () => new DOMRect(0, 0, 640, 380);
+    for (const [type, x] of [
+      ["pointerdown", 300],
+      ["pointermove", 200],
+    ] as const)
+      await act(async () => {
+        map().dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            clientX: x,
+            clientY: 190,
+            pointerId: 1,
+            pointerType: "mouse",
+          }),
+        );
+      });
+    expect(row().getAttribute("aria-pressed")).toBe("false");
+    // The second press on a section still in view shows the whole route.
+    await click(row());
+    await click(row());
+    expect(viewBox()).toBe(whole);
+  });
+
   it("asks the chat to make the change when the client may not write", async () => {
     const host = fakeHost(async () => ({
       isError: true,

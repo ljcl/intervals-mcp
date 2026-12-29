@@ -140,6 +140,19 @@ describe("the profile", () => {
 });
 
 describe("the grid map", () => {
+  it("lets a kept point go on Escape", async () => {
+    await show();
+    await point(map(), "click", 320);
+    expect(dot()).not.toBeNull();
+    await act(async () => {
+      map().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    expect(dot()).toBeNull();
+    expect(readout()).toMatch(/^Point at the map/);
+  });
+
   it("keeps the tapped point of the line", async () => {
     await show();
     await point(map(), "pointerdown", 320);

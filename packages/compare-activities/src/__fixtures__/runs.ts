@@ -330,7 +330,7 @@ export const compareData: CompareData = {
     ]),
     verdict: "constant offset",
     interpretation:
-      "Constant offset: the efficiency gap goes from -0.5% at km 2 to +0.6% at km 9 and the HR gap from +9 to +7 bpm (fitted over 8 km from km 2, the warm-up km 1 left out). A gap that is there from km 2 points to conditions or recovery, not to fatigue during the run.",
+      "Constant offset: the efficiency gap goes from -0.5% at km 2 to +0.6% at km 9 and the HR gap from +9 to +7 bpm (fitted over 8 km from km 2, the warm-up km 1 left out). The gap stays within 3%, so the two runs were about equally efficient.",
     basis_note: null,
   },
   km_comparison_note: null,
@@ -340,7 +340,7 @@ export const compareData: CompareData = {
 export const compareDataWithTakeaway: CompareData = {
   ...compareData,
   takeaway: {
-    text: "The gap was there from the start, which points to conditions or recovery, not to fatigue.",
+    text: "The two runs were about equally efficient from start to finish, within 3%.",
     level: "info",
   },
 };

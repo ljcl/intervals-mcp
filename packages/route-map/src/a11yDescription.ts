@@ -46,8 +46,8 @@ const KM_PER_DEGREE = 111.32;
 
 /** Endpoints closer than this fraction of the total distance close a loop. */
 const LOOP_DISTANCE_FRACTION = 0.02;
-/** ... but GPS drift means endpoints this close always count as a loop. */
-const LOOP_MIN_THRESHOLD_KM = 0.15;
+/** ... but GPS drift means endpoints this close are always one place. */
+const SAME_PLACE_KM = 0.15;
 
 const COMPASS_POINTS = [
   "north",
@@ -94,13 +94,21 @@ function endpointSeparationKm(coordinates: Array<[number, number]>): number {
   return Math.hypot(dLatKm, dLngKm);
 }
 
-/** The route ends about where it starts, so one mark shows both. */
-export function isLoop(
+/**
+ * The start and the finish are one place on the map, so one mark shows both.
+ * A long loop can still finish somewhere else: a marathon 800 m away.
+ */
+export function endsMeet(coordinates: Array<[number, number]>): boolean {
+  return endpointSeparationKm(coordinates) <= SAME_PLACE_KM;
+}
+
+/** The route comes back to about where it starts, for its length. */
+function isLoop(
   coordinates: Array<[number, number]>,
   distanceKm: number,
 ): boolean {
   const threshold = Math.max(
-    LOOP_MIN_THRESHOLD_KM,
+    SAME_PLACE_KM,
     distanceKm * LOOP_DISTANCE_FRACTION,
   );
   return endpointSeparationKm(coordinates) <= threshold;
@@ -143,7 +151,7 @@ function describeAltitude(
 ): string | null {
   const range = valueRange(altitude ?? []);
   if (!range) return null;
-  return `Altitude ranges from ${Math.round(range.min)} m to ${Math.round(range.max)} m.`;
+  return `Elevation ranges from ${Math.round(range.min)} m to ${Math.round(range.max)} m.`;
 }
 
 /**
@@ -157,7 +165,7 @@ export function buildElevationStripDescription(
 ): string {
   const range = valueRange(altitude);
   if (!range) return "No altitude data.";
-  return `Altitude ranges from ${Math.round(range.min)} m to ${Math.round(range.max)} m over ${distanceKm.toFixed(1)} km.`;
+  return `Elevation ranges from ${Math.round(range.min)} m to ${Math.round(range.max)} m over ${distanceKm.toFixed(1)} km.`;
 }
 
 function describeAnnotations(input: RouteMapA11yInput): string | null {

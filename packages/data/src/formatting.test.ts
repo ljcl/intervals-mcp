@@ -34,10 +34,6 @@ describe("formatShortDate", () => {
     expect(formatShortDate("2026-03-29T06:51:00Z")).toBe("29 Mar");
   });
 
-  it("appends a two-digit year on short", () => {
-    expect(formatShortDate("2025-09-14T07:12:00Z", "short")).toBe("14 Sep 25");
-  });
-
   it("appends a four-digit year on full", () => {
     expect(formatShortDate("2025-09-14T07:12:00Z", "full")).toBe("14 Sep 2025");
   });

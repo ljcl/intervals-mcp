@@ -8,7 +8,7 @@ export interface RunSide {
   name: string;
   /** False when both have this name: the card then says it once, in its header. */
   showName: boolean;
-  /** "1 Jun 26", or null before the server says it. */
+  /** "1 Jun", or "1 Jun 2025" when a date of the pair is not of this year. Null before the server says it. */
   date: string | null;
   /** For a screen reader: "Run 1, Bay Run, 1 Jun 2026". */
   fullName: string;
@@ -37,9 +37,19 @@ export function comparisonTitle(a: SideInput, b: SideInput): string {
 
 /**
  * The names of the two sides. The number and the date keep two runs of one
- * route apart, because they often have the same name.
+ * route apart, because they often have the same name. The dates have their year
+ * when one of them is not of `thisYear`.
  */
-export function runSides(a: SideInput, b: SideInput): [RunSide, RunSide] {
+export function runSides(
+  a: SideInput,
+  b: SideInput,
+  thisYear: number,
+): [RunSide, RunSide] {
+  const year = [a, b].some(
+    ({ date }) => date && Number(date.slice(0, 4)) !== thisYear,
+  )
+    ? "full"
+    : "none";
   const side = (
     key: "a" | "b",
     number: number,
@@ -50,7 +60,7 @@ export function runSides(a: SideInput, b: SideInput): [RunSide, RunSide] {
     label: `${noun(type)} ${number}`,
     name,
     showName: a.name !== b.name,
-    date: date ? formatShortDate(date, "short") : null,
+    date: date ? formatShortDate(date, year) : null,
     fullName: [
       `${noun(type)} ${number}`,
       name,

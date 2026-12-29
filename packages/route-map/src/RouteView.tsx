@@ -123,6 +123,7 @@ export function RouteView({
         <LoadingSkeleton progress={state.progress} />
       ) : state.error || !state.data ? (
         <ErrorState
+          title="Route map"
           message={state.error ?? "No route map data available"}
           onRetry={state.retry}
         />

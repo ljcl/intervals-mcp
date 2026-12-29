@@ -78,6 +78,7 @@ export const StoredRoute = meta.story({
     await expect(
       canvas.getByRole("button", { name: "Edit route" }),
     ).toBeVisible();
+    await expect(canvas.getByText("Turnaround")).toBeVisible();
     for (const control of ["input", "[data-via][data-editable]"])
       await expect(canvasElement.querySelector(control)).toBeNull();
     // A row shows its section on the map, and a second press the whole route.

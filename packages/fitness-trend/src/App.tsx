@@ -39,9 +39,8 @@ import {
   dayValues,
   handoverDate,
   hasRecordedLoad,
-  isPlanned,
   planDays,
-  projectionLabel,
+  planLabel,
   sourceLine,
 } from "./normalize";
 import {
@@ -210,9 +209,9 @@ export function App({
     if (askDates.includes(date)) setChosenDate(date);
   };
 
-  // The panel headings and the lines in the plot name what is drawn, so the
-  // legend has what is hidden, and a press brings it back. A desktop card has
-  // room for the plan's own toggle.
+  // The panel headings name what is drawn, so the legend has what is hidden,
+  // and a press brings it back. A desktop card has room for the plan's own
+  // toggle, which names the dashed lines there.
   const hasPlan = drawn && planDays(data).length > 0;
   const toggles = [
     {
@@ -237,7 +236,7 @@ export function App({
       listed: !showTsb,
     },
     {
-      label: !data || isPlanned(data) ? "Taper plan" : projectionLabel(data),
+      label: data ? planLabel(data) : "Plan",
       color: "var(--color-text-secondary)",
       shape: "dash" as const,
       shown: showPlan,
@@ -357,8 +356,8 @@ export function App({
         <>
           {data.notices
             ? data.notices.map((notice) => (
-                <Note key={notice} tone="care">
-                  {notice}
+                <Note key={notice.text} tone={notice.level}>
+                  {notice.text}
                 </Note>
               ))
             : // An older feed does not say which of its notes matter today.

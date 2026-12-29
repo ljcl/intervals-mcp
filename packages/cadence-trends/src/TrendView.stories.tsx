@@ -14,6 +14,7 @@ import { type RunSummary } from "./types";
 
 const meta = preview.meta({
   component: TrendView,
+  parameters: { cardPart: true },
   render: (args) => (
     <CardStack>
       <TrendView {...args} />
@@ -68,7 +69,7 @@ const expectHoverNamesRuns = async (
     await hoverMark(userEvent, marks[i]!);
     await waitFor(() =>
       expect(tooltipOf(root)).toHaveTextContent(
-        formatShortDate(run.date, "short"),
+        formatShortDate(run.date, "full"),
       ),
     );
     await expect(tooltipOf(root)).toHaveTextContent(run.name);
