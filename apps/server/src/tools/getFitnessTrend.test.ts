@@ -780,6 +780,23 @@ describe("get-fitness-trend execute (runOnly: true)", () => {
     expect(week.bands.filter(ramp)[0]!.start_date).toBe(addDays(TODAY, -6));
   });
 
+  it("dates a ramp in the first week of a longer window from its first day (#224)", async () => {
+    // One load of 300 from zero adds about 300 / 42 = 7 CTL, still 6 after
+    // 6 days: over the limit of 5 until the run itself is the day 7 days ago.
+    mockedListActivities.mockResolvedValueOnce([
+      run(13, { icu_training_load: 300 }),
+    ]);
+
+    const result = await getTrend({ days: 14, runOnly: true });
+
+    const { bands } = result.structuredContent as {
+      bands: { kind: string; start_date: string; end_date: string }[];
+    };
+    expect(bands.filter((b) => b.kind === "steep-ramp")).toMatchObject([
+      { start_date: addDays(TODAY, -13), end_date: addDays(TODAY, -7) },
+    ]);
+  });
+
   it("only sums Run/TrailRun/VirtualRun load, ignoring other types", async () => {
     mockedListActivities.mockResolvedValueOnce([
       run(0, { type: "Run", icu_training_load: 60 }),

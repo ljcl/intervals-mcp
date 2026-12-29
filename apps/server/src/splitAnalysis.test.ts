@@ -140,6 +140,32 @@ describe("computeSplitAnalysis", () => {
     expect(analysis.slowestSplitIndex).not.toBe(4);
   });
 
+  it("folds a trailing sliver into the last full split", () => {
+    // 40 m past 3 km is under 5% of a km.
+    const { splits } = computeSplitAnalysis(
+      streams([{ metres: 3040, secPerKm: 300 }]),
+    );
+
+    expect(splits.map((s) => [s.startM, s.endM, s.partial])).toEqual([
+      [0, 1000, false],
+      [1000, 2000, false],
+      [2000, 3040, false],
+    ]);
+  });
+
+  it("measures splits from the first sample when the distance does not start at 0", () => {
+    const base = streams([{ metres: 2000, secPerKm: 300 }]);
+    const { splits } = computeSplitAnalysis({
+      ...base,
+      distance: base.distance.map((d) => d! + 500),
+    });
+
+    expect(splits.map((s) => [s.startM, s.endM])).toEqual([
+      [0, 1000],
+      [1000, 2000],
+    ]);
+  });
+
   it("names the fastest and slowest split", () => {
     const analysis = computeSplitAnalysis(
       streams([

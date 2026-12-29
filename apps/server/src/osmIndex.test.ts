@@ -136,6 +136,22 @@ describe("routeOsmStats", () => {
     });
   });
 
+  it("counts a path beside a diagonal track", async () => {
+    await index({
+      ways: [
+        {
+          // The track's line, 50 m longer at each end and 5 m to its left.
+          xy: [
+            [-34, -37],
+            [626, 843],
+          ],
+          tags: { highway: "footway" },
+        },
+      ],
+    });
+    expect(routeOsmStats(track([0, 0], [600, 800]))!.path_share).toBe(1);
+  });
+
   it("does not count a sidewalk, a path 40 m away or a path across", async () => {
     await index({
       ways: [
@@ -375,6 +391,7 @@ describe("shoreIndex", () => {
     const onPath = shore.snap(pt(200, 0), 0)!;
     expect(onPath.path).toBe(true);
     expect(onPath.point[0]).toBeCloseTo(pt(200, 20)[0], 6);
+    expect(onPath.point[1]).toBeCloseTo(pt(200, 20)[1], 6);
     const onStreet = shore.snap(pt(800, 0), 0)!;
     expect(onStreet.path).toBe(false);
     expect(onStreet.point[0]).toBeCloseTo(pt(800, 30)[0], 6);
@@ -435,6 +452,25 @@ describe("placeNear", () => {
     expect(placeNear(pt(1200, 30))).toBe("Bridge Road");
     expect(placeNear(pt(1200, 200))).toBeNull();
     expect(placeNear(pt(1200, 800))).toBeNull();
+  });
+
+  it("follows a park's slanted edge, not the box around it", async () => {
+    await index({
+      ways: [
+        {
+          // The slanted edge is x + y = 400; both points are over 50 m from any edge.
+          xy: [
+            [0, 0],
+            [400, 0],
+            [0, 400],
+          ],
+          closed: true,
+          tags: { leisure: "park", name: "Jubilee Park" },
+        },
+      ],
+    });
+    expect(placeNear(pt(100, 100))).toBe("Jubilee Park");
+    expect(placeNear(pt(300, 300))).toBeNull();
   });
 
   it("is null outside the index and with no index", async () => {

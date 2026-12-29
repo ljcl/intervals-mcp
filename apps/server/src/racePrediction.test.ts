@@ -521,6 +521,24 @@ describe("leaving out easy runs (#578)", () => {
     expect(ids(leftOut)).toEqual(["easy-long"]);
   });
 
+  it("calls it a layoff only when the newest run is more than 90 days old", () => {
+    // 10 km at 6:00 /km after a 5 km at 4:00 /km: easy beside it.
+    const judge = (newestDays: number) =>
+      predict(
+        [runOf("newest", 10, 3600, newestDays), runOf("best", 5, 1200, 150)],
+        "10km",
+      );
+
+    const recent = judge(90);
+    expect(recent.leftOut).toEqual([]);
+    expect(recent.slowSideNote).toContain(
+      `slower than your best from ${addDays(REFERENCE, -150)}`,
+    );
+    const laidOff = judge(91);
+    expect(ids(laidOff.leftOut)).toEqual(["newest"]);
+    expect(laidOff.slowSideNote).toBeNull();
+  });
+
   it("still predicts when every recent run has an easy load, on the slow side", () => {
     const easy = EASY.map((run) => ({ ...run, loadPerHour: 55 }));
     const { prediction, slowSideNote } = predict(easy, "10km");
@@ -841,7 +859,8 @@ describe("buildSplits", () => {
     expect(last.segmentMeters).toBeCloseTo(195, 1);
     expect(last.splitSeconds).toBeLessThan(plan.splits[0]!.splitSeconds);
     // The partial's pace is stated per full km so it stays comparable.
-    expect(last.paceSecPerUnit).toBeGreaterThan(0);
+    // 3:00:00 for 42.195 km is 4:16 /km.
+    expect(last.paceSecPerUnit).toBe(256);
     expect(last.cumulativeSeconds).toBeCloseTo(10800, 0);
   });
 

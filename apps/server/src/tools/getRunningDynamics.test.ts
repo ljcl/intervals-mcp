@@ -79,6 +79,7 @@ describe("mapRunningDynamics", () => {
     expect(d.intervals[0]).toMatchObject({
       lap_index: 1,
       // distance 7010.97 m over 2075 s.
+      distance_km: 7.01,
       pace_sec_per_km: 296,
       stance_time_ms: 234,
       stance_time_status: "within",

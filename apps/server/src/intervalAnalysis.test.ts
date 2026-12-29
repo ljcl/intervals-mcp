@@ -6,6 +6,7 @@ import {
   computeHrSignal,
   computeIntervalAnalysis,
   detectRests,
+  HR_HIGH_INTENSITY_SHARE,
   IntervalAnalysisError,
   type IntervalLap,
   type IntervalStreams,
@@ -1137,6 +1138,16 @@ describe("computeHrSignal", () => {
     expect(signal!.maxHr).toBe(190);
     expect(signal!.maxHrSource).toBe("athlete_max_hr");
     expect(signal!.highIntensityShare).toBeGreaterThan(0.4);
+    expect(signal!.assessment).toContain("hard workout");
+  });
+
+  it("reads a share exactly at the limit as a hard workout", () => {
+    // 15 of 100 moving seconds at or above 88% of 190 bpm (167.2).
+    const signal = computeHrSignal(
+      buildStreams([easy(85, { hr: 140 }), work(15, { hr: 180 })]),
+      athlete,
+    );
+    expect(signal!.highIntensityShare).toBe(HR_HIGH_INTENSITY_SHARE);
     expect(signal!.assessment).toContain("hard workout");
   });
 

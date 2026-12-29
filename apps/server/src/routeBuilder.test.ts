@@ -1565,6 +1565,26 @@ describe("corridors in stitchRoute and amendRoute", () => {
     expect(trackLength(track)).toBeCloseTo(1000, -2);
   });
 
+  it("runs a km range reversed when the section before ends at the range's far end", async () => {
+    await save("Bay Run");
+    const built = await stitchRoute(
+      "key",
+      {
+        segments: [
+          first,
+          { type: "corridor", name: "Bay Run", from_km: 1, to_km: 2 },
+        ],
+      },
+      ENV,
+    );
+    // The corridor is run km 4-6, so its km 1-2 is run km 5-6, and `first` ends at km 6.
+    const part = versionSegments(built.route, built.version).filter(
+      (s) => s.label === "Bay Run",
+    );
+    expect(haversineMeters(startOf(part), sundayPointAt(6))).toBeLessThan(30);
+    expect(trackLength(layoutSegments(part).track)).toBeCloseTo(1000, -2);
+  });
+
   it("refuses reversed on a one-way corridor", async () => {
     await save("Hill Climb", true);
     await expect(

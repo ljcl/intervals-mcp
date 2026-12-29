@@ -300,6 +300,22 @@ describe("buildComparison efficiency factor", () => {
     expect(result.efficiency?.interpretation).toBe("declined");
   });
 
+  it("calls a change of exactly 3% unchanged, either way", () => {
+    // At one pace the factor goes with 1 / heart rate, so the run at 100 bpm
+    // has 97% of the factor at 97 bpm, and 103% of the factor at 103 bpm.
+    const lower = buildComparison(run(300, 97), run(300, 100));
+    const higher = buildComparison(run(300, 103), run(300, 100));
+
+    expect(lower.efficiency).toMatchObject({
+      change_percent: -3,
+      interpretation: "unchanged",
+    });
+    expect(higher.efficiency).toMatchObject({
+      change_percent: 3,
+      interpretation: "unchanged",
+    });
+  });
+
   it("uses get-aerobic-analysis's efficiency factor, not a copy of it", () => {
     const result = buildComparison(run(300, 150), run(330, 140));
 
@@ -388,6 +404,34 @@ describe("compare-activities execute", () => {
       "  1.   pace 5:00 vs 5:00 (0 s), HR 150 vs 159 (+9), efficiency -5.7%",
     );
     expect(text).toMatch(/^Verdict: Constant offset: /m);
+  });
+
+  it("compares the km on moving pace when one run has no elevation data", async () => {
+    mockedGetActivity.mockResolvedValueOnce(fakeActivity({}));
+    mockedGetActivity.mockResolvedValueOnce(faster);
+    // Both climb at 4%, so grade-adjusting only the first run would show.
+    mockedGetActivityStreams.mockImplementation(async (_key, id) =>
+      syntheticStreams(
+        kmLegs(6, () => (id === "i100" ? 120 : 150)).map((leg) => ({
+          ...leg,
+          gradePct: 4,
+        })),
+        { withAltitude: id === "i100" },
+      ),
+    );
+
+    const result = await call();
+
+    const km = CompareActivitiesOutputSchema.parse(
+      result.structuredContent,
+    ).km_comparison;
+    expect(km).toMatchObject({
+      basis: "pace",
+      gap_model_1: "minetti",
+      gap_model_2: null,
+    });
+    // The same pace for 150 beats instead of 120: 120 / 150 is 80%.
+    expect(km?.rows[0]?.efficiency_delta_pct).toBe(-20);
   });
 
   it("calls a gap that grows over the run growing drift, naming the run that lost efficiency", async () => {
