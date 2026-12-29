@@ -1,5 +1,23 @@
 # Changelog
 
+## [3.10.0](https://github.com/ljcl/intervals-mcp/compare/v3.9.0...v3.10.0) (2026-12-29)
+
+
+### Features
+
+* show each break from running and the return after it ([#706](https://github.com/ljcl/intervals-mcp/issues/706)) ([c7c308a](https://github.com/ljcl/intervals-mcp/commit/c7c308aacf57a6ce97951878b5ba0fe96dce2027))
+* **ui:** give the MCP App cards one layout, and Storybook the tools to keep it ([#711](https://github.com/ljcl/intervals-mcp/issues/711)) ([f833ea4](https://github.com/ljcl/intervals-mcp/commit/f833ea498ff6239f26207d584244a71ea2f82812))
+
+
+### Bug Fixes
+
+* stop get-interval-analysis contradicting itself near the HR limit ([#710](https://github.com/ljcl/intervals-mcp/issues/710)) ([aa7eba7](https://github.com/ljcl/intervals-mcp/commit/aa7eba7658f10cb90245fe6e832d0b42683b3e4d))
+
+
+### Performance Improvements
+
+* cut repeated code and speed up stream and route reads ([#708](https://github.com/ljcl/intervals-mcp/issues/708)) ([ae32f5d](https://github.com/ljcl/intervals-mcp/commit/ae32f5da09c8a49dcf72542edf630d0fd3e7b9f3))
+
 ## [3.9.0](https://github.com/ljcl/intervals-mcp/compare/v3.8.1...v3.9.0) (2026-12-29)
 
 
