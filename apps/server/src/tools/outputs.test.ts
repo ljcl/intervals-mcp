@@ -116,6 +116,31 @@ describe("schemas align with the real tool rawObjects", () => {
         time_hours_per_week: 1.53,
       },
       trend: "stable",
+      steady_runs: {
+        judged: 4,
+        above_easy: 1,
+        limit_pct: 50,
+        left_out: {
+          races: 1,
+          rep_sessions: 2,
+          no_zone_times: 0,
+          other_zone_count: 0,
+          heart_rate_ignored: 0,
+        },
+        temperature_source: null,
+        runs: [
+          {
+            id: "i1",
+            date: "2026-06-20",
+            name: "Easy 10 km",
+            distance_km: 10,
+            above_easy_pct: 62.5,
+            avg_hr: 158,
+            pace_min_per_km: "5:40",
+            temperature_c: null,
+          },
+        ],
+      },
       efficiency_trend: {
         earlier: {
           ef: 1.2,

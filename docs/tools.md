@@ -120,7 +120,7 @@ descriptions.
 | `get-running-recap` | A month, a year or any range up to 366 days of running: totals against the period before, a row per calendar month, the biggest month and week, active days, streaks, the longest and hilliest run, races, and the best times set in the period |
 | `compare-training-blocks` | Two training blocks of the same length, lined up by the days before each last day (usually race day): run distance, time, climb, load, long runs, rep sessions, HR zone split, efficiency with its temperature, CTL at the start and end, the differences, and the weeks side by side. A later block that is not over is compared with the same first days of the earlier one |
 | `get-fitness-trend` | Fitness/fatigue/form (CTL/ATL/TSB), whole-body from intervals.icu wellness or run-only computed locally, with rest, planned-load or intervals.icu calendar projection and a solved taper to a target form on a target date; `newest` reads a past window, with no projection or taper |
-| `get-training-load` | Weekly running volume and volume-spike warnings, each week's long run with its pace, GAP, heart rate, efficiency and temperature, the earlier long runs against the later ones (with their heart rate drift when `longRunDrift` is set), the weekly HR zone split (easy/moderate/hard), weekly efficiency and its trend with the temperature behind it, weekly intervals.icu training load and the types it covers, plus current CTL/ATL/TSB; `newest` ends the weeks on a past date |
+| `get-training-load` | Weekly running volume and volume-spike warnings, each week's long run with its pace, GAP, heart rate, efficiency and temperature, the earlier long runs against the later ones (with their heart rate drift when `longRunDrift` is set), the weekly HR zone split (easy/moderate/hard), the steady runs that were mostly above zone 2, weekly efficiency and its trend with the temperature behind it, weekly intervals.icu training load and the types it covers, plus current CTL/ATL/TSB; `newest` ends the weeks on a past date |
 | `get-planned-workouts` | Planned workouts from the intervals.icu calendar with their steps and targets, each done, to do or not done with the activity that completed it, the runs no planned workout covers, and run totals per week, planned against done; this week and the next 6 days by default |
 | `get-run-conditions` | The best time to run on a day from the intervals.icu weather forecast, for the next planned run or `durationMin`: start times ranked by the worst rain, feels-like and gusts over the whole run, daylight, and one recent run of similar length to compare; the whole-day row past the 3-hour steps. With `AIR_QUALITY` on, smoke, ozone and UV beside each time |
 | `get-daily-brief` | The facts for "should I run hard today?" in one call with no inputs: today's sessions and the next two planned days, recovery against the usual range, whole-body form and its 7-day change, the last 3 days of activities with load and time in hard zones, logged soreness, fatigue and injury, a volume spike, the best time for today's run, and what is `missing` |
@@ -2163,6 +2163,20 @@ Checked read-only against a real account on 2026-12-29, with two finished
 blocks and with one that ends in the future. A marathon there was not marked
 as a race, so the `race` filter of `list-activities` missed it: the tool
 description and the skill point at `minDistanceKm` instead.
+
+`steady_runs` in `get-training-load` (#697, `steadyRunIntensity.ts`) names the
+runs behind a week with too little easy time: each run with more than 50% of
+its heart rate time above zone 2, largest share first, at most 15 (down to 5
+when the response must shrink, before a week loses its details). Races and
+rep sessions are left out, and so is a run whose zone times cover under half of
+its moving time, a run with another zone count than the newest one, and one
+whose heart rate the athlete marked to ignore; each is counted. The temperatures
+come from one source, that of the long runs when they have one. The limit was checked on a real account
+(2026-12-29, 75 runs): a limit of 20% listed all but the very easiest runs,
+because even slow runs there had 25 to 40% above zone 2. Over 50% means that
+the run was not mostly easy, which needs no other argument. Intent is not in
+the data, so the text says so and draws no verdict. The daily brief does not
+use this list.
 
 `get-training-load` reports weekly running volume (distance, time,
 elevation, run count) and volume-spike warnings (`computeWeekWarnings` in

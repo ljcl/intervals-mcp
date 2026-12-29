@@ -602,6 +602,24 @@ export function runZoneSeconds(
   return times.some((t) => t > 0) ? times : null;
 }
 
+/**
+ * The zone count that a set of runs is read in: zone seconds add up by index
+ * only across one count, so the newest run with usable zone times sets it,
+ * and a run recorded under another count (the athlete's zones changed) is
+ * left out. Undefined with no such run.
+ */
+export function newestZoneCount(
+  runs: TrainingLoadActivity[],
+): number | undefined {
+  return runs
+    .filter((a) => runZoneSeconds(a) !== null)
+    .reduce<TrainingLoadActivity | null>(
+      (newest, a) =>
+        !newest || a.start_date_local > newest.start_date_local ? a : newest,
+      null,
+    )?.icu_hr_zones?.length;
+}
+
 /** The longest run of a week, as the tools report it. */
 export interface LongRun {
   km: number;
@@ -675,17 +693,7 @@ export function aggregateWeeks(
 ): WeekBucket[] {
   const buckets = new Map<string, WeekBucket>();
 
-  // Zone seconds add up by index only across one zone count: the newest run
-  // with usable zone times sets it, and a run recorded under another count
-  // (the athlete's zones changed) is left out.
-  const newestZoned = runs
-    .filter((a) => runZoneSeconds(a) !== null)
-    .reduce<TrainingLoadActivity | null>(
-      (newest, a) =>
-        !newest || a.start_date_local > newest.start_date_local ? a : newest,
-      null,
-    );
-  const zoneCount = newestZoned?.icu_hr_zones?.length;
+  const zoneCount = newestZoneCount(runs);
 
   for (const activity of runs) {
     const weekKey = weekStartOf(activity.start_date_local);

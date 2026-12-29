@@ -1529,3 +1529,73 @@ describe("get-training-load with newest (#80)", () => {
     );
   });
 });
+
+describe("get-training-load steady runs above zone 2 (#697)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const hard = (daysAgo: number, overrides: Partial<IntervalsActivity> = {}) =>
+    run(daysAgo, {
+      icu_hr_zones: [130, 145, 155, 165, 190],
+      icu_hr_zone_times: [0, 900, 900, 1800, 0],
+      average_heartrate: 160,
+      average_temp: 27,
+      ...overrides,
+    });
+  const load = async (activities: IntervalsActivity[], days = 28) => {
+    mockedWellness.mockResolvedValue([]);
+    mockedListActivities.mockResolvedValue(activities);
+    const result = await getTrainingLoadTool.execute({ days }, "key");
+    return {
+      text: result.content[0]!.text,
+      data: TrainingLoadOutputSchema.parse(
+        (result as { structuredContent: unknown }).structuredContent,
+      ).steady_runs,
+    };
+  };
+
+  it("names each run with its share, heart rate and temperature", async () => {
+    const { text, data } = await load([
+      hard(3, { name: "Easy 10 km" }),
+      hard(5, { icu_hr_zone_times: [3000, 600, 0, 0, 0] }),
+    ]);
+    expect(data).toMatchObject({ judged: 2, above_easy: 1, limit_pct: 50 });
+    expect(text).toContain("1 of 2 steady runs.");
+    expect(text).toContain(
+      "Easy 10 km: 75% above zone 2, 10 km, 6:00 /km, 160 bpm, 27 °C [run-3]",
+    );
+    expect(text).toContain("does not say which were meant to be easy");
+  });
+
+  it("takes each temperature from the long runs' source, and names it", async () => {
+    const { text, data } = await load(
+      [3, 10, 17].map((day) =>
+        hard(day, day === 10 ? { average_weather_temp: 17 } : {}),
+      ),
+    );
+    expect(data.temperature_source).toBe("file");
+    expect(data.runs.map((r) => r.temperature_c)).toEqual([27, 27, 27]);
+    expect(text).toContain("Temperature: activity file.");
+  });
+
+  it("lists 15 at most and says how to get the rest", async () => {
+    const { text, data } = await load(
+      Array.from({ length: 18 }, (_, i) => hard(i + 1)),
+    );
+    expect(data.above_easy).toBe(18);
+    expect(data.runs).toHaveLength(15);
+    expect(text).toContain(
+      "(3 more with the same or a smaller share: use fewer days",
+    );
+  });
+
+  it("says when no run can be judged", async () => {
+    const { text } = await load([run(3)]);
+    expect(text).toContain("No steady run with HR zone times to judge.");
+  });
+});

@@ -39,6 +39,15 @@ const PartsSchema = z.array(
 const partsText = (count: number) =>
   `${count} ${count === 1 ? "part" : "parts"}`;
 
+/** The athlete marked this activity's heart rate, or a part of it, to ignore. */
+export function hasIgnoredHr(activity: IgnoreMarks): boolean {
+  const parts = PartsSchema.safeParse(activity.ignore_parts);
+  return (
+    activity.icu_ignore_hr === true ||
+    (parts.success && parts.data.some((part) => part.hr === true))
+  );
+}
+
 /**
  * One warning for each mark that touches data the caller reads (`uses`).
  * Empty for an activity with no mark, which is nearly every activity.
