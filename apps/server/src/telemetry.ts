@@ -390,7 +390,6 @@ export function recordSurfaceRead(
   try {
     const ts = new Date().toISOString();
     const clientName = boundedLogField(record.client_name);
-    const clientVersion = boundedLogField(record.client_version);
     countClient(clientName, READ_COUNTERS[record.method], record.era, ts);
     const line: SurfaceReadRecord = {
       event: "mcp_read",
@@ -398,8 +397,8 @@ export function recordSurfaceRead(
       method: record.method,
       name: record.name,
       era: record.era,
-      ...(clientName ? { client_name: clientName } : {}),
-      ...(clientVersion ? { client_version: clientVersion } : {}),
+      client_name: clientName,
+      client_version: boundedLogField(record.client_version),
     };
     console.error(JSON.stringify(line));
   } catch {
@@ -431,30 +430,22 @@ export function recordRejectedRequest(
   record: Omit<RejectedRequestRecord, "event" | "ts">,
 ): void {
   try {
-    const reason = boundedLogField(record.reason, MAX_REASON_CHARS);
-    const stack = boundedStack(record.stack);
-    const mcpMethod = boundedLogField(record.mcp_method);
-    const rpcMethod = boundedLogField(record.rpc_method);
-    const protocolVersion = boundedLogField(record.protocol_version);
-    const clientName = boundedLogField(record.client_name);
-    const clientVersion = boundedLogField(record.client_version);
-    const traceId = boundedLogField(record.trace_id);
-    const parentId = boundedLogField(record.parent_id);
+    // JSON.stringify leaves an undefined field out.
     const line: RejectedRequestRecord = {
       event: "mcp_rejected",
       ts: new Date().toISOString(),
       status: record.status,
-      ...(record.code !== undefined ? { code: record.code } : {}),
-      ...(reason ? { reason } : {}),
-      ...(stack ? { stack } : {}),
+      code: record.code,
+      reason: boundedLogField(record.reason, MAX_REASON_CHARS),
+      stack: boundedStack(record.stack),
       http_method: boundedLogField(record.http_method) ?? "unknown",
-      ...(mcpMethod ? { mcp_method: mcpMethod } : {}),
-      ...(rpcMethod ? { rpc_method: rpcMethod } : {}),
-      ...(protocolVersion ? { protocol_version: protocolVersion } : {}),
-      ...(clientName ? { client_name: clientName } : {}),
-      ...(clientVersion ? { client_version: clientVersion } : {}),
-      ...(traceId ? { trace_id: traceId } : {}),
-      ...(parentId ? { parent_id: parentId } : {}),
+      mcp_method: boundedLogField(record.mcp_method),
+      rpc_method: boundedLogField(record.rpc_method),
+      protocol_version: boundedLogField(record.protocol_version),
+      client_name: boundedLogField(record.client_name),
+      client_version: boundedLogField(record.client_version),
+      trace_id: boundedLogField(record.trace_id),
+      parent_id: boundedLogField(record.parent_id),
     };
     console.error(JSON.stringify(line));
   } catch {

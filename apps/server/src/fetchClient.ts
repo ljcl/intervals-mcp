@@ -376,6 +376,9 @@ export interface RetryOptions {
  * parsing falls back to the (lossy) default — same behaviour as before.
  */
 export function parseJsonWithLargeInts(text: string): unknown {
+  // The reviver costs about 8 times a plain parse, and an unsafe integer has
+  // at least 16 digits: with no such run in the text it has nothing to keep.
+  if (!/(?:^|[^\d.])\d{16}/.test(text)) return JSON.parse(text);
   const reviver = (
     _key: string,
     value: unknown,
@@ -956,6 +959,10 @@ export class FetchClient {
     const signal = cancel?.signal;
     const what = `Request to ${url}`;
     let attempt = 0;
+    const waitToRetry = async (ms: number) => {
+      await abandonOnAbort(this.sleep(ms), signal, what);
+      attempt += 1;
+    };
     while (true) {
       throwIfCancelled(signal, what);
       let response: Response;
@@ -1012,12 +1019,7 @@ export class FetchClient {
         // etc.) and on our own timeout. Both are transient, so safe reads
         // back off and retry.
         if (isRetriable && attempt < maxRetries) {
-          await abandonOnAbort(
-            this.sleep(this.backoffDelay(attempt)),
-            signal,
-            what,
-          );
-          attempt += 1;
+          await waitToRetry(this.backoffDelay(attempt));
           continue;
         }
         // A write that times out is NOT retried: the request may still have
@@ -1052,8 +1054,7 @@ export class FetchClient {
             attempt < maxRetries &&
             retryAfterMs <= this.maxRetryAfterMs
           ) {
-            await abandonOnAbort(this.sleep(retryAfterMs), signal, what);
-            attempt += 1;
+            await waitToRetry(retryAfterMs);
             continue;
           }
 
@@ -1074,12 +1075,7 @@ export class FetchClient {
           isRetriable &&
           attempt < maxRetries
         ) {
-          await abandonOnAbort(
-            this.sleep(this.backoffDelay(attempt)),
-            signal,
-            what,
-          );
-          attempt += 1;
+          await waitToRetry(this.backoffDelay(attempt));
           continue;
         }
 
@@ -1100,18 +1096,14 @@ export class FetchClient {
       if (raw !== undefined) {
         return { data: raw as T, bytes: raw.byteLength };
       }
-      if (responseType === "text") {
-        return { data: body as T, bytes: body.length };
-      }
-      const contentType = response.headers.get("content-type");
-      if (contentType?.includes("application/json")) {
+      const isJson =
+        responseType !== "text" &&
+        response.headers.get("content-type")?.includes("application/json");
+      return {
         // Parse via text so oversized ids survive without precision loss.
-        return {
-          data: parseJsonWithLargeInts(body) as T,
-          bytes: body.length,
-        };
-      }
-      return { data: body as T, bytes: body.length };
+        data: (isJson ? parseJsonWithLargeInts(body) : body) as T,
+        bytes: body.length,
+      };
     }
   }
 
