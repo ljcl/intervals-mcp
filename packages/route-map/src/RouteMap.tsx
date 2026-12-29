@@ -485,23 +485,18 @@ export function RouteMap({
       };
     }
 
+    const { range } = request;
+    const noGeometry = {
+      text: "That stretch has no geometry to frame.",
+      isError: true,
+    };
     if (showBasemap) {
-      const bounds = frameBoundsForRange(data.coordinates, request.range);
-      if (!bounds) {
-        return {
-          text: "That stretch has no geometry to frame.",
-          isError: true,
-        };
-      }
-      frameBasemap(bounds, request.range);
+      const bounds = frameBoundsForRange(data.coordinates, range);
+      if (!bounds) return noGeometry;
+      frameBasemap(bounds, range);
     } else {
-      const next = frameForIndexRange(projected.points, request.range, base);
-      if (!next) {
-        return {
-          text: "That stretch has no geometry to frame.",
-          isError: true,
-        };
-      }
+      const next = frameForIndexRange(projected.points, range, base);
+      if (!next) return noGeometry;
       applyView(next);
     }
     return {
@@ -668,9 +663,7 @@ export function RouteMap({
 
   const scrubAt = (clientX: number, clientY: number, rect: DOMRect) => {
     if (!canScrub || !projected) return;
-    const v = viewRef.current;
-    const x = v.x + ((clientX - rect.left) / rect.width) * v.w;
-    const y = v.y + ((clientY - rect.top) / rect.height) * v.h;
+    const { x, y } = svgPointAt(clientX, clientY, rect);
     const idx = nearestPointIndex(projected.points, x, y);
     setScrubIndex(idx >= 0 ? idx : null);
   };
@@ -985,20 +978,16 @@ export function RouteMap({
   const markerAt = (index: number): Point | null =>
     projected?.points[index] ?? null;
 
-  const hasMetric = scrubValue != null && activeSeries != null;
-
   // Shared scrub tooltip content: the grid view positions it by viewport
   // fraction, the basemap by projected pixel point.
   const scrubTipContent =
-    scrubIndex != null && hasMetric ? (
+    scrubValue != null && activeSeries ? (
       <UiTooltip timestamp={scrubPosition}>
-        {scrubValue != null && activeSeries && (
-          <TooltipEntry
-            color={colorForValue(activeSeries, scrubValue)}
-            label={activeSeries.label}
-            value={activeSeries.format(scrubValue)}
-          />
-        )}
+        <TooltipEntry
+          color={colorForValue(activeSeries, scrubValue)}
+          label={activeSeries.label}
+          value={activeSeries.format(scrubValue)}
+        />
       </UiTooltip>
     ) : null;
 
@@ -1159,42 +1148,24 @@ export function RouteMap({
                 />
               )}
 
-              {routePaths ? (
-                routePaths.sections.map((section) => (
-                  <path
-                    key={`section-${section.key}`}
-                    d={section.path}
-                    data-layer="section"
-                    fill="none"
-                    stroke={section.color}
-                    strokeWidth={dims.stroke * k}
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                  />
-                ))
-              ) : segments.length > 0 ? (
-                segments.map((segment, i) => (
-                  <path
-                    // biome-ignore lint/suspicious/noArrayIndexKey: segments are derived, static per render, and an out-and-back track can repeat an identical path string
-                    key={i}
-                    d={segment.path}
-                    fill="none"
-                    stroke={segment.color}
-                    strokeWidth={dims.stroke * k}
-                    strokeLinejoin="round"
-                    strokeLinecap="round"
-                  />
-                ))
-              ) : (
+              {(
+                routePaths?.sections ??
+                (segments.length > 0
+                  ? segments
+                  : [{ path: projected.path, color: "var(--chart-pace)" }])
+              ).map((run, i) => (
                 <path
-                  d={projected.path}
+                  // biome-ignore lint/suspicious/noArrayIndexKey: runs are derived, static per render, and an out-and-back track can repeat an identical path string
+                  key={i}
+                  d={run.path}
+                  data-layer={routePaths ? "section" : undefined}
                   fill="none"
-                  stroke="var(--chart-pace)"
+                  stroke={run.color}
                   strokeWidth={dims.stroke * k}
                   strokeLinejoin="round"
                   strokeLinecap="round"
                 />
-              )}
+              ))}
 
               {/* Stretch pins: a wide, light band along the line. */}
               {layerVisible("waypoints") &&
@@ -1253,25 +1224,22 @@ export function RouteMap({
                   );
                 })}
 
-              {projected.start && (
-                <circle
-                  cx={projected.start.x}
-                  cy={projected.start.y}
-                  r={dims.marker * k}
-                  fill="var(--color-text-success)"
-                  stroke="var(--color-background-primary)"
-                  strokeWidth={2 * k}
-                />
-              )}
-              {projected.end && (
-                <circle
-                  cx={projected.end.x}
-                  cy={projected.end.y}
-                  r={dims.marker * k}
-                  fill="var(--color-text-danger)"
-                  stroke="var(--color-background-primary)"
-                  strokeWidth={2 * k}
-                />
+              {[
+                { point: projected.start, fill: "var(--color-text-success)" },
+                { point: projected.end, fill: "var(--color-text-danger)" },
+              ].map(
+                ({ point, fill }) =>
+                  point && (
+                    <circle
+                      key={fill}
+                      cx={point.x}
+                      cy={point.y}
+                      r={dims.marker * k}
+                      fill={fill}
+                      stroke="var(--color-background-primary)"
+                      strokeWidth={2 * k}
+                    />
+                  ),
               )}
 
               {/* Via points: a circle, a turnaround as a square. On the

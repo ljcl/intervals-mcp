@@ -27,27 +27,50 @@ export const BASEMAP_COLORS = {
   changed: "#facc15",
 } as const;
 
-export interface TrackFeatureCollection {
-  type: "FeatureCollection";
-  features: Array<{
-    type: "Feature";
-    properties: { color: string };
-    geometry: { type: "LineString"; coordinates: Array<[number, number]> };
-  }>;
-}
+type LatLng = [number, number];
+
+/** GeoJSON puts the longitude first. */
+const toLngLat = ([lat, lng]: LatLng): [number, number] => [lng, lat];
 
 /**
- * Minimal point FeatureCollection (markers, scrub dot). Structurally
- * assignable to GeoJSON's FeatureCollection without importing the types-only
- * `geojson` package, which the bundler cannot resolve at runtime.
+ * A FeatureCollection of points. Structurally assignable to GeoJSON's
+ * without importing the types-only `geojson` package, which the bundler
+ * cannot resolve at runtime. An item with no pair is left out.
  */
-export interface PointFeatureCollection {
-  type: "FeatureCollection";
-  features: Array<{
-    type: "Feature";
-    properties: Record<string, string>;
-    geometry: { type: "Point"; coordinates: [number, number] };
-  }>;
+export function pointsToGeoJson<P extends Record<string, string | number>>(
+  items: Array<{ at: LatLng | undefined; properties: P }>,
+) {
+  return {
+    type: "FeatureCollection" as const,
+    features: items.flatMap(({ at, properties }) =>
+      at
+        ? [
+            {
+              type: "Feature" as const,
+              properties,
+              geometry: { type: "Point" as const, coordinates: toLngLat(at) },
+            },
+          ]
+        : [],
+    ),
+  };
+}
+
+/** A FeatureCollection of lines, one feature each. */
+export function pathsToGeoJson<P extends Record<string, string | number>>(
+  lines: Array<{ path: LatLng[]; properties: P }>,
+) {
+  return {
+    type: "FeatureCollection" as const,
+    features: lines.map(({ path, properties }) => ({
+      type: "Feature" as const,
+      properties,
+      geometry: {
+        type: "LineString" as const,
+        coordinates: path.map(toLngLat),
+      },
+    })),
+  };
 }
 
 /**
@@ -56,45 +79,23 @@ export interface PointFeatureCollection {
  * one MapLibre layer with a `['get', 'color']` paint expression draws it all.
  */
 export function trackToGeoJson(
-  coordinates: Array<[number, number]>,
+  coordinates: LatLng[],
   runs: ColorRun[],
   fallbackColor: string,
-): TrackFeatureCollection {
-  const toLngLat = (pairs: Array<[number, number]>) =>
-    pairs.map(([lat, lng]) => [lng, lat] as [number, number]);
-
+) {
   if (runs.length === 0) {
-    return {
-      type: "FeatureCollection",
-      features:
-        coordinates.length < 2
-          ? []
-          : [
-              {
-                type: "Feature",
-                properties: { color: fallbackColor },
-                geometry: {
-                  type: "LineString",
-                  coordinates: toLngLat(coordinates),
-                },
-              },
-            ],
-    };
+    return pathsToGeoJson(
+      coordinates.length < 2
+        ? []
+        : [{ path: coordinates, properties: { color: fallbackColor } }],
+    );
   }
-
-  return {
-    type: "FeatureCollection",
-    features: runs.map((run) => ({
-      type: "Feature",
+  return pathsToGeoJson(
+    runs.map((run) => ({
+      path: coordinates.slice(run.startIndex, run.endIndex + 1),
       properties: { color: run.color },
-      geometry: {
-        type: "LineString",
-        coordinates: toLngLat(
-          coordinates.slice(run.startIndex, run.endIndex + 1),
-        ),
-      },
     })),
-  };
+  );
 }
 
 /**
@@ -173,67 +174,28 @@ export function boundsContain(
   return shifted >= west && shifted <= east;
 }
 
-/** Point features with a `title` property for the hover popup. Waypoint
- * features also carry a `color` for the per-kind circle paint. */
-export interface TitledPointFeatureCollection {
-  type: "FeatureCollection";
-  features: Array<{
-    type: "Feature";
-    properties: { title: string; color?: string };
-    geometry: { type: "Point"; coordinates: [number, number] };
-  }>;
-}
-
-/** Lap / km split markers as point features. */
-export function splitsToGeoJson(
-  coordinates: Array<[number, number]>,
-  splits: SplitMarker[],
-): TitledPointFeatureCollection {
-  return {
-    type: "FeatureCollection",
-    features: splits.flatMap((split) => {
-      const pair = coordinates[split.index];
-      if (!pair) return [];
-      return [
-        {
-          type: "Feature" as const,
-          properties: { title: split.label },
-          geometry: {
-            type: "Point" as const,
-            coordinates: [pair[1], pair[0]] as [number, number],
-          },
-        },
-      ];
-    }),
-  };
+/** Lap / km split markers as point features, with a title for the hover popup. */
+export function splitsToGeoJson(coordinates: LatLng[], splits: SplitMarker[]) {
+  return pointsToGeoJson(
+    splits.map(({ index, label }) => ({
+      at: coordinates[index],
+      properties: { title: label },
+    })),
+  );
 }
 
 /** Waypoint markers as point features, colored by kind via a `color`
  * property (one layer with a `['get', 'color']` paint draws every kind). */
 export function waypointsToGeoJson(
-  coordinates: Array<[number, number]>,
+  coordinates: LatLng[],
   waypoints: WaypointMarker[],
-): TitledPointFeatureCollection {
-  return {
-    type: "FeatureCollection",
-    features: waypoints.flatMap((waypoint) => {
-      const pair = coordinates[waypoint.index];
-      if (!pair) return [];
-      return [
-        {
-          type: "Feature" as const,
-          properties: {
-            title: waypoint.title,
-            color: WAYPOINT_COLORS[waypoint.kind],
-          },
-          geometry: {
-            type: "Point" as const,
-            coordinates: [pair[1], pair[0]] as [number, number],
-          },
-        },
-      ];
-    }),
-  };
+) {
+  return pointsToGeoJson(
+    waypoints.map(({ index, title, kind }) => ({
+      at: coordinates[index],
+      properties: { title, color: WAYPOINT_COLORS[kind] },
+    })),
+  );
 }
 
 const DEG_TO_RAD = Math.PI / 180;
@@ -266,69 +228,48 @@ export function nearestLatLngIndex(
 
 /** A stretch of the line between two indices, as one feature in `color`. */
 export function rangeToGeoJson(
-  coordinates: Array<[number, number]>,
+  coordinates: LatLng[],
   startIndex: number,
   endIndex: number,
   color: string,
-): TrackFeatureCollection {
+) {
   return trackToGeoJson(coordinates.slice(startIndex, endIndex + 1), [], color);
 }
 
 /** Stretch pins (a climb from km to end_km) as line features, per-kind colour. */
 export function stretchesToGeoJson(
-  coordinates: Array<[number, number]>,
+  coordinates: LatLng[],
   stretches: StretchMarker[],
-): TrackFeatureCollection {
-  return {
-    type: "FeatureCollection",
-    features: stretches.flatMap(
-      (stretch) =>
-        rangeToGeoJson(
-          coordinates,
-          stretch.startIndex,
-          stretch.endIndex,
-          stretch.color,
-        ).features,
-    ),
-  };
-}
-
-/** Via point features: id and kind for paint and drag, a title for the popup. */
-export interface ViaFeatureCollection {
-  type: "FeatureCollection";
-  features: Array<{
-    type: "Feature";
-    properties: { id: string; kind: string; title: string; selected: number };
-    geometry: { type: "Point"; coordinates: [number, number] };
-  }>;
+) {
+  return pathsToGeoJson(
+    stretches
+      .map(({ startIndex, endIndex, color }) => ({
+        path: coordinates.slice(startIndex, endIndex + 1),
+        properties: { color },
+      }))
+      .filter(({ path }) => path.length > 1),
+  );
 }
 
 /**
- * A stored route's via points as point features. `moved` draws one point
- * where a drag has it now, before the route changes.
+ * A stored route's via points as point features: id and kind for paint and
+ * drag, a title for the popup. `moved` draws one point where a drag has it
+ * now, before the route changes.
  */
 export function viasToGeoJson(
   vias: RouteVia[],
   selectedId: string | null,
-  moved?: { id: string; point: [number, number] } | null,
-): ViaFeatureCollection {
-  return {
-    type: "FeatureCollection",
-    features: vias.map((via) => {
-      const [lat, lng] = moved?.id === via.id ? moved.point : via.point;
-      return {
-        type: "Feature" as const,
-        properties: {
-          id: via.id,
-          kind: via.kind,
-          title: `${via.kind === "turnaround" ? "Turnaround" : via.label} (${via.id}) · ${via.km.toFixed(1)} km`,
-          selected: via.id === selectedId ? 1 : 0,
-        },
-        geometry: {
-          type: "Point" as const,
-          coordinates: [lng, lat] as [number, number],
-        },
-      };
-    }),
-  };
+  moved?: { id: string; point: LatLng } | null,
+) {
+  return pointsToGeoJson(
+    vias.map((via) => ({
+      at: moved?.id === via.id ? moved.point : via.point,
+      properties: {
+        id: via.id,
+        kind: via.kind,
+        title: `${via.kind === "turnaround" ? "Turnaround" : via.label} (${via.id}) · ${via.km.toFixed(1)} km`,
+        selected: via.id === selectedId ? 1 : 0,
+      },
+    })),
+  );
 }

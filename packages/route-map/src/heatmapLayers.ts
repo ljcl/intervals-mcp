@@ -12,6 +12,7 @@ import {
   heatStep,
   type RunHeatmapData,
 } from "@intervals-mcp/data";
+import { pathsToGeoJson } from "./basemapData";
 
 export type HeatTheme = "light" | "dark";
 
@@ -112,30 +113,16 @@ export function pickText(
   return `${runsText(line.runs)} here${latest ? `, latest ${formatShortDate(latest.date, "full")} (${latest.name})` : ""}${corridors.length > 0 ? `, on ${corridors.join(" and ")}` : ""}.`;
 }
 
-interface LineFeatures {
-  type: "FeatureCollection";
-  features: Array<{
-    type: "Feature";
-    properties: { step: number };
-    geometry: { type: "LineString"; coordinates: Array<[number, number]> };
-  }>;
-}
-
 /** Lines for MapLibre, each with its step on the scale. */
 export function linesToGeoJson(
   lines: Array<{ path: Array<[number, number]>; runs: number }>,
-): LineFeatures {
-  return {
-    type: "FeatureCollection",
-    features: lines.map(({ path, runs }) => ({
-      type: "Feature",
+) {
+  return pathsToGeoJson(
+    lines.map(({ path, runs }) => ({
+      path,
       properties: { step: heatStep(runs) },
-      geometry: {
-        type: "LineString",
-        coordinates: path.map(([lat, lng]) => [lng, lat]),
-      },
     })),
-  };
+  );
 }
 
 /** The scale from the fewest runs drawn to the most, as a CSS gradient of its steps. */

@@ -22,7 +22,7 @@ import {
 import {
   BASEMAP_COLORS,
   nearestLatLngIndex,
-  type PointFeatureCollection,
+  pointsToGeoJson,
   rangeToGeoJson,
   splitsToGeoJson,
   stretchesToGeoJson,
@@ -112,20 +112,10 @@ interface BasemapViewProps {
 function scrubPointGeoJson(
   coordinates: Array<[number, number]>,
   index: number | null,
-): PointFeatureCollection {
-  const pair = index != null ? coordinates[index] : undefined;
-  return {
-    type: "FeatureCollection",
-    features: pair
-      ? [
-          {
-            type: "Feature",
-            properties: {},
-            geometry: { type: "Point", coordinates: [pair[1], pair[0]] },
-          },
-        ]
-      : [],
-  };
+) {
+  return pointsToGeoJson([
+    { at: index != null ? coordinates[index] : undefined, properties: {} },
+  ]);
 }
 
 export function BasemapView({
@@ -358,27 +348,13 @@ export function BasemapView({
         });
       }
 
-      const endpoints: PointFeatureCollection = {
-        type: "FeatureCollection",
-        features: [
-          { kind: "start", pair: coords[0] },
-          { kind: "end", pair: coords[coords.length - 1] },
-        ].flatMap(({ kind, pair }) =>
-          pair
-            ? [
-                {
-                  type: "Feature" as const,
-                  properties: { kind },
-                  geometry: {
-                    type: "Point" as const,
-                    coordinates: [pair[1], pair[0]] as [number, number],
-                  },
-                },
-              ]
-            : [],
-        ),
-      };
-      addSource("endpoints", { type: "geojson", data: endpoints });
+      addSource("endpoints", {
+        type: "geojson",
+        data: pointsToGeoJson([
+          { at: coords[0], properties: { kind: "start" } },
+          { at: coords.at(-1), properties: { kind: "end" } },
+        ]),
+      });
       addLayer({
         id: "endpoints",
         type: "circle",
