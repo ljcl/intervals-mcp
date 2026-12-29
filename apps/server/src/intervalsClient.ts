@@ -854,7 +854,7 @@ function athletePath(suffix: string): string {
 /** intervals.icu list endpoints paginate by date, not by page, and serve a
  * year or more in one request (docs/api-notes.md). Capped at list-activities'
  * own maximum range, so only a longer run-only runway takes a second request. */
-const MAX_WINDOW_DAYS = 366;
+export const MAX_WINDOW_DAYS = 366;
 
 export interface DateRange {
   /** Inclusive lower bound, `YYYY-MM-DD`. */

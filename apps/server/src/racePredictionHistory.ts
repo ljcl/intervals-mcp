@@ -12,6 +12,7 @@ import {
   type IntervalsAthletePaceCurves,
 } from "./intervalsClient";
 import {
+  isImpossibleTime,
   MIN_SOURCE_DISTANCE_M,
   type Prediction,
   predictionSources,
@@ -19,6 +20,7 @@ import {
   RACE_DISTANCES,
   RECENT_WINDOW_DAYS,
   RIEGEL_EXPONENT,
+  riegelPredict,
 } from "./racePrediction";
 import { isRepSession } from "./repSession";
 import { localDate } from "./runTotals";
@@ -34,6 +36,8 @@ const HISTORY_START = "2000-01-01";
 export const CANDIDATE_WINDOW_DAYS = 42;
 /** Shorter runs are not offered as a race. */
 const CANDIDATE_MIN_M = 4900;
+/** A run this long is offered whatever its effort: few run it in training. */
+const MARATHON_CANDIDATE_M = RACE_DISTANCES.marathon * 0.97;
 /** Share of heart rate time in zones 4 and up that a race has, when known. */
 const CANDIDATE_MIN_HARD_SHARE = 0.5;
 
@@ -60,19 +64,61 @@ export const canBeJudged = (a: IntervalsActivity): boolean =>
 export const raceSeconds = (a: IntervalsActivity): number =>
   a.elapsed_time ?? a.moving_time ?? 0;
 
+/** A recorded distance this close to another is taken as the same race. */
+const SAME_DISTANCE_SHARE = 0.03;
+
 /**
- * What `get-race-prediction`'s rules gave for this race's own distance on the
- * day before it. The race is not in the curves; a curve that still holds an
- * effort of that day or later (a wrong range) must not reach the prediction,
- * so those are dropped too. Null with no earlier effort to predict from.
+ * The distance to predict for a race of `meters`. `get-race-prediction` never
+ * predicts slower than a recent time at the distance, and finds that time
+ * only on the curves' own grid (10000, 21097.5 m), where a watch's 10,070 m
+ * never is. So: the standard distance within 3%, which is what the athlete
+ * would have asked for, else the nearest grid distance within 3%.
+ */
+export function predictionDistance(meters: number, grid: number[]): number {
+  const nearest = (distances: number[]) => {
+    const best = distances.reduce<number | null>(
+      (a, b) =>
+        a === null || Math.abs(b - meters) < Math.abs(a - meters) ? b : a,
+      null,
+    );
+    return best !== null &&
+      Math.abs(best - meters) <= SAME_DISTANCE_SHARE * meters
+      ? best
+      : null;
+  };
+  return nearest(Object.values(RACE_DISTANCES)) ?? nearest(grid) ?? meters;
+}
+
+export interface PastPrediction {
+  /** What `get-race-prediction`'s rules gave for `prediction.distanceMeters`. */
+  prediction: Prediction;
+  /** That time brought to the distance the race recorded (Riegel), s. */
+  seconds: number;
+  /** Runs left out as easy, as `get-race-prediction` names them. */
+  easyRunsLeftOut: number;
+  /** Activities left out for a time faster than world-record level. */
+  impossibleLeftOut: number;
+}
+
+/**
+ * The prediction from the day before a race, for its distance. The race is
+ * not in the curves; a curve that still holds an effort of that day or later
+ * (a wrong range) must not reach the prediction, so those are dropped too.
+ * Null with no earlier effort to predict from.
  */
 export function predictBefore(
   race: IntervalsActivity,
   curves: IntervalsAthletePaceCurves,
-): Prediction | null {
+): PastPrediction | null {
   const raceDate = localDate(race);
   const ids = curveIdsBefore(raceDate);
   const find = (id: string) => curves.list.find((c) => c.id === id);
+  const [all, recent] = [find(ids.all), find(ids.recent)];
+  if (!all && !recent) {
+    throw new Error(
+      `intervals.icu did not return the pace curves asked for (${ids.all}, ${ids.recent})`,
+    );
+  }
   const early = Object.fromEntries(
     Object.entries(curves.activities).filter(
       ([id, a]) =>
@@ -81,17 +127,27 @@ export function predictBefore(
         a.start_date_local.slice(0, 10) < raceDate,
     ),
   );
-  const { efforts, used, leftOut, slowSideNote } = predictionSources(
-    early,
-    find(ids.all),
-    find(ids.recent),
-    raceDate,
+  const { efforts, impossible, used, leftOut, slowSideNote } =
+    predictionSources(early, all, recent, raceDate);
+  const meters = race.distance ?? 0;
+  const target = predictionDistance(
+    meters,
+    efforts.map((e) => e.distanceMeters),
   );
-  return predictRace(used, race.distance ?? 0, "race", raceDate, {
+  const prediction = predictRace(used, target, "race", raceDate, {
     efforts,
     leftOut,
     slowSideNote,
   });
+  const seconds =
+    prediction && riegelPredict(prediction.predictedSeconds, target, meters);
+  if (!prediction || !seconds) return null;
+  return {
+    prediction,
+    seconds: Math.round(seconds),
+    easyRunsLeftOut: leftOut.length,
+    impossibleLeftOut: impossible.length,
+  };
 }
 
 /** How far the results were from the predictions, over the judged races. */
@@ -127,33 +183,49 @@ const score = (a: IntervalsActivity) =>
 
 function wasHard(a: IntervalsActivity): boolean {
   const zones = runZoneSeconds(a);
+  // Unknown, so the pace alone decides.
   if (!zones) return true;
   const { easy, moderate, hard } = intensitySeconds(zones);
   return hard / (easy + moderate + hard) >= CANDIDATE_MIN_HARD_SHARE;
 }
 
 /**
- * Runs that look like a race but are not marked as one, newest first: a hard
- * run of 5 km or more that was the fastest for its distance (Riegel) of the 6
- * weeks before and after it, and any hard run of marathon length, which
- * Riegel's formula rates too low. Rep sessions are out. A guess, to ask the
- * athlete about, and never judged: picking each block's best run would make
- * the predictions look too slow.
+ * Runs from `oldest` on that look like a race but are not marked as one,
+ * newest first: the fastest for its distance (Riegel) of the 6 weeks before
+ * and after it, 5 km or more and hard by heart rate when that is known, and
+ * any run of marathon length, which Riegel's formula rates too low. Rep
+ * sessions are out, and so are times faster than world-record level. `runs`
+ * must reach {@link CANDIDATE_WINDOW_DAYS} before `oldest`. A guess, to ask
+ * the athlete about, and never judged: picking each block's best run would
+ * make the predictions look too slow.
  */
-export function raceCandidates(runs: IntervalsActivity[]): IntervalsActivity[] {
+export function raceCandidates(
+  runs: IntervalsActivity[],
+  oldest: string,
+): IntervalsActivity[] {
   const usable = runs.filter(
-    (a) => canBeJudged(a) && (a.distance ?? 0) >= CANDIDATE_MIN_M,
+    (a) =>
+      canBeJudged(a) &&
+      (a.distance ?? 0) >= CANDIDATE_MIN_M &&
+      !isImpossibleTime({
+        distanceMeters: a.distance ?? 0,
+        elapsedSeconds: raceSeconds(a),
+      }),
   );
   return usable
     .filter((a) => {
-      if (a.race === true || isRepSession(a) || !wasHard(a)) return false;
-      if ((a.distance ?? 0) >= RACE_DISTANCES.marathon) return true;
-      return usable.every(
-        (other) =>
-          other.id === a.id ||
-          Math.abs(daysBetween(localDate(a), localDate(other))) >
-            CANDIDATE_WINDOW_DAYS ||
-          score(other) >= score(a),
+      if (localDate(a) < oldest || a.race === true || isRepSession(a))
+        return false;
+      if ((a.distance ?? 0) >= MARATHON_CANDIDATE_M) return true;
+      return (
+        wasHard(a) &&
+        usable.every(
+          (other) =>
+            other.id === a.id ||
+            Math.abs(daysBetween(localDate(a), localDate(other))) >
+              CANDIDATE_WINDOW_DAYS ||
+            score(other) >= score(a),
+        )
       );
     })
     .sort((a, b) => b.start_date_local.localeCompare(a.start_date_local));

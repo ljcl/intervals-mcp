@@ -4053,8 +4053,7 @@ const PastRunRefSchema = z.object({
 export const CheckRacePredictionsOutputSchema = z.object({
   searched: z
     .object({ oldest: z.string(), newest: z.string() })
-    .nullable()
-    .describe("Where marked races were looked for; null with activityIds"),
+    .describe("Where marked races were looked for"),
   races: z
     .array(
       PastRunRefSchema.extend({
@@ -4066,6 +4065,19 @@ export const CheckRacePredictionsOutputSchema = z.object({
           .nullable()
           .describe(
             "For distance_km, from efforts before that day only; null with none",
+          ),
+        prediction_distance_m: z
+          .number()
+          .nullable()
+          .describe(
+            "The distance get-race-prediction's rules were asked for: the standard one within 3%, else the nearest curve distance",
+          ),
+        prediction_distance_seconds: z
+          .number()
+          .int()
+          .nullable()
+          .describe(
+            "Their time for it, which predicted_seconds brings to distance_km",
           ),
         difference_seconds: z
           .number()

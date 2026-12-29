@@ -730,7 +730,8 @@ beside the prediction from the day before.
 
 - Many races are not marked in intervals.icu. When `races` is empty or a known
   race is missing, name the `candidates` and ask which were races. Then call
-  again with `activityIds`. Do not choose for the athlete.
+  again with those ids in `activityIds`: the marked races are checked with them.
+  Do not choose for the athlete.
 - Give the climb and the temperature beside a slow result. The prediction knows
   neither.
 - With fewer than 3 races, say that this is too few to judge. Do not correct the

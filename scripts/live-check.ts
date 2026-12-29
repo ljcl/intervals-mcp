@@ -1067,18 +1067,22 @@ async function checkCheckRacePredictions(): Promise<void> {
       return;
     }
     const checked = await call({ activityIds: [id] });
-    const race = checked.structuredContent?.races[0];
+    const race = checked.structuredContent?.races.find((r) => r.id === id);
     if (checked.isError || !race) {
       fail(name, errorSummary(checked));
       return;
     }
-    if (race.based_on && race.based_on.date >= race.date) {
+    if (!race.based_on) {
+      fail(name, "no prediction for a run with a history before it");
+      return;
+    }
+    if (race.based_on.date >= race.date) {
       fail(name, "a prediction used an effort from race day or later");
       return;
     }
     ok(
       name,
-      `marked=${races.length} candidates=${candidates.length} predicted=${race.based_on !== null}`,
+      `marked=${races.length} candidates=${candidates.length} predicted=true`,
     );
   } catch (error) {
     fail(name, throwSummary(error));

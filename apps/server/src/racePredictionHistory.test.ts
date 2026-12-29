@@ -7,6 +7,7 @@ import { predictionSources, predictRace } from "./racePrediction";
 import {
   curveIdsBefore,
   predictBefore,
+  predictionDistance,
   predictionRecord,
   raceCandidates,
 } from "./racePredictionHistory";
@@ -66,8 +67,8 @@ describe("predictBefore", () => {
 
   it("predicts the race's own distance from the earlier effort", () => {
     const prediction = predictBefore(race, curves("2026-08-30", [earlier]))!;
-    expect(prediction.predictedSeconds).toBe(Math.round(1400 * 2 ** 1.06));
-    expect(prediction.primary.ageDays).toBe(20);
+    expect(prediction.seconds).toBe(Math.round(1400 * 2 ** 1.06));
+    expect(prediction.prediction.primary.ageDays).toBe(20);
   });
 
   it("never uses the race, or any other run of that day or later", () => {
@@ -82,6 +83,23 @@ describe("predictBefore", () => {
       ]),
     );
     expect(dirty).toEqual(clean);
+  });
+
+  it("keeps the recent-time rule for a recorded distance off the grid", () => {
+    const c = curves("2026-08-30", [
+      { id: "10k", date: "2026-08-09", m: 10000, s: 2700 },
+      { id: "half", date: "2026-07-20", m: 21097.5, s: 6500 },
+      { id: "5k", date: "2026-08-15", m: 5000, s: 1400 },
+    ]);
+    const past = predictBefore(run("race", "2026-08-30", 10.07, 2745), c)!;
+    expect(past.prediction.predictedSeconds).toBe(2700);
+    expect(past.seconds).toBe(Math.round(2700 * 1.007 ** 1.06));
+  });
+
+  it("fails when the curves asked for are not in the answer", () => {
+    expect(() =>
+      predictBefore(race, { ...curves("2026-08-30", [earlier]), list: [] }),
+    ).toThrow("did not return the pace curves");
   });
 
   it("has nothing to say for a first run", () => {
@@ -101,13 +119,25 @@ describe("predictBefore", () => {
       leftOut,
       slowSideNote,
     } = predictionSources(c.activities, c.list[0], c.list[1], "2026-08-30");
-    expect(predictBefore(race, c)).toEqual(
+    expect(predictBefore(race, c)!.prediction).toEqual(
       predictRace(used, 10000, "race", "2026-08-30", {
         efforts: raw,
         leftOut,
         slowSideNote,
       }),
     );
+  });
+});
+
+describe("predictionDistance", () => {
+  const grid = [10000, 13000, 14000];
+  it.each([
+    [10070, 10000],
+    [42840, 42195],
+    [13857, 14000],
+    [18000, 18000],
+  ])("%d m is predicted at %d m", (meters, expected) => {
+    expect(predictionDistance(meters, grid)).toBe(expected);
   });
 });
 
@@ -134,7 +164,7 @@ describe("raceCandidates", () => {
   };
   const easy = { ...hard, icu_hr_zone_times: [0, 2700, 300, 0, 0] };
   const ids = (runs: IntervalsActivity[]) =>
-    raceCandidates(runs).map((a) => a.id);
+    raceCandidates(runs, "2026-01-01").map((a) => a.id);
 
   it("finds the fastest hard run of the weeks around it", () => {
     expect(
@@ -153,6 +183,33 @@ describe("raceCandidates", () => {
         run("14 km", "2026-08-09", 13.9, 3975, hard),
       ]),
     ).toEqual(["marathon", "14 km"]);
+  });
+
+  it("offers a steady marathon, and one a few metres short", () => {
+    expect(
+      ids([
+        run("steady", "2026-08-30", 42.15, 13800, {
+          ...hard,
+          icu_hr_zone_times: [300, 2000, 8000, 3500, 0],
+        }),
+        run("10 km", "2026-08-01", 10, 2700, hard),
+      ]),
+    ).toEqual(["steady", "10 km"]);
+  });
+
+  it("is not misled by a GPS error, and compares with runs before the range", () => {
+    expect(
+      ids([
+        run("gps error", "2026-08-10", 10, 1300, hard),
+        run("race", "2026-08-30", 10, 2700, hard),
+      ]),
+    ).toEqual(["race"]);
+    expect(
+      ids([
+        run("jog", "2026-01-05", 10, 4200),
+        run("before", "2025-12-20", 10, 2700, hard),
+      ]),
+    ).toEqual([]);
   });
 
   it("leaves out marked races, rep sessions, easy, short and unreadable runs", () => {

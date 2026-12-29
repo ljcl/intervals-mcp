@@ -1803,13 +1803,16 @@ for two custom ranges that end on that day (docs/api-notes.md), and
 `predictionSources` and `predictRace` do the rest, as for
 `get-race-prediction`, so both follow one set of rules. The race, and every other
 effort of that day or later, is also dropped from the answer by date. The
-prediction is for the distance the watch recorded, and the result is the elapsed
-time.
+prediction is made for the standard distance within 3% of what the watch
+recorded, else for the nearest distance on the curves, and then brought to the
+recorded distance by Riegel's formula. Asked for the recorded 10,070 m itself, it
+would lose the rule that no prediction is slower than a recent time at the
+distance, which reads the curves' own grid. The result is the elapsed time.
 
-- **Finding a race.** It judges runs with intervals.icu's race mark, or the ids in
-  `activityIds`. On a real account no race was marked, so a call without ids also
-  lists `candidates`: hard runs of 5 km or more that were the fastest for their
-  distance of the 6 weeks on each side, and hard runs of marathon length, which
+- **Finding a race.** It judges runs with intervals.icu's race mark, and the ids in
+  `activityIds` together with them. On a real account no race was marked, so a call without ids also
+  lists `candidates`: runs of 5 km or more, hard by heart rate when it is known, that were the fastest
+  for their distance of the 6 weeks on each side, and runs of marathon length, which
   Riegel's formula rates too low. There they were the marathon, City2Surf, a 10 km
   race, a half marathon and two fast 7 km runs.
 - **Candidates are never judged.** The best run of each block beats most

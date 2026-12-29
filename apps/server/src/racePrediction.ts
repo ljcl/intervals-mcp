@@ -276,7 +276,9 @@ export function riegelPredict(
  * An effort's time scaled to a common distance by Riegel's formula, up to a
  * constant factor: lower is the stronger performance, whatever the distance.
  */
-function riegelScore(effort: SourceEffort): number {
+function riegelScore(
+  effort: Pick<SourceEffort, "distanceMeters" | "elapsedSeconds">,
+): number {
   return effort.elapsedSeconds / effort.distanceMeters ** RIEGEL_EXPONENT;
 }
 
@@ -371,6 +373,13 @@ export function selectSourceEfforts(
     .sort((a, b) => a.distanceMeters - b.distanceMeters);
 }
 
+/** True for a time faster than world-record level for its distance (Riegel). */
+export function isImpossibleTime(
+  effort: Pick<SourceEffort, "distanceMeters" | "elapsedSeconds">,
+): boolean {
+  return riegelScore(effort) < RECORD_5K_SECONDS / 5000 ** RIEGEL_EXPONENT;
+}
+
 /**
  * Takes out every activity with an effort faster than world-record level. As
  * the best effort, one such GPS error would make every real run look easy. The
@@ -381,13 +390,12 @@ export function dropImpossibleEfforts(efforts: readonly SourceEffort[]): {
   /** The fastest impossible effort of each activity taken out. */
   impossible: SourceEffort[];
 } {
-  const limit = RECORD_5K_SECONDS / 5000 ** RIEGEL_EXPONENT;
   const worst = new Map<string, SourceEffort>();
   for (const effort of efforts) {
     if (
       effort.distanceMeters < MIN_SOURCE_DISTANCE_M ||
       effort.elapsedSeconds <= 0 ||
-      riegelScore(effort) >= limit
+      !isImpossibleTime(effort)
     )
       continue;
     const current = worst.get(effort.activityId);
