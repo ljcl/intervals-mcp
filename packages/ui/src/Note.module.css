@@ -1,0 +1,73 @@
+.takeaway,
+.note {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-family: var(--font-sans);
+}
+
+.takeaway {
+  font-size: var(--font-text-sm-size);
+  line-height: var(--font-text-sm-line-height);
+  color: var(--color-text-primary);
+}
+
+.takeaway[data-tone="care"] {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-text-warning);
+  background: var(--color-background-warning);
+  border-radius: var(--border-radius-md);
+}
+
+.note {
+  font-size: var(--font-text-xs-size);
+  line-height: var(--font-text-xs-line-height);
+  color: var(--color-text-secondary);
+}
+
+.note[data-tone="care"] {
+  color: var(--color-text-warning);
+}
+
+.note[data-tone="danger"] {
+  color: var(--color-text-danger);
+}
+
+/* As high as the first line of its sentence. */
+.sign {
+  flex-shrink: 0;
+  width: 14px;
+  height: 1.4em;
+}
+
+.source {
+  font-family: var(--font-sans);
+  font-size: var(--font-text-xs-size);
+  line-height: var(--font-text-xs-line-height);
+  color: var(--color-text-secondary);
+}
+
+.summary {
+  display: list-item;
+  width: fit-content;
+  padding-block: var(--space-1);
+  cursor: pointer;
+}
+
+[data-app-mode="mobile"] .summary {
+  align-content: center;
+  min-height: var(--control-tap);
+}
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1) 0 0 var(--space-4);
+}
+
+/* Under the chart of a fullscreen card, with the lists. */
+[data-fill] .source,
+[data-fill] .note {
+  order: 1;
+}

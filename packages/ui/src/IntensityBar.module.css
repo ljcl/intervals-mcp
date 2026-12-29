@@ -1,0 +1,50 @@
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+  font-family: var(--font-sans);
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  overflow: hidden;
+  border-radius: var(--border-radius-xs);
+}
+
+.bar > span {
+  flex-basis: 0;
+  min-width: 2px;
+}
+
+.shares {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  font-size: var(--font-text-sm-size);
+}
+
+.share {
+  display: flex;
+  gap: var(--space-1-5);
+  align-items: baseline;
+}
+
+.name {
+  display: inline-flex;
+  gap: var(--space-1-5);
+  align-items: center;
+  color: var(--color-text-secondary);
+}
+
+.value {
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.rule {
+  font-size: var(--font-text-xs-size);
+  line-height: var(--font-text-xs-line-height);
+  color: var(--color-text-secondary);
+}

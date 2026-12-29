@@ -24,10 +24,10 @@ const MONTHS = [
 ];
 
 /** How much of the year a short date carries, if any. */
-export type ShortDateYear = "none" | "short" | "full";
+export type ShortDateYear = "none" | "full";
 
 /**
- * "5 Jan", "5 Jan 25", or "5 Jan 2026". Reads the leading `YYYY-MM-DD` as
+ * "5 Jan" or "5 Jan 2026". Reads the leading `YYYY-MM-DD` as
  * written and ignores any time or offset after it, so the label is the day
  * the string names. It never builds a `Date`. `new Date` reads a date-time
  * with no offset (intervals.icu's `start_date_local`) as the viewer's local
@@ -35,18 +35,17 @@ export type ShortDateYear = "none" | "short" | "full";
  * hardcoded, so labels, and the tests that assert them, do not depend on
  * the runtime locale either.
  *
- * Chart axis labels want no year until the range crosses one ("short");
- * screen-reader narration always spells it out ("full").
+ * The year has four digits or is left out: "1 Jun 26" reads as two days.
+ * Chart axis labels want no year until the range crosses one; screen-reader
+ * narration always has it ("full").
  */
 export function formatShortDate(
   iso: string,
   year: ShortDateYear = "none",
 ): string {
-  const fullYear = iso.slice(0, 4);
   const month = MONTHS[Number(iso.slice(5, 7)) - 1];
   const day = `${Number(iso.slice(8, 10))} ${month}`;
-  if (year === "none") return day;
-  return `${day} ${year === "short" ? fullYear.slice(2) : fullYear}`;
+  return year === "none" ? day : `${day} ${iso.slice(0, 4)}`;
 }
 
 /**
@@ -67,16 +66,23 @@ export function formatDistance(metres: number): string {
   return `${Math.round(metres)}m`;
 }
 
+/** "5:16": minutes and seconds, as the text tools and the chat write a pace. */
 export function formatPace(minPerUnit: number): string {
-  const mins = Math.floor(minPerUnit);
-  const secs = Math.round((minPerUnit - mins) * 60);
-  if (secs === 60) return `${mins + 1}'00"`;
-  return `${mins}'${String(secs).padStart(2, "0")}"`;
+  const seconds = Math.round(minPerUnit * 60);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/**
+ * "9.98 km": one activity, two decimals. A total over several is too long a
+ * number for that, so it passes 1: "42.3 km".
+ */
+export function formatKm(metres: number, decimals: 1 | 2 = 2): string {
+  return `${(metres / 1000).toFixed(decimals)} km`;
 }
 
 /**
  * Below this speed a sample reads as stopped: a pace derived from it is a
- * nonsense number ("41'40 /km"), so pace sports draw it as a gap. Speed in
+ * nonsense number ("41:40 /km"), so pace sports draw it as a gap. Speed in
  * km/h needs no such floor, since 0 km/h is a true reading.
  */
 export const MIN_MOVING_SPEED_MPS = 0.3;
@@ -92,9 +98,17 @@ export function windowLabel(days: number): string {
   return weeks === 1 ? "1 week" : `${weeks} weeks`;
 }
 
-/** "6w" for a whole number of weeks, else "30d": the compact form of {@link windowLabel}. */
-export function windowShortLabel(days: number): string {
-  return days % 7 === 0 ? `${days / 7}w` : `${days}d`;
+/** What changes how a card reads today; `care` when data is missing. */
+export interface CardNotice {
+  text: string;
+  level: "info" | "care";
+}
+
+/** The card's answer in one sentence, written by the server. */
+export interface CardTakeaway {
+  text: string;
+  /** `care` for a fact that needs attention, such as a volume spike. */
+  level: "info" | "care";
 }
 
 /**

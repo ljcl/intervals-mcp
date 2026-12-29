@@ -118,11 +118,12 @@ export function RouteView({
   });
 
   return (
-    <AppShell hostCtx={hostCtx} mode={mode} app={app}>
+    <AppShell hostCtx={hostCtx} mode={mode} app={app} fill>
       {state.loading ? (
         <LoadingSkeleton progress={state.progress} />
       ) : state.error || !state.data ? (
         <ErrorState
+          title="Route map"
           message={state.error ?? "No route map data available"}
           onRetry={state.retry}
         />

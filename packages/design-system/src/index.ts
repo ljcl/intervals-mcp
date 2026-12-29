@@ -1,8 +1,16 @@
 export {
-  axisTick,
+  activeDot,
+  annotationText,
+  barCursor,
+  CHART_MARGIN,
   type ChartMode,
   GRID_DASHARRAY,
   getChartTokens,
+  gridProps,
+  lineCursor,
   MOBILE_BREAKPOINT_PX,
-  yAxisTitle,
+  PLANNED_DASHARRAY,
+  xAxisProps,
+  Y_AXIS_WIDTH,
+  yAxisProps,
 } from "./chart-tokens";

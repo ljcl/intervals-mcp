@@ -86,9 +86,21 @@
       ]
     },
     "//#test:stories": {
+      "dependsOn": [
+        "@intervals-mcp/activity-chart#build",
+        "@intervals-mcp/activity-zones#build",
+        "@intervals-mcp/cadence-trends#build",
+        "@intervals-mcp/compare-activities#build",
+        "@intervals-mcp/fitness-trend#build",
+        "@intervals-mcp/route-map#build",
+        "@intervals-mcp/training-load#build",
+        "@intervals-mcp/wellness-trend#build"
+      ],
       "inputs": [
         "vitest.stories.config.ts",
         "apps/storybook/.storybook/**",
+        "apps/storybook/stories/**",
+        "apps/storybook/vitest.config.ts",
         "packages/*/src/**",
         "packages/design-system/stories/**",
         "packages/vite-config/**",
@@ -100,9 +112,21 @@
       ]
     },
     "//#test:stories:coverage": {
+      "dependsOn": [
+        "@intervals-mcp/activity-chart#build",
+        "@intervals-mcp/activity-zones#build",
+        "@intervals-mcp/cadence-trends#build",
+        "@intervals-mcp/compare-activities#build",
+        "@intervals-mcp/fitness-trend#build",
+        "@intervals-mcp/route-map#build",
+        "@intervals-mcp/training-load#build",
+        "@intervals-mcp/wellness-trend#build"
+      ],
       "inputs": [
         "vitest.stories.config.ts",
         "apps/storybook/.storybook/**",
+        "apps/storybook/stories/**",
+        "apps/storybook/vitest.config.ts",
         "packages/*/src/**",
         "packages/design-system/stories/**",
         "packages/vite-config/**",

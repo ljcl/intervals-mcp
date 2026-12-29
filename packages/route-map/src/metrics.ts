@@ -17,7 +17,7 @@ import {
 import { type Point, pointsPath } from "./normalize";
 import { type RouteMapData } from "./types";
 
-export { colorForValue, RAMP_GRADIENT_CSS } from "@intervals-mcp/data";
+export { RAMP_GRADIENT_CSS } from "@intervals-mcp/data";
 
 export type MetricKey =
   "pace" | "heartrate" | "power" | "altitude" | "gradient";
@@ -126,7 +126,7 @@ export function buildMetricSeries(data: RouteMapData): MetricSeries[] {
   if (grade) {
     series.push({
       key: "gradient",
-      label: "Gradient",
+      label: "Grade",
       shortLabel: "Grade",
       values: grade,
       ...domainOf(grade),

@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * A stored route on the map: each section in its own colour with a legend
- * entry, the compared version dashed under the line with the changed part
+ * A stored route on the map: each section in its own colour with a row, the compared version dashed under the line with the changed part
  * marked, the warnings with their km, the version line, and via points.
  * The grid draws it; the basemap is a probe that captures its props, so the
  * map gestures (tap to add, drag to move) are driven through them.
@@ -57,6 +56,12 @@ async function render(
   });
 }
 
+const button = (name: string) =>
+  [...container.querySelectorAll("button")].find((b) => b.textContent === name);
+const click = (name: string) => act(async () => button(name)!.click());
+/** The edit controls show only once they are asked for. */
+const openEditor = () => click("Edit route");
+
 const sectionPaths = () => [
   ...container.querySelectorAll("path[data-layer='section']"),
 ];
@@ -77,7 +82,7 @@ afterEach(() => {
 });
 
 describe("RouteMap with a stored route", () => {
-  it("draws each section in its own colour, with a legend entry", async () => {
+  it("draws each section in its own colour, with a row", async () => {
     await render(storedRouteMap);
     const segments = storedRouteMap.route!.segments;
 
@@ -93,22 +98,45 @@ describe("RouteMap with a stored route", () => {
       );
     }
 
-    const legend = container.querySelector("ul[aria-label='Route sections']");
-    const items = [...legend!.querySelectorAll("li")].map((li) =>
-      li.textContent?.trim(),
+    const list = container.querySelector("ul[aria-label='Route sections']")!;
+    const rows = [...list.querySelectorAll("button")];
+    expect(rows).toHaveLength(segments.length);
+    const cells = rows.map((row) =>
+      [...row.children].map((cell) => cell.textContent),
     );
-    expect(items).toHaveLength(segments.length);
-    expect(items[0]).toBe(
-      `0.0–${segments[0]!.to_km.toFixed(1)} km · Rozelle to Iron Cove (routed)`,
-    );
-    expect(items[3]).toContain("Out and back over Anzac Bridge (out and back)");
+    expect(cells[0]!.slice(1)).toEqual([
+      `Rozelle to Iron Cove0.0–${segments[0]!.to_km.toFixed(1)} km · routed · 60% on paths`,
+      "18 m",
+    ]);
+    expect(cells[3]![1]).toContain("Out and back over Anzac Bridge");
+    expect(cells[3]![1]).toContain("· out and back ·");
+    // A climb that nobody knows is absent, not 0 m.
+    expect(cells[4]![2]).toBe("");
+  });
+
+  it("shows a section on the map, and the whole route again", async () => {
+    await render(storedRouteMap, { basemap: true });
+    const row = () =>
+      container.querySelector<HTMLButtonElement>(
+        "button[aria-label^='Show Bay Run']",
+      )!;
+    await act(async () => row().click());
+    const near = basemap.props!.frame!;
+    expect(row().getAttribute("aria-pressed")).toBe("true");
+    await act(async () => row().click());
+    const whole = basemap.props!.frame!;
+    expect(row().getAttribute("aria-pressed")).toBe("false");
+    expect(whole.bounds[1][0]).toBeGreaterThan(near.bounds[1][0]);
   });
 
   it("shows the version, its change and the km markers", async () => {
     await render(storedRouteMap);
     expect(container.textContent).toContain("Version 3 of 3");
     expect(container.textContent).toContain("Added an out and back to Pyrmont");
-    expect(container.textContent).toContain("Stored route · version 3 of 3");
+    // The name has no "(v3)": the line under it says that.
+    expect(container.querySelector("h2")?.textContent).toBe(
+      "Rozelle, Bay Run and Pyrmont",
+    );
     // The metric pills are for activities only.
     const pills = [...container.querySelectorAll("button")].map(
       (b) => b.textContent,
@@ -164,14 +192,14 @@ describe("RouteMap with a stored route", () => {
   it("lists section and pin warnings with their km", async () => {
     await render(warnedStoredRouteMap);
     const items = [
-      ...container.querySelectorAll("ul[aria-label='Route warnings'] li"),
+      ...container.querySelectorAll("p[role='note'][data-tone='care']"),
     ].map((li) => li.textContent);
     const last = warnedStoredRouteMap.route!.segments[4]!;
     expect(items).toEqual([
-      `${last.from_km.toFixed(1)}–${last.to_km.toFixed(1)} km` +
+      `Attention: ${last.from_km.toFixed(1)}–${last.to_km.toFixed(1)} km: ` +
         "No altitude for this part, so its climb is not counted.",
       expect.stringContaining("Generated: the path share is an estimate."),
-      'Pin "Water, Iron Cove" moved from km 5.6 (version 2) to km 6 (version 3).',
+      'Attention: Pin "Water, Iron Cove" moved from km 5.6 (version 2) to km 6 (version 3).',
     ]);
   });
 
@@ -187,13 +215,19 @@ describe("RouteMap with a stored route", () => {
 
   it("shows edit controls only on the latest version with an edit wiring", async () => {
     await render(storedRouteMap);
-    expect(container.textContent).not.toContain("Change this route");
+    expect(button("Edit route")).toBeUndefined();
 
+    // The first view has the way in, and no control.
     await render(storedRouteMap, { routeEdit: fakeEdit() });
-    expect(container.textContent).toContain("Change this route");
+    expect(container.querySelector("fieldset, input")).toBeNull();
+    await openEditor();
+    expect(container.querySelector("fieldset")).not.toBeNull();
+    expect(button("Edit route")).toBeUndefined();
+    await click("Done");
+    expect(container.querySelector("fieldset, input")).toBeNull();
 
     await render(olderStoredRouteMap, { routeEdit: fakeEdit() });
-    expect(container.textContent).not.toContain("Change this route");
+    expect(button("Edit route")).toBeUndefined();
     expect(container.textContent).toContain(
       "Only the latest version (version 3) can be changed.",
     );
@@ -202,6 +236,7 @@ describe("RouteMap with a stored route", () => {
   it("replaces a km range through a place", async () => {
     const edit = fakeEdit();
     await render(storedRouteMap, { routeEdit: edit });
+    await openEditor();
     const inputs = [...container.querySelectorAll("input")];
     const field = (label: string) =>
       inputs.find((i) => i.closest("label")?.textContent?.startsWith(label))!;
@@ -239,6 +274,7 @@ describe("RouteMap with a stored route", () => {
 
   it("refuses a range that runs backwards", async () => {
     await render(storedRouteMap, { routeEdit: fakeEdit() });
+    await openEditor();
     const inputs = [...container.querySelectorAll("input[type='number']")];
     for (const [input, value] of [
       [inputs[0], "5"],
@@ -287,10 +323,9 @@ describe("RouteMap with a stored route", () => {
     it("adds a point where the map is tapped, at the nearest km", async () => {
       const edit = fakeEdit();
       await render(storedRouteMap, { basemap: true, routeEdit: edit });
-      const addPill = [...container.querySelectorAll("button")].find(
-        (b) => b.textContent === "Add point",
-      )!;
-      await act(async () => addPill.click());
+      expect(basemap.props?.route?.edit).toBeNull();
+      await openEditor();
+      await click("Add point");
       expect(basemap.props?.route?.edit?.addMode).toBe(true);
 
       // A point next to the track's 40th sample.
@@ -308,28 +343,63 @@ describe("RouteMap with a stored route", () => {
       expect(basemap.props?.route?.edit?.addMode).toBe(false);
     });
 
-    it("moves a dragged via point to where it was let go", async () => {
+    it("asks before it moves a dragged via point", async () => {
       const edit = fakeEdit();
       await render(storedRouteMap, { basemap: true, routeEdit: edit });
-      await act(async () =>
-        basemap.props?.route?.edit?.onMoveVia("v1", -33.853216, 151.15),
-      );
-      expect(edit.amend).toHaveBeenCalledWith({
+      await openEditor();
+      const drag = () =>
+        act(async () =>
+          basemap.props?.route?.edit?.onMoveVia("v1", -33.853216, 151.15),
+        );
+
+      await drag();
+      expect(container.textContent).toContain("Move Iron Cove Bridge here?");
+      expect(basemap.props?.route?.moved).toEqual({
+        id: "v1",
+        point: [-33.853216, 151.15],
+      });
+      expect(basemap.props?.route?.selectedViaId).toBe("v1");
+      // One question at a time.
+      expect(basemap.props?.route?.edit).toBeNull();
+      expect(edit.amend).not.toHaveBeenCalled();
+
+      await click("Cancel");
+      expect(basemap.props?.route?.moved).toBeNull();
+      expect(edit.amend).not.toHaveBeenCalled();
+
+      await drag();
+      await click("Move here");
+      expect(edit.amend).toHaveBeenCalledExactlyOnceWith({
         op: "move_via",
         via_id: "v1",
         to: "-33.85322,151.15000",
       });
-      expect(basemap.props?.route?.selectedViaId).toBe("v1");
+    });
+
+    it("keeps a moved point in its new place until the change is done", async () => {
+      const edit = fakeEdit();
+      const show = (busy: boolean) =>
+        render(storedRouteMap, { basemap: true, routeEdit: { ...edit, busy } });
+      await show(false);
+      await openEditor();
+      await act(async () =>
+        basemap.props?.route?.edit?.onMoveVia("v1", -33.85, 151.15),
+      );
+      await click("Move here");
+      await show(true);
+      expect(container.textContent).not.toContain("here?");
+      expect(basemap.props?.route?.moved?.id).toBe("v1");
+      // Refused or done: the version that is shown has the point's true place.
+      await show(false);
+      expect(basemap.props?.route?.moved).toBeNull();
     });
 
     it("removes the via point selected on the map", async () => {
       const edit = fakeEdit();
       await render(storedRouteMap, { basemap: true, routeEdit: edit });
+      await openEditor();
       await act(async () => basemap.props?.route?.edit?.onSelectVia("v3"));
-      const remove = [...container.querySelectorAll("button")].find(
-        (b) => b.textContent === "Remove v3",
-      )!;
-      await act(async () => remove.click());
+      await click("Remove the turnaround");
       expect(edit.amend).toHaveBeenCalledWith({
         op: "remove_via",
         via_id: "v3",
@@ -339,8 +409,13 @@ describe("RouteMap with a stored route", () => {
     it("turns the gestures off while a change is with the server", async () => {
       await render(storedRouteMap, {
         basemap: true,
-        routeEdit: { busy: true, notice: null, amend: vi.fn() },
+        routeEdit: {
+          busy: true,
+          notice: { tone: "info", text: "Sending the change…" },
+          amend: vi.fn(),
+        },
       });
+      // What became of a change is in the editor, which opens with it.
       expect(basemap.props?.route?.edit).toBeNull();
       expect(
         container.querySelector("fieldset")?.hasAttribute("disabled"),

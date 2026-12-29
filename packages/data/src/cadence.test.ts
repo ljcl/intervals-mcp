@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   cadencePaceRegression,
+  cadencePaceZoneText,
+  cadenceSlopeText,
   computeZoneStats,
   linearRegression,
 } from "./cadence";
@@ -105,5 +107,28 @@ describe("cadencePaceRegression", () => {
 
   it("is null with fewer than two such runs", () => {
     expect(cadencePaceRegression([run(5, 170), run(null, 165)])).toBeNull();
+  });
+});
+
+describe("cadencePaceZoneText", () => {
+  it("writes the slow limit first, and an open end in words", () => {
+    const zone = (minPace: number | null, maxPace: number | null) =>
+      cadencePaceZoneText({ label: "Z", minPace, maxPace });
+    expect(zone(5.1333, 5.5167)).toBe("5:31-5:08 /km");
+    expect(zone(null, 4.3333)).toBe("faster than 4:20 /km");
+    expect(zone(6.2333, null)).toBe("slower than 6:14 /km");
+    expect(zone(null, null)).toBe("any pace");
+  });
+});
+
+describe("cadenceSlopeText", () => {
+  it("turns the slope to what a faster pace does", () => {
+    expect(cadenceSlopeText(-4.24)).toBe(
+      "cadence rises 4.2 spm for each 1:00 /km faster",
+    );
+    expect(cadenceSlopeText(2)).toBe(
+      "cadence falls 2 spm for each 1:00 /km faster",
+    );
+    expect(cadenceSlopeText(0.9)).toBe("cadence hardly changes with pace");
   });
 });

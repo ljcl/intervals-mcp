@@ -1,0 +1,83 @@
+.panel,
+.controls,
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.panel {
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+  border-block: var(--border-width-regular) solid var(--color-border-tertiary);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.controls {
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+
+.controls[data-busy] {
+  opacity: 0.6;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: flex-end;
+}
+
+.hint {
+  flex: 1 1 160px;
+  align-self: center;
+  font-size: var(--font-text-xs-size);
+  line-height: var(--font-text-xs-line-height);
+  color: var(--color-text-secondary);
+}
+
+.field {
+  display: flex;
+  flex: 1 1 140px;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-width: 0;
+  font-size: var(--font-text-xs-size);
+  color: var(--color-text-secondary);
+}
+
+.field[data-size="km"] {
+  flex: 0 1 88px;
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-3);
+  font: inherit;
+  font-size: var(--font-text-sm-size);
+  color: var(--color-text-primary);
+  background: var(--color-background-primary);
+  border: var(--border-width-regular) solid var(--color-border-secondary);
+  border-radius: var(--border-radius-md);
+}
+
+/* iOS zooms the page in on an input with smaller text. */
+[data-app-mode="mobile"] .input {
+  min-height: var(--control-tap);
+  font-size: var(--font-text-md-size);
+}
+
+.problem {
+  font-size: var(--font-text-xs-size);
+  color: var(--color-text-danger);
+}

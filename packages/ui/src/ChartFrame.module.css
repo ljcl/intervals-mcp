@@ -1,0 +1,82 @@
+.frame {
+  --chart-height: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: var(--chart-height);
+}
+
+.frame[data-size="tall"] {
+  --chart-height: 420px;
+}
+
+[data-app-mode="mobile"] .frame {
+  --chart-height: 260px;
+}
+
+[data-app-mode="mobile"] .frame[data-size="tall"] {
+  --chart-height: 400px;
+}
+
+/* FillLayout shares the card's height out. */
+[data-fill] .frame,
+[data-fill] .frame[data-size="tall"] {
+  height: auto;
+}
+
+/* A chart with no panel takes the frame's height itself. */
+.frame > :only-child {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.panel {
+  display: flex;
+  /* From the heading up, so that plots of one share are equal. */
+  flex: var(--share, 1) 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-items: center;
+  font-family: var(--font-sans);
+  font-size: var(--font-text-xs-size);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--font-text-xs-line-height);
+  color: var(--color-text-primary);
+}
+
+.name {
+  display: inline-flex;
+  gap: var(--space-1-5);
+  align-items: center;
+}
+
+.unit {
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-secondary);
+}
+
+.value {
+  margin-left: auto;
+  font-weight: var(--font-weight-normal);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+/* Recharts measures this box, so it has a size of its own and never grows
+ * with what it draws. */
+.plot {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 48px;
+}
+
+.fit {
+  position: absolute;
+  inset: 0;
+}

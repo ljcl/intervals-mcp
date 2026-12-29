@@ -1,4 +1,5 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
+import { expect } from "storybook/test";
 import { Legend, LegendItem } from "./Legend";
 import { mobileStory } from "./MobileCardShell";
 
@@ -61,4 +62,28 @@ export const Mobile = meta.story({
     </Legend>
   ),
   ...mobileStory(),
+});
+
+/**
+ * A key that is always drawn beside toggles: "Show" stands before the
+ * toggles, so that they do not read as more keys. A legend with keys only does
+ * not have the word.
+ */
+export const KeysAndToggles = meta.story({
+  render: () => (
+    <>
+      <Legend>
+        <LegendItem color="var(--chart-altitude)" label="Km marks" />
+        <LegendItem static color="var(--chart-pace)" label="Start" />
+      </Legend>
+      <Legend>
+        <LegendItem static color="var(--chart-trend)" label="7-day average" />
+      </Legend>
+    </>
+  ),
+  play: async ({ canvas }) => {
+    const [mixed, keysOnly] = canvas.getAllByRole("group");
+    await expect(mixed).toHaveTextContent(/^StartShowKm marks$/);
+    await expect(keysOnly).toHaveTextContent(/^7-day average$/);
+  },
 });

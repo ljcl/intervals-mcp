@@ -1,6 +1,7 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import { expect } from "storybook/test";
 import { ErrorState } from "./ErrorState";
+import { desktopStory } from "./MobileCardShell";
 
 const noop = () => {};
 
@@ -19,6 +20,21 @@ export const WithRetry = meta.story({
     const retry = canvas.getByRole("button", { name: "Try again" });
     await expect(retry).not.toHaveAttribute("aria-pressed");
     await expect(retry.closest('[role="group"]')).toBeNull();
+  },
+});
+
+/** The whole of a card that has no data: its name says which one failed. */
+export const WholeCard = meta.story({
+  args: {
+    title: "Training load",
+    message: "intervals.icu did not answer in time.",
+    onRetry: noop,
+  },
+  ...desktopStory(),
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByRole("heading", { name: "Training load" }),
+    ).toBeVisible();
   },
 });
 

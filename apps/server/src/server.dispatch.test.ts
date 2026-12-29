@@ -310,6 +310,13 @@ describe("dispatchToolCall input validation", () => {
       },
       weeks: [],
       missingLoad: [],
+      notices: [],
+      about: [
+        "Distance, runs and volume spikes count runs only. Load counts every sport.",
+        "A volume spike is a week over 1.5 times the average distance of the 4 weeks before it, or of 3 when there are no more.",
+        "Averages and the trend use complete weeks only.",
+      ],
+      weeklyAverage: null,
     });
     const params = mockedIntervalsList.mock.calls[0]?.[1];
     // The listing starts 4 weeks early, for the volume-spike baseline.
@@ -570,9 +577,8 @@ describe('dispatchToolCall id "latest"', () => {
     it("reports the id a latest resolved to", async () => {
       mockedIntervalsList.mockResolvedValue([run] as never);
       mockedIntervalsActivity.mockResolvedValue({
-        id: "i999",
+        ...run,
         name: "Easy",
-        type: "Run",
       } as never);
 
       const result = await dispatchToolCall("view-route-map", { id: "latest" });
@@ -599,9 +605,9 @@ describe('dispatchToolCall id "latest"', () => {
 
     it("leaves the result alone when nothing was latest", async () => {
       mockedIntervalsActivity.mockResolvedValue({
+        ...run,
         id: "i1",
         name: "Easy",
-        type: "Run",
       } as never);
 
       const result = await dispatchToolCall("view-route-map", { id: "i1" });

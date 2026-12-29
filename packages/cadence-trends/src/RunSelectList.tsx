@@ -1,102 +1,108 @@
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
-import { formatShortDate } from "@intervals-mcp/data";
-import { useId, useMemo } from "react";
+import { formatKm, formatPace, formatShortDate } from "@intervals-mcp/data";
+import { Note, PillButton, SectionHeading } from "@intervals-mcp/ui";
+import { type CSSProperties, useId, useMemo, useState } from "react";
+import { dayTimestamp } from "./normalize";
 import styles from "./RunSelectList.module.css";
-import { type RunSummary } from "./types";
+import { MAX_COMPARE_RUNS, type RunSummary } from "./types";
 
 interface RunSelectListProps {
   /** Candidate runs to choose from (already filtered to those with cadence). */
   runs: RunSummary[];
   selectedRunIds: Set<string>;
   onToggleRun: (runId: string) => void;
-  /** Overlay comparison cap; matches App's toggleRunSelection guard. */
-  maxSelected?: number;
+  /** Each chosen run's line colour, which marks its row. */
+  colors: ReadonlyMap<string, string>;
+  /** Which runs are not in the list; read with the whole list. */
+  leftOut?: string | null;
   mode?: "mobile" | "desktop";
 }
 
+/** Runs shown before "Show all"; a phone card has room for fewer. */
+const FOLDED_ROWS = { mobile: 3, desktop: 5 } as const;
+
 /**
- * Keyboard- and touch-accessible run picker for the overlay comparison.
- *
- * The Trend/Scatter dots select runs on click but carry no tabindex, role, or
- * key handling, so keyboard and small-target touch users could not build a
- * comparison. This list is the accessible alternative the issue recommends
- * over fighting Recharts' SVG focus handling: a Base UI ToggleGroup (roving
- * tabindex, arrow-key navigation, one Tab stop, `role="group"`) of toggle
- * chips whose pressed state — surfaced as `aria-pressed` — mirrors
- * `selectedRunIds`. It shares App's `toggleRunSelection`, so both entry points
- * drive one selection state. At the cap, unselected chips disable so the
- * "up to N" limit is legible rather than a silently ignored click.
+ * The runs to compare, newest first: one Tab stop, the arrow keys to move, and
+ * a press to add or remove a run. At the limit the other rows are disabled, so
+ * that the limit is visible. A chosen run is always in the list, also when it
+ * is older than the rows that show.
  */
 export function RunSelectList({
   runs,
   selectedRunIds,
   onToggleRun,
-  maxSelected = 4,
+  colors,
+  leftOut,
   mode = "desktop",
 }: RunSelectListProps) {
-  const isMobile = mode === "mobile";
   const headingId = useId();
   const statusId = useId();
+  const [showAll, setShowAll] = useState(false);
 
-  // Most recent first: comparisons are usually built from recent runs.
   const ordered = useMemo(
-    () =>
-      [...runs].sort(
-        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-      ),
+    () => [...runs].sort((a, b) => dayTimestamp(b.date) - dayTimestamp(a.date)),
     [runs],
   );
-
-  const selectedCount = selectedRunIds.size;
-  const atCap = selectedCount >= maxSelected;
-
   if (ordered.length === 0) return null;
 
-  const value = ordered.flatMap((r) =>
-    selectedRunIds.has(r.id) ? [r.id] : [],
-  );
+  const atCap = selectedRunIds.size >= MAX_COMPARE_RUNS;
+  const folded = FOLDED_ROWS[mode];
+  const shown = showAll
+    ? ordered
+    : ordered.filter((run, i) => i < folded || selectedRunIds.has(run.id));
 
   return (
-    <div className={styles.wrapper} data-compact={isMobile || undefined}>
-      <div className={styles.header}>
-        <h3 id={headingId} className={styles.heading}>
-          Compare runs
-        </h3>
-        <span id={statusId} className={styles.count} aria-live="polite">
-          {selectedCount} of {maxSelected} selected
-        </span>
-      </div>
+    <div className={styles.picker}>
+      <SectionHeading
+        note={
+          <span id={statusId} aria-live="polite">
+            {selectedRunIds.size} of {MAX_COMPARE_RUNS} selected
+          </span>
+        }
+      >
+        <span id={headingId}>Compare runs</span>
+      </SectionHeading>
       <ToggleGroup
         multiple
-        value={value}
+        orientation="vertical"
+        value={[...selectedRunIds]}
         aria-labelledby={`${headingId} ${statusId}`}
         className={styles.list}
-        data-size={isMobile ? "touch" : "default"}
       >
-        {ordered.map((run) => {
+        {shown.map((run) => {
           const selected = selectedRunIds.has(run.id);
-          const disabled = !selected && atCap;
-          const dateLabel = formatShortDate(run.date, "short");
-          const cadence = Math.round(run.averageCadence);
+          const facts = [
+            formatShortDate(run.date),
+            run.distance > 0 && formatKm(run.distance * 1000, 1),
+            run.averagePace != null && `${formatPace(run.averagePace)} /km`,
+          ].filter(Boolean);
+          const cadence = `${Math.round(run.averageCadence)} spm`;
           return (
             <Toggle
               key={run.id}
               value={run.id}
               pressed={selected}
-              disabled={disabled}
+              disabled={!selected && atCap}
               onPressedChange={() => onToggleRun(run.id)}
-              className={styles.chip}
-              data-selected={selected || undefined}
-              title={`${run.name} · ${dateLabel} · ${cadence} spm`}
-              aria-label={`${run.name}, ${dateLabel}, ${cadence} spm`}
+              className={styles.run}
+              style={{ "--run": colors.get(run.id) } as CSSProperties}
+              aria-label={[run.name, ...facts, cadence].join(", ")}
             >
+              <span className={styles.mark} />
               <span className={styles.name}>{run.name}</span>
+              <span className={styles.facts}>{facts.join(" · ")}</span>
               <span className={styles.cadence}>{cadence}</span>
             </Toggle>
           );
         })}
       </ToggleGroup>
+      {leftOut && shown.length === ordered.length && <Note>{leftOut}</Note>}
+      {ordered.length > folded && (
+        <PillButton onClick={() => setShowAll(!showAll)}>
+          {showAll ? "Show fewer" : `Show all ${ordered.length} runs`}
+        </PillButton>
+      )}
     </div>
   );
 }

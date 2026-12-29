@@ -63,8 +63,13 @@ const { FakeMap, maps } = vi.hoisted(() => {
     getZoom() {
       return 14;
     }
+    /** What the camera shows; the opening area until a test moves it. */
+    shows: unknown;
     getBounds() {
-      return { toArray: () => [] };
+      return { toArray: () => this.shows ?? this.options.bounds };
+    }
+    cameraForBounds() {
+      return { zoom: 14 };
     }
     getCanvas() {
       return this.canvas;
@@ -204,6 +209,27 @@ describe("RunHeatmap on the basemap", () => {
     });
     expect(result.isError).toBeFalsy();
     expect(target()).toEqual(yearHeatmap.bounds);
+  });
+
+  it("offers the whole map after a pan when there are no areas to choose", async () => {
+    await render({ data: { ...yearHeatmap, bounds: yearHeatmap.focus } });
+    const [map] = maps;
+    await act_(() => map!.fire("load"));
+    await act_(() => map!.fire("moveend"));
+    expect(button("Whole map")).toBeUndefined();
+
+    const [[west, south], [east, north]] = yearHeatmap.focus!;
+    const aside = (east - west) / 2;
+    map!.shows = [
+      [west + aside, south],
+      [east + aside, north],
+    ];
+    await act_(() => map!.fire("moveend"));
+    await act_(() => button("Whole map").click());
+    expect(map!.fitBounds.mock.lastCall![0]).toEqual(yearHeatmap.focus);
+    map!.shows = undefined;
+    await act_(() => map!.fire("moveend"));
+    expect(button("Whole map")).toBeUndefined();
   });
 
   it("hides the corridors from the legend", async () => {

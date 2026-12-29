@@ -1290,8 +1290,11 @@ covering the larger `icu_warmup_time` of the two runs (heart rate is still
 rising in a cold first km). Those km stay in `rows`, and `interpretation` says
 where the fit starts. A change of 3 points or more from the first fitted km to
 the last is `growing drift` (fatigue or heat building up during the run),
-anything less is a `constant offset` (the gap is there from the start:
-conditions or recovery). `interpretation` gives the fitted efficiency and HR
+anything less is a `constant offset`. Of that one the words depend on the size
+(`offsetKind`): a gap over 3% at the first fitted km is there from the start
+(conditions or recovery), one over 3% only at the last opened during the run,
+too little to say why, and else the runs were about equally efficient.
+`interpretation` gives the fitted efficiency and HR
 gaps at the first and last fitted km, and names the run that lost efficiency.
 With fewer than 3 fitted km of heart rate in both runs there is no verdict. A
 side that is not a run or has no streams gives `km_comparison: null` and
@@ -2573,7 +2576,7 @@ without it).
 | `view-activity-chart` | Interactive chart with HR, power, pace, altitude, cadence, grade, and running-dynamics overlays; interval bands; km splits for a run and reps for an interval session (MCP App) |
 | `get-activity-streams-raw` | Downsampled per-sample streams plus interval bands, and a run's km splits, for the activity chart UI (app-only) |
 | `get-activity-reps-data` | get-interval-analysis's result as JSON for the chart's Reps view (app-only) |
-| `view-cadence-trends` | Interactive cadence trends with timeline, scatter, zones, and overlay views (MCP App) |
+| `view-cadence-trends` | Interactive cadence trends: cadence over time, by pace with a row for each pace zone, and chosen runs compared (MCP App) |
 | `get-cadence-trend-data` | Summary cadence/pace data for the cadence trends UI (app-only) |
 | `view-route-map` | Interactive map of an activity's GPS track or a stored route's version (`route_id`), fit to bounds with start/finish markers; optional distance-anchored waypoints and stretches, `compare_to_version`, and edits on the map that call `amend-route` (MCP App) |
 | `get-route-map-data` | `[lat, lng]` coordinates from the activity's latlng stream plus index-aligned metric streams and WORK-interval end markers for the route map UI; for a `route_id`, the version's sections, via points, km markers and a compared version (app-only) |
@@ -2657,7 +2660,7 @@ Then the data:
   pace slope with what it means ("cadence rises 10.6 spm for each 1:00 /km
   faster"). The zones and the slope come from `computeZoneStats` and
   `cadencePaceRegression` in `@intervals-mcp/data`, the functions the app's
-  zone and scatter views draw, so the text and the chart agree. The pace is
+  By pace view draws, so the text and the chart agree. The pace is
   distance over moving time, as every activity pace.
 - A view with no twin, or whose twin returns `isError`, gives `Its data
   follows.` and its own summary, and ends with `For detail, call <footer>.`

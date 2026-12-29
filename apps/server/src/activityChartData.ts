@@ -32,6 +32,7 @@
  */
 
 import { type ChartSplits } from "./activityChartSplits";
+import { type ActivitySummary, activitySummary } from "./activitySummary";
 import { activityDisplayName } from "./formatters";
 import {
   type IntervalsActivity,
@@ -78,6 +79,8 @@ export interface ActivityChartData {
   activityId: string;
   activityType: string;
   name: string;
+  /** The run in numbers, also with no streams (a manual entry). */
+  summary: ActivitySummary;
   streams: {
     /** Seconds since activity start. Gap-free and monotonic. */
     time: number[];
@@ -158,14 +161,15 @@ function mapBands(
   });
 }
 
-/** The id, type and display name both payload builders put on the wire. */
+/** What both payload builders say of the activity itself. */
 function chartIdentity(
   activity: IntervalsActivity,
-): Pick<ActivityChartData, "activityId" | "activityType" | "name"> {
+): Pick<ActivityChartData, "activityId" | "activityType" | "name" | "summary"> {
   return {
     activityId: activity.id,
     activityType: activity.type ?? "Workout",
     name: activityDisplayName(activity),
+    summary: activitySummary(activity),
   };
 }
 

@@ -48,7 +48,7 @@ function cardStyle(
     width: `calc(100% - ${outerMargin * 2}px)`,
     margin: outerMargin,
     background: "var(--color-background-primary)",
-    border: "1px solid var(--color-border-tertiary)",
+    border: "var(--border-width-regular) solid var(--color-border-tertiary)",
     borderRadius: "var(--border-radius-lg)",
     paddingBottom: `calc(${basePad.y}px + ${safeAreaInsets?.bottom ?? 0}px)`,
     paddingLeft: `calc(${basePad.x}px + ${safeAreaInsets?.left ?? 0}px)`,
@@ -187,6 +187,7 @@ export function AppShell({
       style={cardStyle(hostCtx, mode, fill, height)}
       data-app-mode={mode}
       data-fill={fill ?? undefined}
+      data-has-toggle={canFullscreen || undefined}
     >
       {canFullscreen && (
         <FullscreenToggle
@@ -211,6 +212,8 @@ export interface ConnectedHostRoot<TArgs> {
 }
 
 export interface AppRootViewProps<TArgs> extends HostRoot<TArgs> {
+  /** The card's name, above an error that comes before its content. */
+  title: string;
   /** Skeleton shown while connecting and waiting for the host's tool input. */
   loading: ReactNode;
   /** Rendered once the app is connected and the tool input parsed. */
@@ -236,13 +239,17 @@ export function AppRootView<TArgs>({
   connectError,
   argsError,
   viewToolRegistry,
+  title,
   loading,
   children,
 }: AppRootViewProps<TArgs>) {
   if (connectError) {
     return (
       <AppShell hostCtx={hostCtx} mode={mode}>
-        <ErrorState message={`Connection error: ${connectError.message}`} />
+        <ErrorState
+          title={title}
+          message={`Connection error: ${connectError.message}`}
+        />
       </AppShell>
     );
   }
@@ -251,7 +258,7 @@ export function AppRootView<TArgs>({
   if (argsError) {
     return (
       <AppShell hostCtx={hostCtx} mode={mode}>
-        <ErrorState message={argsError} />
+        <ErrorState title={title} message={argsError} />
       </AppShell>
     );
   }
@@ -269,7 +276,7 @@ export function AppRootView<TArgs>({
 }
 
 export type AppRootProps<TArgs> = UseHostRootOptions<TArgs> &
-  Pick<AppRootViewProps<TArgs>, "loading" | "children">;
+  Pick<AppRootViewProps<TArgs>, "title" | "loading" | "children">;
 
 /**
  * Root every MCP App's `main.tsx` mounts: connects to the host, then renders
@@ -280,13 +287,14 @@ export type AppRootProps<TArgs> = UseHostRootOptions<TArgs> &
  * app and args are non-null — the content component never re-checks them.
  */
 export function AppRoot<TArgs>({
+  title,
   loading,
   children,
   ...options
 }: AppRootProps<TArgs>) {
   const root = useHostRoot<TArgs>(options);
   return (
-    <AppRootView {...root} loading={loading}>
+    <AppRootView {...root} title={title} loading={loading}>
       {children}
     </AppRootView>
   );

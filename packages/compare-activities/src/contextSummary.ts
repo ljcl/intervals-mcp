@@ -1,8 +1,14 @@
 import { METRIC_NAMES } from "./a11y";
-import { type AxisKey, type CompareData, type MetricKey } from "./types";
+import {
+  type AxisKey,
+  type CompareData,
+  type MetricKey,
+  type ViewKey,
+} from "./types";
 
 export interface CompareContextInput {
   compare: CompareData | null;
+  view: ViewKey;
   metric: MetricKey | null;
   axis: AxisKey;
   /** Overrides the generic pace label for mixed pairs ("speed"). */
@@ -16,7 +22,7 @@ export interface CompareContextInput {
 export function buildCompareContextSummary(
   input: CompareContextInput,
 ): string | null {
-  const { compare, metric, axis } = input;
+  const { compare, view, metric, axis } = input;
   if (!compare || !metric) return null;
 
   const labels = { ...METRIC_NAMES };
@@ -24,7 +30,9 @@ export function buildCompareContextSummary(
 
   const parts = [
     `Comparing "${compare.activity_1.name}" (${compare.activity_1.date}) with "${compare.activity_2.name}" (${compare.activity_2.date}).`,
-    `Overlay: ${labels[metric]} vs ${axis}.`,
+    view === "km"
+      ? "View: the difference in each km."
+      : `Overlay: ${labels[metric]} vs ${axis}.`,
   ];
 
   const deltas: string[] = [];
@@ -41,6 +49,7 @@ export function buildCompareContextSummary(
     );
   }
   if (deltas.length) parts.push(`Deltas (2 vs 1): ${deltas.join(", ")}.`);
+  if (compare.km_comparison) parts.push(compare.km_comparison.interpretation);
   if (compare.weather_note) parts.push(compare.weather_note);
 
   return parts.join(" ");

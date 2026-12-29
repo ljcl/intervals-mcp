@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { compareKmSplits, formatKmComparison } from "./kmComparison";
+import {
+  compareKmSplits,
+  formatKmComparison,
+  kmTakeaway,
+} from "./kmComparison";
 import { type Split } from "./splitAnalysis";
 
 /** A full 1 km split at `pace` s/km (GAP `gap`, default the same) and `hr`. */
@@ -233,5 +237,66 @@ describe("formatKmComparison", () => {
       "  2.   pace 5:00 vs 5:00 (0 s), HR n/a vs 155 (n/a), efficiency n/a",
     );
     expect(lines.at(-1)).toMatch(/^Verdict: Constant offset: /);
+  });
+});
+
+describe("kmTakeaway", () => {
+  const steady = run(Array(6).fill(150));
+  const drifting = run([150, 153, 156, 159, 162, 165]);
+
+  it("names the run that lost efficiency, by its place in the call", () => {
+    expect(kmTakeaway(compareKmSplits(drifting, steady, true))?.text).toMatch(
+      /^Run 1 lost efficiency/,
+    );
+    expect(kmTakeaway(compareKmSplits(steady, drifting, true))?.text).toMatch(
+      /^Run 2 lost efficiency/,
+    );
+  });
+
+  /** Activity 2 against `steady`: its HR at the first km to its HR at the last. */
+  const offset = (...hrs: number[]) => {
+    const km = compareKmSplits(steady, run(hrs), true);
+    expect(km?.verdict).toBe("constant offset");
+    return {
+      takeaway: kmTakeaway(km)?.text,
+      interpretation: km?.interpretation,
+    };
+  };
+
+  it("names the less efficient run of a gap that is there from the start", () => {
+    const { takeaway, interpretation } = offset(159, 159, 159, 159, 159, 159);
+    expect(takeaway).toMatch(/^Run 2 was less efficient from the start/);
+    expect(interpretation).toContain("points to conditions or recovery");
+    expect(offset(141, 141, 141, 141, 141, 141).takeaway).toMatch(
+      /^Run 1 was less efficient from the start/,
+    );
+  });
+
+  it("does not see a gap where there is none, or none to speak of", () => {
+    for (const hrs of [
+      [150, 150, 150, 150, 150, 150],
+      [150, 150, 151, 152, 153, 154],
+    ]) {
+      const { takeaway, interpretation } = offset(...hrs);
+      expect(takeaway).toBe(
+        "The two runs were about equally efficient from start to finish, within 3%.",
+      );
+      expect(interpretation).toContain("The gap stays within 3%");
+      expect(interpretation).not.toContain("conditions");
+    }
+  });
+
+  it("does not put a gap that opens during the run at the start", () => {
+    const { takeaway, interpretation } = offset(152, 152, 153, 154, 155, 156);
+    expect(takeaway).toBe(
+      "Run 2 was 3.9% less efficient by the end, but the gap grew too little to point to fatigue.",
+    );
+    expect(interpretation).toContain("opens during the run");
+  });
+
+  it("says nothing without a verdict", () => {
+    const short = run([150, 150]);
+    expect(kmTakeaway(compareKmSplits(short, short, true))).toBeUndefined();
+    expect(kmTakeaway(null)).toBeUndefined();
   });
 });

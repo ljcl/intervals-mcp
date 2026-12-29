@@ -38,11 +38,12 @@ function ActivityContent({
     });
 
   return (
-    <AppShell hostCtx={hostCtx} mode={mode} app={app}>
+    <AppShell hostCtx={hostCtx} mode={mode} app={app} fill>
       {loading ? (
         <LoadingSkeleton progress={progress} />
       ) : error || !data ? (
         <ErrorState
+          title="Route map"
           message={error ?? "No route map data available"}
           onRetry={retry}
         />
@@ -71,7 +72,7 @@ function SuggestionContent({
     });
 
   return (
-    <AppShell hostCtx={hostCtx} mode={mode} app={app}>
+    <AppShell hostCtx={hostCtx} mode={mode} app={app} fill>
       {loading ? (
         <LoadingSkeleton
           label="Loading route suggestions"
@@ -79,6 +80,7 @@ function SuggestionContent({
         />
       ) : error || !data ? (
         <ErrorState
+          title="Route suggestions"
           message={error ?? "No route suggestions available"}
           onRetry={retry}
         />
@@ -105,11 +107,12 @@ function HeatmapContent({
     useServerToolData<RunHeatmapData>(app, "get-run-heatmap-data", { ...args });
 
   return (
-    <AppShell hostCtx={hostCtx} mode={mode} app={app}>
+    <AppShell hostCtx={hostCtx} mode={mode} app={app} fill>
       {loading ? (
         <LoadingSkeleton label="Loading run heatmap" progress={progress} />
       ) : error || !data ? (
         <ErrorState
+          title="Run heatmap"
           message={error ?? "No run heatmap available"}
           onRetry={retry}
         />
@@ -146,6 +149,7 @@ const pageView = document.documentElement.dataset.view as PageView;
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppRoot<AppArgs>
+      title={pageView === "heatmap" ? "Run heatmap" : "Route map"}
       appInfo={{ name: "Route Map", version: "1.0.0" }}
       parseToolInput={(raw) => parseToolArgs(raw, pageView)}
       viewTools={VIEW_TOOLS}

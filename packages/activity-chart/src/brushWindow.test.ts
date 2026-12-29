@@ -1,5 +1,11 @@
+import { speedDisplay } from "@intervals-mcp/data";
 import { describe, expect, it } from "vitest";
-import { describeZoomWindow, indexRangeForValues } from "./brushWindow";
+import {
+  describeZoomWindow,
+  indexRangeForValues,
+  resolveZoomRequest,
+} from "./brushWindow";
+import { type ActivityMeta } from "./types";
 
 /** A 100-sample activity, one sample every 10 seconds. */
 const time = Array.from({ length: 100 }, (_, i) => i * 10);
@@ -130,5 +136,63 @@ describe("describeZoomWindow", () => {
         fmt,
       ),
     ).toBeNull();
+  });
+});
+
+describe("resolveZoomRequest", () => {
+  const metaOf = (activityType: string): ActivityMeta => ({
+    name: "Loop",
+    activityType,
+    isRunning: activityType === "Run",
+    isSwimming: activityType === "Swim",
+    speed: speedDisplay(activityType),
+  });
+  const data = time.map((t) => ({ time: t, distance: t * 3 }));
+  const ask = (args: Record<string, unknown>, type = "Run", points = data) =>
+    resolveZoomRequest(args, points, metaOf(type));
+  const all = { range: null, text: "Showing all of Loop." };
+
+  it("zooms by seconds or by km, and answers in the unit that was asked", () => {
+    expect(ask({ fromSeconds: 100, toSeconds: 200 })).toEqual({
+      range: { startIndex: 10, endIndex: 20 },
+      text: "Zoomed the chart to 01:40–03:20 of Loop.",
+    });
+    expect(ask({ fromKm: 0.3, toKm: 0.6 })).toEqual({
+      range: { startIndex: 10, endIndex: 20 },
+      text: "Zoomed the chart to 0.30–0.60 km of Loop.",
+    });
+    expect(ask({ fromSeconds: 100, toSeconds: 200 }, "Swim")).toEqual({
+      range: { startIndex: 10, endIndex: 20 },
+      text: "Zoomed the chart to 01:40–03:20 of Loop.",
+    });
+  });
+
+  it("takes an end that was left out from the activity", () => {
+    expect(ask({ fromSeconds: 900 })).toMatchObject({
+      range: { startIndex: 90, endIndex: 99 },
+    });
+  });
+
+  it("shows all for a reset and for a window as long as the activity", () => {
+    expect(ask({ reset: true })).toEqual(all);
+    expect(ask({ fromSeconds: 0, toSeconds: 9999 })).toEqual(all);
+  });
+
+  it("refuses a mix of units, a missing distance and a window outside", () => {
+    expect(ask({ fromKm: 1, toSeconds: 200 })).toEqual({
+      error: "Pass either fromKm/toKm or fromSeconds/toSeconds, not both.",
+    });
+    expect(
+      ask({ fromKm: 1 }, "Run", [{ time: 0 }, { time: 10 }] as typeof data),
+    ).toEqual({
+      error:
+        "This activity has no distance stream, so the chart can only be zoomed by time (fromSeconds / toSeconds).",
+    });
+    expect(ask({ fromSeconds: 5000, toSeconds: 6000 })).toEqual({
+      error: "That window is outside this activity, which runs to 990 s.",
+    });
+    expect(ask({ fromKm: 50, toKm: 60 })).toEqual({
+      error: "That window is outside this activity, which runs to 3.0 km.",
+    });
   });
 });

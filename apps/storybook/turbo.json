@@ -3,8 +3,11 @@
   "tags": ["app"],
   "tasks": {
     "build:storybook": {
-      "dependsOn": ["^build:storybook"],
+      "dependsOn": ["^build", "^build:storybook"],
       "outputs": ["storybook-static/**"]
+    },
+    "storybook": {
+      "dependsOn": ["^build"]
     }
   }
 }

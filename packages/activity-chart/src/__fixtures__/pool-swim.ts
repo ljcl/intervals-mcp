@@ -4,6 +4,14 @@ export const poolSwim: ActivityStreamData = {
   activityId: "17303634939",
   activityType: "Swim",
   name: "Pool Swim",
+  summary: {
+    date: "2026-07-07",
+    distanceM: 1500,
+    movingTimeS: 1404,
+    averageSpeedMps: 1500 / 1404,
+    averageHr: 146,
+    elevationGainM: null,
+  },
   streams: {
     time: [
       0, 7, 14, 21, 28, 35, 42, 49, 56, 63, 70, 77, 84, 91, 98, 105, 112, 119,

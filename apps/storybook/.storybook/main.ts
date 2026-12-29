@@ -25,7 +25,26 @@ export default defineMain({
     "@storybook/addon-docs",
   ],
   framework: "@storybook/react-vite",
+  storySorts: [
+    {
+      order: [
+        "Introduction",
+        "Cards",
+        "Fitness Trend",
+        "Training Load",
+        "Wellness Trend",
+        "Activity Chart",
+        "Activity Zones",
+        "Compare Activities",
+        "Cadence Trends",
+        "Route Map",
+        "UI",
+        "Design System",
+      ],
+    },
+  ],
   stories: [
+    { directory: "../stories/" },
     {
       titlePrefix: "Activity Chart",
       directory: "../../../packages/activity-chart/src/",

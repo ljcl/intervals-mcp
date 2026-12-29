@@ -1,0 +1,16 @@
+.key,
+.ramp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+}
+
+.ramp {
+  gap: var(--space-2);
+}
+
+.metric {
+  font-size: var(--font-text-xs-size);
+  font-weight: var(--font-weight-semibold);
+}

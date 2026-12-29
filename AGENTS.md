@@ -223,6 +223,12 @@ breaking them has shipped bugs — do not work around them locally.
   Breaks from running and the return after each: `runningBreaks.ts`.
   The sources behind a race prediction, today's or a past one: `predictionSources` in
   `racePrediction.ts`; past races against it: `racePredictionHistory.ts`.
+  The sentences of an MCP App card (`takeaway`, `notices`, `about`) beside the text
+  tool's wording of the same fact: `CardNote` in `cardText.ts`. An activity's date,
+  distance, time, average speed, HR and climb for a card: `activitySummary.ts`. Weekly
+  averages: `weeklyAverages` in `trainingLoad.ts`, and which spike is recent:
+  `isRecentWeek` there. Form in words: `formState` in `fitnessTrend.ts`; the 7-day
+  averages against usual in words: `usualAveragesText` in `wellnessBaseline.ts`.
   Text tool and app reading different copies is the failure mode these prevent.
 - **Stored routes live in `routeStore.ts`** (one JSON file per route under
   `getDataDir()`, `/data` in the image, a compose volume). Nothing else
@@ -407,14 +413,14 @@ breaking them has shipped bugs — do not work around them locally.
 - `apps/storybook/` — Storybook host rendering the UI packages (co-located stories)
 - `packages/activity-chart/` — React + Recharts MCP App for interactive activity charts
 - `packages/cadence-trends/` — React + Recharts MCP App for cadence trend analysis
-- `packages/training-load/` — React + Recharts MCP App for weekly training volume with trend line and injury-risk warnings
+- `packages/training-load/` — React + Recharts MCP App for weekly distance and training load in two panels, with a trend line, spike weeks and a panel for the chosen week
 - `packages/route-map/` — React MCP App for activity GPS maps, stored routes, route suggestions and the run heatmap (MapLibre basemap by default, pure-SVG offline grid fallback; no Recharts)
 - `packages/compare-activities/` — React + Recharts MCP App overlaying two activities' streams with a delta summary
-- `packages/activity-zones/`: React + Recharts MCP App for per-activity HR and pace time-in-zone distribution (power zones dropped for now; see docs/api-notes.md)
+- `packages/activity-zones/`: React MCP App for per-activity HR and pace time in zone (rows, no Recharts; power zones dropped for now; see docs/api-notes.md)
 - `packages/fitness-trend/` — React + Recharts MCP App charting CTL/ATL/TSB with warning bands and a dashed taper, calendar-plan or rest projection
 - `packages/wellness-trend/` — React + Recharts MCP App charting HRV, resting HR and sleep from get-wellness's numbers, one panel each on a shared date axis
 - `packages/data/` — Shared pure data utilities (formatting, activity types, smoothing). Formatters live here, once (`formatting.ts`): MCP App packages cannot import each other, so a formatter two apps need has exactly one home; duplicated copies are invisible to knip and Biome. Server-side equivalent: `apps/server/src/formatters.ts`; sport-specific transforms in `utils/running.ts`
-- `packages/ui/` — Shared presentational React components (Pill, Tooltip, Legend, SummaryBar, AppShell, CardHeader, EmptyState, ErrorState, LoadingState, Skeleton) plus the app-shell runtime (`AppRoot`, `useServerToolData`, `useServerToolFetcher`, `useModelContextSync`, `useAskClaude`, `useMobileMode`)
+- `packages/ui/` — Shared presentational React components: the parts of a card (CardStack, CardHeader, Takeaway, StatStrip, ChartFrame, ChartPanel, Note, SourceNote, RowGrid, IntensityBar, Swatch), Pill, Tooltip, Legend, AppShell and the empty, error and loading states, plus the app-shell runtime (`AppRoot`, `useServerToolData`, `useServerToolFetcher`, `useModelContextSync`, `useAskClaude`, `useMobileMode`)
 - `packages/design-system/` — Shared design tokens, color constants, and Storybook preview
 - `packages/vite-config/` — Shared Vite config for MCP App single-file builds
 - `packages/tsconfig/` — Shared TypeScript configurations
@@ -446,7 +452,7 @@ symlinks in `.claude/skills/`. Externally-sourced skills are tracked in `skills-
 - Border radius: full-rounded elements use `var(--border-radius-full)`
 - Line heights outside the default 1.5: use `var(--line-height-tight)` or `var(--line-height-relaxed)`
 - Uppercase label letter spacing: `var(--letter-spacing-wide)`
-- Shared Recharts numeric tokens live in `packages/design-system/src/chart-tokens.ts`. Use `getChartTokens(mode)`, `axisTick(mode)` and `yAxisTitle(mode, value)` in any new chart view; per-chart layout margins stay local
+- Shared Recharts numeric tokens live in `packages/design-system/src/chart-tokens.ts`. Use `getChartTokens(mode)`, `CHART_MARGIN`, `xAxisProps(mode)`, `yAxisProps`, `gridProps` and the cursors in any new chart view
 - `MOBILE_BREAKPOINT_PX` lives in design-system and is re-exported from `packages/ui`
 
 ### Headless primitives (Base UI)
@@ -463,7 +469,8 @@ Not every component needs a primitive. `Tooltip` (rendered inside Recharts' tool
 positioning), `Skeleton`, and `AppShell` are presentational and stay hand-rolled.
 
 Chart accessibility: every Recharts chart sets `accessibilityLayer` (keyboard focus + arrow-key
-tooltip stepping; off on a phone where the chart has no tooltip, docs/mcp-apps.md) plus `title`/`desc` props rendered as SVG `<title>`/`<desc>`, with narration
+tooltip stepping; off on a phone where the chart has no tooltip, and in activity-chart, whose panels
+share one cursor, docs/mcp-apps.md) plus `title`/`desc` props rendered as SVG `<title>`/`<desc>`, with narration
 built by a unit-tested `a11y.ts` in each MCP App package; this convention owns the
 interactive-control migration.
 
@@ -481,6 +488,11 @@ Non-negotiables:
 - Mount fetch: `useServerToolData`. Keyed/on-demand fetches: `useServerToolFetcher` — never a
   hand-rolled effect, never a "cached or in flight" guard (a failed fetch satisfies neither, so
   the effect refetches forever).
+- A card is one `CardStack` with its parts in the order of
+  [Card anatomy](docs/mcp-apps.md#card-anatomy): one takeaway from the server, four stats at most,
+  one unit per plot. `AppShell` alone insets it. `checkCohesion` tests the layout after every story.
+- A card has no number or verdict of its own, and a color has one meaning (the role tokens in
+  `tokens.css`): warning tokens for care, danger tokens for a failure only.
 - Every app opens with `CardHeader`; no-data renders `EmptyState` (test what the chart actually
   needs, not just row count); layout comes from `mode` via `getChartTokens(mode)`.
 - Fullscreen: a chart card passes `fill` to `AppShell` and puts its chart in `FillChart`; never size a
@@ -492,7 +504,7 @@ Non-negotiables:
   `APP_RESOURCES` table entry in `server.ts` (drives both resource descriptor and content
   `_meta.ui`), one runner `COPY` line in the Dockerfile (`dockerRuntime.test.ts` enforces
   coverage in both directions), stories with desktop + `claudeIosCard` variants, and
-  `fullscreenStory` ones for a chart.
+  `fullscreenStory` ones for a chart, and one entry in `apps/storybook/stories/shippedCards.ts`.
 
 ## Commands
 
@@ -508,7 +520,8 @@ bun run check:story-docs  # Fail when a Storybook component has no Docs page
 bun run test:stories:coverage # Same, plus render-path coverage into coverage-stories/
 bun run test:coverage     # Tests with coverage (per-package coverage/ output)
 bun run coverage:summary  # Aggregate coverage into one markdown table (CI job summary)
-bun run shots --list      # List story ids; `bun run shots <id>…` screenshots them to story-shots/
+bun run shots --list      # List story ids; `bun run shots <id>…` screenshots them to story-shots/; `--compare <git ref>` writes before/after pairs
+bun run cards             # PNG sheets of all the shipped cards to story-shots/cards/
 bun run typecheck         # Typecheck all packages plus root scripts/configs (via Turborepo)
 bun run typecheck:affected # Typecheck only changed packages
 bun run lint              # Lint all packages (Biome, root task)

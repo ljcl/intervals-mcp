@@ -1,5 +1,5 @@
 import { type PaceZone } from "@intervals-mcp/data";
-import { type RunSummary } from "../types";
+import { type CadenceTrendData, type RunSummary } from "../types";
 
 /** ~15 runs over 42 days (6 weeks) with gradual cadence improvement (166→176 spm) */
 export const mockRuns: RunSummary[] = [
@@ -195,8 +195,7 @@ export const runsOverThreeDays: RunSummary[] = [
 
 /**
  * `mockRuns` where two runs (Recovery Jog, Easy 6k on 14 Jan) recorded no
- * speed: they stay cadence dots but have no pace to plot, and every pace dot
- * after them must still belong to its own run.
+ * speed: they stay cadence dots, and their tooltip has no pace.
  */
 export const runsWithNullPace: RunSummary[] = mockRuns.map((r) =>
   r.id === "i10002" || r.id === "i10005" ? { ...r, averagePace: null } : r,
@@ -235,3 +234,106 @@ export const athletePaceZones: PaceZone[] = [
   { label: "Zone 5b", minPace: 4.3352, maxPace: 4.6747 },
   { label: "Zone 5c", minPace: null, maxPace: 4.3352 },
 ];
+
+const daysLater = (date: string, days: number) =>
+  new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * What a call on the stories' day (3 Mar 2026) returns: newest first, runs in
+ * both halves of the six weeks, two on one day, a treadmill run with no speed,
+ * the athlete's zones, and runs that the server left out.
+ */
+export const feed: CadenceTrendData = {
+  days: 42,
+  activities: [
+    ...mockRuns.map((r) => ({ ...r, date: daysLater(r.date, 21) })),
+    {
+      id: "i10030",
+      name: "Treadmill",
+      date: "2026-02-19",
+      distance: 0,
+      duration: 1810,
+      averageCadence: 169,
+      averagePace: null,
+      type: "VirtualRun",
+    },
+    {
+      id: "i10031",
+      name: "Shakeout with strides before the long run",
+      date: "2026-03-01",
+      distance: 3.04,
+      duration: 1094,
+      averageCadence: 171,
+      averagePace: 6,
+      type: "Run",
+    },
+  ].sort((a, b) => b.date.localeCompare(a.date)),
+  excludedNoCadence: 2,
+  excludedShort: 1,
+  noPaceCount: 1,
+  paceZones: athletePaceZones,
+  paceZoneSource: "athlete",
+};
+
+/** The same window from a server that sent only the runs. */
+export const oldFeed: CadenceTrendData = {
+  days: feed.days,
+  activities: feed.activities.filter((r) => r.averagePace !== null),
+};
+
+/** Twelve runs in the window, none with cadence. */
+export const noCadenceFeed: CadenceTrendData = {
+  ...feed,
+  activities: [],
+  excludedNoCadence: 12,
+  excludedShort: 0,
+  noPaceCount: 0,
+};
+
+export const oneRunFeed: CadenceTrendData = {
+  ...feed,
+  activities: feed.activities.slice(0, 1),
+  excludedNoCadence: 0,
+  excludedShort: 0,
+  noPaceCount: 0,
+};
+
+/** A run in each of the seven zones. */
+export const allZonesFeed: CadenceTrendData = {
+  ...feed,
+  activities: [
+    ...feed.activities,
+    ...([6.5, 5, 4.75] as const).map((averagePace, i) => ({
+      id: `i1004${i}`,
+      name: "Progression run",
+      date: `2026-02-0${i + 2}`,
+      distance: 8,
+      duration: Math.round(8 * averagePace * 60),
+      averageCadence: 166 + i * 3,
+      averagePace,
+      type: "Run",
+    })),
+  ],
+};
+
+/** Cadence levels off at the fastest pace, so the fitted line ends above every run. */
+export const steepFitFeed: CadenceTrendData = {
+  ...oneRunFeed,
+  activities: (
+    [
+      [6.2, 165],
+      [6, 166],
+      [5.8, 168],
+      [5.5, 172],
+      [5.2, 175],
+      [4.9, 179],
+      [4.2, 180],
+    ] as const
+  ).map(([averagePace, averageCadence], i) => ({
+    ...mockRuns[0]!,
+    id: `i1010${i}`,
+    date: daysLater("2026-02-01", i * 4),
+    averagePace,
+    averageCadence,
+  })),
+};

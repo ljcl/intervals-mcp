@@ -45,3 +45,11 @@ export function cadenceLabel(activityType: string): CadenceLabel {
   if (isRunning(activityType)) return "spm";
   return isSwimming(activityType) ? "strokes/min" : "rpm";
 }
+
+/** "VirtualRun" as a person writes it: "Virtual run". */
+export function activityTypeName(type: string): string {
+  return type.replace(
+    /(?<=[a-z])[A-Z]/g,
+    (letter) => ` ${letter.toLowerCase()}`,
+  );
+}

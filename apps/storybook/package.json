@@ -21,6 +21,7 @@
     "@intervals-mcp/wellness-trend": "workspace:*"
   },
   "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "2.2.0",
     "@storybook/addon-a11y": "11.1.0",
     "@storybook/addon-docs": "11.1.0",
     "@storybook/addon-mcp": "11.1.0",

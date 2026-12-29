@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   formatDistance,
   formatDurationShort,
+  formatKm,
   formatPace,
   formatShortDate,
   formatTime,
   isPastWindow,
   lookbackLabel,
   windowLabel,
-  windowShortLabel,
 } from "./formatting";
 
 describe("formatTime", () => {
@@ -32,10 +32,6 @@ describe("formatTime", () => {
 describe("formatShortDate", () => {
   it("omits the year by default", () => {
     expect(formatShortDate("2026-03-29T06:51:00Z")).toBe("29 Mar");
-  });
-
-  it("appends a two-digit year on short", () => {
-    expect(formatShortDate("2025-09-14T07:12:00Z", "short")).toBe("14 Sep 25");
   });
 
   it("appends a four-digit year on full", () => {
@@ -105,13 +101,13 @@ describe("formatDistance", () => {
 
 describe("formatPace", () => {
   it("formats minutes and zero-padded seconds", () => {
-    expect(formatPace(5.5)).toBe(`5'30"`);
-    expect(formatPace(4.05)).toBe(`4'03"`);
+    expect(formatPace(5.5)).toBe(`5:30`);
+    expect(formatPace(4.05)).toBe(`4:03`);
   });
 
   it("rolls 60 seconds over into the next minute", () => {
-    // 4.9999 min → 4'60" without the rollover guard.
-    expect(formatPace(4.9999)).toBe(`5'00"`);
+    // 4.9999 min → 4:60 without the rollover guard.
+    expect(formatPace(4.9999)).toBe(`5:00`);
   });
 });
 
@@ -124,16 +120,6 @@ describe("windowLabel", () => {
     [30, "30 days"],
   ])("reads %i days as %s", (days, label) => {
     expect(windowLabel(days)).toBe(label);
-  });
-});
-
-describe("windowShortLabel", () => {
-  it.each([
-    [7, "1w"],
-    [42, "6w"],
-    [30, "30d"],
-  ])("reads %i days as %s", (days, label) => {
-    expect(windowShortLabel(days)).toBe(label);
   });
 });
 
@@ -154,5 +140,12 @@ describe("lookbackLabel", () => {
 
   it("names a past window's last day with its year", () => {
     expect(lookbackLabel(84, "2019-04-14")).toBe("84 days to 14 Apr 2019");
+  });
+});
+
+describe("formatKm", () => {
+  it("has two decimals for one activity and one for a total", () => {
+    expect(formatKm(9984)).toBe("9.98 km");
+    expect(formatKm(42_260, 1)).toBe("42.3 km");
   });
 });

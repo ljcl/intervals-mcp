@@ -840,6 +840,17 @@ the warm-up and runs `computeAerobicAnalysis`. get-aerobic-analysis and
 get-running-summary (which fills a missing intervals.icu value from it)
 both call it.
 
+### Card sentences
+
+Card sentences are built where their numbers are: `trainingLoad.ts`,
+`fitnessTrendApp.ts` and `wellnessTrendApp.ts` write the takeaways,
+`loadFitnessTrend.ts` and `plannedLoads.ts` the notices. The daily brief shares
+its words with them: `formState` (`fitnessTrend.ts`), `usualAveragesText`
+(`wellnessBaseline.ts`) and `isRecentWeek` (`trainingLoad.ts`), so the brief and
+a card cannot disagree. `activitySummary.ts` divides distance by moving time, as
+`get-activity` does, instead of the record's `average_speed`, which can be the
+device's own.
+
 ## OpenStreetMap index
 
 Route suggestions score candidates partly on road crossings, signals, off-road

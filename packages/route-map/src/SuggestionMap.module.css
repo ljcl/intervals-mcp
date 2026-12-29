@@ -1,26 +1,17 @@
-.suggestions {
+.why {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  font-family: var(--font-sans);
-}
-
-.context,
-.summary,
-.warning {
-  margin: 0;
+  gap: var(--space-1);
   font-size: var(--font-text-sm-size);
-  line-height: var(--line-height-tight);
 }
 
-.summary {
-  color: var(--color-text-primary);
-}
-
-.context {
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  padding: 0;
+  margin: 0;
+  font-size: var(--font-text-xs-size);
   color: var(--color-text-secondary);
-}
-
-.warning {
-  color: var(--color-text-danger);
+  list-style: none;
 }

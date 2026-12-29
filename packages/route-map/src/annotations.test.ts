@@ -37,25 +37,25 @@ describe("buildKmSplits", () => {
     const splits = buildKmSplits(stream);
     // The 5 km mark would sit on the finish sample, so it is dropped.
     expect(splits).toEqual([
-      { index: 2, label: "1 km" },
-      { index: 4, label: "2 km" },
-      { index: 6, label: "3 km" },
-      { index: 8, label: "4 km" },
+      { index: 2, label: "1 km", km: 1 },
+      { index: 4, label: "2 km", km: 2 },
+      { index: 6, label: "3 km", km: 3 },
+      { index: 8, label: "4 km", km: 4 },
     ]);
   });
 
   it("respects a non-zero stream start", () => {
     const stream = [2000, 2500, 3000, 3500, 4100];
     const splits = buildKmSplits(stream);
-    expect(splits).toEqual([{ index: 2, label: "1 km" }]);
+    expect(splits).toEqual([{ index: 2, label: "1 km", km: 1 }]);
   });
 
   it("thins long activities to a coarser step", () => {
-    // 100 km in 100m samples: a 1 km step would be 100 markers; 5 km gives 20.
+    // 100 km in 100m samples: a 1 km step would be 100 numbered markers; 10 km gives 9.
     const stream = Array.from({ length: 1001 }, (_, i) => i * 100);
     const splits = buildKmSplits(stream);
-    expect(splits.length).toBeLessThanOrEqual(24);
-    expect(splits[0]!.label).toBe("5 km");
+    expect(splits.length).toBeLessThanOrEqual(15);
+    expect(splits[0]!.label).toBe("10 km");
   });
 });
 

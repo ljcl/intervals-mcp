@@ -8,8 +8,10 @@ import preview from "@intervals-mcp/design-system/preview";
  * import, so the tag must be a literal inside this default export. Beside a
  * re-export (`export { default } from …`) Storybook 11 ignores it and drops
  * every Docs page without a warning; `bun run check:story-docs` catches that.
- * Spread the preview rather than wrap it in a second `definePreview`, which
- * would apply the React annotations twice. A story opts out with
+ * Spread the preview's input rather than wrap it in a second `definePreview`,
+ * which would apply the React annotations twice. Of the preview object itself
+ * Storybook reads nothing here, and then the Host Theme toolbar is not shown and
+ * `hostTheme` in a URL is refused. A story opts out with
  * `tags: ["!autodocs"]` (see Compare Activities' interaction-only story).
  */
-export default { ...preview, tags: ["autodocs"] };
+export default { ...preview.input, tags: ["autodocs"] };

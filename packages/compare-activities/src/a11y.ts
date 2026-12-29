@@ -5,7 +5,13 @@ import {
   valueRange,
 } from "@intervals-mcp/data";
 import { alignedKey, type PairCadenceUnit } from "./align";
-import { type AlignedPoint, type AxisKey, type MetricKey } from "./types";
+import { type RunSide } from "./runSides";
+import {
+  type AlignedPoint,
+  type AxisKey,
+  type KmRow,
+  type MetricKey,
+} from "./types";
 
 /**
  * Screen-reader narration for the comparison chart. Recharts'
@@ -101,4 +107,32 @@ export function buildCompareA11yDescription(input: CompareA11yInput): string {
   }
 
   return parts.join(" ");
+}
+
+/**
+ * One km of the two runs in words: "Km 3: run 2 is 18 seconds per km faster, 5:14
+ * against 5:32. Heart rate 9 bpm higher, 170 against 161." A value that is
+ * missing is said, because the row only leaves its place empty.
+ */
+export function describeKmRow(row: KmRow, sides: [RunSide, RunSide]): string {
+  const second = sides[1].label.toLowerCase();
+  const pace = row.pace_delta_sec_per_km;
+  const hr = row.hr_delta_bpm;
+  const paceText =
+    pace === null
+      ? "no pace in both"
+      : `${second} is ${
+          pace === 0
+            ? "at the same pace"
+            : `${Math.abs(pace)} seconds per km ${pace < 0 ? "faster" : "slower"}`
+        }, ${row.pace_2_min_per_km} against ${row.pace_1_min_per_km}`;
+  const hrText =
+    hr === null
+      ? "No heart rate in both"
+      : `Heart rate ${
+          hr === 0
+            ? "the same"
+            : `${Math.abs(hr)} bpm ${hr > 0 ? "higher" : "lower"}`
+        }, ${row.hr_2} against ${row.hr_1}`;
+  return `Km ${row.km}: ${paceText}. ${hrText}.`;
 }

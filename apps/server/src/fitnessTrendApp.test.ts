@@ -49,6 +49,8 @@ function loaded(
     activitiesIncluded: 21,
     activitiesMissingLoad: 2,
     warnings: ["A warning."],
+    notices: [{ text: "A notice.", level: "info" }],
+    about: ["A standing note."],
     ctl7dDelta: 4.2,
     tsb7dDelta: -3.1,
     formDisplay: "absolute",
@@ -75,7 +77,7 @@ describe("mapFitnessTrendApp", () => {
     const data = mapFitnessTrendApp(trend, REQUEST);
 
     expect(data.days).toBe(90);
-    // The days go over without form_percent, which the app does not read.
+    // The days go over without the percentage: this athlete sees points.
     const wire = ({ form_percent: _, ...day }: FitnessTrendDay) => day;
     expect(data.series).toEqual(trend.series.map(wire));
     expect(data.projection).toEqual(
@@ -97,11 +99,142 @@ describe("mapFitnessTrendApp", () => {
     expect(data.runOnly).toBe(false);
     expect(data.activityTypesIncluded).toEqual(["Run", "Ride"]);
     expect(data.warnings).toEqual(["A warning."]);
+    expect(data.notices).toEqual([{ text: "A notice.", level: "info" }]);
+    expect(data.about).toEqual(["A standing note."]);
+    expect(data.formUnit).toBe("points");
     expect(data.projectionSource).toBe("intervals.icu calendar");
     expect(data.calendarPlanEnd).toEqual(trend.calendarPlanEnd);
     expect(data.restPositiveDate).toBe("2026-07-08");
     expect(data.plannedLoadsAfter).toBe("2026-07-05");
     expect(data.tsbPositiveSource).toBe("calendar");
+  });
+
+  describe("the takeaway", () => {
+    const of = (overrides: Partial<FitnessTrendLoadResult>) =>
+      mapFitnessTrendApp(
+        { ...loaded(block()), bands: [], ...overrides },
+        REQUEST,
+      ).takeaway;
+    const today: FitnessTrendDay = {
+      date: "2026-06-28",
+      load: 50,
+      ctl: 50,
+      atl: 62.4,
+      tsb: -12.4,
+      form_percent: -24.8,
+    };
+    const yesterday = { ...today, date: "2026-06-27" };
+    const band = (
+      kind: "deep-fatigue" | "fresh" | "steep-ramp",
+      end_date = today.date,
+    ) => ({ kind, start_date: "2026-06-19", end_date, days: 10, reason: "" });
+
+    it("states form and the change of fitness in 7 days", () => {
+      expect(of({ current: today, ctl7dDelta: 2.1 })).toEqual({
+        text: "Form is -12.4: fatigue above fitness. Fitness went up 2.1 in the last 7 days.",
+        level: "info",
+      });
+      expect(of({ current: today, ctl7dDelta: -2.1 })?.text).toContain(
+        "Fitness went down 2.1 in",
+      );
+      expect(of({ current: today, ctl7dDelta: 0 })?.text).toContain(
+        "Fitness did not change in",
+      );
+      expect(of({ current: today, ctl7dDelta: null })?.text).toBe(
+        "Form is -12.4: fatigue above fitness.",
+      );
+    });
+
+    it("dates a past window, and a day that is not today", () => {
+      const dated =
+        "Form was -12.4 on 27 Jun: fatigue above fitness. Fitness went up 2.1 in the 7 days to 27 Jun.";
+      expect(of({ current: yesterday, ctl7dDelta: 2.1 })?.text).toBe(dated);
+      expect(
+        of({
+          current: yesterday,
+          ctl7dDelta: 2.1,
+          endDate: yesterday.date,
+          endsToday: false,
+        })?.text,
+      ).toBe(dated);
+      expect(dated.length).toBeLessThanOrEqual(120);
+    });
+
+    it("leads with the band the last day is in, the one for care first", () => {
+      const deep = band("deep-fatigue");
+      const ramp = band("steep-ramp");
+      expect(
+        of({ current: today, ctl7dDelta: 6.3, bands: [deep, ramp] }),
+      ).toEqual({
+        text: "Deep fatigue: form has been at or below -25 for the last 10 days.",
+        level: "care",
+      });
+      expect(
+        of({ current: today, ctl7dDelta: 6.3, bands: [band("fresh"), ramp] }),
+      ).toEqual({
+        text: "Steep ramp: fitness rose 6.3 in the last 7 days.",
+        level: "care",
+      });
+      expect(
+        of({
+          current: { ...today, tsb: 16 },
+          bands: [band("fresh")],
+        }),
+      ).toEqual({ text: "Form is +16, fresh since 19 Jun.", level: "info" });
+    });
+
+    it("does not date the start of a fresh run that fills the window", () => {
+      const trend = loaded(block());
+      expect(
+        of({
+          current: { ...today, tsb: 16 },
+          bands: [{ ...band("fresh"), start_date: trend.series[0]!.date }],
+        })?.text,
+      ).toBe("Form is +16, fresh since 31 Mar or earlier.");
+    });
+
+    it("dates a band of a past window and leaves an ended one out", () => {
+      const past = { current: today, endsToday: false, ctl7dDelta: 6.3 };
+      expect(of({ ...past, bands: [band("deep-fatigue")] })?.text).toBe(
+        "Deep fatigue: form was at or below -25 for the 10 days to 28 Jun.",
+      );
+      expect(of({ ...past, bands: [band("steep-ramp")] })?.text).toBe(
+        "Steep ramp: fitness rose 6.3 in the 7 days to 28 Jun.",
+      );
+      expect(
+        of({ current: today, bands: [band("deep-fatigue", "2026-06-20")] })
+          ?.text,
+      ).toMatch(/^Form is -12\.4/);
+    });
+
+    it("uses the percentage for an athlete who sees that", () => {
+      const percent = { formDisplay: "percent", ctl7dDelta: null } as const;
+      expect(of({ current: today, ...percent })?.text).toBe(
+        "Form is -25%: fatigue above fitness.",
+      );
+      // The state is of the number shown, not of the -0.4% behind it.
+      expect(
+        of({
+          current: {
+            ...today,
+            ctl: 50,
+            atl: 50.2,
+            tsb: -0.2,
+            form_percent: -0.4,
+          },
+          ...percent,
+        })?.text,
+      ).toBe("Form is 0%: fitness and fatigue level.");
+      // No fitness to be a percentage of.
+      expect(
+        of({ current: { ...today, ctl: 0, form_percent: null }, ...percent })
+          ?.text,
+      ).toBe("Form is -12.4: fatigue above fitness.");
+    });
+
+    it("is absent with no current day", () => {
+      expect(of({ current: null })).toBeUndefined();
+    });
   });
 
   it("carries endsToday false for a past window (#80)", () => {

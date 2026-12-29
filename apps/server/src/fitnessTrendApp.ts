@@ -8,8 +8,16 @@
  * carrying only what the chart draws.
  */
 
+import { type CardTakeaway, formatShortDate } from "@intervals-mcp/data";
 import { type CalendarPlanEnd } from "./calendarPlan";
-import { type FitnessTrendDay } from "./fitnessTrend";
+import { type CardText } from "./cardText";
+import {
+  DEEP_FATIGUE_FORM_PCT,
+  DEEP_FATIGUE_TSB,
+  type FitnessTrendDay,
+  formState,
+} from "./fitnessTrend";
+import { formatSigned } from "./formatters";
 import { type FitnessTrendLoadResult } from "./loadFitnessTrend";
 import { type LoadSource, type ProjectedDay } from "./plannedLoads";
 
@@ -31,30 +39,21 @@ export interface TaperWeekData {
   pctOfRecent: number | null;
 }
 
-/**
- * A trend day on the app's wire: the chart plots load, CTL, ATL and TSB.
- * `form_percent` stays out: the app does not read it, and a year of days
- * would carry it for nothing (the text tool has it, #512).
- */
-export type FitnessTrendAppDay = Omit<FitnessTrendDay, "form_percent">;
-
-const appDay = ({
-  form_percent: _formPercent,
-  ...day
-}: FitnessTrendDay): FitnessTrendAppDay => day;
+/** A trend day on the app's wire: the chart plots load, CTL, ATL and form. */
+export interface FitnessTrendAppDay
+  extends Omit<FitnessTrendDay, "form_percent"> {
+  /**
+   * Form as a percentage of fitness, on the scale of the bands. Only for an
+   * athlete whose intervals.icu shows form that way (#512): a year of days
+   * would carry it for nothing. Null when CTL is 0.
+   */
+  formPercent?: number | null;
+}
 
 /** A projected day also says where its load is from (#618). */
 export interface ProjectedAppDay extends FitnessTrendAppDay {
   loadSource?: LoadSource;
 }
-
-const projectedAppDay = ({
-  load_source,
-  ...day
-}: FitnessTrendDay & Partial<ProjectedDay>): ProjectedAppDay => ({
-  ...appDay(day),
-  ...(load_source ? { loadSource: load_source } : {}),
-});
 
 export interface TaperPlanData {
   targetDate: string;
@@ -68,8 +67,10 @@ export interface TaperPlanData {
   recentDailyLoad: number;
 }
 
-export interface FitnessTrendAppData {
+export interface FitnessTrendAppData extends CardText {
   days: number;
+  /** How the athlete's intervals.icu shows form. The bands follow it. */
+  formUnit: "points" | "percent";
   series: FitnessTrendAppDay[];
   projection: ProjectedAppDay[];
   taper: TaperPlanData | null;
@@ -114,7 +115,7 @@ export interface FitnessTrendAppData {
   runOnly?: boolean;
   /** Activity types the series' load covers (whole-body: with nonzero load; run-only: the run types). */
   activityTypesIncluded?: string[];
-  /** Notes worth surfacing alongside the chart (gaps, computed-locally disclaimer, etc). */
+  /** The text tool's warnings, for the model and for an app from before `notices`. */
   warnings?: string[];
   /** "intervals.icu calendar" when `projection` is intervals.icu's own from the plan, else null. */
   projectionSource?: string | null;
@@ -131,13 +132,102 @@ export interface FitnessTrendAppData {
   tsbPositiveSource?: LoadSource | null;
 }
 
+/** The card's order when two bands run to the last day: what needs care first. */
+const BAND_ORDER = ["deep-fatigue", "steep-ramp", "fresh"] as const;
+
+/**
+ * The card's sentence: the band that the last day is in, else the state of
+ * form and the 7-day change of fitness. It says "is" only for today's
+ * numbers. The flags of the text tool say the same with what to do about it,
+ * which a card leaves to the chat.
+ */
+function fitnessTakeaway({
+  current,
+  series,
+  bands,
+  ctl7dDelta,
+  formDisplay,
+  endDate,
+  endsToday,
+}: FitnessTrendLoadResult): CardTakeaway | null {
+  if (!current) return null;
+  const now = endsToday && current.date === endDate;
+  const day = formatShortDate(current.date);
+  const lastDays = (days: number) =>
+    now ? `the last ${days} days` : `the ${days} days to ${day}`;
+  const percent = formDisplay === "percent" && current.form_percent !== null;
+  // The state is of the number as shown, so 0% never reads as "above fitness".
+  const shown = percent ? Math.round(current.form_percent!) : current.tsb;
+  const form = `Form ${now ? "is" : "was"} ${formatSigned(
+    shown,
+  )}${percent ? "%" : ""}${now ? "" : ` on ${day}`}`;
+
+  const currentBands = bands.filter((b) => b.end_date === current.date);
+  const band = BAND_ORDER.flatMap((kind) =>
+    currentBands.filter((b) => b.kind === kind),
+  )[0];
+  switch (band?.kind) {
+    case "deep-fatigue": {
+      const limit =
+        formDisplay === "percent"
+          ? `${DEEP_FATIGUE_FORM_PCT}% of fitness`
+          : `${DEEP_FATIGUE_TSB}`;
+      return {
+        text: `Deep fatigue: form ${now ? "has been" : "was"} at or below ${limit} for ${lastDays(band.days)}.`,
+        level: "care",
+      };
+    }
+    case "steep-ramp":
+      return {
+        text: `Steep ramp: fitness rose ${ctl7dDelta} in ${lastDays(7)}.`,
+        level: "care",
+      };
+    case "fresh":
+      return {
+        // The days before the window have no band: form can be fresh for longer.
+        text: `${form}, fresh since ${formatShortDate(band.start_date)}${band.start_date === series[0]?.date ? " or earlier" : ""}.`,
+        level: "info",
+      };
+  }
+  const change =
+    ctl7dDelta === null
+      ? ""
+      : ctl7dDelta === 0
+        ? ` Fitness did not change in ${lastDays(7)}.`
+        : ` Fitness went ${ctl7dDelta > 0 ? "up" : "down"} ${Math.abs(ctl7dDelta)} in ${lastDays(7)}.`;
+  return {
+    text: `${form}: ${formState(shown)}.${change}`,
+    level: "info",
+  };
+}
+
 /** Map a computed trend to the app's wire shape. */
 export function mapFitnessTrendApp(
   trend: FitnessTrendLoadResult,
   { days, runOnly }: { days: number; runOnly: boolean },
 ): FitnessTrendAppData {
+  const percent = trend.formDisplay === "percent";
+  const appDay = ({
+    form_percent,
+    ...day
+  }: FitnessTrendDay): FitnessTrendAppDay => ({
+    ...day,
+    ...(percent && { formPercent: form_percent }),
+  });
+  const projectedAppDay = ({
+    load_source,
+    ...day
+  }: FitnessTrendDay & Partial<ProjectedDay>): ProjectedAppDay => ({
+    ...appDay(day),
+    ...(load_source ? { loadSource: load_source } : {}),
+  });
+  const takeaway = fitnessTakeaway(trend);
   return {
     days,
+    formUnit: percent ? "percent" : "points",
+    ...(takeaway && { takeaway }),
+    notices: trend.notices,
+    about: trend.about,
     series: trend.series.map(appDay),
     projection: trend.projection.map(projectedAppDay),
     taper: trend.taper

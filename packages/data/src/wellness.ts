@@ -4,6 +4,7 @@
  * shapes. The numbers are get-wellness's own (`loadWellness`), renamed. Also
  * the one wording of a usual range.
  */
+import { type CardTakeaway } from "./formatting";
 
 /** One calendar day, or one Monday-start week, of the chart. */
 export interface WellnessTrendPoint {
@@ -44,6 +45,8 @@ export interface WellnessTrendData {
    * no record is a null point, drawn as a gap.
    */
   points: WellnessTrendPoint[];
+  /** The 7-day averages against usual in one sentence. Daily only. */
+  takeaway?: CardTakeaway;
 }
 
 /**
@@ -72,27 +75,67 @@ export interface UsualRange {
   status: "below" | "within" | "above" | null;
 }
 
+/** A status in words, after a measure or "averaged". */
+export const USUAL_STATUS_TEXT = {
+  below: "below your usual range",
+  within: "in your usual range",
+  above: "above your usual range",
+} as const;
+
 /**
- * "7-day average 41.2 ms (7 of 7 days), within your usual range 38.0 to
- * 48.0 ms (60-day average 43.0 ms, 58 of 60 days)", or which side has too few
- * days. The status compares unrounded values, so an average that shows the
- * same as the edge it passed reads "just above" or "just below". The one
- * wording for get-wellness's text and the card.
+ * The parts of {@link usualRangeText} for a card, which shows them apart:
+ * the side ("just above usual"), the range ("44.9 to 52.3 ms"), and what is
+ * missing when there is no comparison. The status compares unrounded values,
+ * so an average that shows the same as the edge it passed is "just" past it.
  */
-export function usualRangeText(range: UsualRange, unit: string): string {
+export function usualRangeParts(
+  range: UsualRange,
+  unit: string,
+): {
+  status: string | null;
+  range: string | null;
+  tooFew: { recent: string | null; usual: string | null };
+} {
   const { avg7d, avg60d, usualLow, usualHigh, status } = range;
-  const recent =
-    avg7d == null
-      ? `no 7-day average (${range.days7d} of ${RECENT_DAYS} days have a value, ${MIN_RECENT_DAYS} needed)`
-      : `7-day average ${avg7d.toFixed(1)} ${unit} (${range.days7d} of ${RECENT_DAYS} days)`;
-  const usual =
-    avg60d == null || usualLow == null || usualHigh == null
-      ? `no usual range yet (${range.days60d} of ${USUAL_DAYS} days have a value, ${MIN_USUAL_DAYS} needed)`
-      : `your usual range ${usualLow.toFixed(1)} to ${usualHigh.toFixed(1)} ${unit} (${USUAL_DAYS}-day average ${avg60d.toFixed(1)} ${unit}, ${range.days60d} of ${USUAL_DAYS} days)`;
   const edge =
     status === "above" ? usualHigh : status === "below" ? usualLow : null;
   const just = edge != null && avg7d === edge ? "just " : "";
-  return status
-    ? `${recent}, ${just}${status} ${usual}`
+  return {
+    status: status && `${just}${status}`,
+    range:
+      avg60d == null || usualLow == null || usualHigh == null
+        ? null
+        : `${usualLow.toFixed(1)} to ${usualHigh.toFixed(1)} ${unit}`,
+    tooFew: {
+      recent:
+        avg7d == null
+          ? `${range.days7d} of ${RECENT_DAYS} days have a value, ${MIN_RECENT_DAYS} needed`
+          : null,
+      usual:
+        avg60d == null || usualLow == null || usualHigh == null
+          ? `${range.days60d} of ${USUAL_DAYS} days have a value, ${MIN_USUAL_DAYS} needed`
+          : null,
+    },
+  };
+}
+
+/**
+ * "7-day average 41.2 ms (7 of 7 days), within your usual range 38.0 to
+ * 48.0 ms (60-day average 43.0 ms, 58 of 60 days)", or which side has too few
+ * days. The one wording for get-wellness's text and the card.
+ */
+export function usualRangeText(range: UsualRange, unit: string): string {
+  const { avg7d, avg60d } = range;
+  const parts = usualRangeParts(range, unit);
+  const recent =
+    avg7d == null
+      ? `no 7-day average (${parts.tooFew.recent})`
+      : `7-day average ${avg7d.toFixed(1)} ${unit} (${range.days7d} of ${RECENT_DAYS} days)`;
+  const usual =
+    avg60d == null || parts.range === null
+      ? `no usual range yet (${parts.tooFew.usual})`
+      : `your usual range ${parts.range} (${USUAL_DAYS}-day average ${avg60d.toFixed(1)} ${unit}, ${range.days60d} of ${USUAL_DAYS} days)`;
+  return parts.status
+    ? `${recent}, ${parts.status} ${usual}`
     : `${recent}; ${usual}`;
 }

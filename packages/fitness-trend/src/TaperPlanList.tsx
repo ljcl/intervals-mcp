@@ -1,54 +1,68 @@
-import { formatShortDate, formatSignedTsb } from "@intervals-mcp/data";
-import styles from "./TaperPlanList.module.css";
-import { type TaperPlan } from "./types";
-
-interface TaperPlanListProps {
-  plan: TaperPlan;
-  compact?: boolean;
-}
+import { formatShortDate } from "@intervals-mcp/data";
+import {
+  Note,
+  RowGrid,
+  RowGridRow,
+  SectionHeading,
+  VisuallyHidden,
+} from "@intervals-mcp/ui";
+import { cardText, taperTarget } from "./normalize";
+import { type FitnessTrendData, type TaperPlan } from "./types";
 
 /**
  * The solved plan in words, under the chart. The dashed curves show the shape;
- * this says what to actually do each week — and the same numbers the
- * get-fitness-trend text prints, since both read one server-side solve.
+ * this says what to do each week, with the numbers that get-fitness-trend
+ * prints, since both read one server-side solve. The load per day is the number
+ * to compare: a plan can start or end with a part of a week.
  */
-export function TaperPlanList({ plan, compact }: TaperPlanListProps) {
+export function TaperPlanList({
+  data,
+  plan,
+}: {
+  data: FitnessTrendData;
+  plan: TaperPlan;
+}) {
+  const hasRecent = plan.weeks.some((week) => week.pctOfRecent !== null);
+  const title = `Plan to ${formatShortDate(plan.targetDate)}`;
   return (
-    <div className={styles.plan} data-compact={compact || undefined}>
-      <div className={styles.header}>
-        <span className={styles.title}>
-          Plan to {formatShortDate(plan.targetDate)}
-        </span>
-        <span className={styles.target}>
-          target form {formatSignedTsb(plan.targetTsb)}
-          {Math.abs(plan.achievedTsb - plan.targetTsb) >= 0.1 &&
-            ` · lands ${formatSignedTsb(plan.achievedTsb)}`}
-        </span>
-      </div>
-      <ol className={styles.weeks}>
+    <>
+      <SectionHeading note={taperTarget(data, plan)}>{title}</SectionHeading>
+      <RowGrid
+        label={title}
+        columns={`minmax(0, 1fr) repeat(${hasRecent ? 3 : 2}, auto)`}
+        head={["Week", "Load", "Per day", ...(hasRecent ? ["Of recent"] : [])]}
+      >
         {plan.weeks.map((week) => (
-          <li key={week.startDate} className={styles.week}>
-            <span className={styles.weekLabel}>
-              Week {week.week}
-              <span className={styles.weekDates}>
-                {formatShortDate(week.startDate)} –{" "}
-                {formatShortDate(week.endDate)}
+          <RowGridRow key={week.startDate}>
+            <span>
+              {formatShortDate(week.startDate)} –{" "}
+              {formatShortDate(week.endDate)}
+            </span>
+            <span>
+              {Math.round(week.weekLoad)}
+              <VisuallyHidden> load, </VisuallyHidden>
+            </span>
+            <span>
+              {week.dailyLoad}
+              <VisuallyHidden> a day</VisuallyHidden>
+            </span>
+            {hasRecent && (
+              <span>
+                {week.pctOfRecent !== null && (
+                  <>
+                    <VisuallyHidden>, </VisuallyHidden>
+                    {week.pctOfRecent}%
+                    <VisuallyHidden> of recent</VisuallyHidden>
+                  </>
+                )}
               </span>
-            </span>
-            <span className={styles.weekLoad}>
-              {week.dailyLoad}/day
-              {week.pctOfRecent !== null && (
-                <span className={styles.weekPct}>
-                  {week.pctOfRecent}% of recent
-                </span>
-              )}
-            </span>
-          </li>
+            )}
+          </RowGridRow>
         ))}
-      </ol>
+      </RowGrid>
       {!plan.feasible && plan.note && (
-        <p className={styles.note}>⚠ {plan.note}</p>
+        <Note tone="care">{cardText(data, plan.note)}</Note>
       )}
-    </div>
+    </>
   );
 }

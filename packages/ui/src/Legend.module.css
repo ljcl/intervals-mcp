@@ -1,23 +1,28 @@
 @import "@intervals-mcp/design-system/tokens.css";
 
-.legend {
+/* The toggles stay together: they wrap as one, after the keys. */
+.legend,
+.toggles {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-3);
   align-items: center;
+}
+
+.legend {
   font-family: var(--font-sans);
   font-size: var(--font-text-xs-size);
+  line-height: var(--font-text-xs-line-height);
   color: var(--color-text-secondary);
 }
 
-.legend[data-size="touch"] {
-  gap: 0 var(--space-1-5);
-  font-size: var(--font-text-sm-size);
+.legend[data-size="touch"] .toggles {
+  row-gap: 0;
 }
 
 .legendButton {
   display: flex;
-  gap: var(--space-1);
+  gap: var(--space-1-5);
   align-items: center;
   padding: 0;
   font: inherit;
@@ -34,23 +39,17 @@
   cursor: default;
 }
 
-.legendButton:focus-visible {
-  outline: 2px solid var(--color-text-primary);
-  outline-offset: 2px;
-}
-
-.legend[data-size="touch"] .legendButton {
+/* A key that nobody presses needs no tap height. */
+.legend[data-size="touch"] .legendButton:not([data-static]) {
   /* off-scale: intentional touch-mode tweak */
   gap: 5px;
-  min-height: 44px;
+  min-height: var(--control-tap);
   padding: 0 1px;
 }
 
-.swatch {
-  flex-shrink: 0;
-  width: 16px;
-  height: 3px;
-  border-radius: var(--border-radius-xs);
+.key {
+  display: inline-flex;
+  align-items: center;
 }
 
 /* Hidden/faded states dim the swatch but keep the label at a contrast-passing
@@ -61,7 +60,7 @@
   text-decoration: line-through;
 }
 
-.legendButton[data-hidden] .swatch {
+.legendButton[data-hidden] .key {
   opacity: 0.3;
 }
 
@@ -69,10 +68,10 @@
   color: var(--color-text-tertiary);
 }
 
-.legendButton[data-faded] .swatch {
+.legendButton[data-faded] .key {
   opacity: 0.5;
 }
 
-.legendButton[data-hidden][data-faded] .swatch {
+.legendButton[data-hidden][data-faded] .key {
   opacity: 0.25;
 }

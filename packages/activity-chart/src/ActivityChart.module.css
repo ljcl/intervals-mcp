@@ -1,94 +1,23 @@
-/* ── Chart layout ─────────────────────────────── */
-.activityChart {
-  font-family: var(--font-sans);
+.summary {
+  display: contents;
+}
+
+/* A phone on its side has the height for the plots alone. */
+[data-fill="wide"] .summary {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  order: 1;
+}
+
+[data-fill="wide"] .summary[data-view="streams"] {
+  display: none;
 }
 
 .views {
-  padding: 0 var(--space-2);
-  margin-bottom: var(--space-2);
-}
-
-/* Legend-hover dimming (ljcl/strava-mcp#133). Hover state is a data attribute on this
-   wrapper and resolves entirely in CSS, so hovering the legend never
-   re-renders the memoized Recharts tree. The opacity applies to the series'
-   <g> layer, dimming stroke and fill together — numerically identical to
-   the old per-prop strokeOpacity/fillOpacity behaviour. */
-.chartArea[data-hovered] .series {
-  opacity: 0.15;
-  transition: opacity 0.1s ease-out;
-}
-
-.chartArea[data-hovered="heartrate"] .seriesHeartrate,
-.chartArea[data-hovered="power"] .seriesPower,
-.chartArea[data-hovered="pace"] .seriesPace,
-.chartArea[data-hovered="altitude"] .seriesAltitude,
-.chartArea[data-hovered="cadence"] .seriesCadence,
-.chartArea[data-hovered="grade"] .seriesGrade,
-.chartArea[data-hovered="stanceTime"] .seriesStanceTime,
-.chartArea[data-hovered="verticalOscillation"] .seriesVerticalOscillation,
-.chartArea[data-hovered="verticalRatio"] .seriesVerticalRatio,
-.chartArea[data-hovered="stepLength"] .seriesStepLength {
-  opacity: 1;
-}
-
-.footer {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-2);
   align-items: center;
   justify-content: space-between;
-  min-width: 0;
-  padding: 0 var(--space-2);
-  margin-top: var(--space-2);
-}
-
-.footerControls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-  min-width: 0;
-}
-
-/* Compact mode: stack footer vertically and let the legend fill
-   the full card width so it can wrap into multiple rows. */
-.activityChart[data-compact] .footer {
-  flex-direction: column;
-  gap: var(--space-2);
-  align-items: stretch;
-}
-
-.activityChart[data-compact] .footerControls {
-  justify-content: flex-start;
-}
-
-/* Brush (ljcl/strava-mcp#35): theme Recharts' internals via CSS since the component only
-   exposes stroke/fill props for the frame, not the slide or travellers. */
-.brush :global(.recharts-brush-slide) {
-  fill: var(--color-text-tertiary);
-  fill-opacity: 0.16;
-}
-
-.brush :global(.recharts-brush-traveller) rect {
-  fill: var(--color-background-primary);
-  stroke: var(--color-border-secondary);
-}
-
-.brush :global(.recharts-brush-texts) {
-  font-family: var(--font-sans);
-  font-size: 10px;
-  fill: var(--color-text-tertiary);
-}
-
-/* A phone on its side: one row, so that the chart keeps the height. */
-[data-fill="wide"] .activityChart[data-compact] .footer {
-  flex-direction: row;
-  flex-wrap: nowrap;
-  gap: var(--space-1) var(--space-3);
-  align-items: center;
-  margin-top: 0;
-}
-
-[data-fill="wide"] .footerControls {
-  flex-shrink: 0;
 }

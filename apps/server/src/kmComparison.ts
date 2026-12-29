@@ -9,6 +9,7 @@
  * km here is the same km, pace and grade-adjusted pace get-split-analysis
  * reports, and the efficiency factor is `speedEfficiencyFactor`'s.
  */
+import { type CardTakeaway } from "@intervals-mcp/data";
 import { speedEfficiencyFactor } from "./aerobicAnalysis";
 import { formatSigned, round, roundOrNull } from "./formatters";
 import { type Split } from "./splitAnalysis";
@@ -53,6 +54,25 @@ export interface KmComparison {
  * noise, and +5% is where aerobic decoupling starts to matter.
  */
 export const DRIFT_THRESHOLD_PCT = 3;
+
+/**
+ * Up to this gap, %, the efficiency of two runs is level: the same limit as
+ * the "unchanged" of compare-activities' efficiency change.
+ */
+const LEVEL_GAP_PCT = 3;
+
+/**
+ * What a constant offset is, from the fitted gap at the first and the last km
+ * as they are shown: no gap to speak of, one that is there from the start, or
+ * one that only opens during the run, by less than drift.
+ */
+function offsetKind(
+  first: number,
+  last: number,
+): "level" | "from the start" | "opens late" {
+  if (Math.abs(first) > LEVEL_GAP_PCT) return "from the start";
+  return Math.abs(last) > LEVEL_GAP_PCT ? "opens late" : "level";
+}
 
 /** Fewer paired km than this leave no line worth fitting. */
 export const MIN_KM_FOR_VERDICT = 3;
@@ -192,23 +212,61 @@ export function compareKmSplits(
       ? "growing drift"
       : "constant offset";
 
-  const effText = `the efficiency gap goes from ${formatSigned(round(effFirst, 1), 1)}% at km ${firstKm} to ${formatSigned(round(effLast, 1), 1)}% at km ${lastKm}`;
+  const gapFirst = round(effFirst, 1);
+  const gapLast = round(effLast, 1);
+  const offsetMeaning = {
+    level: `The gap stays within ${LEVEL_GAP_PCT}%, so the two runs were about equally efficient.`,
+    "from the start": `A gap that is there from km ${firstKm} points to conditions or recovery, not to fatigue during the run.`,
+    "opens late": `The gap opens during the run, but by less than ${DRIFT_THRESHOLD_PCT} points, too little to point to fatigue.`,
+  }[offsetKind(gapFirst, gapLast)];
+  const effText = `the efficiency gap goes from ${formatSigned(gapFirst, 1)}% at km ${firstKm} to ${formatSigned(gapLast, 1)}% at km ${lastKm}`;
   const hrText = `the HR gap from ${formatSigned(Math.round(hrFirst))} to ${formatSigned(Math.round(hrLast))} bpm`;
   const interpretation =
     verdict === "constant offset"
-      ? `Constant offset: ${effText} and ${hrText} (fitted over ${kms.length} km from km ${firstKm}, the warm-up ${leftOut} left out). A gap that is there from km ${firstKm} points to conditions or recovery, not to fatigue during the run.`
+      ? `Constant offset: ${effText} and ${hrText} (fitted over ${kms.length} km from km ${firstKm}, the warm-up ${leftOut} left out). ${offsetMeaning}`
       : `Growing drift: ${effText} and ${hrText} (fitted over ${kms.length} km from km ${firstKm}, the warm-up ${leftOut} left out). ${change < 0 ? "Activity 2" : "Activity 1"} lost efficiency as the run went on, which points to fatigue, or heat building up, during the run.`;
 
   return {
     basis,
     rows,
     verdict,
-    efficiency_gap_first_km_pct: round(effFirst, 1),
-    efficiency_gap_last_km_pct: round(effLast, 1),
+    efficiency_gap_first_km_pct: gapFirst,
+    efficiency_gap_last_km_pct: gapLast,
     hr_gap_first_km_bpm: Math.round(hrFirst),
     hr_gap_last_km_bpm: Math.round(hrLast),
     interpretation,
   };
+}
+
+/**
+ * The verdict in one line for a card, which puts the interpretation and its
+ * numbers behind it. Undefined with no verdict.
+ */
+export function kmTakeaway(
+  km: KmComparison | null | undefined,
+): CardTakeaway | undefined {
+  if (!km?.verdict) return undefined;
+  const first = km.efficiency_gap_first_km_pct!;
+  const last = km.efficiency_gap_last_km_pct!;
+  const info = (text: string): CardTakeaway => ({ level: "info", text });
+  if (km.verdict === "growing drift")
+    return info(
+      `Run ${last < first ? 2 : 1} lost efficiency as it went on, which points to fatigue or heat building up.`,
+    );
+  switch (offsetKind(first, last)) {
+    case "level":
+      return info(
+        `The two runs were about equally efficient from start to finish, within ${LEVEL_GAP_PCT}%.`,
+      );
+    case "from the start":
+      return info(
+        `Run ${first < 0 ? 2 : 1} was less efficient from the start, which points to conditions or recovery, not to fatigue.`,
+      );
+    case "opens late":
+      return info(
+        `Run ${last < 0 ? 2 : 1} was ${Math.abs(last)}% less efficient by the end, but the gap grew too little to point to fatigue.`,
+      );
+  }
 }
 
 /** The text table and verdict, one line per km. */

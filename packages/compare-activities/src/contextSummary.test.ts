@@ -70,6 +70,7 @@ describe("buildCompareContextSummary", () => {
   it("names both activities, the overlay state, and the headline deltas", () => {
     const text = buildCompareContextSummary({
       compare,
+      view: "overlay",
       metric: "heartrate",
       axis: "distance",
     });
@@ -83,6 +84,7 @@ describe("buildCompareContextSummary", () => {
   it("uses the provided pace label for mixed pairs", () => {
     const text = buildCompareContextSummary({
       compare,
+      view: "overlay",
       metric: "pace",
       axis: "time",
       paceLabel: "speed",
@@ -95,6 +97,7 @@ describe("buildCompareContextSummary", () => {
       "The dew point differs by +9.4 °C (activity 2 minus activity 1).";
     const text = buildCompareContextSummary({
       compare: { ...compare, weather_note: note },
+      view: "overlay",
       metric: "heartrate",
       axis: "time",
     });
@@ -102,22 +105,50 @@ describe("buildCompareContextSummary", () => {
     expect(
       buildCompareContextSummary({
         compare,
+        view: "overlay",
         metric: "heartrate",
         axis: "time",
       }),
     ).not.toContain("dew point");
   });
 
+  it("says that the km are on screen, with the server's verdict", () => {
+    const interpretation = "Constant offset: the gap is there from km 2.";
+    const text = buildCompareContextSummary({
+      compare: {
+        ...compare,
+        km_comparison: {
+          rows: [],
+          verdict: "constant offset",
+          interpretation,
+          basis_note: null,
+        },
+      },
+      view: "km",
+      metric: "pace",
+      axis: "distance",
+    });
+    expect(text).toContain("View: the difference in each km.");
+    expect(text).toContain(interpretation);
+    expect(text).not.toContain("Overlay:");
+  });
+
   it("returns null before data arrives", () => {
     expect(
       buildCompareContextSummary({
         compare: null,
+        view: "overlay",
         metric: "pace",
         axis: "distance",
       }),
     ).toBeNull();
     expect(
-      buildCompareContextSummary({ compare, metric: null, axis: "distance" }),
+      buildCompareContextSummary({
+        compare,
+        view: "overlay",
+        metric: null,
+        axis: "distance",
+      }),
     ).toBeNull();
   });
 });

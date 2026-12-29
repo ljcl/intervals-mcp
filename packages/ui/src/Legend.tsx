@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import styles from "./Legend.module.css";
+import { Swatch, type SwatchShape } from "./Swatch";
 
 interface LegendProps {
   children: ReactNode;
@@ -15,6 +16,7 @@ interface LegendProps {
   size?: "default" | "touch";
 }
 
+/** The key of a chart: first what is always drawn, then "Show" and its toggles. */
 export function Legend({ children, size = "default" }: LegendProps) {
   // Base UI's ToggleGroup provides roving tabindex + arrow-key navigation and
   // `role="group"`. A series toggle is "pressed" when it is visible (the
@@ -27,6 +29,10 @@ export function Legend({ children, size = "default" }: LegendProps) {
   const value = items.flatMap((item, i) =>
     item.props.hidden || item.props.static ? [] : [String(i)],
   );
+  const keyed = items.map((item, i) =>
+    cloneElement(item, { value: String(i) }),
+  );
+  const toggles = keyed.filter((item) => !item.props.static);
   return (
     <ToggleGroup
       value={value}
@@ -34,13 +40,22 @@ export function Legend({ children, size = "default" }: LegendProps) {
       className={styles.legend}
       data-size={size}
     >
-      {items.map((item, i) => cloneElement(item, { value: String(i) }))}
+      {keyed.filter((item) => item.props.static)}
+      {toggles.length > 0 && (
+        <span className={styles.toggles}>
+          {/* A switch looks like a key, so a word says what a press does. */}
+          <span aria-hidden="true">Show</span>
+          {toggles}
+        </span>
+      )}
     </ToggleGroup>
   );
 }
 
 interface LegendItemProps {
   color: string;
+  /** The mark that the chart draws for it. */
+  shape?: SwatchShape;
   label: string;
   hidden?: boolean;
   faded?: boolean;
@@ -70,6 +85,7 @@ interface LegendItemProps {
 
 export function LegendItem({
   color,
+  shape,
   label,
   hidden,
   faded,
@@ -84,11 +100,7 @@ export function LegendItem({
   if (isStatic) {
     return (
       <span className={styles.legendButton} data-static="">
-        <span
-          className={styles.swatch}
-          style={{ backgroundColor: color }}
-          aria-hidden="true"
-        />
+        <Swatch color={color} shape={shape} />
         {label}
       </span>
     );
@@ -107,11 +119,9 @@ export function LegendItem({
       data-faded={faded || undefined}
       aria-label={`Toggle ${label}`}
     >
-      <div
-        className={styles.swatch}
-        style={{ backgroundColor: color }}
-        aria-hidden="true"
-      />
+      <span className={styles.key}>
+        <Swatch color={color} shape={shape} />
+      </span>
       <span>{label}</span>
     </Toggle>
   );

@@ -16,18 +16,13 @@
   font-size: var(--font-text-xs-size);
   font-weight: var(--font-weight-medium);
   line-height: var(--line-height-tight);
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
   background: none;
   border: none;
   border-radius: var(--border-radius-full);
-}
-
-.pill:focus-visible {
-  outline: 2px solid var(--color-text-primary);
-  outline-offset: 2px;
 }
 
 .pill[data-active] {
@@ -40,6 +35,11 @@
 /* A standalone action has no group track behind it, so it carries its own. */
 .pill[data-action] {
   background: var(--color-background-secondary);
+}
+
+.pill:disabled {
+  color: var(--color-text-tertiary);
+  cursor: default;
 }
 
 /* Touch: a 32px pill with a 44px tap area. The group wraps, because a card

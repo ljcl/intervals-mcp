@@ -1,3 +1,5 @@
+import { type CardNotice, type CardTakeaway } from "@intervals-mcp/data";
+
 /** One day of the performance-management chart. */
 export interface TrendDay {
   /** ISO date, YYYY-MM-DD. */
@@ -10,6 +12,11 @@ export interface TrendDay {
   atl: number;
   /** Training stress balance — "form", CTL − ATL. */
   tsb: number;
+  /**
+   * Form as a percentage of fitness, when `formUnit` is "percent". Null on a
+   * day with no fitness.
+   */
+  formPercent?: number | null;
 }
 
 /** A dated stretch of the series the server thinks is worth annotating. */
@@ -156,6 +163,17 @@ export interface FitnessTrendData {
    */
   ctl7dDelta?: number | null;
   bands: TrendBand[];
+  /**
+   * How the athlete's intervals.icu shows form. The bands use the limits of
+   * the same scale. Absent in older payloads: points.
+   */
+  formUnit?: "points" | "percent";
+  /** The card's answer in one sentence. Absent in older payloads. */
+  takeaway?: CardTakeaway;
+  /** What changes how the card reads today. Absent in older payloads. */
+  notices?: CardNotice[];
+  /** What is true of these numbers on every call. Absent in older payloads. */
+  about?: string[];
   /** The bands that run to the window's last day — what the text tool prints. */
   flags: string[];
   activitiesIncluded: number;
@@ -170,6 +188,6 @@ export interface FitnessTrendData {
   runOnly?: boolean;
   /** Activity types `series`' load covers. */
   activityTypesIncluded?: string[];
-  /** Notes worth surfacing alongside the chart (gaps, computed-locally disclaimer, etc). */
+  /** The text tool's notes, `notices` and `about` in one list. The card shows them only without `notices`. */
   warnings?: string[];
 }

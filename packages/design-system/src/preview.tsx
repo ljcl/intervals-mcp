@@ -1,9 +1,13 @@
+import "@fontsource-variable/inter";
 import addonA11y from "@storybook/addon-a11y";
 import addonDocs from "@storybook/addon-docs";
 import { definePreview } from "@storybook/react-vite";
+import { checkCohesion } from "./cohesion-checks";
 import { HOST_THEMES, type HostThemePreset } from "./host-themes";
 import { checkFill, checkMobileLayout } from "./mobile-checks";
-import "./tokens.css";
+// The reset too, as every app has it: without it a story shows default heading
+// margins and line heights that no athlete sees.
+import "./reset.css";
 
 /**
  * Globals for a dark-theme story variant. The preview decorator below derives
@@ -15,6 +19,35 @@ export const darkGlobals = {
   backgrounds: { value: "dark" },
 } as const;
 
+/**
+ * The day on which every story runs. Cadence trends reads the clock: it
+ * compares the two halves of its window, and this day has runs of its
+ * fixtures in both.
+ */
+const STORY_NOW = Date.parse("2026-03-03T09:00:00Z");
+
+/**
+ * Starts the clock of a window at `STORY_NOW`, so that a story looks the same
+ * on each day. It covers `Date` only and it runs on, because timers and waits
+ * use the time that passes. The returned function gives the real clock back.
+ */
+export function startStoryClock(
+  target: { Date: DateConstructor } = globalThis,
+): () => void {
+  const RealDate = target.Date;
+  const started = RealDate.now();
+  const now = () => STORY_NOW + RealDate.now() - started;
+  target.Date = new Proxy(RealDate, {
+    construct: (real, args, newTarget) =>
+      Reflect.construct(real, args.length ? args : [now()], newTarget),
+    apply: () => new RealDate(now()).toString(),
+    get: (real, key) => (key === "now" ? now : Reflect.get(real, key)),
+  });
+  return () => {
+    target.Date = RealDate;
+  };
+}
+
 /** Collect every CSS variable key used across all theme presets */
 const ALL_HOST_KEYS = new Set(
   Object.values(HOST_THEMES)
@@ -24,6 +57,10 @@ const ALL_HOST_KEYS = new Set(
 
 export default definePreview({
   addons: [addonA11y(), addonDocs()],
+  // Beside the same tag in apps/storybook/.storybook/preview.tsx, which only
+  // the index reads. A Docs page takes a story's tags from here, and shows the
+  // stories that opted out when no story has this one.
+  tags: ["autodocs"],
   parameters: {
     // Per-story axe checks: the addon panel reports violations in dev, and
     // the vitest story tests run the same checks in CI. Gated at "error"
@@ -42,6 +79,11 @@ export default definePreview({
           name: "Claude iOS Card",
           styles: { width: "360px", height: "780px" },
           type: "mobile",
+        },
+        claudeWebCard: {
+          name: "Claude web card",
+          styles: { width: "760px", height: "900px" },
+          type: "desktop",
         },
         fullscreenPortrait: {
           name: "Fullscreen, portrait",
@@ -68,9 +110,9 @@ export default definePreview({
         title: "Host Theme",
         icon: "paintbrush",
         items: [
-          { value: "none", title: "Default (no host)" },
-          { value: "claude", title: "Claude" },
+          { value: "claude", title: "Claude (default)" },
           { value: "chatgpt", title: "ChatGPT" },
+          { value: "none", title: "No host theme" },
         ],
         dynamicTitle: true,
       },
@@ -78,9 +120,14 @@ export default definePreview({
   },
   initialGlobals: {
     backgrounds: { value: "light" },
-    hostTheme: "none",
+    hostTheme: "claude",
   },
-  afterEach: async ({ canvasElement, globals, parameters }) => {
+  // Before the first story, so that no check measures a fallback font.
+  beforeAll: async () => {
+    await document.fonts.load("14px 'Inter Variable'");
+  },
+  beforeEach: () => startStoryClock(),
+  afterEach: async ({ canvasElement, globals, parameters, title }) => {
     const viewport = String(globals.viewport?.value);
     if (viewport === "claudeIosCard" || viewport.startsWith("fullscreen")) {
       await checkMobileLayout(canvasElement);
@@ -88,12 +135,18 @@ export default definePreview({
     if (viewport.startsWith("fullscreen")) {
       checkFill(canvasElement, parameters.fillScrolls === true);
     }
+    checkCohesion(canvasElement, {
+      phone: viewport === "claudeIosCard",
+      tall: parameters.tallCard,
+      // The stories of packages/ui show the parts that a card is made of.
+      part: parameters.cardPart === true || title.startsWith("UI/"),
+    });
   },
   decorators: [
     (StoryFn, context) => {
       const isDark = context.globals?.backgrounds?.value === "dark";
       const dataTheme = isDark ? "dark" : "light";
-      const hostKey = (context.globals?.hostTheme as string) ?? "none";
+      const hostKey = (context.globals?.hostTheme as string) ?? "claude";
       const theme = HOST_THEMES[hostKey] ?? null;
       const vars = theme ? (isDark ? theme.dark : theme.light) : {};
 

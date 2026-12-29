@@ -4,7 +4,8 @@ export interface RouteMapContextInput {
   name: string | null;
   activityType: string | null;
   distanceKm: number;
-  elevationGain: number;
+  /** Null when it is not known. */
+  elevationGain: number | null;
   hasGeometry: boolean;
   /** Label of the metric the track is colored by, when streams are present. */
   colorMetric?: string | null;
@@ -66,7 +67,7 @@ export function buildRouteMapContextSummary(
 
   if (hasGeometry) {
     parts.push(`Distance ${distanceKm.toFixed(1)} km.`);
-    if (elevationGain > 0) {
+    if (elevationGain !== null && elevationGain > 0) {
       parts.push(`Elevation gain ${Math.round(elevationGain)} m.`);
     }
     if (route) {

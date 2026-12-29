@@ -1,7 +1,10 @@
-import { formatShortDate, formatSignedTsb } from "@intervals-mcp/data";
+import { formatShortDate } from "@intervals-mcp/data";
 import {
   BAND_LABELS,
   finalRestAfter,
+  formatForm,
+  formOf,
+  isFormBand,
   isPastWindow,
   isPlanned,
   loadsAfterDate,
@@ -12,7 +15,7 @@ import {
   restAfterLoads,
   restUntilDate,
 } from "./normalize";
-import { type FitnessTrendData, type TrendBand } from "./types";
+import { type FitnessTrendData, type TrendDay } from "./types";
 
 /**
  * Narration spells the year out: "14 Sep 2025". Dates are date-only ISO
@@ -35,7 +38,6 @@ export interface TrendVisibility {
   showAtl: boolean;
   showTsb: boolean;
   showPlan: boolean;
-  hiddenBandKinds: TrendBand["kind"][];
 }
 
 const ALL_VISIBLE: TrendVisibility = {
@@ -43,7 +45,6 @@ const ALL_VISIBLE: TrendVisibility = {
   showAtl: true,
   showTsb: true,
   showPlan: true,
-  hiddenBandKinds: [],
 };
 
 /**
@@ -51,7 +52,8 @@ const ALL_VISIBLE: TrendVisibility = {
  * accessibilityLayer gives keyboard focus and arrow-key tooltip stepping, but
  * the SVG carries no accessible name or summary of its own; this feeds the
  * chart's `title`/`desc` props, per the convention in the sibling apps.
- * Series, plan, and bands toggled off in the legend are left out.
+ * What is hidden is left out: a series, the plan, and the bands of a panel
+ * that is not drawn.
  */
 export function buildTrendA11y(
   data: FitnessTrendData,
@@ -64,6 +66,13 @@ export function buildTrendA11y(
     return { title, desc: "No days to display." };
   }
 
+  /** "+12", or "+22% of fitness" for an athlete who reads a percentage. */
+  const formText = (day: TrendDay) => {
+    const form = formOf(data, day);
+    if (form === null) return "unknown";
+    return `${formatForm(data, form)}${data.formUnit === "percent" ? " of fitness" : ""}`;
+  };
+
   const parts = [
     `${data.series.length} day${data.series.length === 1 ? "" : "s"} from ${fullDate(first.date)} to ${fullDate(last.date)}.`,
   ];
@@ -71,7 +80,7 @@ export function buildTrendA11y(
   const latest = [
     ...(visibility.showCtl ? [`fitness (CTL) ${last.ctl}`] : []),
     ...(visibility.showAtl ? [`fatigue (ATL) ${last.atl}`] : []),
-    ...(visibility.showTsb ? [`form (TSB) ${formatSignedTsb(last.tsb)}`] : []),
+    ...(visibility.showTsb ? [`form (TSB) ${formText(last)}`] : []),
   ];
   if (latest.length > 0) {
     const joined = latest.join(", ");
@@ -112,17 +121,19 @@ export function buildTrendA11y(
     const restText = lastLoad ? `, with rest after ${fullDate(lastLoad)}` : "";
     parts.push(
       loadsAfter
-        ? `A dashed ${plan.length}-day projection continues the curves to ${fullDate(landing.date)}: the calendar plan to ${fullDate(loadsAfter.date)}, at form ${formatSignedTsb(loadsAfter.tsb)}, then the planned loads${restText}, reaching form ${formatSignedTsb(landing.tsb)}.`
+        ? `A dashed ${plan.length}-day projection continues the curves to ${fullDate(landing.date)}: the calendar plan to ${fullDate(loadsAfter.date)}, at form ${formText(loadsAfter)}, then the planned loads${restText}, reaching form ${formText(landing)}.`
         : planEnd
-          ? `A dashed ${plan.length}-day projection continues the curves to ${fullDate(landing.date)}: the calendar plan to ${fullDate(planEnd.date)}${planEndDoubt(data)}, at form ${formatSignedTsb(planEnd.tsb)}, then rest${restUntil ? ` until ${fullDate(restUntil)}` : ""}${finalRest ? ` and again after ${fullDate(finalRest)}` : ""}, reaching form ${formatSignedTsb(landing.tsb)}.`
+          ? `A dashed ${plan.length}-day projection continues the curves to ${fullDate(landing.date)}: the calendar plan to ${fullDate(planEnd.date)}${planEndDoubt(data)}, at form ${formText(planEnd)}, then rest${restUntil ? ` until ${fullDate(restUntil)}` : ""}${finalRest ? ` and again after ${fullDate(finalRest)}` : ""}, reaching form ${formText(landing)}.`
           : isPlanned(data)
-            ? `A dashed ${plan.length}-day taper plan continues the curves to ${fullDate(landing.date)}, landing on form ${formatSignedTsb(landing.tsb)}.`
-            : `A dashed ${plan.length}-day ${projectionLabel(data).toLowerCase()} continues the curves to ${fullDate(landing.date)}${restText}, reaching form ${formatSignedTsb(landing.tsb)}.`,
+            ? `A dashed ${plan.length}-day taper plan continues the curves to ${fullDate(landing.date)}, landing on form ${formText(landing)}.`
+            : `A dashed ${plan.length}-day ${projectionLabel(data).toLowerCase()} continues the curves to ${fullDate(landing.date)}${restText}, reaching form ${formText(landing)}.`,
     );
   }
 
-  const shownBands = data.bands.filter(
-    (band) => !visibility.hiddenBandKinds.includes(band.kind),
+  const shownBands = data.bands.filter((band) =>
+    isFormBand(band)
+      ? visibility.showTsb
+      : visibility.showCtl || visibility.showAtl,
   );
   if (shownBands.length > 0) {
     const described = shownBands

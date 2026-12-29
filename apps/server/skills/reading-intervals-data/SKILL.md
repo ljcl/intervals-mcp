@@ -74,7 +74,7 @@ matching read tool (for example `get-fitness-trend` or `get-training-load`).
 | View tool | Data tool | Shows |
 | --------- | --------- | ----- |
 | `view-activity-chart` | `get-activity-streams-raw` | HR, power, pace, altitude, cadence, grade and dynamics overlays, with interval bands. A run also has km splits, and an interval session its reps beside earlier ones like it: `view` picks where it opens (`streams`, `splits`, `reps`) |
-| `view-cadence-trends` | `get-cadence-trend-data` | Cadence over time: timeline, scatter, zones and overlay views |
+| `view-cadence-trends` | `get-cadence-trend-data` | Cadence over time with the last half of the window against the half before, cadence by pace with a row for each pace zone, and the runs that the athlete picks compared |
 | `view-route-map` | `get-route-map-data` | A GPS track with start and finish markers and optional waypoints. With `id`, `from_km` and `to_km`, only that part of a run, to check it before you save a corridor. With `route_id`, a stored route with a colour per section, km markers, via points, `compare_to_version`, and edits on the map (each one an `amend-route` call). A client without MCP Apps gets a picture |
 | `view-route-suggestions` | `get-route-suggestions-data` | Past and new routes for a planned run, with a picker, an elevation strip and any hill for repeats |
 | `view-run-heatmap` | `get-run-heatmap-data` | Everywhere the athlete ran between `oldest` and `newest` (default the last 12 months), each line coloured by its number of runs, with saved corridors on top. The result gives runs, different kilometres and the most-run places. A client without MCP Apps gets a picture |
@@ -90,8 +90,8 @@ what the card now shows.
 - `show-chart-view`: the activity chart shows streams, splits or reps.
 - `set-brush-window`: the activity chart zooms to a stretch.
 - `set-viewport`: the route map frames a stretch by km.
-- `set-view`: cadence trends picks the view, the runs to overlay (by
-  `list-activities` id) and the axis.
+- `set-view`: cadence trends picks the view (`trend`, `pace` or `compare`), the
+  runs to compare (by `list-activities` id) and the axis.
 - `set-metric`: compare activities picks the metric and the axis.
 - `set-scope`: fitness trend and training load pick whole body or runs only,
   and which series show.

@@ -1,16 +1,3 @@
-/* Standard visually-hidden pattern: announced by screen readers, no pixels. */
-.srOnly {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  white-space: nowrap;
-  border: 0;
-  clip-path: inset(50%);
-}
-
 /*
  * Deliberately quiet: a progress line is context for a wait, not a headline,
  * and it sits directly above skeletons that are themselves muted.

@@ -39,6 +39,7 @@ function AppContent({
         <LoadingSkeleton progress={progress} />
       ) : error || !data ? (
         <ErrorState
+          title="Wellness trend"
           message={error ?? "No wellness data available"}
           onRetry={retry}
         />
@@ -52,6 +53,7 @@ function AppContent({
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppRoot<WellnessToolArgs>
+      title="Wellness trend"
       appInfo={{ name: "Wellness Trend", version: "1.0.0" }}
       // Both arguments are optional (the range defaults to the last 30
       // days), so no input is unusable and no `missingArgsMessage` applies.

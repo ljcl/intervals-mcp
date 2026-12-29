@@ -4,10 +4,14 @@
  * the style does not load, and a style swap that keeps the camera. What is
  * drawn on it belongs to the caller.
  */
+import { useFill } from "@intervals-mcp/ui";
 import * as maplibregl from "maplibre-gl";
 import workerCode from "maplibre-gl/dist/maplibre-gl-worker.mjs?bundled-raw";
+import { type RefObject, useEffect } from "react";
 import { BASEMAP_PADDING } from "./basemapCamera";
+import { type BasemapOverlays } from "./basemapOverlays";
 import "maplibre-gl/dist/maplibre-gl.css";
+import "./maplibre-theme.css";
 
 // MapLibre runs all source processing in a Web Worker, and by default (v6)
 // spawns it from `new URL("./maplibre-gl-worker.mjs", import.meta.url)` — a
@@ -38,18 +42,14 @@ export const STYLE_URLS = {
 /** If the style hasn't loaded by then, treat tiles as unavailable. */
 const LOAD_TIMEOUT_MS = 12000;
 
-/** The map with a style loaded, and adds that cannot blank each other. */
-export interface BasemapOverlays {
-  map: maplibregl.Map;
-  addSource: (id: string, spec: maplibregl.SourceSpecification) => void;
-  addLayer: (spec: maplibregl.AddLayerObject) => void;
-}
-
 export interface BasemapOptions {
   container: HTMLElement;
   styleUrl: string;
   /** What the map opens on, [[west, south], [east, north]]. */
   bounds: [[number, number], [number, number]];
+  /** Folds the credit to its button once the map is there: open, it covers a
+   * fifth of a phone's map. A tap opens it again. */
+  foldCredit: boolean;
   /** Runs before any other listener is on the map, so its load listener is first. */
   onCreate?: (map: maplibregl.Map) => void;
   /** Runs on each loaded style: a new one starts empty. */
@@ -70,6 +70,7 @@ export function createBasemap({
   container,
   styleUrl,
   bounds,
+  foldCredit,
   onCreate,
   addOverlays,
   onFail,
@@ -135,6 +136,11 @@ export function createBasemap({
     loaded = true;
     clearTimeout(failTimer);
     addOverlays(overlays);
+    // MapLibre folds it itself, but only at the first pan.
+    if (foldCredit)
+      container
+        .querySelector(".maplibregl-ctrl-attrib")
+        ?.classList.remove("maplibregl-compact-show");
   };
   map.on("load", ready);
 
@@ -158,4 +164,18 @@ export function createBasemap({
       map.remove();
     },
   };
+}
+
+/**
+ * One finger pans the map in fullscreen, where the card owns the screen.
+ * Inline the chat must keep scrolling, so there a pan takes two. Call it after
+ * the effect that creates the map.
+ */
+export function useFullscreenGestures(basemap: RefObject<Basemap | null>) {
+  const fills = useFill() !== null;
+  useEffect(() => {
+    if (!fills) return;
+    basemap.current?.map.cooperativeGestures.disable();
+    return () => basemap.current?.map.cooperativeGestures.enable();
+  }, [fills, basemap]);
 }

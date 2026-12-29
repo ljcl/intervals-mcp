@@ -17,7 +17,8 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
  * Deliberately NOT named vitest.config.ts: vitest searches parent directories
  * for a config, so a default-named root config would hijack every package's
  * bare `vitest run` (most packages run on defaults with no local config).
- * Only the explicit --config flag in the root test:stories script loads it.
+ * The --config flag of the root test:stories script loads it, and so does
+ * apps/storybook/vitest.config.ts, for `storybook tools test run`.
  */
 export default defineConfig({
   test: {
@@ -41,10 +42,10 @@ export default defineConfig({
       // these numbers in place; commit the rewrite, don't hand-edit.
       thresholds: {
         autoUpdate: (newThreshold: number) => Math.floor(newThreshold - 5),
-        statements: 74,
-        branches: 65,
-        functions: 77,
-        lines: 77,
+        statements: 79,
+        branches: 70,
+        functions: 84,
+        lines: 82,
       },
       // The storybookTest addon pins the project root to apps/storybook, so
       // every packages/* source is "external" to coverage; without this the
@@ -55,6 +56,8 @@ export default defineConfig({
         "**/*.test.{ts,tsx}",
         "**/__fixtures__/**",
         "**/.storybook/**",
+        "**/apps/storybook/stories/**",
+        "**/dist/**",
         // A storybook-builder virtual module whose sourcemap resolves to the
         // bare project root; it is not a real source file.
         "**/apps/storybook",

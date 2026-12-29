@@ -41,7 +41,7 @@ describe("resolveSetMetric", () => {
       heartrate: "Heart Rate",
       power: "Power",
       cadence: "Cadence",
-      altitude: "Altitude",
+      altitude: "Elevation",
     };
     expect(
       resolveSetMetric(

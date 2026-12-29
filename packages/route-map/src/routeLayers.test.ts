@@ -14,7 +14,7 @@ import {
   routeWarnings,
   SECTION_PALETTE,
   sectionColorRuns,
-  sectionLegendText,
+  sectionDetail,
   versionText,
 } from "./routeLayers";
 import { type RouteMapRoute } from "./types";
@@ -66,15 +66,18 @@ describe("sectionColorRuns", () => {
   });
 });
 
-describe("sectionLegendText", () => {
-  it("names the km range, label and kind", () => {
+describe("sectionDetail", () => {
+  it("names the km range, the kind and the share on paths", () => {
     const [first] = buildSectionRuns(route, storedRouteMap.coordinates.length);
-    expect(sectionLegendText({ ...first!, fromKm: 0, toKm: 3.25 })).toBe(
-      "0.0–3.3 km · Rozelle to Iron Cove (routed)",
+    const section = { ...first!, fromKm: 0, toKm: 3.25 };
+    expect(sectionDetail(section)).toBe("0.0–3.3 km · routed · 60% on paths");
+    // A share that nobody knows is left out, not 0%.
+    expect(sectionDetail({ ...section, pathShare: null })).toBe(
+      "0.0–3.3 km · routed",
     );
-    expect(
-      sectionLegendText({ ...first!, kind: "something_new", label: "X" }),
-    ).toMatch(/· X \(something_new\)$/);
+    expect(sectionDetail({ ...section, kind: "something_new" })).toMatch(
+      /· something_new ·/,
+    );
   });
 });
 
@@ -84,8 +87,18 @@ describe("routeKmMarkers", () => {
     expect(markers[0]).toEqual({
       index: route.kmMarkers[0]!.index,
       label: "1 km",
+      km: 1,
     });
     expect(markers).toHaveLength(route.kmMarkers.length);
+  });
+
+  it("thins a long route's markers as a run's are", () => {
+    const kmMarkers = Array.from({ length: 42 }, (_, i) => ({
+      km: i + 1,
+      index: i,
+    }));
+    const kms = routeKmMarkers({ ...route, kmMarkers }).map(({ km }) => km);
+    expect(kms).toEqual([5, 10, 15, 20, 25, 30, 35, 40]);
   });
 });
 

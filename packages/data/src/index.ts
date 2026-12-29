@@ -1,4 +1,5 @@
 export {
+  activityTypeName,
   type CadenceLabel,
   cadenceLabel,
   isRunning,
@@ -8,6 +9,8 @@ export {
 export {
   type CadencePaceRun,
   cadencePaceRegression,
+  cadencePaceZoneText,
+  cadenceSlopeText,
   computeZoneStats,
   linearRegression,
   PACE_ZONES,
@@ -16,8 +19,11 @@ export {
 } from "./cadence";
 export { fitnessSourceLabel, formatSignedTsb } from "./fitness";
 export {
+  type CardNotice,
+  type CardTakeaway,
   formatDistance,
   formatDurationShort,
+  formatKm,
   formatPace,
   formatShortDate,
   formatTime,
@@ -26,7 +32,6 @@ export {
   MIN_MOVING_SPEED_MPS,
   type ShortDateYear,
   windowLabel,
-  windowShortLabel,
 } from "./formatting";
 export {
   HEAT_COLORS,
@@ -61,7 +66,9 @@ export {
   MIN_USUAL_DAYS,
   RECENT_DAYS,
   USUAL_DAYS,
+  USUAL_STATUS_TEXT,
   type UsualRange,
+  usualRangeParts,
   usualRangeText,
   type WellnessTrendData,
   type WellnessTrendPoint,
@@ -78,4 +85,5 @@ export {
   paceZoneRangeText,
   type ZoneBucket,
   type ZoneSet,
+  zoneIntensity,
 } from "./zones";

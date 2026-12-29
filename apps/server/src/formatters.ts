@@ -21,6 +21,16 @@ export function roundOrNull(
 export const plural = (n: number, word: string, many = `${word}s`): string =>
   `${n} ${n === 1 ? word : many}`;
 
+/** A clause as the start of a sentence. */
+export const upperFirst = (text: string): string =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+/** "a", "a and b", "a, b and c". */
+export const listed = (items: string[]): string =>
+  items.length < 2
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
 /**
  * The line a text tool prints for an indoor activity (`isIndoor`,
  * `utils/running.ts`), so the reader knows why there is no elevation, no

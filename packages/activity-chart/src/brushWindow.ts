@@ -1,3 +1,11 @@
+import { formatTime } from "@intervals-mcp/data";
+import { type XKey, xExtent } from "./axis";
+import {
+  type ActivityMeta,
+  type ChartDataPoint,
+  type ChartSplitRow,
+} from "./types";
+
 /**
  * Resolving a time or distance window to brush indices.
  *
@@ -15,6 +23,12 @@
 export interface BrushRange {
   startIndex: number;
   endIndex: number;
+}
+
+/** The part of the activity on screen, and the split it was opened for. */
+export interface Zoom {
+  range: BrushRange;
+  split?: ChartSplitRow;
 }
 
 /**
@@ -70,9 +84,6 @@ export function indexRangeForValues(
   return { startIndex, endIndex };
 }
 
-/** The value axis a window is read on. */
-export type ZoomAxis = "distance" | "time";
-
 /**
  * How a brush window reads in words, or null when the whole activity is
  * shown.
@@ -86,7 +97,7 @@ export type ZoomAxis = "distance" | "time";
  */
 export function describeZoomWindow(
   points: ReadonlyArray<{ time: number; distance?: number }>,
-  axis: ZoomAxis,
+  axis: XKey,
   range: { startIndex?: number; endIndex?: number },
   formatTime: (seconds: number) => string,
 ): string | null {
@@ -105,4 +116,58 @@ export function describeZoomWindow(
     return `${(from.distance / 1000).toFixed(2)}–${(to.distance / 1000).toFixed(2)} km`;
   }
   return `${formatTime(from.time)}–${formatTime(to.time)}`;
+}
+
+/** What `set-brush-window` does to the chart, and what it answers. */
+export type ZoomRequest =
+  { range: BrushRange | null; text: string } | { error: string };
+
+/** The window that a `set-brush-window` call asks for; null is all of it. */
+export function resolveZoomRequest(
+  args: Record<string, unknown>,
+  data: readonly ChartDataPoint[],
+  meta: ActivityMeta,
+): ZoomRequest {
+  const all = { range: null, text: `Showing all of ${meta.name}.` };
+  if (args.reset === true) return all;
+
+  const wantsKm = args.fromKm !== undefined || args.toKm !== undefined;
+  const wantsSeconds =
+    args.fromSeconds !== undefined || args.toSeconds !== undefined;
+  if (wantsKm && wantsSeconds)
+    return {
+      error: "Pass either fromKm/toKm or fromSeconds/toSeconds, not both.",
+    };
+  // A time window maps through the time values on every sport, including a
+  // swim whose axis is distance: Brush is index-based (#65).
+  const byDistance = wantsKm || (!wantsSeconds && meta.isSwimming);
+  const axis: XKey = byDistance ? "distance" : "time";
+  const values = data.map((point) => point[axis]);
+  if (byDistance && values.every((value) => value === undefined))
+    return {
+      error:
+        "This activity has no distance stream, so the chart can only be zoomed by time (fromSeconds / toSeconds).",
+    };
+
+  const scale = byDistance ? 1000 : 1;
+  const lo = byDistance ? args.fromKm : args.fromSeconds;
+  const hi = byDistance ? args.toKm : args.toSeconds;
+  const [first, last] = xExtent(data, axis);
+  const range = indexRangeForValues(
+    values,
+    typeof lo === "number" ? lo * scale : first,
+    typeof hi === "number" ? hi * scale : last,
+  );
+  if (!range) {
+    const extent = byDistance ? `${(last / 1000).toFixed(1)} km` : `${last} s`;
+    return {
+      error: `That window is outside this activity, which runs to ${extent}.`,
+    };
+  }
+  // Read back on the axis the model asked in. A window that spans the whole
+  // activity is not a zoom.
+  const shown = describeZoomWindow(data, axis, range, formatTime);
+  return shown
+    ? { range, text: `Zoomed the chart to ${shown} of ${meta.name}.` }
+    : all;
 }

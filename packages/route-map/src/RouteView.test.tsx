@@ -156,16 +156,18 @@ async function click(el: Element | undefined) {
   });
 }
 
-/** Select via point v2, then press Remove. */
+/** Open the editor, select via point v2, then press Remove. */
 async function removeV2() {
-  await click(viaPill("v2"));
-  await click(button("Remove v2"));
+  await click(button("Edit route"));
+  await click(viaPill());
+  await click(button("Remove Darling St, Balmain"));
   await settle();
 }
 
-function viaPill(id: string) {
+/** The pill of v2, which a person knows by its place. */
+function viaPill() {
   return [...container.querySelectorAll("button")].find((b) =>
-    b.textContent?.startsWith(`${id} ·`),
+    b.textContent?.startsWith("Darling St, Balmain ·"),
   );
 }
 
@@ -203,7 +205,7 @@ describe("RouteView", () => {
       },
     });
     expect(container.textContent).toContain("Version 3 of 3");
-    expect(container.textContent).toContain("Change this route");
+    expect(button("Edit route")).toBeDefined();
   });
 
   it("loads the new version after an edit and tells the model", async () => {
@@ -253,7 +255,7 @@ describe("RouteView", () => {
     await settle();
     await removeV2();
 
-    expect(noticeText()).toContain("❌ No via point v2 on version 3.");
+    expect(noticeText()).toContain("Attention: No via point v2 on version 3.");
     expect(container.textContent).toContain("Version 3 of 3");
     expect(
       host.calls.filter((c) => c.name === "get-route-map-data"),
@@ -278,12 +280,84 @@ describe("RouteView", () => {
     await removeV2();
 
     expect(noticeText()).toContain(
-      "No change was made: out of routing budget.",
+      "Attention: No change was made: out of routing budget.",
     );
     expect(container.textContent).toContain("Version 3 of 3");
     expect(
       host.calls.filter((c) => c.name === "get-route-map-data"),
     ).toHaveLength(1);
+  });
+
+  it("says what became of a change also when the editor was closed", async () => {
+    let answer!: (result: ToolResult) => void;
+    const host = fakeHost(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await mount(host);
+    await settle();
+    await removeV2();
+    await click(button("Done"));
+    expect(button("Edit route")).toBeDefined();
+    expect(noticeText()).toEqual(["Sending the change…"]);
+
+    await act(async () =>
+      answer({
+        isError: true,
+        content: [{ type: "text", text: LEGACY_REFUSAL }],
+      }),
+    );
+    await settle();
+    expect(host.messages).toHaveLength(1);
+    expect(noticeText().join(" ")).toContain("It went to the chat.");
+  });
+
+  it("goes back to a section that the user moved the map away from", async () => {
+    await mount(fakeHost(async () => applied(4)));
+    await settle();
+    const map = () => container.querySelector("svg[role='img']")!;
+    const viewBox = () => map().getAttribute("viewBox");
+    const row = () =>
+      container.querySelector<HTMLElement>("[aria-label^='Show Bay Run']")!;
+    const whole = viewBox();
+    await click(row());
+    const section = viewBox();
+    expect(section).not.toBe(whole);
+    expect(row().getAttribute("aria-pressed")).toBe("true");
+
+    await act(async () => {
+      map().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "0", bubbles: true }),
+      );
+    });
+    expect(viewBox()).toBe(whole);
+    expect(row().getAttribute("aria-pressed")).toBe("false");
+    await click(row());
+    expect(viewBox()).toBe(section);
+    // A drag moves it too.
+    map().getBoundingClientRect = () => new DOMRect(0, 0, 640, 380);
+    for (const [type, x] of [
+      ["pointerdown", 300],
+      ["pointermove", 200],
+    ] as const)
+      await act(async () => {
+        map().dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            clientX: x,
+            clientY: 190,
+            pointerId: 1,
+            pointerType: "mouse",
+          }),
+        );
+      });
+    expect(row().getAttribute("aria-pressed")).toBe("false");
+    // The second press on a section still in view shows the whole route.
+    await click(row());
+    await click(row());
+    expect(viewBox()).toBe(whole);
   });
 
   it("asks the chat to make the change when the client may not write", async () => {
@@ -299,7 +373,7 @@ describe("RouteView", () => {
       'Please apply this change with amend-route: {"route_id":"r7k2m9qx4a","base_version":3,"operations":[{"op":"remove_via","via_id":"v2"}]}',
     ]);
     const text = noticeText().join(" ");
-    expect(text).toContain("which will apply it");
+    expect(text).toContain("This map stays on version 3");
     expect(text).not.toContain("is now version");
     expect(container.textContent).toContain("Version 3 of 3");
   });
@@ -347,7 +421,7 @@ describe("RouteView", () => {
     await settle();
 
     expect(container.textContent).toContain("Version 2 of 3");
-    expect(container.textContent).not.toContain("Change this route");
-    expect(viaPill("v2")).toBeUndefined();
+    expect(button("Edit route")).toBeUndefined();
+    expect(viaPill()).toBeUndefined();
   });
 });

@@ -209,13 +209,26 @@ const km = (m: number) => {
 export function heatStats(data: RunHeatmapData) {
   return [
     { label: "Runs", value: String(data.runs) },
-    { label: "Distance", value: `${km(data.total_m)} km` },
-    { label: "Different lines", value: `${km(data.distinct_m)} km` },
-    ...(data.no_gps > 0
-      ? [{ label: "No GPS", value: runsText(data.no_gps) }]
-      : []),
+    { label: "Distance", value: km(data.total_m), unit: "km" },
+    { label: "Different paths", value: km(data.distinct_m), unit: "km" },
   ];
 }
+
+/** The runs in the dates that the map cannot draw; null without any. */
+export function noGpsText({ no_gps }: RunHeatmapData): string | null {
+  return no_gps > 0
+    ? `${runsText(no_gps)} had no GPS and ${no_gps === 1 ? "is" : "are"} not drawn.`
+    : null;
+}
+
+type Place = RunHeatmapData["places"][number];
+
+/** A place in the list. */
+export const placeName = ({ name }: Place) => name ?? "Unnamed path";
+
+/** A place in words, where nothing else tells two unnamed ones apart. */
+export const placeWords = (place: Place) =>
+  place.name ?? `Unnamed path near ${place.lat}, ${place.lng}`;
 
 /** The dates the map covers: from its first run when older ones are missing. */
 export function heatSubtitle(data: RunHeatmapData): string {
@@ -226,5 +239,5 @@ export function heatSubtitle(data: RunHeatmapData): string {
 /** The map in words, for a screen reader and the model. */
 export function heatNarration(data: RunHeatmapData): string {
   const top = data.places[0];
-  return `Map of ${runsText(data.runs)}, ${heatSubtitle(data)}: ${km(data.total_m)} km in all on ${km(data.distinct_m)} km of different lines.${top ? ` Most run: ${top.name ?? `near ${top.lat}, ${top.lng}`}, ${runsText(top.runs)}.` : ""}`;
+  return `Map of ${runsText(data.runs)}, ${heatSubtitle(data)}: ${km(data.total_m)} km in all on ${km(data.distinct_m)} km of different paths.${top ? ` Most run: ${placeWords(top)}, ${runsText(top.runs)}.` : ""}`;
 }

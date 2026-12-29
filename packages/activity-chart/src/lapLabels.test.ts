@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { type LapLabelBand, selectLapLabels } from "./lapLabels";
+import { type LapLabelBand, lapMarks, selectLapLabels } from "./lapLabels";
+import { type ChartLap } from "./normalize";
 
 /** Contiguous, evenly-spaced bands of a given width in axis units. */
 function bands(names: string[], width: number): LapLabelBand[] {
@@ -71,5 +72,52 @@ describe("selectLapLabels", () => {
     ];
     // The earlier band (index 1) wins; the later one (index 0) drops.
     expect(selectLapLabels(b, 0, 60, 90)).toEqual([false, true]);
+  });
+
+  it("names a rest only inside its own band", () => {
+    const b: LapLabelBand[] = [
+      { name: "Recovery", start: 0, end: 20, isRest: true },
+      { name: "Tempo 2k", start: 20, end: 100 },
+      { name: "Recovery", start: 100, end: 120, isRest: true },
+    ];
+    // The 40 px of a rest's band, and then 120 px.
+    expect(selectLapLabels(b, 0, 200, 400)).toEqual([false, true, false]);
+    expect(selectLapLabels(b, 0, 200, 1200)).toEqual([true, true, true]);
+  });
+
+  it("leaves out a name that would run past the end of the plot", () => {
+    const b = bands(["Warmup", "Cooldown"], 100);
+    expect(selectLapLabels(b, 0, 110, 200)).toEqual([true, false]);
+  });
+});
+
+describe("lapMarks", () => {
+  const lap = (start: number, end: number, isRest = false): ChartLap => ({
+    name: isRest ? "Rest" : "Rep",
+    startTime: start,
+    endTime: end,
+    startDistance: start * 3,
+    endDistance: end * 3,
+    distance: (end - start) * 3,
+    isRest,
+  });
+
+  it("places the laps in the window and shades the rests alone", () => {
+    const laps = [lap(0, 100), lap(100, 150, true), lap(150, 250)];
+    expect(lapMarks(laps, "time", [50, 150], 400)).toEqual([
+      { id: "0-Rep", from: 0, to: 0.5, label: "Rep", shade: null },
+      { id: "1-Rest", from: 0.5, to: 1, label: "Rest", shade: "rest" },
+    ]);
+  });
+
+  it("shades every second lap when none is a rest", () => {
+    const laps = [lap(0, 100), lap(100, 200), lap(200, 300)];
+    expect(
+      lapMarks(laps, "distance", [0, 900], 400).map((mark) => mark.shade),
+    ).toEqual([null, "lap", null]);
+  });
+
+  it("has no mark for a window with no width", () => {
+    expect(lapMarks([lap(0, 100)], "time", [50, 50], 400)).toEqual([]);
   });
 });

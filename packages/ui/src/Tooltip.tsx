@@ -1,4 +1,5 @@
 import { type ReactNode } from "react";
+import { Swatch, type SwatchShape } from "./Swatch";
 import styles from "./Tooltip.module.css";
 
 interface TooltipProps {
@@ -9,23 +10,31 @@ interface TooltipProps {
 export function Tooltip({ timestamp, children }: TooltipProps) {
   return (
     <div className={styles.tooltip}>
-      {children}
       {timestamp && <div className={styles.timestamp}>{timestamp}</div>}
+      {children}
     </div>
   );
 }
 
 interface TooltipEntryProps {
-  color: string;
+  /** Left out for a value with no mark on the chart, which gets no key. */
+  color?: string;
+  shape?: SwatchShape;
   label: string;
   value: string;
   unit?: string;
 }
 
-export function TooltipEntry({ color, label, value, unit }: TooltipEntryProps) {
+export function TooltipEntry({
+  color,
+  shape,
+  label,
+  value,
+  unit,
+}: TooltipEntryProps) {
   return (
     <div className={styles.entry}>
-      <div className={styles.swatch} style={{ backgroundColor: color }} />
+      {color && <Swatch color={color} shape={shape} />}
       <span className={styles.value}>
         <span className={styles.valueBold}>{value}</span>{" "}
         <span className={styles.unit}>

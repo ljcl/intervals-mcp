@@ -9,6 +9,7 @@ import {
   hrZoneRunsLeftOut,
   hrZoneSummary,
   isLoadMissing,
+  missingLoadCardNotes,
   missingLoadWarnings,
   pooledEfficiency,
   rollingTrend,
@@ -390,7 +391,7 @@ describe("selectRunWeeks", () => {
   it("returns nothing when no week has a run", () => {
     expect(
       selectRunWeeks([{ ...bucket("2026-06-01", 0), load: 30 }], "2026-06-08"),
-    ).toEqual({ span: [], complete: [], warnings: [] });
+    ).toEqual({ span: [], complete: [], spikes: [], warnings: [] });
   });
 
   it("counts every week as complete when the window has no partial week (#80)", () => {
@@ -433,6 +434,7 @@ describe("volumeTrend", () => {
     expect(volumeTrend(weeks(10, 60, 60, 60, 60))).toEqual({
       label: "stable",
       weeks: ["2026-06-08", "2026-06-15", "2026-06-22", "2026-06-29"],
+      changePct: 0,
     });
   });
 
@@ -753,6 +755,198 @@ describe("buildTrainingLoadData", () => {
         hrZoneRunsLeftOut: 0,
       },
       weeks: [],
+      notices: [],
+      about: [
+        "Distance, runs and volume spikes count runs only. Load counts the same runs.",
+        "A volume spike is a week over 1.5 times the average distance of the 4 weeks before it, or of 3 when there are no more.",
+        "Averages and the trend use complete weeks only.",
+      ],
+      weeklyAverage: null,
+    });
+  });
+
+  describe("the card's sentence", () => {
+    /** One run on the Wednesday of each week, oldest first, from `monday`. */
+    const weeksFrom = (monday: string, ...km: number[]) =>
+      km.flatMap((distance, i) =>
+        distance > 0 ? [run(addDays(monday, 7 * i + 2), distance)] : [],
+      );
+    const card = (
+      runs: TrainingLoadActivity[],
+      endDate: string,
+      { days = 28, endsToday = true } = {},
+    ) =>
+      buildTrainingLoadData(runs, trainingLoadWindow(days, endDate, endsToday));
+
+    it("leads with a spike of the last week or the one before it", () => {
+      // 2026-06-24 is a Wednesday: its week started on 22 Jun.
+      const data = card(
+        weeksFrom("2026-05-25", 24, 25, 24.6, 53.5),
+        "2026-06-24",
+      );
+      expect(data.takeaway).toEqual({
+        text: "Volume spike in the week of 15 Jun: 53.5 km is 2.18 times the 24.5 km average of the 3 weeks before.",
+        level: "care",
+      });
+      expect(data.takeaway!.text.length).toBeLessThanOrEqual(120);
+    });
+
+    it("says so far for a spike in the week in progress", () => {
+      const data = card(
+        weeksFrom("2026-05-25", 30, 30, 30, 30, 48),
+        "2026-06-24",
+      );
+      expect(data.takeaway).toEqual({
+        text: "Volume spike in the week of 22 Jun: 48 km so far is 1.6 times the 30 km average of the 4 weeks before.",
+        level: "care",
+      });
+    });
+
+    it("gives the trend and the week of an earlier spike, with no alarm", () => {
+      const data = card(
+        weeksFrom("2026-04-27", 30, 30, 30, 60, 40, 40, 40, 40),
+        "2026-06-24",
+        { days: 56 },
+      );
+      expect(data.weeks[3]!.warning).toBe(true);
+      expect(data.takeaway).toEqual({
+        text: "The last 2 complete weeks had about the same distance as the 2 before. The last volume spike was in the week of 18 May.",
+        level: "info",
+      });
+    });
+
+    it("gives the trend and the weekly average with no spike", () => {
+      const runs = weeksFrom("2026-05-25", 40, 40, 42.5, 47, 5).map((r) => ({
+        ...r,
+        icu_training_load: 200,
+      }));
+      const data = card(runs, "2026-06-24");
+      expect(data.takeaway).toEqual({
+        text: "The last 2 complete weeks had 12% more distance than the 2 before. Average: 42.4 km and 1 run a week over 4 weeks.",
+        level: "info",
+      });
+      // The week in progress is in no average.
+      expect(data.weeklyAverage).toEqual({
+        weeks: 4,
+        distanceKm: 42.38,
+        runs: 1,
+        load: 200,
+      });
+    });
+
+    it("dates a past window", () => {
+      // 2026-06-21 is a Sunday, so its week is complete.
+      const data = card(weeksFrom("2026-05-25", 40, 40, 40, 40), "2026-06-21", {
+        endsToday: false,
+      });
+      expect(data.takeaway?.text).toBe(
+        "The 2 weeks to 21 Jun had about the same distance as the 2 before. Average: 40 km and 1 run a week over 4 weeks.",
+      );
+    });
+
+    it("gives no trend before 4 complete weeks, and nothing before the first", () => {
+      expect(
+        card(weeksFrom("2026-06-08", 20, 25), "2026-06-24").takeaway?.text,
+      ).toBe("Average: 22.5 km and 1 run a week over 2 complete weeks.");
+      expect(
+        card(weeksFrom("2026-06-08", 20, 25), "2026-06-21", {
+          endsToday: false,
+        }).takeaway?.text,
+      ).toBe(
+        "Average: 22.5 km and 1 run a week over 2 complete weeks to 21 Jun.",
+      );
+      const first = card(weeksFrom("2026-06-22", 12), "2026-06-24");
+      expect(first).not.toHaveProperty("takeaway");
+      expect(first.weeklyAverage).toBeNull();
+    });
+
+    it("says a layoff in words", () => {
+      const data = card(weeksFrom("2026-04-27", 30, 30, 30, 30), "2026-06-24", {
+        days: 56,
+      });
+      expect(data.takeaway?.text).toBe("No runs in the last 4 complete weeks.");
+    });
+
+    it("does not call runs with no distance no runs", () => {
+      const treadmill = (monday: string, weeks: number) =>
+        Array.from({ length: weeks }, (_, i) =>
+          run(addDays(monday, 7 * i + 2), 0, {
+            distance: null,
+            icu_training_load: 50,
+          }),
+        );
+      const data = card(treadmill("2026-05-25", 4), "2026-06-24");
+      expect(data.weeklyAverage).toEqual({
+        weeks: 4,
+        distanceKm: 0,
+        runs: 1,
+        load: 50,
+      });
+      expect(data.takeaway?.text).toBe(
+        "No run distance recorded in the last 4 complete weeks.",
+      );
+      expect(
+        card(
+          [...weeksFrom("2026-05-25", 20, 20), ...treadmill("2026-06-08", 2)],
+          "2026-06-24",
+        ).takeaway?.text,
+      ).toContain("The last 2 complete weeks had no run distance.");
+    });
+
+    it("says what the trend compared, so a big week in progress does not deny it", () => {
+      expect(
+        card(weeksFrom("2026-05-25", 50, 50, 20, 20, 44), "2026-06-23").takeaway
+          ?.text,
+      ).toBe(
+        "The last 2 complete weeks had 60% less distance than the 2 before. Average: 35 km and 1 run a week over 4 weeks.",
+      );
+      expect(
+        card(weeksFrom("2026-05-11", 60, 60, 10, 10, 24, 24), "2026-06-24", {
+          days: 56,
+        }).takeaway?.text,
+      ).toContain("had 2.4 times the distance of the 2 before");
+    });
+
+    it("dates a spike of a past window, and a week that the window cuts off", () => {
+      const past = { endsToday: false };
+      expect(
+        card(weeksFrom("2026-05-25", 20, 20, 20, 20, 40), "2026-06-26", past)
+          .takeaway,
+      ).toEqual({
+        text: "Volume spike in the week of 22 Jun: 40 km up to 26 Jun was 2 times the 20 km average of the 4 weeks before.",
+        level: "care",
+      });
+      expect(
+        card(weeksFrom("2026-05-25", 20, 20, 20, 40), "2026-06-21", past)
+          .takeaway?.text,
+      ).toBe(
+        "Volume spike in the week of 15 Jun: 40 km was 2 times the 20 km average of the 3 weeks before.",
+      );
+    });
+
+    it("averages the load over every complete week, also one before the first run", () => {
+      const loadOf =
+        (type: string, load: number) => (r: TrainingLoadActivity) =>
+          ({ ...r, type, icu_training_load: load }) as TrainingLoadActivity;
+      const rides = weeksFrom("2026-05-04", 90, 90, 90, 90, 90).map(
+        loadOf("Ride", 400),
+      );
+      const runs = weeksFrom("2026-06-08", 10, 12, 5).map(loadOf("Run", 50));
+      const lookback = trainingLoadWindow(49, "2026-06-24", true);
+      const averageOf = (r: TrainingLoadActivity[]) =>
+        buildTrainingLoadData(r, lookback, {
+          loadActivities: [...rides, ...r],
+          runOnly: false,
+        }).weeklyAverage;
+      // 5 weeks of 400 and 2 of 50; the runs only start in the last 2.
+      expect(averageOf(runs)).toEqual({
+        weeks: 2,
+        distanceKm: 11,
+        runs: 1,
+        load: 300,
+      });
+      // Rides only: a load, and no week to average the runs over.
+      expect(averageOf([])).toMatchObject({ weeks: 0, load: 286 });
     });
   });
 
@@ -1271,6 +1465,73 @@ describe("isLoadMissing", () => {
     expect(isLoadMissing({ type: "Run", icu_training_load: 0 })).toBe(false);
     expect(isLoadMissing({ type: "Run", icu_training_load: 50 })).toBe(false);
     expect(isLoadMissing({ type: "Run", source: "STRAVA" })).toBe(false);
+  });
+});
+
+describe("missingLoadCardNotes", () => {
+  const noLoad = (
+    date: string,
+    overrides: Partial<TrainingLoadActivity> = {},
+  ): TrainingLoadActivity => ({
+    id: `i${date.slice(-2)}`,
+    name: "Tempo",
+    type: "Run",
+    start_date_local: `${date}T07:00:00`,
+    icu_training_load: null,
+    ...overrides,
+  });
+  const notes = (activities: TrainingLoadActivity[]) =>
+    missingLoadCardNotes(activities, { windowStart: "2026-06-01" });
+
+  it("is empty when every activity has a load", () => {
+    expect(notes([noLoad("2026-06-10", { icu_training_load: 0 })])).toEqual([]);
+  });
+
+  it("names the newest runs with the card's dates and no id", () => {
+    expect(notes([noLoad("2026-06-10")])).toEqual([
+      {
+        text: null,
+        card: '1 activity has no training load and counts as 0: "Tempo" on 10 Jun. Load totals are too low, and from that day on fatigue and fitness too, by less as time passes.',
+        care: true,
+      },
+    ]);
+    expect(
+      notes([
+        noLoad("2026-06-08", { name: "Third" }),
+        noLoad("2026-06-10"),
+        noLoad("2026-06-09", { name: null }),
+      ])[0]!.card,
+    ).toBe(
+      '3 activities have no training load and count as 0: "Tempo" on 10 Jun, Run on 9 Jun and 1 more. Load totals are too low, and from those days on fatigue and fitness too, by less as time passes.',
+    );
+  });
+
+  it("claims only what a run before the window still changes in it", () => {
+    expect(notes([noLoad("2026-05-20")])[0]!.card).toBe(
+      '1 activity before this window has no training load and counts as 0: "Tempo" on 20 May. Fatigue and fitness start too low, by less as time passes.',
+    );
+    // Over 3 weeks before: nothing of it is left in fatigue.
+    expect(notes([noLoad("2026-03-10")])[0]!.card).toMatch(
+      /on 10 Mar\. Fitness is slightly too low\.$/,
+    );
+    // Over 18 weeks before: nor in fitness.
+    expect(notes([noLoad("2026-01-20")])).toEqual([]);
+  });
+
+  it("counts activities that no load is expected for as a standing note", () => {
+    expect(
+      notes([
+        noLoad("2026-06-10", { type: "Yoga" }),
+        noLoad("2026-06-11", { type: "Yoga" }),
+        noLoad("2026-06-12", { type: "WeightTraining" }),
+      ]),
+    ).toEqual([
+      {
+        text: null,
+        card: "Activities with no heart rate, pace or power load count as 0: Yoga 2, WeightTraining 1.",
+        standing: true,
+      },
+    ]);
   });
 });
 

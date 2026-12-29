@@ -1,28 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { hrZoneSet, paceZoneSet, powerZoneSet } from "./__fixtures__/zones";
-import { buildZonesA11y } from "./a11y";
+import { buildZoneListLabel } from "./a11y";
 
-describe("buildZonesA11y", () => {
-  it("narrates the heart-rate distribution with every zone", () => {
-    const a11y = buildZonesA11y(hrZoneSet, "Threshold Intervals", "Run");
-    expect(a11y.title).toBe("Time in heart rate zones for Threshold Intervals");
-    expect(a11y.desc).toContain("Most time in Z2 at 45%");
-    expect(a11y.desc).toContain("Z1 (up to 120 bpm) 15% (10 min)");
-    expect(a11y.desc).toContain("Z5 (176-197 bpm)");
+describe("buildZoneListLabel", () => {
+  it("names the set, the activity and the zone with the most time", () => {
+    expect(buildZoneListLabel(hrZoneSet, "Threshold Intervals")).toBe(
+      "Time in heart rate zones for Threshold Intervals. Most in Z2, 45%.",
+    );
   });
 
-  it("labels power sets as power", () => {
-    const a11y = buildZonesA11y(powerZoneSet, "Ride", "Ride");
-    expect(a11y.title).toContain("power zones");
-    expect(a11y.desc).toContain("Z6 (400+ W)");
+  it("names a power set as power", () => {
+    expect(buildZoneListLabel(powerZoneSet, "Ride")).toBe(
+      "Time in power zones for Ride. Most in Z2, 35%.",
+    );
   });
 
-  it("narrates a pace set with its basis and every pace range", () => {
-    const a11y = buildZonesA11y(paceZoneSet, "Easy Run", "Run");
-    expect(a11y.title).toBe("Time in pace zones for Easy Run");
-    expect(a11y.desc).toContain("time by grade-adjusted pace (GAP)");
-    expect(a11y.desc).toContain("Most time in Z2 at 41%");
-    expect(a11y.desc).toContain(`Z1 (slower than 6'01" /km) 10.3%`);
-    expect(a11y.desc).toContain(`Z7 (faster than 4'11" /km) 3.1%`);
+  it("says that a pace set is grade-adjusted", () => {
+    expect(buildZoneListLabel(paceZoneSet, "Easy Run")).toBe(
+      "Time in pace zones (GAP) for Easy Run. Most in Z2, 41%.",
+    );
   });
 });

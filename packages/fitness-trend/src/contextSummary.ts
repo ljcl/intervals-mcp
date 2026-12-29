@@ -1,6 +1,8 @@
 import { formatSignedTsb } from "@intervals-mcp/data";
 import {
   finalRestAfter,
+  formatForm,
+  formOf,
   isPastWindow,
   isPlanned,
   isPositiveToday,
@@ -13,7 +15,7 @@ import {
   restAfterLoads,
   restUntilDate,
 } from "./normalize";
-import { type FitnessTrendData } from "./types";
+import { type FitnessTrendData, type TrendDay } from "./types";
 
 /**
  * One-line summary of what the chart is showing, synced to the host so the
@@ -29,6 +31,16 @@ export function buildFitnessTrendContextSummary(
   const current = data.current;
   if (!current) return null;
 
+  // Also in the unit the card shows, so that the model does not call -47% -22.4.
+  const isPercent = data.formUnit === "percent";
+  const formText = (day: TrendDay, tsb = day.tsb, note = "") => {
+    const percent = isPercent ? formOf(data, day) : null;
+    const shown =
+      percent === null
+        ? ""
+        : ` (${formatForm(data, percent)} of fitness${note})`;
+    return `${formatSignedTsb(tsb)}${shown}`;
+  };
   const dayCount = `${data.days} day${data.days === 1 ? "" : "s"}`;
   // A past window (#80) names its last day; its note arrives in `warnings`.
   const pastEnd = isPastWindow(data) ? data.endDate : undefined;
@@ -36,7 +48,7 @@ export function buildFitnessTrendContextSummary(
     pastEnd
       ? `Fitness trend, ${dayCount} to ${pastEnd}.`
       : `Fitness trend, last ${dayCount}.`,
-    `On ${current.date}: fitness (CTL) ${current.ctl}, fatigue (ATL) ${current.atl}, form (TSB) ${formatSignedTsb(current.tsb)}.`,
+    `On ${current.date}: fitness (CTL) ${current.ctl}, fatigue (ATL) ${current.atl}, form (TSB) ${formText(current, current.tsb, ", as the card shows it")}.`,
   ];
 
   const plan = planDays(data);
@@ -44,7 +56,7 @@ export function buildFitnessTrendContextSummary(
   if (data.taper && landing) {
     const taper = data.taper;
     parts.push(
-      `Taper plan of ${taper.weeks.length} week${taper.weeks.length === 1 ? "" : "s"} to ${taper.targetDate}, targeting form ${formatSignedTsb(taper.targetTsb)} and landing on ${formatSignedTsb(taper.achievedTsb)}.`,
+      `Taper plan of ${taper.weeks.length} week${taper.weeks.length === 1 ? "" : "s"} to ${taper.targetDate}, targeting form ${formatSignedTsb(taper.targetTsb)}${isPercent ? " points" : ""} and landing on ${formText(landing, taper.achievedTsb)}.`,
     );
     if (!taper.feasible && taper.note) parts.push(taper.note);
   } else if (landing && !isPlanned(data)) {
@@ -60,9 +72,9 @@ export function buildFitnessTrendContextSummary(
       ? `to ${lastLoad}, then rest to ${landing.date}`
       : `to ${landing.date}`;
     const span = loadsAfter
-      ? `Calendar plan projection to ${loadsAfter.date}, at form ${formatSignedTsb(loadsAfter.tsb)}, then the planned loads (an estimate) ${toEnd}`
+      ? `Calendar plan projection to ${loadsAfter.date}, at form ${formText(loadsAfter)}, then the planned loads (an estimate) ${toEnd}`
       : planEnd
-        ? `Calendar plan projection to ${planEnd.date}${planEndDoubt(data)}, at form ${formatSignedTsb(planEnd.tsb)}, then rest ${restUntil ? `until the next planned day, ${restUntil}${finalRest ? `, and again after ${finalRest}` : ""}; it ends on ${landing.date}` : `to ${landing.date}`}`
+        ? `Calendar plan projection to ${planEnd.date}${planEndDoubt(data)}, at form ${formText(planEnd)}, then rest ${restUntil ? `until the next planned day, ${restUntil}${finalRest ? `, and again after ${finalRest}` : ""}; it ends on ${landing.date}` : `to ${landing.date}`}`
         : `${projectionLabel(data)} ${toEnd}`;
     parts.push(
       isPositiveToday(data)
@@ -71,7 +83,7 @@ export function buildFitnessTrendContextSummary(
           ? `${span}; form turns positive on ${data.tsbPositiveDate}${positivePart(data)}.`
           : data.restPositiveDate
             ? `${span}; form turns positive on ${data.restPositiveDate}, only by resting.`
-            : `${span}, reaching form ${formatSignedTsb(landing.tsb)}.`,
+            : `${span}, reaching form ${formText(landing)}.`,
     );
   }
 

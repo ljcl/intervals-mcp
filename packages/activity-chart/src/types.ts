@@ -24,6 +24,17 @@ export interface Lap {
   label?: string | null;
 }
 
+/** The activity in numbers, from intervals.icu's own record. */
+export interface ActivitySummary {
+  /** YYYY-MM-DD, local. */
+  date: string;
+  distanceM: number | null;
+  movingTimeS: number | null;
+  averageSpeedMps: number | null;
+  averageHr: number | null;
+  elevationGainM: number | null;
+}
+
 /**
  * Raw data from the server's get-activity-streams-raw tool. Streams are
  * downsampled to at most about 1,000 points; `time`/`distance` are gap-free,
@@ -34,6 +45,8 @@ export interface ActivityStreamData {
   activityId: string;
   activityType: string;
   name: string;
+  /** Also there with no streams. An older feed has none. */
+  summary?: ActivitySummary;
   streams: {
     time?: number[];
     heartrate?: (number | null)[];
@@ -186,4 +199,5 @@ export interface ActivityMeta {
   isSwimming: boolean;
   /** How this sport's pace/speed is converted, labelled and formatted. */
   speed: SpeedDisplay;
+  summary?: ActivitySummary;
 }

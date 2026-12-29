@@ -15,7 +15,8 @@ export interface RouteMapA11yInput {
   name: string;
   activityType: string | null;
   distanceKm: number;
-  elevationGain: number;
+  /** Null when it is not known: then nothing is said about it. */
+  elevationGain: number | null;
   /** Ordered `[lat, lng]` pairs; empty when there is no geometry. */
   coordinates: Array<[number, number]>;
   /** Metres above sea level, index-aligned with `coordinates`. */
@@ -45,8 +46,8 @@ const KM_PER_DEGREE = 111.32;
 
 /** Endpoints closer than this fraction of the total distance close a loop. */
 const LOOP_DISTANCE_FRACTION = 0.02;
-/** ... but GPS drift means endpoints this close always count as a loop. */
-const LOOP_MIN_THRESHOLD_KM = 0.15;
+/** ... but GPS drift means endpoints this close are always one place. */
+const SAME_PLACE_KM = 0.15;
 
 const COMPASS_POINTS = [
   "north",
@@ -93,6 +94,26 @@ function endpointSeparationKm(coordinates: Array<[number, number]>): number {
   return Math.hypot(dLatKm, dLngKm);
 }
 
+/**
+ * The start and the finish are one place on the map, so one mark shows both.
+ * A long loop can still finish somewhere else: a marathon 800 m away.
+ */
+export function endsMeet(coordinates: Array<[number, number]>): boolean {
+  return endpointSeparationKm(coordinates) <= SAME_PLACE_KM;
+}
+
+/** The route comes back to about where it starts, for its length. */
+function isLoop(
+  coordinates: Array<[number, number]>,
+  distanceKm: number,
+): boolean {
+  const threshold = Math.max(
+    SAME_PLACE_KM,
+    distanceKm * LOOP_DISTANCE_FRACTION,
+  );
+  return endpointSeparationKm(coordinates) <= threshold;
+}
+
 /** 8-way compass label of the net start-to-finish direction. */
 function bearingLabel(coordinates: Array<[number, number]>): string | null {
   const start = coordinates[0];
@@ -117,11 +138,7 @@ function describeShape(
 ): string | null {
   const spans = extentSpansKm(coordinates);
   if (!spans) return null;
-  const loopThresholdKm = Math.max(
-    LOOP_MIN_THRESHOLD_KM,
-    distanceKm * LOOP_DISTANCE_FRACTION,
-  );
-  const loop = endpointSeparationKm(coordinates) <= loopThresholdKm;
+  const loop = isLoop(coordinates, distanceKm);
   const direction = loop ? null : bearingLabel(coordinates);
   const shape = loop
     ? "A loop returning to its start"
@@ -134,7 +151,7 @@ function describeAltitude(
 ): string | null {
   const range = valueRange(altitude ?? []);
   if (!range) return null;
-  return `Altitude ranges from ${Math.round(range.min)} m to ${Math.round(range.max)} m.`;
+  return `Elevation ranges from ${Math.round(range.min)} m to ${Math.round(range.max)} m.`;
 }
 
 /**
@@ -148,7 +165,7 @@ export function buildElevationStripDescription(
 ): string {
   const range = valueRange(altitude);
   if (!range) return "No altitude data.";
-  return `Altitude ranges from ${Math.round(range.min)} m to ${Math.round(range.max)} m over ${distanceKm.toFixed(1)} km.`;
+  return `Elevation ranges from ${Math.round(range.min)} m to ${Math.round(range.max)} m over ${distanceKm.toFixed(1)} km.`;
 }
 
 function describeAnnotations(input: RouteMapA11yInput): string | null {
@@ -223,7 +240,7 @@ export function buildRouteMapA11yDescription(input: RouteMapA11yInput): string {
   }
 
   const climb =
-    input.elevationGain > 0
+    input.elevationGain !== null && input.elevationGain > 0
       ? ` with ${Math.round(input.elevationGain)} m of climbing`
       : "";
   parts.push(`${input.distanceKm.toFixed(1)} km${climb}.`);

@@ -2,17 +2,21 @@ import { lookbackLabel } from "@intervals-mcp/data";
 import { getChartTokens } from "@intervals-mcp/design-system";
 import {
   CardHeader,
+  CardRow,
+  CardStack,
   ErrorState,
-  FillChart,
   FillTop,
   Legend,
   LegendItem,
   LoadingState,
+  Note,
   Pill,
   PillGroup,
   Skeleton,
-  SummaryBar,
+  SourceNote,
+  StatStrip,
   scopeOf,
+  Takeaway,
   useAskClaude,
   useModelContextSync,
   useServerToolFetcher,
@@ -21,15 +25,15 @@ import {
 } from "@intervals-mcp/ui";
 import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import styles from "./App.module.css";
 import { buildTrainingLoadContextSummary } from "./contextSummary";
 import { LoadChart } from "./LoadChart";
 import {
   buildLoadRows,
   buildLoadSubtitle,
-  buildScopeNote,
-  buildTotalsStats,
+  buildStats,
+  cardNotices,
   countWarningWeeks,
+  describeLoadSource,
   isPastWindow,
   type TrainingLoadDataArgs,
 } from "./normalize";
@@ -67,7 +71,6 @@ export function App({
   mode = "desktop",
   viewToolRegistry = null,
 }: AppProps) {
-  const isMobile = mode === "mobile";
   // Read from the payload rather than the request, so the pill always names
   // the scope the numbers on screen were summed over.
   const initialScope = scopeOf(initialData.runOnly);
@@ -108,16 +111,10 @@ export function App({
     [fetcher, otherScope],
   );
 
-  const totalsStats = useMemo(
-    () => (data ? buildTotalsStats(data.totals, data.current) : []),
-    [data],
-  );
-  const scopeNote = useMemo(() => (data ? buildScopeNote(data) : ""), [data]);
   const warningWeeks = useMemo(
     () => (data ? countWarningWeeks(data.weeks) : 0),
     [data],
   );
-  const hasWeekInProgress = data?.weeks.some((w) => w.inProgress) ?? false;
 
   // Named by the values `set-scope` accepts, so the model's summary says what
   // it can switch back. Memoised: the array is a dependency of the context
@@ -176,16 +173,15 @@ export function App({
     };
   });
 
-  // The week in the mobile panel: the newest until one is chosen, so the card
-  // has its full height from the start. A chosen week survives a scope change.
+  // The week under the chart: the newest until one is chosen, so the card has
+  // its full height from the start. A chosen week survives a scope change.
   const rows = useMemo(
     () => (data ? buildLoadRows(data.weeks, !isPastWindow(data)) : []),
     [data],
   );
   const [chosenWeek, setChosenWeek] = useState<string | null>(null);
-  const chosenIndex = rows.findIndex((r) => r.weekStarting === chosenWeek);
-  const weekIndex = chosenIndex === -1 ? rows.length - 1 : chosenIndex;
-  const panelWeek = isMobile ? (rows[weekIndex]?.weekStarting ?? null) : null;
+  const week = rows.find((r) => r.weekStarting === chosenWeek) ?? rows.at(-1);
+  const panelWeek = week?.weekStarting ?? null;
   const claude = useAskClaude(app, `${scope} ${panelWeek}`);
 
   useModelContextSync(
@@ -197,8 +193,38 @@ export function App({
     [data, hiddenSeries, panelWeek],
   );
 
+  // Switches, not a key: the panel headings name what is drawn. A phone card has room only
+  // for what is hidden, and a press brings it back.
+  const toggles = [
+    {
+      label: "3-week trend",
+      color: "var(--chart-trend)",
+      shown: showTrend,
+      set: setShowTrend,
+    },
+    {
+      label: "Load",
+      color: "var(--chart-load)",
+      shape: "bar" as const,
+      shown: showLoad,
+      set: setShowLoad,
+    },
+    {
+      label: `Spike weeks (${warningWeeks})`,
+      color: "var(--chart-warning)",
+      shape: "bar" as const,
+      shown: showWarnings,
+      set: setShowWarnings,
+    },
+  ].filter(
+    ({ set, shown }) =>
+      week &&
+      (set !== setShowWarnings || warningWeeks > 0) &&
+      (mode === "desktop" || !shown),
+  );
+
   return (
-    <div className={styles.container} data-compact={isMobile || undefined}>
+    <CardStack>
       <FillTop>
         <CardHeader
           title="Training load"
@@ -207,9 +233,8 @@ export function App({
               ? buildLoadSubtitle(data)
               : lookbackLabel(dataArgs.days, dataArgs.newest)
           }
-          compact={isMobile}
         />
-        <div className={styles.scopeRow}>
+        <CardRow>
           <PillGroup label="Load scope">
             <Pill
               active={scope === "wholeBody"}
@@ -224,10 +249,11 @@ export function App({
               Runs only
             </Pill>
           </PillGroup>
-        </div>
-        {data && !otherLoading && !otherError && (
-          <SummaryBar compact={isMobile} stats={totalsStats} />
+        </CardRow>
+        {data?.takeaway && (
+          <Takeaway level={data.takeaway.level}>{data.takeaway.text}</Takeaway>
         )}
+        {data && <StatStrip stats={buildStats(data)} />}
       </FillTop>
       {otherLoading ? (
         <LoadingState
@@ -244,73 +270,49 @@ export function App({
         />
       ) : (
         <>
-          <span className={styles.scopeNote}>{scopeNote}</span>
-          <FillChart className={styles.viewContainer}>
-            <LoadChart
-              data={data}
-              showTrend={showTrend}
-              showWarnings={showWarnings}
-              showLoad={showLoad}
-              mode={mode}
-              selectedWeek={panelWeek}
-              onSelectWeek={isMobile ? setChosenWeek : undefined}
-            />
-          </FillChart>
-          {panelWeek && (
+          <LoadChart
+            data={data}
+            showTrend={showTrend}
+            showWarnings={showWarnings}
+            showLoad={showLoad}
+            mode={mode}
+            selectedWeek={panelWeek}
+            onSelectWeek={setChosenWeek}
+          />
+          {week && (
             <WeekPanel
               rows={rows}
-              index={weekIndex}
+              week={week}
               onSelect={setChosenWeek}
               claude={claude}
+              runOnly={data.runOnly}
+              mode={mode}
             />
           )}
+          {toggles.length > 0 && (
+            <Legend size={getChartTokens(mode).legendSize}>
+              {toggles.map(({ label, color, shape, shown, set }) => (
+                <LegendItem
+                  key={label}
+                  color={color}
+                  shape={shape}
+                  label={label}
+                  hidden={!shown}
+                  onClick={() => set(!shown)}
+                />
+              ))}
+            </Legend>
+          )}
+          {cardNotices(data).map((notice) => (
+            <Note key={notice.text} tone={notice.level}>
+              {notice.text}
+            </Note>
+          ))}
+          <SourceNote
+            about={[describeLoadSource(data), ...(data.about ?? [])]}
+          />
         </>
       )}
-      {data && data.weeks.length > 0 && (
-        <div className={styles.footer}>
-          <Legend size={getChartTokens(mode).legendSize}>
-            {/* The bars are the chart's dominant mark, so they get an entry:
-             * without one nothing says what the blue means, or that the red
-             * warning bars are the same measure. Static: there is nothing to
-             * toggle, since hiding the volume would empty the chart. */}
-            <LegendItem
-              color="var(--chart-pace)"
-              label="Weekly distance"
-              static
-            />
-            {/* The light bar is the partial week, so a short bar reads as
-             * "not over yet" (or, in a past window, "cut off at its last
-             * day") rather than a drop in volume. */}
-            {hasWeekInProgress && (
-              <LegendItem
-                color="color-mix(in srgb, var(--chart-pace) 35%, transparent)"
-                label={isPastWindow(data) ? "Partial week" : "This week so far"}
-                static
-              />
-            )}
-            <LegendItem
-              color="var(--chart-cadence)"
-              label="Trend"
-              hidden={!showTrend}
-              onClick={() => setShowTrend((v) => !v)}
-            />
-            <LegendItem
-              color="var(--chart-power)"
-              label="Load"
-              hidden={!showLoad}
-              onClick={() => setShowLoad((v) => !v)}
-            />
-            {warningWeeks > 0 && (
-              <LegendItem
-                color="var(--chart-heartrate)"
-                label={`Warning weeks (${warningWeeks})`}
-                hidden={!showWarnings}
-                onClick={() => setShowWarnings((v) => !v)}
-              />
-            )}
-          </Legend>
-        </div>
-      )}
-    </div>
+    </CardStack>
   );
 }

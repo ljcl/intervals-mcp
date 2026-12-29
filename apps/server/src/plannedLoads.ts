@@ -5,6 +5,8 @@
  * (#618). The text tool and the fitness-trend card both read it through
  * `loadFitnessTrend`.
  */
+import { formatShortDate } from "@intervals-mcp/data";
+import { type CardNote, cardDates } from "./cardText";
 import {
   type FitnessTrendDay,
   type PlannedLoad,
@@ -49,25 +51,30 @@ export function resolveProjectDays(
 const entries = (count: number) =>
   `${count} ${count === 1 ? "entry" : "entries"}`;
 
+const plannedLoadsAre = (count: number) =>
+  count === 1 ? "1 planned load is" : `${count} planned loads are`;
+
 /** Warns about `plannedLoads` entries outside the projection. */
 export function plannedLoadWarnings(
   plannedLoads: PlannedLoad[] | undefined,
   today: string,
   projectDays: number,
-): string[] {
-  const warnings: string[] = [];
+): CardNote[] {
+  const warnings: CardNote[] = [];
   const stale = (plannedLoads ?? []).filter((p) => p.date <= today);
   if (stale.length > 0) {
-    warnings.push(
-      `plannedLoads has ${entries(stale.length)} on or before today (${today}); only dates after today count toward the projection.`,
-    );
+    warnings.push({
+      text: `plannedLoads has ${entries(stale.length)} on or before today (${today}); only dates after today count toward the projection.`,
+      card: `${plannedLoadsAre(stale.length)} not after today, so the projection leaves ${stale.length === 1 ? "it" : "them"} out.`,
+    });
   }
   const lastProjected = addDays(today, projectDays);
   const beyond = (plannedLoads ?? []).filter((p) => p.date > lastProjected);
   if (beyond.length > 0) {
-    warnings.push(
-      `plannedLoads has ${entries(beyond.length)} beyond the ${projectDays}-day projection (after ${lastProjected}); they will not be applied.`,
-    );
+    warnings.push({
+      text: `plannedLoads has ${entries(beyond.length)} beyond the ${projectDays}-day projection (after ${lastProjected}); they will not be applied.`,
+      card: `${plannedLoadsAre(beyond.length)} after ${formatShortDate(lastProjected)}, where the projection ends, and not used.`,
+    });
   }
   return warnings;
 }
@@ -94,12 +101,18 @@ export function withLoadSource(
 }
 
 /** Names the entries on days that the calendar covers, if any. */
-export function coveredLoadsWarnings(ignored: PlannedLoad[]): string[] {
+export function coveredLoadsWarnings(ignored: PlannedLoad[]): CardNote[] {
   if (ignored.length === 0) return [];
   const dates = [...new Set(ignored.map((p) => p.date))].sort();
   const more = dates.length - NAMED_DATES;
+  const named = `${dates.slice(0, NAMED_DATES).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
   return [
-    `plannedLoads has ${entries(ignored.length)} on days that the calendar plan covers (${dates.slice(0, NAMED_DATES).join(", ")}${more > 0 ? ` and ${more} more` : ""}); the calendar is used there, so ${ignored.length === 1 ? "it is" : "they are"} ignored.`,
+    {
+      text: `plannedLoads has ${entries(ignored.length)} on days that the calendar plan covers (${named}); the calendar is used there, so ${ignored.length === 1 ? "it is" : "they are"} ignored.`,
+      card: cardDates(
+        `${plannedLoadsAre(ignored.length)} on days that the calendar plan covers (${named}); the calendar is used there.`,
+      ),
+    },
   ];
 }
 
@@ -124,7 +137,7 @@ export interface ContinuedProjection {
    * `plannedLoads`. Null when the calendar covers none of the projection.
    */
   handover: string | null;
-  warnings: string[];
+  warnings: CardNote[];
 }
 
 /**
@@ -202,9 +215,17 @@ export function continueWithPlannedLoads(input: {
         : later[0]
           ? `The calendar has loads up to ${handover}, then none until ${later[0].date}.`
           : `The last day with a load on the calendar is ${handover}.`;
-  warnings.push(
-    `${plan} The days ${from}to ${lastProjected} are an estimate: they follow plannedLoads, each read as running load, and a day with no entry is rest${later.length > 0 ? `, except for the calendar's own load on ${later.map((day) => day.date).join(", ")}` : ""}.`,
-  );
+  const estimate = `${plan} The days ${from}to ${lastProjected} are an estimate`;
+  const except =
+    later.length > 0
+      ? `, except for the calendar's own load on ${later.map((day) => day.date).join(", ")}`
+      : "";
+  warnings.push({
+    text: `${estimate}: they follow plannedLoads, each read as running load, and a day with no entry is rest${except}.`,
+    card: cardDates(
+      `${estimate} from the planned loads, and a day with none is rest${except}.`,
+    ),
+  });
 
   return {
     projection: [

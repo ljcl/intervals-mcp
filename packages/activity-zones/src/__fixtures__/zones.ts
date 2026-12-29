@@ -41,18 +41,19 @@ export const paceZoneSet: ZoneSet = {
   unit: "m/s",
   basis: "gap",
   sensorBased: null,
-  totalSeconds: 1716,
+  totalSeconds: 3946,
   buckets: [
-    { zone: 1, min: 0, max: 2.768, seconds: 177, pct: 10.3 },
-    { zone: 2, min: 2.768, max: 3.132, seconds: 704, pct: 41 },
-    { zone: 3, min: 3.132, max: 3.368, seconds: 347, pct: 20.2 },
-    { zone: 4, min: 3.368, max: 3.571, seconds: 281, pct: 16.4 },
-    { zone: 5, min: 3.571, max: 3.693, seconds: 82, pct: 4.8 },
-    { zone: 6, min: 3.693, max: 3.982, seconds: 71, pct: 4.1 },
-    { zone: 7, min: 3.982, max: null, seconds: 54, pct: 3.1 },
+    { zone: 1, min: 0, max: 2.768, seconds: 407, pct: 10.3 },
+    { zone: 2, min: 2.768, max: 3.132, seconds: 1619, pct: 41 },
+    { zone: 3, min: 3.132, max: 3.368, seconds: 798, pct: 20.2 },
+    { zone: 4, min: 3.368, max: 3.571, seconds: 646, pct: 16.4 },
+    { zone: 5, min: 3.571, max: 3.693, seconds: 189, pct: 4.8 },
+    { zone: 6, min: 3.693, max: 3.982, seconds: 163, pct: 4.1 },
+    { zone: 7, min: 3.982, max: null, seconds: 124, pct: 3.1 },
   ],
 };
 
+/** An older feed: the server sends no power zones now. */
 export const mockZonesData: ActivityZonesData = {
   activityId: "1234567890",
   name: "Threshold Intervals",
@@ -72,11 +73,11 @@ export const hrOnlyData: ActivityZonesData = {
 /** A run with a heart rate strap and pace zones: HR first, then Pace. */
 export const hrAndPaceData: ActivityZonesData = {
   ...mockZonesData,
-  name: "Easy Morning Run",
+  name: "Rolling Tempo Run",
   zoneSets: [hrZoneSet, paceZoneSet],
 };
 
-/** A run with no heart rate: the Pace chart stands in for the empty state. */
+/** A run with no heart rate: the pace zones stand in for the empty state. */
 export const paceOnlyData: ActivityZonesData = {
   ...mockZonesData,
   name: "Treadmill Run",
@@ -103,7 +104,7 @@ export const hrZoneMismatchData: ActivityZonesData = {
 
 // The case the server sends since pace zones arrived (#308): a run whose
 // heart rate zones were dropped (bounds and zone times disagree) still has
-// pace zones, so the card charts pace and must still say why heart rate is
+// pace zones, so the card shows pace and must still say why heart rate is
 // missing (#396).
 export const paceWithHrZoneWarningData: ActivityZonesData = {
   ...hrZoneMismatchData,

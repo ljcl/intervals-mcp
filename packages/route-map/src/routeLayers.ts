@@ -5,7 +5,7 @@
  * map and the text always agree. Unit-tested; no React, no MapLibre.
  */
 
-import { type SplitMarker, WAYPOINT_COLORS } from "./annotations";
+import { kmStep, type SplitMarker, WAYPOINT_COLORS } from "./annotations";
 import { type ColorRun } from "./metrics";
 import {
   type RouteMapData,
@@ -54,6 +54,10 @@ export interface SectionRun {
   kind: string;
   fromKm: number;
   toKm: number;
+  /** Metres of climb; null when it is not known. */
+  climbM: number | null;
+  /** Share on paths, 0 to 1; null when it is not known. */
+  pathShare: number | null;
 }
 
 /**
@@ -79,6 +83,8 @@ export function buildSectionRuns(
       kind: segment.kind,
       fromKm: segment.from_km,
       toKm: segment.to_km,
+      climbM: segment.climb_m,
+      pathShare: segment.path_share,
     };
   });
 }
@@ -99,18 +105,23 @@ export function formatKmRange(fromKm: number, toKm: number): string {
   return `${fromKm.toFixed(1)}–${toKm.toFixed(1)} km`;
 }
 
-/** The legend text of one section: its km range, label and kind. */
-export function sectionLegendText(section: SectionRun): string {
-  const kind = KIND_NAMES[section.kind] ?? section.kind;
-  return `${formatKmRange(section.fromKm, section.toKm)} · ${section.label} (${kind})`;
+/** Under a section's name: its km range, its kind and its share on paths. */
+export function sectionDetail(section: SectionRun): string {
+  const parts = [
+    formatKmRange(section.fromKm, section.toKm),
+    KIND_NAMES[section.kind] ?? section.kind,
+  ];
+  if (section.pathShare !== null)
+    parts.push(`${Math.round(section.pathShare * 100)}% on paths`);
+  return parts.join(" · ");
 }
 
-/** The route's km markers as split markers ("5 km"). */
+/** The route's km markers as split markers ("5 km"), thinned as a run's are. */
 export function routeKmMarkers(route: RouteMapRoute): SplitMarker[] {
-  return route.kmMarkers.map((marker) => ({
-    index: marker.index,
-    label: `${marker.km} km`,
-  }));
+  const step = kmStep(route.kmMarkers.at(-1)?.km ?? 0);
+  return route.kmMarkers
+    .filter(({ km }) => km % step === 0)
+    .map(({ km, index }) => ({ index, label: `${km} km`, km }));
 }
 
 /** A stretch pin: a waypoint that covers a part of the line, e.g. a climb. */

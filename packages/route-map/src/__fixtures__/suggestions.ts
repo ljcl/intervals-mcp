@@ -26,14 +26,20 @@ function stats(overrides: Partial<SuggestionStats> = {}): SuggestionStats {
   };
 }
 
-function loop(id: string, name: string, dLat: number): RouteMapData {
+function loop(
+  id: string,
+  name: string,
+  /** How far north and how far east the loop goes, degrees. */
+  [north, east]: [number, number],
+  { distance_m, climb_m }: SuggestionStats,
+): RouteMapData {
   const coordinates: Array<[number, number]> = Array.from(
     { length: 40 },
     (_, i) => {
       const angle = (i / 39) * 2 * Math.PI;
       return [
-        37.7955 + dLat * Math.sin(angle),
-        -122.3937 + 0.01 * (1 - Math.cos(angle)),
+        37.7955 + north * Math.sin(angle),
+        -122.4137 + (east / 2) * (1 - Math.cos(angle)),
       ];
     },
   );
@@ -42,17 +48,31 @@ function loop(id: string, name: string, dLat: number): RouteMapData {
     id,
     name,
     activityType: "Run",
-    distance: 6000,
-    elevationGain: 25,
+    distance: distance_m,
+    elevationGain: climb_m,
     coordinates,
     start: coordinates[0]!,
     end: coordinates.at(-1)!,
     streams: {
-      distance: coordinates.map((_, i) => (i * 6000) / 39),
-      altitude: coordinates.map((_, i) => 5 + 10 * Math.sin(i / 6)),
+      distance: coordinates.map((_, i) => (i * distance_m) / 39),
+      altitude: coordinates.map((_, i) => 14 + 8 * Math.sin(i / 6)),
     },
   };
 }
+
+type Candidate = RouteSuggestionsData["candidates"][number];
+
+/** A candidate whose map has the numbers of its stats, as the server sends it. */
+const candidate = (
+  [id, name, reach]: [id: string, name: string, reach: [number, number]],
+  {
+    stats: s,
+    notes = [],
+    ...rest
+  }: Omit<Candidate, "map" | "notes"> & {
+    notes?: string[];
+  },
+): Candidate => ({ ...rest, notes, stats: s, map: loop(id, name, reach, s) });
 
 export const awaySuggestions: RouteSuggestionsData = {
   source: "suggestion",
@@ -64,14 +84,12 @@ export const awaySuggestions: RouteSuggestionsData = {
   distance_m: 6000,
   routesNote: null,
   candidates: [
-    {
+    candidate(["a", "SF: New loop", [0.008, 0.02]], {
       label: "New loop, score 81",
       summary: "via The Embarcadero, Marina Green",
-      notes: [],
       stats: stats({ distance_m: 6120, distance_diff_m: 120 }),
-      map: loop("a", "SF: New loop", 0.008),
-    },
-    {
+    }),
+    candidate(["b", "SF: New loop 2", [-0.005, 0.028]], {
       label: "New loop 2, score 74",
       summary: "via Bay Trail, Crissy Field",
       notes: ["Retraces 0.4 km along the Marina Green path."],
@@ -83,8 +101,7 @@ export const awaySuggestions: RouteSuggestionsData = {
         crossings_per_km: 2.2,
         score: 74,
       }),
-      map: loop("b", "SF: New loop 2", -0.008),
-    },
+    }),
   ],
   warnings: [],
 };
@@ -96,20 +113,16 @@ export const homeSuggestions: RouteSuggestionsData = {
   startLabel: "Usual start (12 recent runs)",
   startSource: "inferred from recent runs",
   candidates: [
-    {
+    candidate(["p", "Easy 6 km: Past run 2026-10-27", [0.008, 0.02]], {
       label: "Past run 2026-10-27, score 88",
       summary: 'Your run "Waterfront loop" on 2026-10-27',
-      notes: [],
       stats: stats({ score: 88, losses: [{ label: "recency", points: 4 }] }),
-      map: loop("p", "Easy 6 km: Past run 2026-10-27", 0.008),
-    },
-    {
+    }),
+    candidate(["n", "Easy 6 km: New loop", [-0.005, 0.028]], {
       label: "New loop, score 79",
       summary: "via Bay Trail, Crissy Field",
-      notes: [],
       stats: stats({ score: 79, signals_per_km: null, main_road_km: null }),
-      map: loop("n", "Easy 6 km: New loop", -0.008),
-    },
+    }),
   ],
 };
 

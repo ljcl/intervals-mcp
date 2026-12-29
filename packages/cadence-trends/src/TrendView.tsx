@@ -1,15 +1,16 @@
-import { formatPace, formatShortDate } from "@intervals-mcp/data";
 import {
-  axisTick,
-  GRID_DASHARRAY,
+  activeDot,
+  CHART_MARGIN,
   getChartTokens,
-  yAxisTitle,
+  gridProps,
+  lineCursor,
+  xAxisProps,
+  yAxisProps,
 } from "@intervals-mcp/design-system";
-import { EmptyState } from "@intervals-mcp/ui";
+import { ChartFrame, ChartPanel } from "@intervals-mcp/ui";
 import { useCallback, useMemo } from "react";
 import {
   CartesianGrid,
-  Cell,
   ComposedChart,
   Line,
   Tooltip as RechartsTooltip,
@@ -19,83 +20,61 @@ import {
   YAxis,
 } from "recharts";
 import { buildTrendA11y } from "./a11y";
-import styles from "./chartView.module.css";
 import {
   dayTimestamp,
-  dotSize,
   runsByDay,
   TREND_WINDOW_DAYS,
   timeRollingAverage,
+  trendTickLabel,
   trendTimeAxis,
 } from "./normalize";
-import { SharedTooltip, type TooltipRun } from "./SharedTooltip";
+import { SharedTooltip } from "./SharedTooltip";
 import { type RunSummary } from "./types";
 
 interface TrendViewProps {
   activities: RunSummary[];
-  onRunClick: (runId: string) => void;
-  selectedRunIds: Set<string>;
   mode?: "mobile" | "desktop";
 }
 
-export function TrendView({
-  activities,
-  onRunClick,
-  selectedRunIds,
-  mode = "desktop",
-}: TrendViewProps) {
-  const isMobile = mode === "mobile";
+/** Each run's cadence on its day, with the 14-day average. */
+export function TrendView({ activities, mode = "desktop" }: TrendViewProps) {
   const tokens = getChartTokens(mode);
 
   const sorted = useMemo(
     () =>
-      [...activities]
-        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-        .filter((a) => a.averageCadence > 0),
+      activities
+        .filter((a) => a.averageCadence > 0)
+        .sort((a, b) => dayTimestamp(a.date) - dayTimestamp(b.date)),
     [activities],
   );
 
-  const maxDistance = useMemo(
-    () => Math.max(...sorted.map((a) => a.distance), 1),
-    [sorted],
-  );
-
-  const trend = useMemo(
-    () =>
-      new Map(
-        timeRollingAverage(sorted, TREND_WINDOW_DAYS).map((p) => [p.id, p]),
-      ),
-    [sorted],
-  );
-
   // The average line breaks across a gap longer than its window. Each row
-  // stays one run (the scatter Cells and the shared tooltip index rows), so
-  // the break comes from alternating stretches between two Lines: each Line
-  // is null on the other's stretches, and without connectNulls it stops
-  // there instead of bridging the gap.
-  const chartData = useMemo(
-    () =>
-      sorted.map((a) => {
-        const avg = trend.get(a.id);
-        const cadence = avg?.cadence ?? null;
-        const even = (avg?.segment ?? 0) % 2 === 0;
-        return {
-          ...a,
-          dateTs: dayTimestamp(a.date),
-          trendEven: even ? cadence : null,
-          trendOdd: even ? null : cadence,
-          size: dotSize(a.distance, maxDistance) * tokens.dotScale,
-        };
-      }),
-    [sorted, trend, maxDistance, tokens.dotScale],
-  );
+  // stays one run (the dots and the shared tooltip index rows), so the break
+  // comes from alternating stretches between two Lines: each Line is null on
+  // the other's stretches, and without connectNulls it stops there instead of
+  // bridging the gap.
+  const chartData = useMemo(() => {
+    const averages = new Map(
+      timeRollingAverage(sorted, TREND_WINDOW_DAYS).map((p) => [p.id, p]),
+    );
+    return sorted.map((a) => {
+      const avg = averages.get(a.id);
+      const cadence = avg?.cadence ?? null;
+      const even = (avg?.segment ?? 0) % 2 === 0;
+      return {
+        ...a,
+        dateTs: dayTimestamp(a.date),
+        trendEven: even ? cadence : null,
+        trendOdd: even ? null : cadence,
+      };
+    });
+  }, [sorted]);
 
   // Runs on one day share an x, and the axis tooltip picks one row for all of
   // them, so the tooltip lists the whole day (#66).
-  const sameDay = useMemo(() => runsByDay(chartData), [chartData]);
+  const sameDay = useMemo(() => runsByDay(sorted), [sorted]);
   const runsOnDay = useCallback(
-    (run: TooltipRun): TooltipRun[] =>
-      (run.date && sameDay.get(dayTimestamp(run.date))) || [run],
+    (run: RunSummary) => sameDay.get(dayTimestamp(run.date)) ?? [run],
     [sameDay],
   );
 
@@ -103,131 +82,77 @@ export function TrendView({
     () => trendTimeAxis(chartData.map((r) => r.dateTs)),
     [chartData],
   );
-
   const a11y = useMemo(() => buildTrendA11y(sorted), [sorted]);
 
-  if (chartData.length === 0) {
-    return <EmptyState>No runs with cadence data in this period.</EmptyState>;
-  }
-
   return (
-    <div className={styles.container}>
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart
-          accessibilityLayer
-          title={a11y.title}
-          desc={a11y.desc}
-          data={chartData}
-          margin={{
-            top: 8,
-            right: isMobile ? 8 : 16,
-            // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
-            bottom: 24,
-            left: 0,
-          }}
-        >
-          <CartesianGrid
-            strokeDasharray={GRID_DASHARRAY}
-            stroke="var(--color-border-tertiary)"
-          />
-          <XAxis
-            dataKey="dateTs"
-            type="number"
-            scale="time"
-            domain={timeAxis.domain}
-            ticks={timeAxis.ticks}
-            tickFormatter={(ts: number) =>
-              formatShortDate(new Date(ts).toISOString().slice(0, 10))
-            }
-            tick={axisTick(mode)}
-            tickLine={false}
-            axisLine={{ stroke: "var(--color-border-secondary)" }}
-            interval={isMobile ? "preserveStartEnd" : "preserveEnd"}
-            minTickGap={isMobile ? 32 : 20}
-          />
-          <YAxis
-            yAxisId="cadence"
-            domain={["auto", "auto"]}
-            tick={axisTick(mode)}
-            tickLine={false}
-            axisLine={false}
-            width={isMobile ? "auto" : 40}
-            label={yAxisTitle(mode, "spm")}
-          />
-          <YAxis
-            yAxisId="pace"
-            orientation="right"
-            reversed
-            domain={["auto", "auto"]}
-            tickFormatter={(v: number) => formatPace(v)}
-            tick={axisTick(mode)}
-            tickLine={false}
-            axisLine={false}
-            width={isMobile ? 40 : 58}
-            label={yAxisTitle(mode, "min/km", "right")}
-          />
-          <RechartsTooltip content={<SharedTooltip runsAt={runsOnDay} />} />
-          {(["trendEven", "trendOdd"] as const).map((dataKey) => (
-            <Line
-              key={dataKey}
-              yAxisId="cadence"
-              type="monotone"
-              dataKey={dataKey}
-              stroke="var(--chart-cadence)"
-              strokeWidth={tokens.strokeWidth}
-              dot={false}
-              connectNulls={false}
-              strokeOpacity={0.5}
+    <ChartFrame>
+      <ChartPanel
+        unit="spm"
+        series={[
+          { label: "Each run", color: "var(--chart-cadence)", shape: "dot" },
+          // One run has no line.
+          ...(sorted.length > 1
+            ? [
+                {
+                  label: `${TREND_WINDOW_DAYS}-day average`,
+                  color: "var(--chart-trend)",
+                },
+              ]
+            : []),
+        ]}
+      >
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart
+            accessibilityLayer
+            title={a11y.title}
+            desc={a11y.desc}
+            data={chartData}
+            margin={CHART_MARGIN}
+          >
+            <CartesianGrid {...gridProps} />
+            <XAxis
+              {...xAxisProps(mode)}
+              dataKey="dateTs"
+              type="number"
+              scale="time"
+              domain={timeAxis.domain}
+              ticks={timeAxis.ticks}
+              tickFormatter={(ts: number) =>
+                trendTickLabel(ts, timeAxis.domain)
+              }
+              padding={{ left: 8, right: 8 }}
             />
-          ))}
-          {/* Animation off on both scatters: Recharts interpolates symbol
-              size up from 0 and rekeys each symbol per frame, so for the
-              ~400ms after mount the dots have no hit area and are remounted
-              mid-click. Clicks in that window are silently dropped — for real
-              users and for the play test alike. */}
-          <Scatter
-            yAxisId="cadence"
-            dataKey="averageCadence"
-            fill="var(--chart-cadence)"
-            isAnimationActive={false}
-          >
-            {chartData.map((entry) => (
-              <Cell
-                key={entry.id}
-                cursor="pointer"
-                r={entry.size / 2}
-                stroke={
-                  selectedRunIds.has(entry.id)
-                    ? "var(--color-text-primary)"
-                    : "none"
-                }
-                strokeWidth={selectedRunIds.has(entry.id) ? 2 : 0}
-                onClick={() => onRunClick(entry.id)}
+            <YAxis
+              {...yAxisProps}
+              domain={["auto", "auto"]}
+              allowDecimals={false}
+            />
+            <RechartsTooltip
+              cursor={lineCursor}
+              content={<SharedTooltip runsAt={runsOnDay} />}
+            />
+            {(["trendEven", "trendOdd"] as const).map((dataKey) => (
+              <Line
+                key={dataKey}
+                type="monotone"
+                dataKey={dataKey}
+                stroke="var(--chart-trend)"
+                strokeWidth={tokens.secondaryStrokeWidth}
+                dot={false}
+                activeDot={{ ...activeDot, r: 3 }}
+                connectNulls={false}
               />
             ))}
-          </Scatter>
-          {/* A run with no recorded speed has a null pace: Recharts skips it,
-              so it keeps its cadence dot and draws no pace symbol. Do not
-              filter it out with a Scatter-level `data` prop: that makes the
-              shared tooltip show the wrong run for some dots. */}
-          <Scatter
-            yAxisId="pace"
-            dataKey="averagePace"
-            fill="var(--chart-pace)"
-            fillOpacity={0.5}
-            isAnimationActive={false}
-          >
-            {chartData.map((entry) => (
-              <Cell
-                key={entry.id}
-                cursor="pointer"
-                r={Math.max(entry.size / 2 - 1, 2)}
-                onClick={() => onRunClick(entry.id)}
-              />
-            ))}
-          </Scatter>
-        </ComposedChart>
-      </ResponsiveContainer>
-    </div>
+            {/* Animation off: Recharts grows each symbol from 0 and rekeys it
+                per frame, so for about 400 ms a dot has no hit area. */}
+            <Scatter
+              dataKey="averageCadence"
+              fill="var(--chart-cadence)"
+              isAnimationActive={false}
+            />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </ChartPanel>
+    </ChartFrame>
   );
 }

@@ -1,0 +1,82 @@
+/* The parts are the card's own. */
+.view {
+  display: contents;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+
+/* One line high in every state, so that a touch does not move the chart. */
+.window {
+  display: flex;
+  flex: 1 1 260px;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  font-variant-numeric: tabular-nums;
+}
+
+.window strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+.hint {
+  color: var(--color-text-secondary);
+}
+
+.chart {
+  --panel: 88px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: calc(var(--panels) * var(--panel) + 80px);
+}
+
+[data-app-mode="mobile"] .chart {
+  --panel: 72px;
+}
+
+/* FillLayout shares the card's height out. */
+[data-fill] .chart {
+  height: auto;
+}
+
+.none {
+  display: grid;
+  flex: 1 1 0;
+  place-items: center;
+  color: var(--color-text-secondary);
+}
+
+.metrics summary {
+  display: list-item;
+  width: fit-content;
+  padding-block: var(--space-1);
+  font-size: var(--font-text-xs-size);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+[data-app-mode="mobile"] .metrics summary {
+  align-content: center;
+  min-height: var(--control-tap);
+}
+
+/* Clear of the toggles, whose tap areas end at their own edge. */
+.all {
+  margin-top: var(--space-2);
+}
+
+[data-fill] .metrics {
+  order: 1;
+}
+
+/* No room under the plots: upright, the phone has it. */
+[data-fill="wide"] .metrics {
+  display: none;
+}

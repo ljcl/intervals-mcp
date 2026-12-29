@@ -1,0 +1,14 @@
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 0 var(--space-3);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--font-text-xs-line-height);
+  color: var(--color-text-secondary);
+}
+
+.value {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+}

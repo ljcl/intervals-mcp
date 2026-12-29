@@ -1,18 +1,22 @@
-import { formatShortDate } from "@intervals-mcp/data";
 import {
-  axisTick,
-  GRID_DASHARRAY,
+  activeDot,
+  CHART_MARGIN,
   getChartTokens,
-  yAxisTitle,
+  gridProps,
+  lineCursor,
+  xAxisProps,
+  yAxisProps,
 } from "@intervals-mcp/design-system";
 import {
+  ChartFrame,
+  ChartPanel,
   EmptyState,
   ErrorState,
+  FillChart,
   Legend,
   LegendItem,
   LoadingState,
-  Pill,
-  PillGroup,
+  Note,
   Skeleton,
   TooltipEntry,
   Tooltip as UiTooltip,
@@ -34,7 +38,6 @@ import {
   overlayRunStatus,
   resampleOverlayRuns,
 } from "./normalize";
-import styles from "./OverlayView.module.css";
 import {
   type OverlayPoint,
   type OverlayXMode,
@@ -48,9 +51,7 @@ interface OverlayViewProps {
   streams: Map<string, RunStreamState>;
   requestStream: (runId: string) => void;
   retryStream: (runId: string) => void;
-  /** Owned by the app, so the model can set it as well as the pills. */
   xMode: OverlayXMode;
-  onXModeChange: (xMode: OverlayXMode) => void;
   /** Runs the legend has switched off. Owned by the app, so `set-view` can
    * report them and show a run again when the model selects it. */
   hiddenRuns: ReadonlySet<string>;
@@ -70,11 +71,7 @@ interface OverlayTooltipProps {
   xMode: OverlayXMode;
 }
 
-/**
- * Themed tooltip matching SharedTooltip in the Trend/Scatter views — the
- * default Recharts tooltip is a hardcoded white box, unreadable in dark
- * mode. One entry per visible run at the hovered grid point.
- */
+/** One entry per visible run at the hovered distance or time. */
 function OverlayTooltip({
   active,
   payload,
@@ -104,18 +101,17 @@ function OverlayTooltip({
   );
 }
 
+/** The cadence of the chosen runs, second by second, in one plot. */
 export function OverlayView({
   selectedRunIds,
   streams,
   requestStream,
   retryStream,
   xMode,
-  onXModeChange,
   hiddenRuns,
   onToggleHidden,
   mode = "desktop",
 }: OverlayViewProps) {
-  const isMobile = mode === "mobile";
   const tokens = getChartTokens(mode);
 
   // Request every selected run. The fetcher is idempotent per key and never
@@ -221,11 +217,7 @@ export function OverlayView({
       .find((state) => state?.loading && state.progress)?.progress ?? null;
 
   if (selectedRunIds.size === 0) {
-    return (
-      <EmptyState>
-        Click runs in Trend or Scatter view to compare them here
-      </EmptyState>
-    );
+    return <EmptyState>Choose a run below to see its cadence here.</EmptyState>;
   }
 
   const failureMessage =
@@ -241,144 +233,118 @@ export function OverlayView({
   if (streamless.length === selectedRunIds.size) {
     return (
       <EmptyState>
-        None of the selected runs has recorded streams to overlay.
+        {streamless.length === 1
+          ? `No recorded streams for ${streamless[0]!.name}. Choose another run below.`
+          : "None of the selected runs has recorded streams to compare."}
       </EmptyState>
     );
   }
 
   const streamlessNotes = streamless.map((run) => (
-    <p key={run.id} className={styles.note}>
+    <Note key={run.id}>
       No recorded streams for {overlayRunLabel(run, selectedRuns)}.
-    </p>
+    </Note>
   ));
+
+  // One run is named above its line: there is nothing to tell it from.
+  const hasLegend = selectedRunIds.size > 1 || hiddenRuns.size > 0;
 
   // Nothing to draw yet — replace the chart rather than framing empty axes.
   if (runs.length === 0 && isLoading) {
     return (
-      <LoadingState label="Loading stream data" progress={progress}>
-        <Skeleton variant="chart" />
-      </LoadingState>
+      <FillChart>
+        <LoadingState label="Loading stream data" progress={progress}>
+          <Skeleton variant="chart" />
+        </LoadingState>
+      </FillChart>
     );
   }
   if (runs.length === 0 && failed.length > 0) {
     return (
-      <div>
+      <>
         <ErrorState message={failureMessage} onRetry={retryFailed} />
         {streamlessNotes}
-      </div>
+      </>
     );
   }
 
   return (
-    <div className={styles.view}>
+    <>
+      <ChartFrame>
+        <ChartPanel
+          series={hasLegend ? [] : runs}
+          unit={hasLegend ? "Cadence, spm" : "spm"}
+        >
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart
+              accessibilityLayer
+              title={a11y.title}
+              desc={a11y.desc}
+              data={chartData}
+              margin={CHART_MARGIN}
+            >
+              <CartesianGrid {...gridProps} />
+              <XAxis
+                {...xAxisProps(mode)}
+                dataKey="x"
+                type="number"
+                domain={[0, "dataMax"]}
+                tickFormatter={(x: number) =>
+                  `${Number(x.toFixed(1))} ${xMode === "distance" ? "km" : "min"}`
+                }
+              />
+              <YAxis
+                {...yAxisProps}
+                domain={["auto", "auto"]}
+                allowDecimals={false}
+              />
+              <RechartsTooltip
+                cursor={lineCursor}
+                content={<OverlayTooltip xMode={xMode} />}
+              />
+              {runs.map((r) => (
+                <Line
+                  key={r.run.id}
+                  type="monotone"
+                  dataKey={`cadence_${r.run.id}`}
+                  stroke={r.color}
+                  // Up to four lines cross: the lighter stroke.
+                  strokeWidth={tokens.secondaryStrokeWidth}
+                  dot={false}
+                  activeDot={activeDot}
+                  hide={hiddenRuns.has(r.run.id)}
+                  name={r.label}
+                />
+              ))}
+            </ComposedChart>
+          </ResponsiveContainer>
+        </ChartPanel>
+      </ChartFrame>
+      {hasLegend && (
+        <Legend size={tokens.legendSize}>
+          {runs.map((r) => (
+            <LegendItem
+              key={r.run.id}
+              color={r.color}
+              label={r.label}
+              hidden={hiddenRuns.has(r.run.id)}
+              onClick={() => onToggleHidden(r.run.id)}
+            />
+          ))}
+        </Legend>
+      )}
       {isLoading && (
         <LoadingState label="Loading stream data" progress={progress}>
           {/* Visible echo of the status label; the region announces once. */}
-          <div className={styles.loading} aria-hidden="true">
-            Loading stream data...
-          </div>
+          {!progress && <p aria-hidden="true">Loading another run...</p>}
         </LoadingState>
       )}
-      {/* A failed run stays visible in the overlay: a console.error alone
-          leaves the athlete with no signal. */}
+      {/* A failed run stays visible: a console error alone leaves the athlete
+          with no signal. */}
       {failed.length > 0 && (
         <ErrorState message={failureMessage} onRetry={retryFailed} />
       )}
       {streamlessNotes}
-      <div className={styles.container}>
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart
-            accessibilityLayer
-            title={a11y.title}
-            desc={a11y.desc}
-            data={chartData}
-            margin={{
-              top: 8,
-              // Half of the last distance or time label is past the end of the plot.
-              right: isMobile ? 24 : 16,
-              bottom: 24,
-              left: 0,
-            }}
-          >
-            <CartesianGrid
-              strokeDasharray={GRID_DASHARRAY}
-              stroke="var(--color-border-tertiary)"
-            />
-            <XAxis
-              dataKey="x"
-              type="number"
-              domain={["auto", "auto"]}
-              tick={axisTick(mode)}
-              tickLine={false}
-              axisLine={{ stroke: "var(--color-border-secondary)" }}
-              label={
-                isMobile
-                  ? undefined
-                  : {
-                      value: xMode === "distance" ? "km" : "min",
-                      position: "insideBottomRight",
-                      offset: -4,
-                      style: {
-                        fontSize: tokens.axisFont,
-                        fill: "var(--color-text-tertiary)",
-                      },
-                    }
-              }
-            />
-            <YAxis
-              domain={["auto", "auto"]}
-              tick={axisTick(mode)}
-              tickLine={false}
-              axisLine={false}
-              width={isMobile ? "auto" : 40}
-              label={yAxisTitle(mode, "spm")}
-            />
-            <RechartsTooltip content={<OverlayTooltip xMode={xMode} />} />
-            {runs.map((r) => (
-              <Line
-                key={r.run.id}
-                type="monotone"
-                dataKey={`cadence_${r.run.id}`}
-                stroke={r.color}
-                // Many streams are stacked; use the lighter secondary stroke.
-                strokeWidth={tokens.secondaryStrokeWidth}
-                dot={false}
-                hide={hiddenRuns.has(r.run.id)}
-                name={r.label}
-              />
-            ))}
-          </ComposedChart>
-        </ResponsiveContainer>
-      </div>
-      <div className={styles.footer}>
-        <PillGroup label="X-axis">
-          <Pill
-            active={xMode === "distance"}
-            onClick={() => onXModeChange("distance")}
-          >
-            km
-          </Pill>
-          <Pill active={xMode === "time"} onClick={() => onXModeChange("time")}>
-            min
-          </Pill>
-        </PillGroup>
-        <Legend size={isMobile ? "touch" : "default"}>
-          {runs.map((r) => {
-            const label = isMobile
-              ? r.label
-              : `${r.run.name} · ${formatShortDate(r.run.date, "short")}`;
-            return (
-              <LegendItem
-                key={r.run.id}
-                color={r.color}
-                label={label}
-                hidden={hiddenRuns.has(r.run.id)}
-                onClick={() => onToggleHidden(r.run.id)}
-              />
-            );
-          })}
-        </Legend>
-      </div>
-    </div>
+    </>
   );
 }

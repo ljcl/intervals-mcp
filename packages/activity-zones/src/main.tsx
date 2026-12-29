@@ -42,16 +42,12 @@ function AppContent({
         <LoadingSkeleton />
       ) : error || !data ? (
         <ErrorState
+          title="Time in zones"
           message={error ?? "No zone data available"}
           onRetry={retry}
         />
       ) : (
-        <App
-          app={app}
-          data={data}
-          mode={mode}
-          viewToolRegistry={viewToolRegistry}
-        />
+        <App app={app} data={data} viewToolRegistry={viewToolRegistry} />
       )}
     </AppShell>
   );
@@ -60,6 +56,7 @@ function AppContent({
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppRoot<IdToolArgs>
+      title="Time in zones"
       appInfo={{ name: "Activity Zones", version: "1.0.0" }}
       parseToolInput={parseIdToolArgs}
       missingArgsMessage="No activity id was provided to the zones view."

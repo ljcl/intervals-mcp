@@ -1,0 +1,119 @@
+/* The look of the reference pages of the design system. */
+.page {
+  padding: var(--space-6);
+  font-family: var(--font-sans);
+  font-size: var(--font-text-sm-size);
+  line-height: var(--font-text-sm-line-height);
+  color: var(--color-text-primary);
+}
+
+.group {
+  margin-bottom: var(--space-6);
+}
+
+.heading {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-heading-md-size);
+  font-weight: var(--font-weight-semibold);
+}
+
+.note {
+  max-width: 70ch;
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-secondary);
+}
+
+.page code {
+  font-family: var(--font-mono);
+  font-size: var(--font-text-xs-size);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--space-2);
+}
+
+.swatch {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.chip {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  background: var(--chip);
+  border: var(--border-width-regular) solid var(--color-border-secondary);
+  border-radius: var(--border-radius-sm);
+}
+
+.chip[data-size="small"] {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--border-radius-xs);
+}
+
+.table {
+  width: 100%;
+  min-width: 480px;
+  border-collapse: collapse;
+}
+
+.table :is(th, td) {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  font-size: var(--font-text-xs-size);
+  vertical-align: top;
+  text-align: left;
+  border-bottom: var(--border-width-regular) solid var(--color-border-tertiary);
+}
+
+.table td:first-child code {
+  white-space: nowrap;
+}
+
+.table th {
+  font-weight: var(--font-weight-semibold);
+}
+
+/* The same columns in each of several tables. */
+.table[data-fixed] {
+  table-layout: fixed;
+}
+
+.table[data-fixed] th:first-child {
+  width: 45%;
+}
+
+.value {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.specimen {
+  display: block;
+  width: 100%;
+  /* Its own size, so that the text is as large as on a chart. */
+  max-width: 436px;
+  height: auto;
+  margin-bottom: var(--space-3);
+}
+
+.card {
+  max-width: 320px;
+  padding: var(--space-4);
+  margin-bottom: var(--space-6);
+  background: var(--color-background-secondary);
+  border: var(--border-width-regular) solid var(--color-border-tertiary);
+  border-radius: var(--border-radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.card p {
+  margin: 0;
+  color: var(--color-text-secondary);
+}

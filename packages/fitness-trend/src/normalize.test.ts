@@ -6,10 +6,12 @@ import {
   mockFitnessTrendData,
   mockNoLoadData,
   mockPastFitnessTrendData,
+  mockPercentData,
   mockPlannedLoadsData,
   mockPlanThenLoadsData,
   mockPlanThenRestData,
   mockRestProjectionData,
+  mockTypicalData,
 } from "./__fixtures__/trend";
 import { buildTrendA11y } from "./a11y";
 import { buildFitnessTrendContextSummary } from "./contextSummary";
@@ -19,12 +21,17 @@ import {
   BAND_LABELS,
   buildBaseArgs,
   buildChartRows,
-  buildSummaryStats,
+  buildStats,
   buildTrendSubtitle,
-  countBandKinds,
+  cardText,
+  dayKind,
+  dayValues,
   finalRestAfter,
+  formAhead,
+  formOf,
   handoverDate,
   hasRecordedLoad,
+  isFormBand,
   isPastWindow,
   isPlanned,
   loadsAfterDate,
@@ -35,6 +42,8 @@ import {
   restAfterDate,
   restAfterLoads,
   restUntilDate,
+  sourceLine,
+  taperTarget,
 } from "./normalize";
 
 describe("buildBaseArgs", () => {
@@ -223,13 +232,13 @@ describe("planned loads in the projection (#618)", () => {
     );
   });
 
-  it("marks a fresh date in the planned loads part as an estimate", () => {
-    const label = (data: typeof mockPlanThenLoadsData) =>
-      buildSummaryStats(data).at(-1)!.label;
-    expect(label(mockPlanThenLoadsData)).toBe("Fresh on (est.)");
+  it("marks a positive date in the planned loads part as an estimate", () => {
+    expect(formAhead(mockPlanThenLoadsData)).toBe(
+      "Above 0 on 7 Jul (estimate)",
+    );
     expect(
-      label({ ...mockPlanThenLoadsData, tsbPositiveSource: "calendar" }),
-    ).toBe("Fresh on");
+      formAhead({ ...mockPlanThenLoadsData, tsbPositiveSource: "calendar" }),
+    ).toBe("Above 0 on 7 Jul");
   });
 
   it("says when only resting after the last load brings form up", () => {
@@ -237,7 +246,7 @@ describe("planned loads in the projection (#618)", () => {
       ...mockPlannedLoadsData,
       tsbPositiveSource: "rest" as const,
     };
-    expect(buildSummaryStats(resting).at(-1)!.label).toBe("Fresh if resting");
+    expect(formAhead(resting)).toBe("Above 0 on 7 Jul if resting");
     expect(positivePart(resting)).toContain("by resting");
     expect(restAfterLoads(resting)).toBe("2026-07-11");
     expect(restAfterLoads(mockPlanThenLoadsData)).toBeNull();
@@ -293,7 +302,7 @@ describe("buildChartRows", () => {
     expect(handover.ctl).not.toBeNull();
     expect(handover.planCtl).toBe(handover.ctl);
     expect(handover.planAtl).toBe(handover.atl);
-    expect(handover.planTsb).toBe(handover.tsb);
+    expect(handover.planForm).toBe(handover.form);
   });
 
   it("leaves the handover clean when there is no forward half", () => {
@@ -306,11 +315,54 @@ describe("buildChartRows", () => {
     expect(last.planCtl).toBeNull();
   });
 
-  it("labels every row with its axis date", () => {
-    const rows = buildChartRows(mockFitnessTrendData);
-    expect(rows[0]!.label).toBe(
-      formatShortDate(mockFitnessTrendData.series[0]!.date),
+  it("keeps a day with no record as a gap, with no values", () => {
+    const rows = buildChartRows(mockTypicalData);
+    const { series, projection } = mockTypicalData;
+    expect(rows).toHaveLength(series.length + 3 + projection.length);
+    const gap = rows.filter((row) => dayValues(row) === null);
+    expect(gap.map((row) => row.date)).toEqual([
+      "2026-05-06",
+      "2026-05-07",
+      "2026-06-15",
+    ]);
+  });
+});
+
+describe("form in the athlete's own unit", () => {
+  it("is points unless the feed says percent", () => {
+    const day = mockPercentData.series.at(-1)!;
+    expect(formOf(mockPercentData, day)).toBe(-46.8);
+    expect(formOf({}, day)).toBe(-22.4);
+    expect(formOf(mockPercentData, { ...day, formPercent: null })).toBeNull();
+    expect(buildChartRows(mockPercentData).at(-1)!.planForm).toBe(28.9);
+  });
+
+  it("leads the stats, names the landing and keeps the target in points", () => {
+    expect(buildStats(mockPercentData)[0]).toEqual({
+      label: "Form",
+      value: "-47",
+      unit: "%",
+      lead: true,
+    });
+    expect(formAhead(mockPercentData)).toBe("+29% on 19 Jul");
+    expect(taperTarget(mockPercentData, mockPercentData.taper!)).toBe(
+      "target form +12 points",
     );
+  });
+
+  it("reads the day of the series when the current day has no percentage", () => {
+    const { formPercent, ...current } = mockPercentData.current!;
+    expect(buildStats({ ...mockPercentData, current })[0]!.value).toBe("-47");
+  });
+});
+
+describe("dayKind", () => {
+  it("names a projected day and no recorded one", () => {
+    expect(dayKind(mockFitnessTrendData, "2026-06-28")).toBeNull();
+    expect(dayKind(mockFitnessTrendData, "2026-06-29")).toBe("taper plan");
+    expect(dayKind(mockRestProjectionData, "2026-06-29")).toBe("rest");
+    expect(dayKind(mockPlanThenLoadsData, "2026-07-03")).toBe("calendar plan");
+    expect(dayKind(mockPlanThenLoadsData, "2026-07-04")).toBe("planned loads");
   });
 });
 
@@ -339,69 +391,82 @@ describe("handoverDate", () => {
   });
 });
 
-describe("buildSummaryStats", () => {
-  it("leads with fitness, fatigue, and form", () => {
-    const stats = buildSummaryStats(mockFitnessTrendData);
-    expect(stats.slice(0, 3).map((s) => s.label)).toEqual([
+describe("buildStats", () => {
+  it("leads with form, then fitness, fatigue and the 7-day change", () => {
+    const { current, ctl7dDelta } = mockFitnessTrendData;
+    expect(buildStats(mockFitnessTrendData)).toEqual([
+      { label: "Form", value: formatSignedTsb(current!.tsb), lead: true },
+      { label: "Fitness", value: `${current!.ctl}` },
+      { label: "Fatigue", value: `${current!.atl}` },
+      { label: "7-day fitness", value: formatSignedTsb(ctl7dDelta!) },
+    ]);
+  });
+
+  it("leaves a missing number out", () => {
+    const labels = (change: Partial<typeof mockFitnessTrendData>) =>
+      buildStats({ ...mockFitnessTrendData, ...change }).map((s) => s.label);
+    expect(labels({ ctl7dDelta: null })).toEqual([
+      "Form",
       "Fitness",
       "Fatigue",
-      "Form",
     ]);
-    const current = mockFitnessTrendData.current!;
-    expect(stats[0]!.value).toBe(`${current.ctl}`);
-    expect(stats[2]!.value).toBe(formatSignedTsb(current.tsb));
+    expect(labels({ ctl7dDelta: undefined })).toHaveLength(3);
+    expect(labels({ current: null })).toEqual([]);
+    expect(buildStats(mockNoLoadData)).toEqual([]);
+  });
+});
+
+describe("formAhead", () => {
+  it("gives the taper's landing form when one was solved", () => {
+    expect(formAhead(mockFitnessTrendData)).toBe("+12 on 19 Jul");
   });
 
-  it("closes with the taper's landing form when one was solved", () => {
-    const stats = buildSummaryStats(mockFitnessTrendData);
-    const taper = mockFitnessTrendData.taper!;
-    expect(stats[3]!.label).toBe(
-      `Form on ${formatShortDate(taper.targetDate)}`,
+  it("gives the day form is above 0, and says when that takes rest", () => {
+    expect(formAhead(mockRestProjectionData)).toBe(
+      "Above 0 on 2 Jul if resting",
     );
-    expect(stats[3]!.value).toBe(formatSignedTsb(taper.achievedTsb));
+    expect(formAhead(mockCalendarProjectionData)).toBe("Above 0 on 2 Jul");
+    expect(formAhead(mockPlanThenRestData)).toBe("Above 0 on 5 Jul if resting");
   });
 
-  it("closes with the fresh date when only resting", () => {
-    const stats = buildSummaryStats(mockRestProjectionData);
-    expect(stats[3]!.label).toBe("Fresh on");
-    expect(stats[3]!.value).toBe(
-      formatShortDate(mockRestProjectionData.tsbPositiveDate!),
+  it("says nothing when form is above 0 today, or never", () => {
+    const { endDate } = mockRestProjectionData;
+    expect(
+      formAhead({ ...mockRestProjectionData, tsbPositiveDate: endDate! }),
+    ).toBeNull();
+    expect(
+      formAhead({ ...mockRestProjectionData, tsbPositiveDate: null }),
+    ).toBeNull();
+  });
+});
+
+describe("taperTarget", () => {
+  it("says where the plan lands when it cannot reach the target", () => {
+    const plan = { ...mockFitnessTrendData.taper!, achievedTsb: 9.4 };
+    expect(taperTarget(mockFitnessTrendData, plan)).toBe(
+      "target form +12, lands on +9.4",
     );
   });
+});
 
-  it("says the fresh date takes rest when the plan does not reach it (#579)", () => {
-    const stats = buildSummaryStats(mockPlanThenRestData);
-    expect(stats[3]).toEqual({
-      label: "Fresh if resting",
-      value: formatShortDate("2026-07-05"),
-    });
+describe("sourceLine", () => {
+  it("dates the numbers only when they are not of the window's last day", () => {
+    expect(sourceLine(mockFitnessTrendData)).toBe("From intervals.icu");
+    expect(sourceLine({ ...mockFitnessTrendData, endDate: "2026-06-30" })).toBe(
+      "From intervals.icu, as of 28 Jun",
+    );
   });
+});
 
-  it("says Today when form is already positive today", () => {
-    const stats = buildSummaryStats({
-      ...mockRestProjectionData,
-      tsbPositiveDate: mockRestProjectionData.endDate!,
-    });
-    expect(stats[3]).toEqual({ label: "Fresh on", value: "Today" });
-  });
-
-  it("falls back to the activity count when form never turns positive", () => {
-    const stats = buildSummaryStats({
-      ...mockRestProjectionData,
-      tsbPositiveDate: null,
-    });
-    expect(stats[3]).toEqual({
-      label: "Activities",
-      value: `${mockRestProjectionData.activitiesIncluded}`,
-    });
-  });
-
-  it("dashes the values out with no current day", () => {
-    const stats = buildSummaryStats({
-      ...mockFitnessTrendData,
-      current: null,
-    });
-    expect(stats.slice(0, 3).map((s) => s.value)).toEqual(["—", "—", "—"]);
+describe("cardText", () => {
+  it("writes dates as the card does, with the year in a past window", () => {
+    const text = "Rest to 2026-07-12, then 2026-07-20.";
+    expect(cardText(mockFitnessTrendData, text)).toBe(
+      "Rest to 12 Jul, then 20 Jul.",
+    );
+    expect(cardText(mockPastFitnessTrendData, text)).toBe(
+      "Rest to 12 Jul 2026, then 20 Jul 2026.",
+    );
   });
 });
 
@@ -409,7 +474,7 @@ describe("buildTrendSubtitle", () => {
   it("spans the recorded window and names the taper target", () => {
     const { series, taper } = mockFitnessTrendData;
     expect(buildTrendSubtitle(mockFitnessTrendData)).toBe(
-      `90 days · ${formatShortDate(series[0]!.date)} – ${formatShortDate(
+      `90 days · ${formatShortDate(series[0]!.date)} to ${formatShortDate(
         series[series.length - 1]!.date,
       )} · taper to ${formatShortDate(taper!.targetDate)}`,
     );
@@ -438,7 +503,7 @@ describe("buildTrendSubtitle for a past window (#80)", () => {
   it("spells out the last day's year", () => {
     const { series } = mockPastFitnessTrendData;
     expect(buildTrendSubtitle(mockPastFitnessTrendData)).toBe(
-      `90 days · ${formatShortDate(series[0]!.date)} – 28 Jun 2026`,
+      `90 days · ${formatShortDate(series[0]!.date)} to 28 Jun 2026`,
     );
   });
 
@@ -451,7 +516,7 @@ describe("buildTrendSubtitle for a past window (#80)", () => {
       ],
     };
     expect(buildTrendSubtitle(crossing)).toBe(
-      "90 days · 30 Dec 2025 – 28 Jun 2026",
+      "90 days · 30 Dec 2025 to 28 Jun 2026",
     );
   });
 
@@ -471,19 +536,6 @@ describe("isPastWindow", () => {
   });
 });
 
-describe("countBandKinds", () => {
-  it("counts each kind once, in the order the server sent them", () => {
-    expect(countBandKinds(mockFitnessTrendData.bands)).toEqual([
-      { kind: "deep-fatigue", count: 3 },
-      { kind: "steep-ramp", count: 3 },
-    ]);
-  });
-
-  it("is empty for a window with no bands", () => {
-    expect(countBandKinds([])).toEqual([]);
-  });
-});
-
 describe("band presentation", () => {
   it("covers every band kind in both maps", () => {
     for (const kind of ["deep-fatigue", "fresh", "steep-ramp"] as const) {
@@ -492,8 +544,18 @@ describe("band presentation", () => {
     }
   });
 
-  it("keeps fatigue and freshness visually distinct", () => {
+  it("keeps the two kinds of the form panel visually distinct", () => {
     expect(BAND_COLORS["deep-fatigue"]).not.toBe(BAND_COLORS.fresh);
+  });
+
+  it("puts only the steep ramp with fitness", () => {
+    expect(
+      new Set(
+        mockFitnessTrendData.bands
+          .filter((b) => !isFormBand(b))
+          .map((b) => b.kind),
+      ),
+    ).toEqual(new Set(["steep-ramp"]));
   });
 });
 

@@ -47,6 +47,7 @@ import {
   weekDistanceKm,
   weekIsPartial,
   weekLongRun,
+  weeklyAverages,
 } from "../trainingLoad";
 import { loadTrainingLoadInputs } from "../trainingLoadInputs";
 import {
@@ -383,15 +384,9 @@ export const getTrainingLoadTool = {
         lookback.partialWeekStart,
         baselineWeeks(baselineRuns, lookback),
       );
-      const averageWeeks =
-        runWeeks.complete.length > 0 ? runWeeks.complete : runWeeks.span;
-      const numWeeks = averageWeeks.length || 1;
-      const averaged = new Set(averageWeeks.map((b) => b.weekStarting));
-      const averageRows = sortedWeeks.filter((w) =>
-        averaged.has(w.week_starting),
+      const averages = weeklyAverages(
+        runWeeks.complete.length > 0 ? runWeeks.complete : runWeeks.span,
       );
-      const perWeek = (pick: (w: WeekRow) => number, dp: number) =>
-        round(sumOf(averageRows, pick) / numWeeks, dp);
 
       const trend = volumeTrend(runWeeks.complete);
       const efTrend = efficiencyTrend(runWeeks.complete);
@@ -487,9 +482,9 @@ export const getTrainingLoadTool = {
           hr_zone_runs_left_out: hrZoneRunsLeftOut(buckets),
         },
         averages: {
-          runs_per_week: perWeek((w) => w.runs, 1),
-          distance_km_per_week: perWeek((w) => w.distance_km, 2),
-          time_hours_per_week: perWeek((w) => w.time_hours, 2),
+          runs_per_week: averages.runs,
+          distance_km_per_week: averages.distanceKm,
+          time_hours_per_week: averages.timeHours,
         },
         trend: trend.label,
         efficiency_trend: efTrend && {

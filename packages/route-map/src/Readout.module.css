@@ -1,0 +1,27 @@
+.readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-content: flex-start;
+  min-height: calc(var(--font-text-xs-line-height) * 1em);
+  font-size: var(--font-text-xs-size);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--font-text-xs-line-height);
+}
+
+/* More than two values take a second line on a phone. */
+[data-app-mode="mobile"]:not([data-fill="wide"]) .readout[data-long] {
+  min-height: calc(var(--font-text-xs-line-height) * 2em);
+}
+
+.where {
+  font-weight: var(--font-weight-semibold);
+}
+
+.value {
+  white-space: nowrap;
+}
+
+.label {
+  color: var(--color-text-secondary);
+}

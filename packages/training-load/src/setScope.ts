@@ -38,8 +38,7 @@ export function hasWarningWeeks(data: TrainingLoadData | null): boolean {
 
 /**
  * The landing scope for a payload, or for the lack of one. `empty` is loaded
- * data with no run weeks: the chart is an EmptyState with no legend, while
- * the tiles still show the scope's totals and fitness.
+ * data with no weeks: the chart is an EmptyState with no legend.
  */
 export function landingFor(
   scope: Scope,
@@ -53,7 +52,7 @@ export function landingFor(
  * Settle a `set-scope` call against the chart (`settleSetScope`): warnings
  * cannot be toggled when no week is flagged, and no series can be toggled on
  * a scope with no chart (it has no legend). A scope on its own is accepted
- * even with no chart, since the tiles still change with it.
+ * even with no chart: it moves the pills.
  *
  * A scope that is loading or failed to load is not refused: the state is kept
  * for when the chart arrives, and `describeSetScope` says what is on screen.
@@ -91,8 +90,7 @@ export function hiddenSeriesNames(
  * One line telling the model what the card now shows (`describeLanding`).
  * Takes the landing scope and visibility as they will be, not as they were
  * given, so a call that changed only one part still describes the whole view.
- * A scope with no runs says only the tiles show (there is no legend to
- * report on).
+ * A scope with no runs has no legend to report on.
  */
 export function describeSetScope(
   landing: Landing,
@@ -100,7 +98,7 @@ export function describeSetScope(
   hasWarnings: boolean,
 ): string {
   if (landing.status === "empty") {
-    return `Showing ${scopeName(landing.scope)}: no runs in this period, so no chart is drawn, only the totals and fitness tiles.`;
+    return `Showing ${scopeName(landing.scope)}: no runs in this period, so no chart is drawn.`;
   }
   return describeLanding(landing, hiddenSeriesNames(visible, hasWarnings));
 }

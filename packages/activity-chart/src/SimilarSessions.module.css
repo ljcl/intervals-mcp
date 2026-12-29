@@ -3,7 +3,6 @@
   gap: var(--space-1);
   min-width: 0;
   padding: 0;
-  margin: 0;
   border: none;
 }
 
@@ -22,7 +21,7 @@
   white-space: nowrap;
   cursor: pointer;
   background: none;
-  border: 1px solid transparent;
+  border: var(--border-width-regular) solid transparent;
   border-radius: var(--border-radius-md);
 }
 
@@ -32,7 +31,7 @@
 }
 
 .point:focus-visible {
-  outline: 2px solid var(--color-text-primary);
+  outline: var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -67,7 +66,6 @@
 }
 
 .detail {
-  margin: 0;
   font-size: var(--font-text-xs-size);
   color: var(--color-text-secondary);
 }

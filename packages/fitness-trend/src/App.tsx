@@ -1,23 +1,24 @@
-import {
-  fitnessSourceLabel,
-  formatShortDate,
-  lookbackLabel,
-} from "@intervals-mcp/data";
+import { formatShortDate, lookbackLabel } from "@intervals-mcp/data";
 import { getChartTokens } from "@intervals-mcp/design-system";
 import {
   AskDay,
   CardHeader,
+  CardRow,
+  CardStack,
+  EmptyState,
   ErrorState,
-  FillChart,
   FillTop,
   Legend,
   LegendItem,
   LoadingState,
+  Note,
   Pill,
   PillGroup,
   Skeleton,
-  SummaryBar,
+  SourceNote,
+  StatStrip,
   scopeOf,
+  Takeaway,
   useAskClaude,
   useModelContextSync,
   useServerToolFetcher,
@@ -26,23 +27,21 @@ import {
 } from "@intervals-mcp/ui";
 import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import styles from "./App.module.css";
 import { buildFitnessTrendContextSummary } from "./contextSummary";
-import { DayDetails } from "./DayDetails";
+import { DayReadout } from "./DayReadout";
 import {
   askAboutMessage,
-  BAND_COLORS,
-  BAND_LABELS,
   buildChartRows,
-  buildSummaryStats,
+  buildStats,
   buildTrendSubtitle,
-  countBandKinds,
+  cardText,
+  dayKind,
+  dayValues,
   handoverDate,
   hasRecordedLoad,
-  isPlanned,
   planDays,
-  projectionDayLabel,
-  projectionLabel,
+  planLabel,
+  sourceLine,
 } from "./normalize";
 import {
   describeSetScope,
@@ -57,11 +56,7 @@ import {
 } from "./setScope";
 import { TaperPlanList } from "./TaperPlanList";
 import { TrendChart } from "./TrendChart";
-import {
-  type FitnessTrendBaseArgs,
-  type FitnessTrendData,
-  type TrendBand,
-} from "./types";
+import { type FitnessTrendBaseArgs, type FitnessTrendData } from "./types";
 
 interface AppProps {
   app: ReturnType<typeof useApp>["app"];
@@ -93,9 +88,6 @@ export function App({
   const [showAtl, setShowAtl] = useState(true);
   const [showTsb, setShowTsb] = useState(true);
   const [showPlan, setShowPlan] = useState(true);
-  const [hiddenBandKinds, setHiddenBandKinds] = useState<TrendBand["kind"][]>(
-    [],
-  );
 
   // The other scope's result is fetched on demand and cached by the shared
   // keyed store, so flipping back to it (or to the initial scope, already
@@ -125,21 +117,6 @@ export function App({
     [fetcher, otherScope],
   );
 
-  const summaryStats = useMemo(
-    () => (data ? buildSummaryStats(data) : []),
-    [data],
-  );
-  const planLength = data ? planDays(data).length : 0;
-  const planned = data ? isPlanned(data) : false;
-  const bandKinds = useMemo(() => countBandKinds(data?.bands ?? []), [data]);
-
-  const toggleBandKind = (kind: TrendBand["kind"]) =>
-    setHiddenBandKinds((hidden) =>
-      hidden.includes(kind)
-        ? hidden.filter((k) => k !== kind)
-        : [...hidden, kind],
-    );
-
   // Named by the values `set-scope` accepts, so the model's summary says what
   // it can switch back. Memoised: the array is a dependency of the context sync, and one
   // rebuilt each render would restart the debounce on every render.
@@ -153,7 +130,7 @@ export function App({
   );
 
   /**
-   * The model's way into the scope pills and the legend toggles (declared in
+   * The model's way into the scope pills and the series (declared in
    * `viewToolDeclarations.ts`). Switching scope sets the same state the pills
    * do, so the effect above requests the other scope through the keyed
    * fetcher; nothing here fetches. The plan and what the card renders are
@@ -206,13 +183,16 @@ export function App({
     [data, hiddenSeries],
   );
 
+  const drawn = data !== null && hasRecordedLoad(data);
+
   // The day under the chart: the last recorded one until another is chosen.
-  // The planned days go with the plan.
+  // The planned days go with the plan, and a day with no record is no choice.
   const askRows = useMemo(() => {
     if (!data || !hasRecordedLoad(data)) return [];
     const handover = handoverDate(data);
     return buildChartRows(data).filter(
-      ({ date }) => showPlan || !handover || date <= handover,
+      (row) =>
+        dayValues(row) && (showPlan || !handover || row.date <= handover),
     );
   }, [data, showPlan]);
   const askDates = useMemo(() => askRows.map((row) => row.date), [askRows]);
@@ -222,14 +202,51 @@ export function App({
     [chosenDate, lastRecorded].find((d) => d && askDates.includes(d)) ??
     askDates.at(-1);
   const askRow = askRows.find((row) => row.date === askDate);
+  const askValues = askRow && dayValues(askRow);
   const claude = useAskClaude(app, `${scope} ${askDate}`);
   // The hidden plan keeps its space on the axis, and a press there is no choice.
   const chooseDate = (date: string) => {
     if (askDates.includes(date)) setChosenDate(date);
   };
 
+  // The panel headings name what is drawn, so the legend has what is hidden,
+  // and a press brings it back. A desktop card has room for the plan's own
+  // toggle, which names the dashed lines there.
+  const hasPlan = drawn && planDays(data).length > 0;
+  const toggles = [
+    {
+      label: "Fitness",
+      color: "var(--chart-fitness)",
+      shown: showCtl,
+      set: setShowCtl,
+      listed: !showCtl,
+    },
+    {
+      label: "Fatigue",
+      color: "var(--chart-fatigue)",
+      shown: showAtl,
+      set: setShowAtl,
+      listed: !showAtl,
+    },
+    {
+      label: "Form",
+      color: "var(--chart-form)",
+      shown: showTsb,
+      set: setShowTsb,
+      listed: !showTsb,
+    },
+    {
+      label: data ? planLabel(data) : "Plan",
+      color: "var(--color-text-secondary)",
+      shape: "dash" as const,
+      shown: showPlan,
+      set: setShowPlan,
+      listed: hasPlan && (!isMobile || !showPlan),
+    },
+  ].filter(({ listed }) => listed);
+
   return (
-    <div className={styles.container} data-compact={isMobile || undefined}>
+    <CardStack>
       <FillTop>
         <CardHeader
           title="Fitness trend"
@@ -238,9 +255,8 @@ export function App({
               ? buildTrendSubtitle(data)
               : lookbackLabel(baseArgs.days, baseArgs.newest)
           }
-          compact={isMobile}
         />
-        <div className={styles.scopeRow}>
+        <CardRow>
           <PillGroup label="Load scope">
             <Pill
               active={scope === "wholeBody"}
@@ -255,21 +271,11 @@ export function App({
               Runs only
             </Pill>
           </PillGroup>
-          {data && (
-            <span className={styles.sourceNote}>
-              {fitnessSourceLabel(data.source)}
-              {data.current ? ` · as of ${data.current.date}` : ""}
-            </span>
-          )}
-        </div>
-        {data?.warnings && data.warnings.length > 0 && (
-          <span className={`${styles.sourceNote} ${styles.warnings}`}>
-            {data.warnings.join(" ")}
-          </span>
+        </CardRow>
+        {drawn && data.takeaway && (
+          <Takeaway level={data.takeaway.level}>{data.takeaway.text}</Takeaway>
         )}
-        {data && !otherLoading && !otherError && (
-          <SummaryBar compact={isMobile} stats={summaryStats} />
-        )}
+        {data && <StatStrip stats={buildStats(data)} />}
       </FillTop>
       {otherLoading ? (
         <LoadingState
@@ -284,94 +290,86 @@ export function App({
           message={otherError ?? "No fitness trend data available"}
           onRetry={retryOther}
         />
+      ) : !drawn ? (
+        <EmptyState>
+          No training load recorded in this window, so there is no fitness or
+          fatigue to show.
+        </EmptyState>
+      ) : !showCtl && !showAtl && !showTsb ? (
+        <EmptyState>
+          All lines are hidden. Press one below to show it.
+        </EmptyState>
       ) : (
         <>
-          <FillChart className={styles.viewContainer}>
-            <TrendChart
-              data={data}
-              showCtl={showCtl}
-              showAtl={showAtl}
-              showTsb={showTsb}
-              showPlan={showPlan}
-              hiddenBandKinds={hiddenBandKinds}
-              mode={mode}
-              selectedDate={claude.available || isMobile ? askDate : null}
-              onSelectDate={chooseDate}
-            />
-          </FillChart>
-          {askDate && askRow && (
+          <TrendChart
+            data={data}
+            showCtl={showCtl}
+            showAtl={showAtl}
+            showTsb={showTsb}
+            showPlan={showPlan}
+            mode={mode}
+            selectedDate={claude.available || isMobile ? askDate : null}
+            onSelectDate={chooseDate}
+          />
+          {askDate && askValues && (
             <AskDay
               claude={claude}
               dates={askDates}
               date={askDate}
               label={`Ask Claude about ${formatShortDate(askDate)}`}
-              heading={formatShortDate(askDate, "full")}
+              heading={
+                askValues.recorded
+                  ? formatShortDate(askDate, "full")
+                  : `${formatShortDate(askDate)} · ${dayKind(data, askDate)}`
+              }
               onSelect={setChosenDate}
               message={(date) =>
                 askAboutMessage(data, date, scope === "runOnly")
               }
             >
               {isMobile && (
-                <DayDetails
-                  row={askRow}
-                  planned={planned}
-                  projection={(date) => projectionDayLabel(data, date)}
+                <DayReadout
+                  data={data}
+                  values={askValues}
+                  inStats={askDate === data.current?.date}
                 />
               )}
             </AskDay>
           )}
-          {data.taper && showPlan && (
-            <TaperPlanList plan={data.taper} compact={isMobile} />
-          )}
         </>
       )}
-      {data && data.series.length > 0 && (
-        <div className={styles.footer}>
-          <Legend size={getChartTokens(mode).legendSize}>
+      {toggles.length > 0 && (
+        <Legend size={getChartTokens(mode).legendSize}>
+          {toggles.map(({ label, color, shape, shown, set }) => (
             <LegendItem
-              color="var(--chart-pace)"
-              label="Fitness"
-              hidden={!showCtl}
-              onClick={() => setShowCtl((v) => !v)}
+              key={label}
+              color={color}
+              shape={shape}
+              label={label}
+              hidden={!shown}
+              onClick={() => set(!shown)}
             />
-            <LegendItem
-              color="var(--chart-heartrate)"
-              label="Fatigue"
-              hidden={!showAtl}
-              onClick={() => setShowAtl((v) => !v)}
-            />
-            <LegendItem
-              color="var(--chart-power)"
-              label="Form"
-              hidden={!showTsb}
-              onClick={() => setShowTsb((v) => !v)}
-            />
-            {planLength > 0 && (
-              <LegendItem
-                color="var(--color-text-tertiary)"
-                label={
-                  planned
-                    ? "Taper plan"
-                    : data
-                      ? projectionLabel(data)
-                      : "Rest projection"
-                }
-                hidden={!showPlan}
-                onClick={() => setShowPlan((v) => !v)}
-              />
-            )}
-            {bandKinds.map(({ kind, count }) => (
-              <LegendItem
-                key={kind}
-                color={BAND_COLORS[kind]}
-                label={`${BAND_LABELS[kind]} (${count})`}
-                hidden={hiddenBandKinds.includes(kind)}
-                onClick={() => toggleBandKind(kind)}
-              />
-            ))}
-          </Legend>
-        </div>
+          ))}
+        </Legend>
       )}
-    </div>
+      {data && (
+        <>
+          {data.notices
+            ? data.notices.map((notice) => (
+                <Note key={notice.text} tone={notice.level}>
+                  {notice.text}
+                </Note>
+              ))
+            : // An older feed does not say which of its notes matter today.
+              data.warnings?.map((warning) => (
+                <Note key={warning}>{cardText(data, warning)}</Note>
+              ))}
+          {drawn && showPlan && data.taper && (
+            <TaperPlanList data={data} plan={data.taper} />
+          )}
+          <SourceNote about={data.about}>{sourceLine(data)}</SourceNote>
+        </>
+      )}
+    </CardStack>
   );
 }

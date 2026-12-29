@@ -95,6 +95,9 @@ const { FakeMap, maps } = vi.hoisted(() => {
       return { x: 0, y: 0 };
     }
     fitBounds() {}
+    cameraForBounds() {
+      return { zoom: 12 };
+    }
     remove() {}
   }
   return { FakeMap, maps };

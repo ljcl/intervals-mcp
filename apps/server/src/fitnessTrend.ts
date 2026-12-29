@@ -242,6 +242,14 @@ export function ctlAtlTsb(
   };
 }
 
+/** Which side of zero form is on, in words that do not say "ready". */
+export const formState = (tsb: number): string =>
+  tsb === 0
+    ? "fitness and fatigue level"
+    : tsb < 0
+      ? "fatigue above fitness"
+      : "fitness above fatigue";
+
 /** The parts of a day that a change over time reads. */
 type TrendPoint = Pick<FitnessTrendDay, "date" | "ctl" | "tsb">;
 
@@ -646,6 +654,10 @@ export interface ProjectFromWellnessResult {
   warnings: string[];
 }
 
+/** The warning for `plannedLoads` next to a taper. */
+export const TAPER_IGNORES_LOADS =
+  "plannedLoads is ignored: a targetDate taper plan is solved instead of a projection.";
+
 /**
  * Whole-body projection/taper, shared by `get-fitness-trend`'s whole-body
  * path and the fitness-trend MCP App's data handler (see AGENTS.md's
@@ -681,9 +693,7 @@ export function projectFromWellness(
 
   if (taper) {
     if (plannedLoads && plannedLoads.length > 0) {
-      warnings.push(
-        "plannedLoads is ignored: a targetDate taper plan is solved instead of a projection.",
-      );
+      warnings.push(TAPER_IGNORES_LOADS);
     }
     // Roll any unsynced days forward as rest so the solve is anchored at
     // `endDate` ("today"), matching the projection below, rather than at

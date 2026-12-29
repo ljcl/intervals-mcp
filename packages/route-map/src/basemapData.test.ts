@@ -6,6 +6,7 @@ import {
   MIN_SPAN_DEG,
   nearestLatLngIndex,
   splitsToGeoJson,
+  tappedLine,
   trackBounds,
   trackToGeoJson,
   waypointsToGeoJson,
@@ -158,5 +159,26 @@ describe("nearestLatLngIndex", () => {
   it("snaps a nearby position to the closest sample", () => {
     expect(nearestLatLngIndex(COORDS, 37.776, -122.499)).toBe(1);
     expect(nearestLatLngIndex(COORDS, 37.79, -122.475)).toBe(3);
+  });
+});
+
+describe("tappedLine", () => {
+  const line = (y: number) => [
+    { x: 0, y },
+    { x: 100, y },
+  ];
+  const others = [
+    { id: "b", points: line(20) },
+    { id: "c", points: line(30) },
+  ];
+
+  it("picks the nearest other line within reach, between two samples", () => {
+    expect(tappedLine({ x: 50, y: 22 }, line(0), others, 8)).toBe("b");
+    expect(tappedLine({ x: 50, y: 29 }, line(0), others, 8)).toBe("c");
+    expect(tappedLine({ x: 50, y: 60 }, line(0), others, 8)).toBeNull();
+  });
+
+  it("gives a shared street to the chosen line", () => {
+    expect(tappedLine({ x: 50, y: 21 }, line(20), others, 8)).toBeNull();
   });
 });

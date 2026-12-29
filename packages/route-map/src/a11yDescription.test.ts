@@ -62,7 +62,7 @@ describe("buildRouteMapA11yDescription", () => {
     expect(description).toBe(
       'Map of Run activity "Morning Run". 10.2 km with 84 m of climbing. ' +
         "A loop returning to its start, spanning roughly 2.2 km east to west and 2.2 km north to south. " +
-        "Altitude ranges from 12 m to 148 m. " +
+        "Elevation ranges from 12 m to 148 m. " +
         "The track is coloured by heart rate. " +
         "Marked along the route: 10 kilometre splits.",
     );
@@ -214,7 +214,7 @@ describe("buildRouteMapA11yDescription for a suggested route", () => {
 describe("buildElevationStripDescription", () => {
   it("narrates the altitude range over the distance", () => {
     expect(buildElevationStripDescription([12.4, 96.2, 40], 8.23)).toBe(
-      "Altitude ranges from 12 m to 96 m over 8.2 km.",
+      "Elevation ranges from 12 m to 96 m over 8.2 km.",
     );
   });
 

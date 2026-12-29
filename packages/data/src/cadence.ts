@@ -1,8 +1,10 @@
 /**
  * Cadence against pace, the one home for these numbers: the cadence-trends
- * app's zone and scatter views and the server's view-cadence-trends text
+ * app's By pace view and the server's view-cadence-trends text
  * both read them here, so the chart and the text can never disagree.
  */
+
+import { formatPace } from "./formatting";
 
 /**
  * A pace zone in min/km; a lower number is a faster pace. A zone holds a
@@ -105,7 +107,7 @@ export function linearRegression(
 }
 
 /**
- * The cadence-against-pace line the scatter view draws: every run with a
+ * The cadence-against-pace line the By pace view draws: every run with a
  * pace and a cadence, x the pace (min/km), y the cadence (spm). A negative
  * slope means cadence rises as the pace gets faster. Null with fewer than 2
  * such runs, or when they all share one pace.
@@ -120,4 +122,31 @@ export function cadencePaceRegression(
   );
   const fit = linearRegression(points);
   return fit ? { ...fit, runs: points.length } : null;
+}
+
+/**
+ * "faster than 4:20 /km", "5:31-5:08 /km", "slower than 6:14 /km": slow limit
+ * first, as get-athlete-zones writes a zone. The one
+ * wording of a cadence pace zone, for the text tool and the card.
+ */
+export function cadencePaceZoneText(zone: PaceZone): string {
+  if (zone.minPace == null && zone.maxPace == null) return "any pace";
+  if (zone.minPace == null)
+    return `faster than ${formatPace(zone.maxPace!)} /km`;
+  if (zone.maxPace == null)
+    return `slower than ${formatPace(zone.minPace)} /km`;
+  return `${formatPace(zone.maxPace)}-${formatPace(zone.minPace)} /km`;
+}
+
+/**
+ * What the slope of {@link cadencePaceRegression} says: "cadence rises 4.2 spm
+ * for each 1:00 /km faster". The slope is spm per min/km and a faster pace is
+ * a smaller number, so the sign turns round.
+ */
+export function cadenceSlopeText(slope: number): string {
+  const faster = Math.round(-slope * 10) / 10;
+  if (Math.abs(faster) < 1) return "cadence hardly changes with pace";
+  return faster > 0
+    ? `cadence rises ${faster} spm for each 1:00 /km faster`
+    : `cadence falls ${-faster} spm for each 1:00 /km faster`;
 }

@@ -1,11 +1,22 @@
 import { formatShortDate } from "@intervals-mcp/data";
 import {
-  axisTick,
+  activeDot,
+  annotationText,
+  CHART_MARGIN,
   GRID_DASHARRAY,
   getChartTokens,
-  yAxisTitle,
+  gridProps,
+  lineCursor,
+  PLANNED_DASHARRAY,
+  xAxisProps,
+  yAxisProps,
 } from "@intervals-mcp/design-system";
-import { EmptyState, pressedPoint } from "@intervals-mcp/ui";
+import {
+  ChartFrame,
+  ChartPanel,
+  type PanelSeries,
+  pressedPoint,
+} from "@intervals-mcp/ui";
 import { useMemo } from "react";
 import {
   Area,
@@ -20,24 +31,21 @@ import {
   YAxis,
 } from "recharts";
 import { buildTrendA11y } from "./a11y";
-import styles from "./chartView.module.css";
 import {
   BAND_COLORS,
+  BAND_LABELS,
   buildChartRows,
+  formAhead,
   handoverDate,
-  hasRecordedLoad,
-  isPlanned,
+  isFormBand,
   loadsAfterDate,
   planDays,
-  projectionDayLabel,
-  projectionLabel,
+  planLabel,
   restAfterDate,
 } from "./normalize";
+import styles from "./TrendChart.module.css";
 import { TrendTooltip } from "./TrendTooltip";
 import { type FitnessTrendData, type TrendBand } from "./types";
-
-/** Dashes marking the forward half — plan or projection, never recorded. */
-const PLAN_DASHARRAY = "5 4";
 
 export interface TrendChartProps {
   data: FitnessTrendData;
@@ -45,29 +53,86 @@ export interface TrendChartProps {
   showCtl: boolean;
   /** Draw the fatigue (ATL) line. */
   showAtl: boolean;
-  /** Draw the form (TSB) line on the right axis. */
+  /** Draw the form (TSB) panel. */
   showTsb: boolean;
   /** Draw the dashed forward half (taper plan, calendar plan, or rest projection). */
   showPlan: boolean;
-  /**
-   * Band kinds to leave unshaded. Kinds rather than a boolean because a window
-   * can carry fatigue and ramp bands at once, and they read as one smear when
-   * neither can be switched off.
-   */
-  hiddenBandKinds?: TrendBand["kind"][];
   mode?: "mobile" | "desktop";
-  /** The day the row under the chart shows, marked on the chart. */
+  /** The day the row under the chart shows, marked on both panels. */
   selectedDate?: string | null;
   onSelectDate?: (date: string) => void;
 }
 
+/** One line of a panel: its recorded days, then its dashed days. */
+interface Curve {
+  key: "ctl" | "atl" | "form";
+  planKey: "planCtl" | "planAtl" | "planForm";
+  label: string;
+  color: string;
+}
+
+const FITNESS: Curve = {
+  key: "ctl",
+  planKey: "planCtl",
+  label: "Fitness",
+  color: "var(--chart-fitness)",
+};
+const FATIGUE: Curve = {
+  key: "atl",
+  planKey: "planAtl",
+  label: "Fatigue",
+  color: "var(--chart-fatigue)",
+};
+const FORM: Curve = {
+  key: "form",
+  planKey: "planForm",
+  label: "Form",
+  color: "var(--chart-form)",
+};
+
+const plotText = { className: styles.plotText, style: annotationText };
+
+/** Room for the widest band name, "Deep fatigue". */
+const BAND_NAME_PX = 68;
+
+/**
+ * A band's name. It ends at the band's right edge, because a band is often
+ * narrower than its name, and starts there when the plot has no room before it.
+ * It takes the side of the plot that the lines leave free: form is low in deep
+ * fatigue and high when fresh.
+ */
+function bandName(band: TrendBand, plotLeft: number) {
+  return ({
+    viewBox,
+  }: {
+    viewBox?: { x?: number; y?: number; width?: number; height?: number };
+  }) => {
+    const { x = 0, y = 0, width = 0, height = 0 } = viewBox ?? {};
+    const right = x + width;
+    const fits = right - BAND_NAME_PX >= plotLeft;
+    return (
+      <text
+        {...plotText}
+        x={fits ? right - 2 : x + 2}
+        y={band.kind === "deep-fatigue" ? y + 7 : y + height - 5}
+        textAnchor={fits ? "end" : "start"}
+      >
+        {BAND_LABELS[band.kind]}
+      </text>
+    );
+  };
+}
+
+/**
+ * Two panels on one date axis: fitness with fatigue, and form, which has its
+ * own scale. Each band is in the panel that it is about.
+ */
 export function TrendChart({
   data,
   showCtl,
   showAtl,
   showTsb,
   showPlan,
-  hiddenBandKinds = [],
   mode = "desktop",
   selectedDate = null,
   onSelectDate,
@@ -77,267 +142,207 @@ export function TrendChart({
 
   const rows = useMemo(() => buildChartRows(data), [data]);
   const a11y = useMemo(
-    () =>
-      buildTrendA11y(data, {
-        showCtl,
-        showAtl,
-        showTsb,
-        showPlan,
-        hiddenBandKinds,
-      }),
-    [data, showCtl, showAtl, showTsb, showPlan, hiddenBandKinds],
+    () => buildTrendA11y(data, { showCtl, showAtl, showTsb, showPlan }),
+    [data, showCtl, showAtl, showTsb, showPlan],
   );
-  const handover = handoverDate(data);
-  const planned = isPlanned(data);
-  // Where a calendar projection stops following a plan: the later days are
-  // rest, or the athlete's own loads. With nothing planned
-  // that is the handover itself, whose own label then says "rest".
-  const restAfter = restAfterDate(data);
-  const loadsAfter = loadsAfterDate(data);
-  const partLine = loadsAfter ?? (restAfter !== handover ? restAfter : null);
-  // The label goes on the roomier side of the line: a plan of a few days
-  // leaves no space before it, a rest of a few days none after it.
-  const planDates = planDays(data).map((day) => day.date);
-  const partLabelRight =
-    partLine !== null &&
-    planDates.indexOf(partLine) + 1 <= planDates.length / 2;
-
-  // The categorical axis is keyed on the date, so a band spans the rows of
-  // its own dates; one whose dates are not charted is skipped.
   const bands = useMemo(() => {
     const dates = new Set(rows.map((row) => row.date));
     return data.bands.filter(
-      (band) =>
-        !hiddenBandKinds.includes(band.kind) &&
-        dates.has(band.startDate) &&
-        dates.has(band.endDate),
+      (band) => dates.has(band.startDate) && dates.has(band.endDate),
     );
-  }, [data.bands, rows, hiddenBandKinds]);
+  }, [data.bands, rows]);
 
-  if (!hasRecordedLoad(data)) {
+  const handover = handoverDate(data);
+  // Where a calendar projection stops following a plan: the later days are
+  // rest, or the athlete's own loads. With nothing planned that is the
+  // handover itself.
+  const restAfter = restAfterDate(data);
+  const partLine =
+    loadsAfterDate(data) ?? (restAfter !== handover ? restAfter : null);
+  const hasPlan = showPlan && planDays(data).length > 0;
+  // A desktop card has the plan's name in its legend. In the plot it would
+  // cover the last recorded weeks: the days ahead are too narrow for it.
+  const planKey: PanelSeries[] =
+    isMobile && hasPlan
+      ? [
+          {
+            label: planLabel(data),
+            color: "var(--color-text-secondary)",
+            shape: "dash",
+          },
+        ]
+      : [];
+
+  const loadCurves = [
+    ...(showCtl ? [FITNESS] : []),
+    ...(showAtl ? [FATIGUE] : []),
+  ];
+  const panels = [
+    ...(loadCurves.length > 0 ? [loadCurves] : []),
+    ...(showTsb ? [[FORM]] : []),
+  ];
+
+  const panel = (curves: Curve[], index: number) => {
+    const isForm = curves[0] === FORM;
+    const first = index === 0;
+    const last = index === panels.length - 1;
+    const shaded = bands.filter((band) => isFormBand(band) === isForm);
+    // The newest of each kind has the name.
+    const named = new Set(
+      new Map(shaded.map((band) => [band.kind, band])).values(),
+    );
     return (
-      <EmptyState>
-        No training load recorded in this window. CTL and ATL have nothing to
-        build from yet.
-      </EmptyState>
-    );
-  }
-
-  return (
-    <div className={styles.container}>
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart
-          // With no tooltip its arrow keys would move dots that nothing explains.
-          accessibilityLayer={!isMobile}
-          title={a11y.title}
-          desc={a11y.desc}
-          data={rows}
-          onClick={(_, event) => {
-            const row = pressedPoint(event, rows);
-            if (row) onSelectDate?.(row.date);
-          }}
-          margin={{
-            top: 8,
-            right: isMobile ? 4 : 8,
-            // Bottom margin must fit tick label descenders; see docs/mcp-apps.md.
-            bottom: 24,
-            // Two axes leave no room to pull in on mobile: a negative left margin
-            // clips "100" to "0".
-            left: 0,
-          }}
-        >
-          <CartesianGrid
-            strokeDasharray={GRID_DASHARRAY}
-            stroke="var(--color-border-tertiary)"
-            vertical={false}
-          />
-          <XAxis
-            dataKey="date"
-            tickFormatter={(date: string) => formatShortDate(date)}
-            tick={axisTick(mode)}
-            tickLine={false}
-            axisLine={{ stroke: "var(--color-border-secondary)" }}
-            interval="preserveStartEnd"
-            minTickGap={isMobile ? 40 : 28}
-          />
-          <YAxis
-            yAxisId="load"
-            domain={[0, "auto"]}
-            tick={axisTick(mode)}
-            tickLine={false}
-            axisLine={false}
-            width={isMobile ? 36 : 40}
-            label={yAxisTitle(mode, "CTL / ATL")}
-          />
-          <YAxis
-            yAxisId="form"
-            orientation="right"
-            tick={axisTick(mode)}
-            tickLine={false}
-            axisLine={false}
-            width={isMobile ? 32 : 38}
-            hide={!showTsb}
-            label={yAxisTitle(mode, "TSB", "right")}
-          />
-
-          {bands.map((band) => (
-            <ReferenceArea
-              key={`${band.kind}-${band.startDate}`}
-              yAxisId="load"
-              x1={band.startDate}
-              x2={band.endDate}
-              fill={BAND_COLORS[band.kind]}
-              fillOpacity={0.12}
-              ifOverflow="extendDomain"
+      <ChartPanel
+        key={isForm ? "form" : "load"}
+        series={[
+          ...curves.map(({ label, color }): PanelSeries => ({ label, color })),
+          ...(first ? planKey : []),
+        ]}
+        unit={
+          isForm && data.formUnit === "percent" ? "% of fitness" : undefined
+        }
+        value={isForm && showPlan ? formAhead(data) : undefined}
+      >
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart
+            // With no tooltip its arrow keys would move dots that nothing explains.
+            accessibilityLayer={!isMobile}
+            title={first ? a11y.title : "Form"}
+            desc={
+              first ? a11y.desc : "The form line of the chart described above."
+            }
+            data={rows}
+            syncId="fitness-trend"
+            onClick={(_, event) => {
+              const row = pressedPoint(event, rows);
+              if (row) onSelectDate?.(row.date);
+            }}
+            // Without dates below it, half of the lowest label hangs under the plot.
+            margin={last ? CHART_MARGIN : { ...CHART_MARGIN, bottom: 8 }}
+          >
+            <CartesianGrid {...gridProps} />
+            <XAxis
+              {...xAxisProps(mode)}
+              dataKey="date"
+              hide={!last}
+              tickFormatter={(date: string) => formatShortDate(date)}
             />
-          ))}
+            <YAxis
+              {...yAxisProps}
+              tickCount={4}
+              domain={isForm ? ["auto", "auto"] : [0, "auto"]}
+            />
 
-          {showTsb && (
-            <ReferenceLine
-              yAxisId="form"
-              y={0}
-              stroke="var(--chart-grade)"
-              strokeDasharray={GRID_DASHARRAY}
-            />
-          )}
-          {showPlan && handover && rows.length > data.series.length && (
-            <ReferenceLine
-              yAxisId="load"
-              x={handover}
-              stroke="var(--color-border-primary)"
-              strokeDasharray={PLAN_DASHARRAY}
-              label={{
-                value: planned
-                  ? "plan"
-                  : data.projectionSource && restAfter !== handover
-                    ? "calendar plan"
-                    : projectionLabel(data) === "Planned loads projection"
-                      ? "planned loads"
-                      : "rest",
-                position: "insideTopRight",
-                style: { fontSize: 10, fill: "var(--color-text-tertiary)" },
-              }}
-            />
-          )}
-          {showPlan && partLine && (
-            <ReferenceLine
-              yAxisId="load"
-              x={partLine}
-              stroke="var(--color-border-primary)"
-              strokeDasharray={PLAN_DASHARRAY}
-              label={{
-                value: loadsAfter ? "planned loads" : "rest",
-                // The longer label can fit on neither side on a phone, so it
-                // goes under the hand-over label, where the chart is wide.
-                position:
-                  partLabelRight && !loadsAfter
-                    ? "insideTopLeft"
-                    : "insideTopRight",
-                dy: loadsAfter ? 12 : 0,
-                style: { fontSize: 10, fill: "var(--color-text-tertiary)" },
-              }}
-            />
-          )}
+            {shaded.map((band) => (
+              <ReferenceArea
+                key={`${band.kind}-${band.startDate}`}
+                x1={band.startDate}
+                x2={band.endDate}
+                fill={BAND_COLORS[band.kind]}
+                fillOpacity={0.16}
+                // The first day can be a rounding error outside the axis.
+                ifOverflow="visible"
+                label={
+                  named.has(band)
+                    ? bandName(band, CHART_MARGIN.left + yAxisProps.width)
+                    : undefined
+                }
+              />
+            ))}
 
-          {selectedDate && (
-            <ReferenceLine
-              yAxisId="load"
-              x={selectedDate}
-              stroke="var(--color-border-primary)"
-            />
-          )}
+            {isForm && (
+              <ReferenceLine
+                y={0}
+                stroke="var(--color-border-primary)"
+                strokeDasharray={GRID_DASHARRAY}
+                ifOverflow="extendDomain"
+                label={{
+                  value: "Fitness = fatigue",
+                  position: "insideBottomLeft",
+                  // Close to its line: a band's name can be right above it.
+                  offset: 2,
+                  ...plotText,
+                }}
+              />
+            )}
+            {hasPlan &&
+              [handover, partLine].map(
+                (date) =>
+                  date && (
+                    <ReferenceLine
+                      key={date}
+                      x={date}
+                      stroke="var(--color-border-primary)"
+                      strokeDasharray={PLANNED_DASHARRAY}
+                    />
+                  ),
+              )}
 
-          {!isMobile && (
-            <RechartsTooltip
-              content={
-                <TrendTooltip
-                  planned={planned}
-                  projection={(date) => projectionDayLabel(data, date)}
+            {selectedDate && (
+              <ReferenceLine
+                x={selectedDate}
+                stroke="var(--color-border-primary)"
+                ifOverflow="visible"
+              />
+            )}
+
+            {!isMobile && (
+              <RechartsTooltip
+                cursor={lineCursor}
+                // One tooltip has both panels' values.
+                content={first ? <TrendTooltip data={data} /> : () => null}
+              />
+            )}
+
+            {curves.map((curve) => {
+              const shared = {
+                type: "monotone" as const,
+                dataKey: curve.key,
+                stroke: curve.color,
+                strokeWidth:
+                  curve === FATIGUE
+                    ? tokens.secondaryStrokeWidth
+                    : tokens.strokeWidth,
+                dot: false,
+                activeDot: { ...activeDot, fill: curve.color },
+                connectNulls: false,
+                isAnimationActive: false,
+              };
+              return curve === FITNESS ? (
+                <Area
+                  key={curve.key}
+                  {...shared}
+                  fill={curve.color}
+                  fillOpacity={0.12}
                 />
-              }
-            />
-          )}
+              ) : (
+                <Line key={curve.key} {...shared} />
+              );
+            })}
+            {showPlan &&
+              curves.map((curve) => (
+                <Line
+                  key={curve.planKey}
+                  type="monotone"
+                  dataKey={curve.planKey}
+                  stroke={curve.color}
+                  strokeWidth={
+                    curve === FATIGUE
+                      ? tokens.secondaryStrokeWidth
+                      : tokens.strokeWidth
+                  }
+                  strokeDasharray={PLANNED_DASHARRAY}
+                  dot={false}
+                  activeDot={{ ...activeDot, fill: curve.color }}
+                  connectNulls={false}
+                  isAnimationActive={false}
+                />
+              ))}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </ChartPanel>
+    );
+  };
 
-          {showCtl && (
-            <Area
-              yAxisId="load"
-              type="monotone"
-              dataKey="ctl"
-              name="Fitness"
-              stroke="var(--chart-pace)"
-              strokeWidth={tokens.strokeWidth}
-              fill="var(--chart-pace)"
-              fillOpacity={0.16}
-              dot={false}
-              connectNulls={false}
-            />
-          )}
-          {showAtl && (
-            <Line
-              yAxisId="load"
-              type="monotone"
-              dataKey="atl"
-              name="Fatigue"
-              stroke="var(--chart-heartrate)"
-              strokeWidth={tokens.secondaryStrokeWidth}
-              dot={false}
-              connectNulls={false}
-            />
-          )}
-          {showTsb && (
-            <Line
-              yAxisId="form"
-              type="monotone"
-              dataKey="tsb"
-              name="Form"
-              stroke="var(--chart-power)"
-              strokeWidth={tokens.secondaryStrokeWidth}
-              dot={false}
-              connectNulls={false}
-            />
-          )}
-
-          {showPlan && showCtl && (
-            <Line
-              yAxisId="load"
-              type="monotone"
-              dataKey="planCtl"
-              name="Fitness (plan)"
-              stroke="var(--chart-pace)"
-              strokeWidth={tokens.strokeWidth}
-              strokeDasharray={PLAN_DASHARRAY}
-              dot={false}
-              connectNulls={false}
-            />
-          )}
-          {showPlan && showAtl && (
-            <Line
-              yAxisId="load"
-              type="monotone"
-              dataKey="planAtl"
-              name="Fatigue (plan)"
-              stroke="var(--chart-heartrate)"
-              strokeWidth={tokens.secondaryStrokeWidth}
-              strokeDasharray={PLAN_DASHARRAY}
-              dot={false}
-              connectNulls={false}
-            />
-          )}
-          {showPlan && showTsb && (
-            <Line
-              yAxisId="form"
-              type="monotone"
-              dataKey="planTsb"
-              name="Form (plan)"
-              stroke="var(--chart-power)"
-              strokeWidth={tokens.secondaryStrokeWidth}
-              strokeDasharray={PLAN_DASHARRAY}
-              dot={false}
-              connectNulls={false}
-            />
-          )}
-        </ComposedChart>
-      </ResponsiveContainer>
-    </div>
-  );
+  return <ChartFrame>{panels.map(panel)}</ChartFrame>;
 }

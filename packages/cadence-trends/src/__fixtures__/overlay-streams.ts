@@ -4,7 +4,7 @@ import {
   type RunStreamState,
   type RunSummary,
 } from "../types";
-import { mockRuns } from "./runs";
+import { feed, mockRuns } from "./runs";
 
 function generateOverlayPoints(
   distanceKm: number,
@@ -77,23 +77,27 @@ export const mockStreams = new Map<string, RunStreamState>([
 ]);
 
 /**
- * The `get-activity-streams-raw` payload for a run `mockStreams` draws, for a
- * story whose fake app answers the keyed fetcher the way the server does:
+ * The `get-activity-streams-raw` payload of any fixture run, for a story whose fake app answers the keyed fetcher the way the server does:
  * time in seconds, distance in metres, and cadence as strides per minute,
  * which the app doubles for a run.
  */
 export function rawStreamsPayload(runId: string): OverlayStreamData {
-  const state = mockStreams.get(runId);
-  if (!state?.points) throw new Error(`no overlay stream for ${runId}`);
-  const withCadence = state.points.filter((p) => p.cadence !== undefined);
+  const run = feed.activities.find((r) => r.id === runId);
+  if (!run) throw new Error(`no overlay stream for ${runId}`);
+  const points = generateOverlayPoints(
+    run.distance,
+    run.averageCadence,
+    run.averagePace ?? 6,
+    50,
+  );
   return {
     activityId: runId,
-    activityType: state.run.type,
-    name: state.run.name,
+    activityType: run.type,
+    name: run.name,
     streams: {
-      time: withCadence.map((p) => Math.round(p.time * 60)),
-      distance: withCadence.map((p) => Math.round(p.distance * 1000)),
-      cadence: withCadence.map((p) => p.cadence! / 2),
+      time: points.map((p) => Math.round(p.time * 60)),
+      distance: points.map((p) => Math.round(p.distance * 1000)),
+      cadence: points.map((p) => p.cadence! / 2),
     },
   };
 }

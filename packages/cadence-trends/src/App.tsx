@@ -1,11 +1,15 @@
-import { formatShortDate, windowShortLabel } from "@intervals-mcp/data";
+import { cadencePaceRegression } from "@intervals-mcp/data";
 import {
   CardHeader,
-  FillChart,
+  CardRow,
+  CardStack,
+  EmptyState,
   FillTop,
+  Note,
   Pill,
   PillGroup,
-  SummaryBar,
+  SourceNote,
+  StatStrip,
   useModelContextSync,
   useServerToolFetcher,
   useViewTool,
@@ -13,17 +17,24 @@ import {
 } from "@intervals-mcp/ui";
 import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import { useCallback, useMemo, useState } from "react";
-import styles from "./App.module.css";
 import { buildCadenceContextSummary } from "./contextSummary";
 import {
+  assignOverlayColors,
   buildCadenceSubtitle,
+  buildStats,
   computeSummaryStats,
+  emptyText,
+  halfLabels,
+  halvesText,
+  leftOutText,
+  newestRunId,
   overlayPoints,
   overlayRunStatus,
+  TREND_WINDOW_DAYS,
 } from "./normalize";
 import { OverlayView } from "./OverlayView";
+import { PaceView } from "./PaceView";
 import { RunSelectList } from "./RunSelectList";
-import { ScatterView } from "./ScatterView";
 import { describeSetView, resolveSetView, type SetViewArgs } from "./setView";
 import { TrendView } from "./TrendView";
 import {
@@ -35,16 +46,23 @@ import {
   type RunStreamState,
   type ViewId,
 } from "./types";
-import { ZonesView } from "./ZonesView";
 
 const NONE: ReadonlySet<string> = new Set();
 
 const VIEWS: Array<{ id: ViewId; label: string }> = [
-  { id: "trend", label: "Trend" },
-  { id: "scatter", label: "Scatter" },
-  { id: "zones", label: "Zones" },
-  { id: "overlay", label: "Overlay" },
+  { id: "trend", label: "Over time" },
+  { id: "pace", label: "By pace" },
+  { id: "compare", label: "Compare" },
 ];
+
+const aboutTrend = (days: number, compared: boolean): string[] => {
+  const { later, earlier } = halfLabels(days);
+  return [
+    "Cadence changes with pace, so a higher number is not better by itself. By pace shows the change for each 1:00 /km faster.",
+    `${compared ? `${later} is compared with ${earlier}. ` : ""}Each run counts once, however long it is.`,
+    `The average line covers the ${TREND_WINDOW_DAYS} days up to each run. It stops across a longer break.`,
+  ];
+};
 
 interface AppProps {
   app: ReturnType<typeof useApp>["app"];
@@ -59,20 +77,19 @@ export function App({
   mode = "desktop",
   viewToolRegistry = null,
 }: AppProps) {
-  const isMobile = mode === "mobile";
   const [activeView, setActiveView] = useState<ViewId>("trend");
   const [selectedRunIds, setSelectedRunIds] = useState<Set<string>>(new Set());
-  // Lifted out of the overlay so `set-view` can choose it as well as the pills.
+  // Here and not in the view, so that `set-view` can choose it too.
   const [xMode, setXMode] = useState<OverlayXMode>("distance");
-  // The overlay legend's switched-off runs, lifted so `set-view` can report
-  // them and show a run again when the model selects it.
+  // The legend's switched-off runs, here so that `set-view` can report them and
+  // show a run again when the model selects it.
   const [hiddenRuns, setHiddenRuns] = useState<ReadonlySet<string>>(NONE);
 
-  // Hidden runs belong to one visit to the overlay, as they did when the
-  // overlay owned them: leaving it shows every run again next time.
+  // Hidden runs belong to one visit to the comparison: leaving it shows every
+  // run again next time.
   const showView = useCallback((view: ViewId) => {
     setActiveView(view);
-    if (view !== "overlay") setHiddenRuns(NONE);
+    if (view !== "compare") setHiddenRuns(NONE);
   }, []);
 
   const toggleHidden = useCallback((runId: string) => {
@@ -84,18 +101,36 @@ export function App({
     });
   }, []);
 
-  // Per-run stream fetches go through the shared keyed fetcher so each run
-  // carries its own loading, error, and retry — the hand-rolled
-  // version dropped a failed run silently and refetched it forever.
+  // Keyed, so that each run has its own loading, error and retry.
   const { entries, request, retry } = useServerToolFetcher<OverlayStreamData>(
     app,
     "get-activity-streams-raw",
     (runId) => ({ id: runId }),
   );
 
-  const stats = useMemo(
+  /**
+   * The athlete's own tap. The comparison opens on the newest run, so that it
+   * never opens empty; `set-view` keeps exactly the runs that the model named.
+   */
+  const openView = (view: ViewId) => {
+    const newest = newestRunId(data.activities);
+    if (view === "compare" && selectedRunIds.size === 0 && newest)
+      setSelectedRunIds(new Set([newest]));
+    showView(view);
+  };
+
+  const halves = useMemo(
     () => computeSummaryStats(data.activities, data.days),
     [data],
+  );
+  const stats = useMemo(
+    () =>
+      buildStats(
+        halves,
+        data.days,
+        cadencePaceRegression(data.activities)?.slope ?? null,
+      ),
+    [halves, data],
   );
 
   const toggleRunSelection = useCallback((runId: string) => {
@@ -106,14 +141,6 @@ export function App({
       } else if (next.size < MAX_COMPARE_RUNS) {
         next.add(runId);
       }
-      return next;
-    });
-  }, []);
-
-  const removeRun = useCallback((runId: string) => {
-    setSelectedRunIds((prev) => {
-      const next = new Set(prev);
-      next.delete(runId);
       return next;
     });
   }, []);
@@ -137,8 +164,8 @@ export function App({
     return map;
   }, [data.activities, entries]);
 
-  // Each selected run's place in the overlay, read the way the overlay
-  // reads it, so the model is told only about lines that are drawn.
+  // Each selected run's place in the comparison, read the way the view reads
+  // it, so the model is told only about lines that are drawn.
   const overlayStatus = useMemo(() => {
     const map = new Map<string, OverlayRunStatus>();
     for (const id of selectedRunIds) {
@@ -148,7 +175,7 @@ export function App({
   }, [selectedRunIds, streams, hiddenRuns]);
 
   // In selection order, so the context summary lists runs in the same order
-  // the overlay colours them.
+  // the comparison colours them.
   const selectedRuns = useMemo(() => {
     const byId = new Map(data.activities.map((a) => [a.id, a]));
     return [...selectedRunIds].flatMap((id) => {
@@ -157,20 +184,22 @@ export function App({
     });
   }, [data.activities, selectedRunIds]);
 
-  // Runs the overlay can plot (it needs a cadence stream); the same pool the
-  // Trend/Scatter dots draw from, offered as a keyboard/touch picker.
+  const colors = useMemo(
+    () => assignOverlayColors(selectedRunIds),
+    [selectedRunIds],
+  );
+
+  // The comparison needs a cadence stream.
   const selectableRuns = useMemo(
     () => data.activities.filter((a) => a.averageCadence > 0),
     [data.activities],
   );
 
-  const showRunPicker = activeView === "trend" || activeView === "scatter";
-
   /**
-   * `set-view`: the model switches the view, chooses the runs to overlay, or
-   * picks the overlay axis. Installed here rather than declared here (see
+   * `set-view`: the model switches the view, chooses the runs to compare, or
+   * picks the comparison's axis. Installed here rather than declared here (see
    * `viewToolDeclarations.ts`). `runIds` replaces the selection, in the order
-   * given, so the overlay colours follow it, and shows any of those runs the
+   * given, so the line colours follow it, and shows any of those runs the
    * legend had hidden: the model asked to see them.
    */
   useViewTool(viewToolRegistry, "set-view", (args) => {
@@ -193,8 +222,8 @@ export function App({
     showView(result.view);
     if (result.runIds) {
       setSelectedRunIds(new Set(result.runIds));
-      // Leaving the overlay has already shown every run again.
-      if (result.view === "overlay" && hiddenAfter.size !== hiddenRuns.size) {
+      // Leaving the comparison has already shown every run again.
+      if (result.view === "compare" && hiddenAfter.size !== hiddenRuns.size) {
         setHiddenRuns(hiddenAfter);
       }
     }
@@ -209,6 +238,7 @@ export function App({
         days: data.days,
         activeView,
         selectedRuns,
+        halves: halvesText(halves, data.days),
         overlayAxis: xMode,
         overlayStatus,
         excludedNoCadence: data.excludedNoCadence,
@@ -220,6 +250,7 @@ export function App({
       data.days,
       activeView,
       selectedRuns,
+      halves,
       xMode,
       overlayStatus,
       data.excludedNoCadence,
@@ -229,123 +260,87 @@ export function App({
     ],
   );
 
+  const header = (
+    <CardHeader
+      title="Cadence trends"
+      subtitle={buildCadenceSubtitle(halves.runCount, data.days)}
+    />
+  );
+
+  if (selectableRuns.length === 0) {
+    return (
+      <CardStack>
+        {header}
+        <EmptyState>{emptyText(data)}</EmptyState>
+      </CardStack>
+    );
+  }
+
+  const leftOut = leftOutText(data, activeView);
   return (
-    <div className={styles.container} data-compact={isMobile || undefined}>
+    <CardStack>
       <FillTop>
-        <CardHeader
-          title="Cadence trends"
-          subtitle={buildCadenceSubtitle(stats.runCount, data.days)}
-          compact={isMobile}
-        />
-        <SummaryBar
-          compact={isMobile}
-          stats={[
-            {
-              label: "Avg Cadence",
-              value: stats.average > 0 ? `${stats.average} spm` : "—",
-            },
-            {
-              label: "Trend",
-              value:
-                stats.delta === null
-                  ? "—"
-                  : stats.delta !== 0
-                    ? `${stats.delta > 0 ? "+" : ""}${stats.delta} spm`
-                    : "flat",
-              direction:
-                stats.delta === null
-                  ? undefined
-                  : stats.delta > 0
-                    ? "up"
-                    : stats.delta < 0
-                      ? "down"
-                      : "flat",
-            },
-            {
-              label: "Runs",
-              value: `${stats.runCount} in ${windowShortLabel(data.days)}`,
-            },
-          ]}
-        />
-        <div className={styles.nav}>
-          <PillGroup label="Chart view">
+        {header}
+        {/* Above the numbers: each view answers its own question, so all that
+            is below follows the pills. */}
+        <CardRow>
+          <PillGroup label="View">
             {VIEWS.map((v) => (
               <Pill
                 key={v.id}
                 active={activeView === v.id}
-                onClick={() => showView(v.id)}
+                onClick={() => openView(v.id)}
               >
                 {v.label}
               </Pill>
             ))}
           </PillGroup>
-        </div>
+          {activeView === "compare" && (
+            <PillGroup label="X-axis">
+              <Pill
+                active={xMode === "distance"}
+                onClick={() => setXMode("distance")}
+              >
+                Distance
+              </Pill>
+              <Pill active={xMode === "time"} onClick={() => setXMode("time")}>
+                Time
+              </Pill>
+            </PillGroup>
+          )}
+        </CardRow>
+        {activeView === "trend" && <StatStrip stats={stats} />}
       </FillTop>
-      <FillChart className={styles.viewContainer}>
-        {activeView === "trend" && (
-          <TrendView
-            activities={data.activities}
-            onRunClick={toggleRunSelection}
-            selectedRunIds={selectedRunIds}
-            mode={mode}
-          />
-        )}
-        {activeView === "scatter" && (
-          <ScatterView
-            activities={data.activities}
-            onRunClick={toggleRunSelection}
-            selectedRunIds={selectedRunIds}
-            mode={mode}
-          />
-        )}
-        {activeView === "zones" && (
-          <ZonesView
-            activities={data.activities}
-            zones={data.paceZones}
-            mode={mode}
-          />
-        )}
-        {activeView === "overlay" && (
+      {activeView === "trend" && (
+        <>
+          <TrendView activities={data.activities} mode={mode} />
+          {leftOut && <Note>{leftOut}</Note>}
+          <SourceNote about={aboutTrend(data.days, halves.delta !== null)} />
+        </>
+      )}
+      {activeView === "pace" && <PaceView data={data} mode={mode} />}
+      {activeView === "compare" && (
+        <>
           <OverlayView
             selectedRunIds={selectedRunIds}
             streams={streams}
             requestStream={request}
             retryStream={retry}
             xMode={xMode}
-            onXModeChange={setXMode}
             hiddenRuns={hiddenRuns}
             onToggleHidden={toggleHidden}
             mode={mode}
           />
-        )}
-      </FillChart>
-      {showRunPicker && (
-        <RunSelectList
-          runs={selectableRuns}
-          selectedRunIds={selectedRunIds}
-          onToggleRun={toggleRunSelection}
-          maxSelected={MAX_COMPARE_RUNS}
-          mode={isMobile ? "mobile" : "desktop"}
-        />
+          <RunSelectList
+            runs={selectableRuns}
+            selectedRunIds={selectedRunIds}
+            onToggleRun={toggleRunSelection}
+            colors={colors}
+            leftOut={leftOut}
+            mode={mode}
+          />
+        </>
       )}
-      {selectedRuns.length > 0 && (
-        <div className={styles.selectionBar}>
-          {selectedRuns.map((run) => (
-            <div key={run.id} className={styles.selectedRun}>
-              <span>
-                {run.name} · {formatShortDate(run.date, "short")}
-              </span>
-              <button
-                type="button"
-                onClick={() => removeRun(run.id)}
-                aria-label={`Remove ${run.name}`}
-              >
-                ×
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    </CardStack>
   );
 }

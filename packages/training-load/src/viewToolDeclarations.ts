@@ -13,7 +13,7 @@ export const VIEW_TOOLS: ViewToolDefinition[] = [
     name: "set-scope",
     title: "Change the training load view",
     description:
-      "Switch the training load card between whole-body load and runs only, and show or hide the trend line, the load line and the volume-spike warning highlights.",
+      "Switch the training load card between whole-body load and runs only, and show or hide the trend line, the panel of weekly load and the volume-spike warning highlights.",
     inputSchema: z
       .object({
         scope: z

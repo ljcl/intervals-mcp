@@ -2,66 +2,56 @@ import { Meta } from "@storybook/addon-docs/blocks";
 
 <Meta title="Introduction" />
 
-# Intervals Extra UI Workshop
+# Intervals Extra cards
 
-This Storybook renders the shared UI packages behind the intervals-mcp
-server's interactive **MCP Apps**: the charts, maps, and lists that hosts
-like Claude embed as live resources.
+The server shows its charts, maps and lists as **cards** inside an AI chat, such
+as Claude. This Storybook is the place to look at them without a chat and
+without an athlete's data. Every number here is invented.
 
-Every story here runs in three complementary ways:
+## Where to look first
 
-- **As a workshop preview** — build and review a component in isolation.
-- **As a smoke test** — `bun run test:stories` renders each story in headless
-  Chromium and runs an axe accessibility pass.
-- **As an interaction test** — stories with a `play` function drive and assert
-  component behaviour in that same browser-mode run.
+- **[Cards / All](?path=/story/cards-all--phone)** has every card that ships on
+  one page, in a working host. Do they look like one product? It has a phone, a
+  dark phone, a desktop and a waiting version.
+- **[UI / CardStack](?path=/story/ui-cardstack--mobile)** has every part of a
+  card in its place. Build a new card from it.
+- **[Design System / Colors](?path=/story/design-system-colors--default)** says
+  what each color means, and
+  **[Chart Tokens](?path=/story/design-system-chart-tokens--reference)** has the
+  props that all charts share.
 
-## Autodocs
+## What is in the sidebar
 
-Documentation is generated automatically from the stories themselves. The
-project enables the [`autodocs` tag](https://storybook.js.org/docs/writing-docs/autodocs)
-in the shared preview, so every component gets a **Docs** page alongside its
-stories, built from:
+- **Cards**: the built pages of all apps together.
+- **Fitness Trend**, **Training Load**, **Wellness Trend**: the cards about weeks
+  and days.
+- **Activity Chart**, **Activity Zones**, **Compare Activities**: the cards about
+  one run or two.
+- **Cadence Trends**: cadence across many runs.
+- **Route Map**: a run's map, stored routes, route suggestions and the run
+  heatmap.
+- **UI**: the parts that every card is made of.
+- **Design System**: colors, type, spacing, chart props and host themes.
 
-- the component's JSDoc description and (via react-docgen) its prop table,
-- each story rendered inline with its own description, and
-- the source snippet for that story.
+An app's stories show one state each: a phone, a dark phone, a gap in the data,
+an old payload, an error. Many of them have a `play` function, which uses the
+card as an athlete does and checks the result.
 
-Write documentation by writing good stories: a JSDoc comment above a `component`
-or a `story` becomes prose on the Docs page, and descriptive story names become
-the section headings.
+## The toolbar
 
-### Opting a story out
+- **Host Theme** changes the variables that the chat sends. Claude is the
+  default. It applies to the pages in Cards too.
+- **Backgrounds** changes between light and dark.
+- **Viewport** has the sizes of a card: Claude iOS Card, Claude web card, and
+  three fullscreen sizes. A story chooses its own.
 
-Autodocs is a [project tag](https://storybook.js.org/docs/writing-stories/tags),
-so a component or an individual story can opt out without touching the global
-config:
+## Each story is a test
 
-```tsx
-// Hide a pure interaction-test story from the Docs page, while keeping it a
-// runnable browser-mode test (see Compare Activities):
-export const SwitchMetricAndAxis = meta.story({
-  tags: ["!autodocs"],
-  play: async ({ canvas }) => {
-    /* ... */
-  },
-});
-```
+`bun run test:stories` draws each story in Chromium and fails on an
+accessibility violation, a broken `play` function, a tap target that is too
+small, or a card that leaves the shared layout. Each component has a **Docs**
+page, made from its stories and their comments, so write the documentation
+there.
 
-## Where things live
-
-- **`packages/ui`** — shared presentational primitives (Pill, Legend, CardHeader,
-  EmptyState, and friends), the first package gated on axe accessibility checks.
-- **`packages/design-system`** — design tokens (colors, spacing, typography,
-  chart tokens) and host-theme simulation. The token stories double as the
-  living reference for `var(--color-*)`, `var(--space-*)`, and the rest.
-- **`packages/*` MCP Apps** — the full app surfaces (Activity Chart, Cadence
-  Trends, Route Map, Training Load, Compare Activities, Activity Zones), each
-  rendered with mocked server data.
-
-## Theming and mobile
-
-The host injects theme variables at runtime, so stories simulate that rather
-than hardcoding a palette. Use the **Host Theme** and **Backgrounds** toolbar
-controls to preview Claude / ChatGPT light and dark surfaces, and the
-**Claude iOS Card** viewport to check the mobile card chrome the apps ship with.
+How to work with this page is in `docs/development.md`, "Designing a card with
+Storybook".

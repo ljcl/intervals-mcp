@@ -204,6 +204,54 @@ export const gappyStreamActivity: RouteMapData = {
   },
 };
 
+const EARTH_M_PER_DEGREE = 111_195;
+/** The loop's true length to each sample, so that the km marks are to scale. */
+const trueDistance = streamCoordinates.reduce<number[]>((acc, point, i) => {
+  const before = streamCoordinates[i - 1] ?? point;
+  const east = (point[1] - before[1]) * Math.cos((point[0] * Math.PI) / 180);
+  const metres = Math.hypot(point[0] - before[0], east) * EARTH_M_PER_DEGREE;
+  acc.push((acc[i - 1] ?? 0) + metres);
+  return acc;
+}, []);
+const trueTime = trueDistance.map((metres, i) =>
+  Math.round(metres / 2.9 + 20 * Math.sin(i / 12)),
+);
+
+/** A whole run as the server sends it now, with its date, time and pace, and a
+ * heart rate strap that dropped out. */
+export const summarisedRun: RouteMapData = {
+  ...streamLoopActivity,
+  id: "i1234567895",
+  name: "Harbour bridge and back",
+  distance: trueDistance[n - 1]!,
+  elevationGain: 63,
+  summary: {
+    date: "2026-02-28",
+    movingTimeS: trueTime[n - 1]!,
+    averageSpeedMps: trueDistance[n - 1]! / trueTime[n - 1]!,
+  },
+  streams: {
+    ...streamLoopActivity.streams,
+    time: trueTime,
+    distance: trueDistance,
+    heartrate: withStreamGap(heartrate, 60, 68),
+  },
+};
+
+/** The same run on flat ground, with a climb that nobody knows. */
+export const flatRun: RouteMapData = {
+  ...summarisedRun,
+  id: "i1234567896",
+  name: "Waterfront flat",
+  elevationGain: null,
+  streams: {
+    time: trueTime,
+    distance: trueDistance,
+    velocity_smooth: velocity,
+    altitude: altitude.map((a) => 4 + (a - 24) / 6),
+  },
+};
+
 /** An indoor activity with no GPS track, to exercise the empty state. */
 export const noGeometryActivity: RouteMapData = {
   source: "activity",
@@ -211,7 +259,8 @@ export const noGeometryActivity: RouteMapData = {
   name: "Treadmill Intervals",
   activityType: "Run",
   distance: 6000,
-  elevationGain: 0,
+  elevationGain: null,
+  summary: { date: "2026-02-26", movingTimeS: 2100, averageSpeedMps: 2.86 },
   coordinates: [],
   start: null,
   end: null,

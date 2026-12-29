@@ -1,58 +1,139 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { mobileStory, ViewToolRegistry } from "@intervals-mcp/ui";
-import { useState } from "react";
-import { expect, waitFor } from "storybook/test";
+import {
+  desktopStory,
+  fullscreenStory,
+  ModelDriven,
+  mobileStory,
+  modelDrivenProbes,
+} from "@intervals-mcp/ui";
+import { expect, fireEvent, waitFor, within } from "storybook/test";
 import {
   annotatedActivity,
+  flatRun,
   gappyStreamActivity,
   loopActivity,
   noGeometryActivity,
   streamLoopActivity,
+  summarisedRun,
   waypointedActivity,
 } from "./__fixtures__/routes";
+import { stubBasemap } from "./__fixtures__/stubBasemap";
 import { RouteMap } from "./RouteMap";
-import { type RouteMapData } from "./types";
 
+/**
+ * One activity on the map. The grid stories pin `basemapEnabled: false`, the
+ * app's fall back without tiles; the Basemap stories draw MapLibre on a style
+ * that needs no network (`stubBasemap`).
+ */
 const meta = preview.meta({ component: RouteMap });
 
-/* The basemap is the app's default view, but it renders live OpenFreeMap
- * tiles that need the network and can't render deterministically. The grid
- * stories pin `basemapEnabled: false` (exactly the app's tiles-unavailable
- * fallback) so the browser-mode story tests stay hermetic; the Basemap
- * stories still exercise the real default view. */
+const desktop = desktopStory();
+const mobile = mobileStory();
+const darkDesktop = {
+  ...desktop,
+  globals: { ...desktop.globals, ...darkGlobals },
+};
+const darkMobile = {
+  ...mobile,
+  globals: { ...mobile.globals, ...darkGlobals },
+};
 
-export const ActivityLoop = meta.story({
+const readout = (el: HTMLElement) =>
+  el.querySelector("[data-readout]")?.textContent ?? "";
+const viewWidth = (el: HTMLElement) =>
+  Number(
+    el
+      .querySelector("svg[role='img']")
+      ?.getAttribute("viewBox")
+      ?.split(" ")[2] ?? Number.NaN,
+  );
+/** The basemap is there once its credit is. */
+const credit = (el: HTMLElement) =>
+  waitFor(
+    async () => {
+      const box = el.querySelector<HTMLElement>(".maplibregl-ctrl-attrib");
+      await expect(box).not.toBeNull();
+      await expect(box).toHaveTextContent("OpenStreetMap");
+      return box!;
+    },
+    { timeout: 10_000 },
+  );
+
+/** Which run, on which day, and how it went. */
+export const Activity = meta.story({
+  ...desktop,
+  args: { data: summarisedRun, basemapEnabled: false },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.getByText("Run · 28 Feb 2026")).toBeVisible();
+    await expect(canvas.getByText("Climb")).toBeVisible();
+    const distance = canvas.getByText("Distance");
+    const map = canvasElement.querySelector("svg[role='img']")!;
+    await expect(
+      distance.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  },
+});
+
+export const DarkActivity = meta.story({
+  ...darkDesktop,
+  args: { data: summarisedRun, basemapEnabled: false },
+});
+
+export const MobileActivity = meta.story({
+  ...mobile,
+  args: { data: summarisedRun, mode: "mobile", basemapEnabled: false },
+});
+
+export const DarkMobileActivity = meta.story({
+  ...darkMobile,
+  args: { data: summarisedRun, mode: "mobile", basemapEnabled: false },
+});
+
+/** An older server sends no date and no time: the card says what it has. */
+export const OlderFeed = meta.story({
+  ...desktop,
   args: { data: loopActivity, basemapEnabled: false },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("Run")).toBeVisible();
+    await expect(canvas.queryByText("Moving time")).toBeNull();
+    await expect(canvas.queryByRole("slider")).toBeNull();
+  },
 });
 
-export const MetricColoredTrack = meta.story({
-  args: { data: streamLoopActivity, basemapEnabled: false },
+export const MobileOlderFeed = meta.story({
+  ...mobile,
+  args: { data: loopActivity, mode: "mobile", basemapEnabled: false },
 });
 
-export const DarkMetricColoredTrack = meta.story({
-  globals: darkGlobals,
-  args: { data: streamLoopActivity, basemapEnabled: false },
+/** 8 m of climb must not look like a mountain, and an unknown climb is absent. */
+export const FlatRun = meta.story({
+  ...mobile,
+  args: { data: flatRun, mode: "mobile", basemapEnabled: false },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(canvas.queryByText("Climb")).toBeNull();
+    await expect(canvas.getByText("Elevation 1 to 7 m")).toBeVisible();
+    const line = canvasElement.querySelector<SVGPathElement>(
+      "[role='slider'] path[fill='none']",
+    )!;
+    const { height } = line.getBBox();
+    await expect(height).toBeLessThan(30);
+  },
 });
 
 /**
- * Task 2: null-safe rendering. Altitude, heartrate, and velocity each carry
- * their own dropout. The colored track and elevation strip must break at
- * those gaps instead of drawing a fabricated color or dip.
+ * Altitude, heart rate and speed each have their own dropout. The line and the
+ * profile break there, and the readout leaves the value out.
  */
 export const GappyStreams = meta.story({
+  ...desktop,
   args: { data: gappyStreamActivity, basemapEnabled: false },
 });
 
-/**
- * Interaction test (ljcl/strava-mcp#164): switching the colour metric re-bins the track and
- * reformats the gradient scale legend. The scale's min/max labels use the
- * metric's own unit, so "bpm" appearing there is proof the heart-rate series
- * became active (and the browser-mode test exercises the HR-coloured track).
- */
+/** The scale has the metric's name and unit. */
 export const SwitchColorMetric = meta.story({
+  ...desktop,
   args: { data: streamLoopActivity, basemapEnabled: false },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    // The default active metric for a run is pace; its scale reads "/km".
     const pacePill = await canvas.findByRole("radio", { name: "Pace" });
     await expect(pacePill).toHaveAttribute("aria-checked", "true");
 
@@ -64,62 +145,99 @@ export const SwitchColorMetric = meta.story({
     await waitFor(async () => {
       const scaleLabels = [...canvasElement.querySelectorAll("span")]
         .map((el) => el.textContent ?? "")
-        .filter((text) => text.includes("bpm"));
+        .filter((text) => /^\d+ bpm$/.test(text));
       await expect(scaleLabels).toHaveLength(2);
     });
   },
 });
 
-/**
- * Keyboard/pointerless zoom (ljcl/strava-mcp#167): the grid view carries visible zoom
- * in/out/reset buttons and the focused SVG responds to +/- and arrow keys, so
- * the offline grid is fully operable without a wheel or a mouse. The buttons
- * disable at the frame edges (nothing to zoom out of at base), and the SVG
- * viewBox shrinking below the 640-unit base frame is proof the view zoomed.
- */
-export const GridZoomControls = meta.story({
-  args: { data: loopActivity, basemapEnabled: false },
-  play: async ({ canvas, userEvent }) => {
-    const map = canvas.getByRole("img", { name: /Harbour Loop/ });
-    const viewWidth = () =>
-      Number(map.getAttribute("viewBox")?.split(" ")[2] ?? Number.NaN);
-    const zoomIn = canvas.getByRole("button", { name: "Zoom in" });
-    const zoomOut = canvas.getByRole("button", { name: "Zoom out" });
-    const reset = canvas.getByRole("button", { name: "Reset zoom" });
+/** A tap on the profile keeps the point, also when the pointer has gone. */
+export const TapKeepsThePoint = meta.story({
+  ...mobile,
+  args: { data: summarisedRun, mode: "mobile", basemapEnabled: false },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(readout(canvasElement)).toMatch(/^Tap the map/);
+    const strip = canvas.getByRole("slider", { name: /^Elevation profile/ });
+    const box = strip.getBoundingClientRect();
+    const at = {
+      clientX: box.left + box.width / 4,
+      clientY: box.top + box.height / 2,
+      pointerId: 1,
+      pointerType: "touch",
+    };
+    await fireEvent.pointerDown(strip, at);
+    await fireEvent.pointerUp(strip, at);
+    await fireEvent.pointerLeave(strip, at);
+    await waitFor(() => expect(readout(canvasElement)).toMatch(/^2\.\d\d km/));
+    // Every metric at once, not only the one that colours the line.
+    for (const metric of ["Pace", "HR", "Elev"])
+      await expect(readout(canvasElement)).toContain(metric);
+    await expect(
+      canvasElement.querySelector("[data-layer='scrub']"),
+    ).not.toBeNull();
+  },
+});
 
-    // At the base frame only zoom-in is actionable.
-    await expect(viewWidth()).toBe(640);
-    await expect(zoomOut).toBeDisabled();
-    await expect(reset).toBeDisabled();
-
-    // The zoom-in button shrinks the viewBox and enables the other controls.
-    await userEvent.click(zoomIn);
-    await waitFor(() => expect(viewWidth()).toBeLessThan(640));
-    await expect(zoomOut).toBeEnabled();
-    await expect(reset).toBeEnabled();
-
-    // Reset restores the base frame and re-disables the pair.
-    await userEvent.click(reset);
-    await waitFor(() => expect(viewWidth()).toBe(640));
-    await expect(reset).toBeDisabled();
-
-    // The focused SVG zooms via the + key and resets via 0 — no pointer.
-    map.focus();
-    await userEvent.keyboard("+");
-    await waitFor(() => expect(viewWidth()).toBeLessThan(640));
-
-    await userEvent.keyboard("0");
-    await waitFor(() => expect(viewWidth()).toBe(640));
+/** The arrow keys walk along the route; Escape lets the point go. */
+export const KeysMoveThePoint = meta.story({
+  ...desktop,
+  args: { data: summarisedRun, basemapEnabled: false },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const strip = canvas.getByRole("slider", { name: /^Elevation profile/ });
+    strip.focus();
+    await userEvent.keyboard("{PageUp}{ArrowRight}");
+    await waitFor(() => expect(readout(canvasElement)).toMatch(/km/));
+    const first = strip.getAttribute("aria-valuetext");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() =>
+      expect(strip.getAttribute("aria-valuetext")).not.toBe(first),
+    );
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(readout(canvasElement)).toMatch(/^Point at the map/),
+    );
   },
 });
 
 /**
- * An arrow-key pan is announced like a zoom: it goes through the same path,
- * so the live region names the stretch of the route now in view. (A route
- * with a distance stream, so the wording is by km rather than the zoom factor,
- * which a pan does not change.)
+ * The grid without a wheel or a mouse: buttons, +/-, 0 and the arrow keys. The
+ * viewBox shrinking below the 640-unit base frame is proof the view zoomed.
  */
+export const GridZoomControls = meta.story({
+  ...desktop,
+  args: { data: loopActivity, basemapEnabled: false },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const map = canvas.getByRole("img", { name: /Harbour Loop/ });
+    const width = () => viewWidth(canvasElement);
+    const zoomIn = canvas.getByRole("button", { name: "Zoom in" });
+    const zoomOut = canvas.getByRole("button", { name: "Zoom out" });
+    const whole = () => canvas.queryByRole("button", { name: "Whole route" });
+
+    // At the base frame only zoom-in is actionable, and nothing leads back.
+    await expect(width()).toBe(640);
+    await expect(zoomOut).toHaveAttribute("aria-disabled", "true");
+    await expect(whole()).toBeNull();
+
+    await userEvent.click(zoomIn);
+    await waitFor(() => expect(width()).toBeLessThan(640));
+    await expect(zoomOut).not.toHaveAttribute("aria-disabled");
+
+    await userEvent.click(whole()!);
+    await waitFor(() => expect(width()).toBe(640));
+    await expect(whole()).toBeNull();
+
+    // The focused SVG zooms via the + key and resets via 0, with no pointer.
+    map.focus();
+    await userEvent.keyboard("+");
+    await waitFor(() => expect(width()).toBeLessThan(640));
+    await userEvent.keyboard("0");
+    await waitFor(() => expect(width()).toBe(640));
+  },
+});
+
+/** An arrow-key pan is announced like a zoom, by the km now in view. */
 export const KeyboardPanAnnounced = meta.story({
+  ...desktop,
   args: { data: streamLoopActivity, basemapEnabled: false },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const map = canvas.getByRole("img", { name: /^Map of Harbour Tempo/ });
@@ -140,150 +258,224 @@ export const KeyboardPanAnnounced = meta.story({
   },
 });
 
-export const DarkActivityLoop = meta.story({
-  globals: darkGlobals,
-  args: { data: loopActivity, basemapEnabled: false },
-});
-
 export const NoGeometry = meta.story({
+  ...desktop,
   args: { data: noGeometryActivity, basemapEnabled: false },
 });
 
-export const MobileActivityLoop = meta.story({
-  args: { data: loopActivity, mode: "mobile", basemapEnabled: false },
-  ...mobileStory(),
+export const MobileNoGeometry = meta.story({
+  ...mobile,
+  args: { data: noGeometryActivity, mode: "mobile", basemapEnabled: false },
 });
 
 export const AnnotatedTrack = meta.story({
+  ...desktop,
   args: { data: annotatedActivity, basemapEnabled: false },
 });
 
-export const WaypointedTrack = meta.story({
-  args: { data: waypointedActivity, basemapEnabled: false },
+export const MobileAnnotatedTrack = meta.story({
+  ...mobile,
+  args: { data: annotatedActivity, mode: "mobile", basemapEnabled: false },
 });
 
-/**
- * Interaction test: the footer legend's Waypoints item toggles the marker
- * layer. Each waypoint titles both a track diamond and an elevation-strip
- * diamond, so two matches collapse to zero once hidden.
- */
+/** A pointer on a diamond of the profile finds its name there. */
+export const WaypointedTrack = meta.story({
+  ...desktop,
+  args: { data: waypointedActivity, basemapEnabled: false },
+  play: async ({ canvas }) => {
+    const strip = canvas.getByRole("slider", { name: /^Elevation profile/ });
+    const marks = [...strip.querySelectorAll<HTMLElement>("[title]")];
+    await expect(marks.length).toBeGreaterThan(0);
+    strip.scrollIntoView({ block: "center" });
+    for (const mark of marks) {
+      const { left, top, width, height } = mark.getBoundingClientRect();
+      const under = document.elementFromPoint(
+        left + width / 2,
+        top + height / 2,
+      );
+      await expect(under).toHaveAttribute("title", mark.title);
+    }
+  },
+});
+
+export const MobileWaypointedTrack = meta.story({
+  ...mobile,
+  args: { data: waypointedActivity, mode: "mobile", basemapEnabled: false },
+});
+
+/** The legend hides the pins on the track and on the profile together. */
 export const ToggleWaypoints = meta.story({
+  ...desktop,
   args: { data: waypointedActivity, basemapEnabled: false },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    // SVG <title> children of the marker paths (getByTitle only matches
-    // direct svg > title children, so query them directly).
-    const gelMarkers = () =>
-      [...canvasElement.querySelectorAll("title")].filter(
+    const gelMarkers = () => [
+      ...[...canvasElement.querySelectorAll("title")].filter(
         (el) => el.textContent === "Gel 1 · 0.5 km",
-      );
+      ),
+      ...canvasElement.querySelectorAll("[title='Gel 1 · 0.5 km']"),
+    ];
     await waitFor(() => expect(gelMarkers()).toHaveLength(2));
+    // The key names each kind of pin that the map has, in its own color.
+    const kinds = ["Fuel", "Water", "Waypoint"];
+    for (const kind of kinds)
+      await expect(canvas.getByText(kind)).toBeVisible();
 
     await userEvent.click(
       canvas.getByRole("button", { name: "Toggle Waypoints" }),
     );
 
     await waitFor(() => expect(gelMarkers()).toHaveLength(0));
+    for (const kind of kinds) await expect(canvas.queryByText(kind)).toBeNull();
   },
 });
 
 export const Basemap = meta.story({
-  args: { data: annotatedActivity },
+  ...desktop,
+  ...stubBasemap,
+  args: { data: summarisedRun },
 });
 
 export const DarkBasemap = meta.story({
-  globals: darkGlobals,
-  args: { data: annotatedActivity },
+  ...darkDesktop,
+  ...stubBasemap,
+  args: { data: summarisedRun },
 });
 
+/** The credit folds once the map is there, and a tap opens it again. */
 export const MobileBasemap = meta.story({
-  args: { data: annotatedActivity, mode: "mobile" },
-  ...mobileStory(),
+  ...mobile,
+  ...stubBasemap,
+  args: { data: summarisedRun, mode: "mobile" },
+  play: async ({ canvasElement, userEvent }) => {
+    const box = await credit(canvasElement);
+    const map = canvasElement.querySelector(".maplibregl-map")!;
+    const share = () => {
+      const [a, b] = [box, map].map((el) => {
+        const { width, height } = el.getBoundingClientRect();
+        return width * height;
+      });
+      return a! / b!;
+    };
+    await waitFor(() => expect(share()).toBeLessThan(0.1), { timeout: 10_000 });
+    await expect(within(box).queryByRole("link")).toBeNull();
+    await userEvent.click(box.querySelector("summary")!);
+    await waitFor(() =>
+      expect(
+        within(box).getByRole("link", { name: "OpenStreetMap" }),
+      ).toBeVisible(),
+    );
+    await userEvent.click(box.querySelector("summary")!);
+  },
 });
 
-export const MobileWaypointedTrack = meta.story({
-  args: { data: waypointedActivity, mode: "mobile", basemapEnabled: false },
-  ...mobileStory(),
+/** After a zoom, "Whole route" gives the full line back. */
+export const WholeRouteButton = meta.story({
+  ...mobile,
+  ...stubBasemap,
+  args: { data: summarisedRun, mode: "mobile" },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await credit(canvasElement);
+    await expect(
+      canvas.queryByRole("button", { name: "Whole route" }),
+    ).toBeNull();
+    const map = canvasElement.querySelector<HTMLElement>(".maplibregl-canvas")!;
+    // The credit folds when the style is in; before that no move counts.
+    await waitFor(
+      () =>
+        expect(
+          canvasElement.querySelector(".maplibregl-compact-show"),
+        ).toBeNull(),
+      { timeout: 10_000 },
+    );
+    await fireEvent.keyDown(map, { key: "=", keyCode: 187 });
+    await waitFor(
+      () =>
+        expect(
+          canvas.getByRole("button", { name: "Whole route" }),
+        ).toBeVisible(),
+      { timeout: 5000 },
+    );
+    await userEvent.click(canvas.getByRole("button", { name: "Whole route" }));
+    await waitFor(
+      () =>
+        expect(
+          canvas.queryByRole("button", { name: "Whole route" }),
+        ).toBeNull(),
+      { timeout: 5000 },
+    );
+  },
 });
 
-export const MobileAnnotatedTrack = meta.story({
-  args: { data: annotatedActivity, mode: "mobile", basemapEnabled: false },
-  ...mobileStory(),
+/** The map takes the height that is left, and one finger pans it. */
+export const FullscreenPortrait = meta.story({
+  ...fullscreenStory("portrait"),
+  ...stubBasemap,
+  args: { data: summarisedRun, mode: "mobile" },
 });
 
-export const MobileMetricColoredTrack = meta.story({
-  args: { data: streamLoopActivity, mode: "mobile", basemapEnabled: false },
-  ...mobileStory(),
+/** On its side a phone has room for the map; the profile is under it. */
+export const FullscreenLandscape = meta.story({
+  ...fullscreenStory("landscape", { scrolls: true }),
+  ...stubBasemap,
+  args: { data: summarisedRun, mode: "mobile" },
 });
 
-/**
- * Host-driven view tool (ljcl/strava-mcp#278): the model calls `set-viewport` and the map
- * frames that stretch of the course. Asserted through the SVG `viewBox`,
- * which is the actual zoom state — the registry, the distance lookup, and the
- * component's `applyView` all have to line up for it to move.
- */
-function ModelDriven({ data }: { data: RouteMapData }) {
-  // Stable across renders: a registry rebuilt each render would have the
-  // handler installed on an instance the button no longer holds.
-  const [registry] = useState(() => new ViewToolRegistry());
-  const [said, setSaid] = useState("");
-  const call = (args: Record<string, unknown>) => {
-    void registry.invoke("set-viewport", args).then((r) => setSaid(r.text));
-  };
-  return (
-    <>
-      <RouteMap
-        data={data}
-        basemapEnabled={false}
-        viewToolRegistry={registry}
-      />
-      <button
-        type="button"
-        data-testid="call-set-viewport"
-        onClick={() => call({ fromKm: 1, toKm: 1.2 })}
-      >
-        call set-viewport
-      </button>
-      <button
-        type="button"
-        data-testid="call-reset"
-        onClick={() => call({ reset: true })}
-      >
-        call reset
-      </button>
-      <p data-testid="tool-said">{said}</p>
-    </>
-  );
-}
+/** The side panel is short: the map has its half, and the key is under the fold. */
+export const FullscreenPanel = meta.story({
+  ...fullscreenStory("panel", { scrolls: true }),
+  ...stubBasemap,
+  args: { data: summarisedRun, mode: "mobile" },
+});
 
+export const FullscreenGrid = meta.story({
+  ...fullscreenStory("portrait"),
+  args: { data: summarisedRun, mode: "mobile", basemapEnabled: false },
+});
+
+/** OpenFreeMap's own tiles, to look at: not a test, because it needs them. */
+export const LiveBasemap = meta.story({
+  ...mobile,
+  tags: ["!test"],
+  args: { data: summarisedRun, mode: "mobile" },
+});
+
+/** The model calls `set-viewport`, and the map frames that stretch. */
 export const ModelDrivenViewport = meta.story({
   args: { data: streamLoopActivity, basemapEnabled: false },
-  render: ({ data }) => <ModelDriven data={data} />,
+  render: ({ data }) => (
+    <ModelDriven
+      tool="set-viewport"
+      calls={[
+        {
+          id: "call-set-viewport",
+          label: "call set-viewport",
+          args: { fromKm: 1, toKm: 1.2 },
+        },
+        { id: "call-reset", label: "call reset", args: { reset: true } },
+      ]}
+    >
+      {(app, registry) => (
+        <RouteMap
+          data={data}
+          app={app}
+          basemapEnabled={false}
+          viewToolRegistry={registry}
+        />
+      )}
+    </ModelDriven>
+  ),
   play: async ({ canvasElement, userEvent }) => {
-    const svg = () => canvasElement.querySelector("svg[role='img']");
-    const said = () =>
-      canvasElement.querySelector("[data-testid='tool-said']")?.textContent;
-    const full = svg()?.getAttribute("viewBox");
-    await expect(full).toBeTruthy();
+    const { said, button } = modelDrivenProbes(canvasElement);
+    const width = () => viewWidth(canvasElement);
+    const full = width();
 
-    await userEvent.click(
-      canvasElement.querySelector<HTMLButtonElement>(
-        "[data-testid='call-set-viewport']",
-      )!,
-    );
+    await userEvent.click(button("call-set-viewport"));
     // A ~200 m stretch of a 2.2 km loop: a small bounding box, so the frame
     // must genuinely shrink. (Half the loop would legitimately fill it.)
     await waitFor(() => expect(said()).toMatch(/Framed 1\.0.1\.2 km/));
-    const zoomed = svg()!.getAttribute("viewBox")!;
-    await expect(zoomed).not.toBe(full);
-    await expect(Number(zoomed.split(" ")[2])).toBeLessThan(
-      Number(full!.split(" ")[2]),
-    );
+    await expect(width()).toBeLessThan(full);
 
-    await userEvent.click(
-      canvasElement.querySelector<HTMLButtonElement>(
-        "[data-testid='call-reset']",
-      )!,
-    );
-    await waitFor(() => expect(svg()?.getAttribute("viewBox")).toBe(full));
+    await userEvent.click(button("call-reset"));
+    await waitFor(() => expect(width()).toBe(full));
   },
 });

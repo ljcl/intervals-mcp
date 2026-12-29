@@ -4,6 +4,7 @@ import {
   mockEmptyCalendarData,
   mockFitnessTrendData,
   mockPastFitnessTrendData,
+  mockPercentData,
   mockPlanThenLoadsData,
   mockPlanThenRestData,
   mockRestProjectionData,
@@ -48,6 +49,39 @@ describe("buildFitnessTrendContextSummary", () => {
     expect(summary).toContain(
       `Notes: ${mockPastFitnessTrendData.warnings![0]}`,
     );
+  });
+
+  it("gives form in the card's unit too when that is a percentage", () => {
+    expect(buildFitnessTrendContextSummary(mockPercentData)).toContain(
+      "form (TSB) -22.4 (-47% of fitness, as the card shows it).",
+    );
+  });
+
+  it("gives every projected form in both units, and the target in points", () => {
+    const summary = buildFitnessTrendContextSummary(mockPercentData)!;
+    expect(summary).toContain(
+      "targeting form +12 points and landing on +12 (+29% of fitness).",
+    );
+
+    const { taper, ...percent } = mockPercentData;
+    const day = (date: string, tsb: number, formPercent: number | null) => ({
+      ...mockPlanThenRestData.projection[0]!,
+      date,
+      tsb,
+      formPercent,
+    });
+    const rest = buildFitnessTrendContextSummary({
+      ...percent,
+      taper: null,
+      tsbPositiveDate: null,
+      restPositiveDate: null,
+      projectionSource: "calendar",
+      calendarPlanEnd: { date: "2026-07-03", certain: true },
+      projection: [day("2026-07-03", -9, -20), day("2026-07-04", -4.2, null)],
+    })!;
+    expect(rest).toContain("at form -9 (-20% of fitness), then rest");
+    // A day with no fitness has no percentage.
+    expect(rest).toContain("reaching form -4.2.");
   });
 
   it("passes the flags through so the model can talk about them", () => {

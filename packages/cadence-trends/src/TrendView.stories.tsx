@@ -1,7 +1,7 @@
 import { formatPace, formatShortDate } from "@intervals-mcp/data";
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { mobileStory } from "@intervals-mcp/ui";
-import { expect, fn, waitFor } from "storybook/test";
+import { CardStack, desktopStory, mobileStory } from "@intervals-mcp/ui";
+import { expect, waitFor } from "storybook/test";
 import {
   mockRuns,
   runsOverThreeDays,
@@ -12,28 +12,27 @@ import {
 import { TrendView } from "./TrendView";
 import { type RunSummary } from "./types";
 
-const noop = () => {};
-
-const meta = preview.meta({ component: TrendView });
+const meta = preview.meta({
+  component: TrendView,
+  parameters: { cardPart: true },
+  render: (args) => (
+    <CardStack>
+      <TrendView {...args} />
+    </CardStack>
+  ),
+});
 
 /** The plot order the view derives: cadence-bearing runs, oldest first. */
 const plotted = [...mockRuns]
   .filter((a) => a.averageCadence > 0)
   .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-/** Every clickable run mark, in plot order. */
-const runMarks = (root: HTMLElement) =>
-  root.querySelectorAll<SVGPathElement>(
+/** Every run's dot, in plot order. */
+const runMarks = (root: HTMLElement) => [
+  ...root.querySelectorAll<SVGPathElement>(
     ".recharts-scatter path.recharts-symbols",
-  );
-
-/** The marks of one scatter series: 0 is cadence, 1 is pace. */
-const seriesMarks = (root: HTMLElement, series: 0 | 1) =>
-  Array.from(
-    root
-      .querySelectorAll(".recharts-scatter")
-      [series]?.querySelectorAll<SVGPathElement>("path.recharts-symbols") ?? [],
-  );
+  ),
+];
 
 /** Point at a mark's centre, as a hovering mouse would. */
 const hoverMark = (
@@ -54,7 +53,7 @@ const tooltipOf = (root: HTMLElement) =>
   root.querySelector(".recharts-tooltip-wrapper");
 
 /**
- * Hover every mark of one series and check the tooltip names that mark's
+ * Hover every mark and check the tooltip names that mark's
  * run. Run dates are unique, so the date is what proves which run it is, and
  * a stale tooltip from the previous dot cannot satisfy the next one. Done
  * for every dot because a wrong tooltip depended on which dot it was.
@@ -62,21 +61,20 @@ const tooltipOf = (root: HTMLElement) =>
 const expectHoverNamesRuns = async (
   root: HTMLElement,
   userEvent: { pointer: (input: object) => Promise<void> },
-  series: 0 | 1,
   runs: RunSummary[],
 ) => {
-  const marks = seriesMarks(root, series);
+  const marks = runMarks(root);
   await expect(marks).toHaveLength(runs.length);
   for (const [i, run] of runs.entries()) {
     await hoverMark(userEvent, marks[i]!);
     await waitFor(() =>
       expect(tooltipOf(root)).toHaveTextContent(
-        formatShortDate(run.date, "short"),
+        formatShortDate(run.date, "full"),
       ),
     );
     await expect(tooltipOf(root)).toHaveTextContent(run.name);
     if (run.averagePace == null) {
-      await expect(tooltipOf(root)).not.toHaveTextContent("Pace");
+      await expect(tooltipOf(root)).not.toHaveTextContent("pace");
     } else {
       await expect(tooltipOf(root)).toHaveTextContent(
         formatPace(run.averagePace),
@@ -85,76 +83,33 @@ const expectHoverNamesRuns = async (
   }
 };
 
-/**
- * Click-to-select (ljcl/strava-mcp#275) was render-only smoke tested, so a broken click
- * target or an id mismatch could not fail CI. Clicking a plotted run must
- * report that run's id — the same callback the run picker drives.
- */
+/** Cadence alone: one axis, one dot for each run, and the average line. */
 export const Default = meta.story({
-  args: {
-    activities: mockRuns,
-    onRunClick: fn(),
-    selectedRunIds: new Set<string>(),
-  },
-  play: async ({ args, canvasElement, userEvent }) => {
-    // ResponsiveContainer needs a resize tick before the marks mount.
+  ...desktopStory(),
+  args: { activities: mockRuns },
+  play: async ({ canvas, canvasElement }) => {
     await waitFor(() =>
-      expect(runMarks(canvasElement).length).toBeGreaterThan(0),
+      expect(runMarks(canvasElement)).toHaveLength(plotted.length),
     );
-
-    await userEvent.click(runMarks(canvasElement)[0]!);
-    await expect(args.onRunClick).toHaveBeenCalledWith(plotted[0]!.id);
+    await expect(
+      canvasElement.querySelectorAll(".recharts-yAxis"),
+    ).toHaveLength(1);
+    await expect(canvas.getByText("14-day average")).toBeVisible();
   },
 });
 
 /**
- * Hovering a run's dot shows that run's tooltip, for every dot of both
- * series. The pace series reads the chart's own data: giving it a filtered
- * `data` of its own made the shared tooltip show another run (the last one)
- * for some dots. (Easy 6k appears twice; the date tells them apart.)
+ * Hovering a run's dot shows that run's tooltip, for every dot. (Easy 6k
+ * appears twice; the date tells them apart.)
  */
 export const HoverNamesRun = meta.story({
-  args: {
-    activities: mockRuns,
-    onRunClick: noop,
-    selectedRunIds: new Set<string>(),
-  },
+  ...desktopStory(),
+  args: { activities: mockRuns },
   play: async ({ canvasElement, userEvent }) => {
     await waitFor(() =>
-      expect(seriesMarks(canvasElement, 1).length).toBe(plotted.length),
+      expect(runMarks(canvasElement)).toHaveLength(plotted.length),
     );
-
-    await expectHoverNamesRuns(canvasElement, userEvent, 0, plotted);
-    await expectHoverNamesRuns(canvasElement, userEvent, 1, plotted);
-  },
-});
-
-export const Empty = meta.story({
-  args: {
-    activities: [],
-    onRunClick: noop,
-    selectedRunIds: new Set<string>(),
-  },
-});
-
-/** Selected runs are outlined, so the overlay selection is legible. */
-export const WithSelectedRuns = meta.story({
-  args: {
-    activities: mockRuns,
-    onRunClick: noop,
-    selectedRunIds: new Set(["i10003", "i10013"]),
-  },
-  play: async ({ canvasElement }) => {
-    await waitFor(() =>
-      expect(runMarks(canvasElement).length).toBeGreaterThan(0),
-    );
-
-    const outlined = [...runMarks(canvasElement)].filter(
-      (mark) => mark.getAttribute("stroke-width") === "2",
-    );
-    // One per selected run, on the cadence series only — the pace series
-    // carries no selection stroke.
-    await expect(outlined).toHaveLength(2);
+    await expectHoverNamesRuns(canvasElement, userEvent, plotted);
   },
 });
 
@@ -171,19 +126,17 @@ const markX = (mark: SVGPathElement) =>
  * two runs; a category axis would space every run equally.
  */
 export const WithGap = meta.story({
+  ...desktopStory(),
   args: {
     activities: runsWithGap,
-    onRunClick: noop,
-    selectedRunIds: new Set<string>(),
   },
   play: async ({ canvasElement }) => {
     await waitFor(() =>
       expect(runMarks(canvasElement).length).toBeGreaterThan(0),
     );
 
-    // The cadence series is drawn first, in date order: runs on 1, 4, 7 Jan
-    // then 31 Jan.
-    const xs = [...runMarks(canvasElement)].slice(0, 4).map(markX);
+    // Date order: runs on 1, 4, 7 Jan then 31 Jan.
+    const xs = runMarks(canvasElement).slice(0, 4).map(markX);
     const across = xs[3]! - xs[2]!;
     const within = xs[1]! - xs[0]!;
     await expect(across / within).toBeGreaterThan(6);
@@ -205,10 +158,9 @@ const tickLabels = (root: HTMLElement) =>
  * and read "1 Jan, 1 Jan, 2 Jan, 4 Jan" (#145).
  */
 export const ThreeDaySpan = meta.story({
+  ...desktopStory(),
   args: {
     activities: runsOverThreeDays,
-    onRunClick: noop,
-    selectedRunIds: new Set<string>(),
   },
   play: async ({ canvasElement }) => {
     await waitFor(() =>
@@ -241,80 +193,45 @@ const trendStretches = (root: HTMLElement) =>
  * The 14-day rolling average breaks across the 24 days without running
  * (7 to 31 Jan) instead of joining the runs either side (#148): two
  * stretches of line, neither crossing the gap. The break must not cost the
- * dots their runs, so every dot still hovers and clicks as its own run.
+ * dots their runs, so every dot still names its own run.
  */
 export const AverageBreaksAtGap = meta.story({
+  ...desktopStory(),
   args: {
     activities: runsWithGap,
-    onRunClick: fn(),
-    selectedRunIds: new Set<string>(),
   },
-  play: async ({ args, canvasElement, userEvent }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const inPlotOrder = [...runsWithGap].sort((a, b) =>
       a.date.localeCompare(b.date),
     );
     await waitFor(() =>
-      expect(seriesMarks(canvasElement, 0).length).toBe(inPlotOrder.length),
+      expect(runMarks(canvasElement).length).toBe(inPlotOrder.length),
     );
     await waitFor(() => expect(trendStretches(canvasElement)).toHaveLength(2));
 
-    const xs = seriesMarks(canvasElement, 0).map(markX);
+    const xs = runMarks(canvasElement).map(markX);
     const [before, after] = trendStretches(canvasElement);
     await expect(before!.from).toBeCloseTo(xs[0]!, 0);
     await expect(before!.to).toBeCloseTo(xs[2]!, 0);
     await expect(after!.from).toBeCloseTo(xs[3]!, 0);
     await expect(after!.to).toBeCloseTo(xs.at(-1)!, 0);
 
-    await expectHoverNamesRuns(canvasElement, userEvent, 0, inPlotOrder);
-    await expectHoverNamesRuns(canvasElement, userEvent, 1, inPlotOrder);
-
-    await userEvent.click(seriesMarks(canvasElement, 0)[2]!);
-    await userEvent.click(seriesMarks(canvasElement, 1)[3]!);
-    await expect(args.onRunClick).toHaveBeenNthCalledWith(
-      1,
-      inPlotOrder[2]!.id,
-    );
-    await expect(args.onRunClick).toHaveBeenNthCalledWith(
-      2,
-      inPlotOrder[3]!.id,
-    );
+    await expectHoverNamesRuns(canvasElement, userEvent, inPlotOrder);
   },
 });
 
-/**
- * Two runs recorded no speed. They keep their cadence dot but draw no pace
- * symbol, and the pace dots after them still belong to their own runs:
- * clicking or hovering a pace dot reports that run, not the one at the same
- * position in the full list.
- */
+/** Two runs recorded no speed: each keeps its dot, and its tooltip has no pace. */
 export const WithNullPace = meta.story({
-  args: {
-    activities: runsWithNullPace,
-    onRunClick: fn(),
-    selectedRunIds: new Set<string>(),
-  },
-  play: async ({ args, canvasElement, userEvent }) => {
-    const withPace = runsWithNullPace.filter((r) => r.averagePace != null);
+  ...desktopStory(),
+  args: { activities: runsWithNullPace },
+  play: async ({ canvasElement, userEvent }) => {
     await waitFor(() =>
-      expect(seriesMarks(canvasElement, 1).length).toBe(withPace.length),
+      expect(runMarks(canvasElement)).toHaveLength(runsWithNullPace.length),
     );
-    await expect(seriesMarks(canvasElement, 0)).toHaveLength(
-      runsWithNullPace.length,
-    );
-    await expect(withPace.length).toBeLessThan(runsWithNullPace.length);
-
-    // Pace dots follow the runs that have a pace, oldest first: Easy 8k,
-    // Tempo Intervals (Recovery Jog has none), Long Run, Threshold Run
-    // (Easy 6k has none).
-    await userEvent.click(seriesMarks(canvasElement, 1)[1]!);
-    await userEvent.click(seriesMarks(canvasElement, 1)[3]!);
-    await expect(args.onRunClick).toHaveBeenNthCalledWith(1, "i10003");
-    await expect(args.onRunClick).toHaveBeenNthCalledWith(2, "i10006");
-
-    // Hover follows the same pairing. The cadence dots cover every run, and
-    // a run with no pace gets a tooltip without a pace line.
-    await expectHoverNamesRuns(canvasElement, userEvent, 0, runsWithNullPace);
-    await expectHoverNamesRuns(canvasElement, userEvent, 1, withPace);
+    await expect(
+      runsWithNullPace.filter((r) => r.averagePace == null),
+    ).toHaveLength(2);
+    await expectHoverNamesRuns(canvasElement, userEvent, runsWithNullPace);
   },
 });
 
@@ -325,91 +242,91 @@ export const WithNullPace = meta.story({
  * with its cadence and pace. Every other dot still names its own run.
  */
 export const SameDayRuns = meta.story({
+  ...desktopStory(),
   args: {
     activities: runsWithSameDay,
-    onRunClick: noop,
-    selectedRunIds: new Set<string>(),
   },
   play: async ({ canvasElement, userEvent }) => {
     const inPlotOrder = [...runsWithSameDay]
       .filter((a) => a.averageCadence > 0)
       .sort((a, b) => a.date.localeCompare(b.date));
     await waitFor(() =>
-      expect(seriesMarks(canvasElement, 0).length).toBe(inPlotOrder.length),
+      expect(runMarks(canvasElement).length).toBe(inPlotOrder.length),
     );
 
     const sameDay = inPlotOrder.filter((r) => r.date === "2026-01-11");
     await expect(sameDay.map((r) => r.name)).toEqual(["Long Run", "Shakeout"]);
-    for (const series of [0, 1] as const) {
-      for (const hovered of sameDay) {
-        await hoverMark(
-          userEvent,
-          seriesMarks(canvasElement, series)[inPlotOrder.indexOf(hovered)]!,
+    for (const hovered of sameDay) {
+      await hoverMark(
+        userEvent,
+        runMarks(canvasElement)[inPlotOrder.indexOf(hovered)]!,
+      );
+      await waitFor(() =>
+        expect(tooltipOf(canvasElement)).toHaveTextContent("Shakeout"),
+      );
+      for (const run of sameDay) {
+        await expect(tooltipOf(canvasElement)).toHaveTextContent(run.name);
+        await expect(tooltipOf(canvasElement)).toHaveTextContent(
+          `${run.averageCadence} spm`,
         );
-        await waitFor(() =>
-          expect(tooltipOf(canvasElement)).toHaveTextContent("Shakeout"),
-        );
-        for (const run of sameDay) {
-          await expect(tooltipOf(canvasElement)).toHaveTextContent(run.name);
-          await expect(tooltipOf(canvasElement)).toHaveTextContent(
-            `${run.averageCadence} spm`,
-          );
-          await expect(tooltipOf(canvasElement)).toHaveTextContent(
-            formatPace(run.averagePace!),
-          );
-        }
-        // Move off so the next hover starts from a closed tooltip.
-        await hoverMark(userEvent, seriesMarks(canvasElement, 0)[0]!);
-        await waitFor(() =>
-          expect(tooltipOf(canvasElement)).not.toHaveTextContent("Shakeout"),
+        await expect(tooltipOf(canvasElement)).toHaveTextContent(
+          formatPace(run.averagePace!),
         );
       }
+      // Move off so the next hover starts from a closed tooltip.
+      await hoverMark(userEvent, runMarks(canvasElement)[0]!);
+      await waitFor(() =>
+        expect(tooltipOf(canvasElement)).not.toHaveTextContent("Shakeout"),
+      );
     }
 
-    await expectHoverNamesRuns(canvasElement, userEvent, 0, inPlotOrder);
+    await expectHoverNamesRuns(canvasElement, userEvent, inPlotOrder);
   },
 });
 
+const desktop = desktopStory();
 export const Dark = meta.story({
-  globals: darkGlobals,
+  ...desktop,
+  globals: { ...desktop.globals, ...darkGlobals },
   args: {
     activities: mockRuns,
-    onRunClick: noop,
-    selectedRunIds: new Set<string>(),
   },
 });
 
 export const Mobile = meta.story({
   args: {
     activities: mockRuns,
-    onRunClick: noop,
-    selectedRunIds: new Set<string>(),
     mode: "mobile",
   },
-  ...mobileStory({ height: 260 }),
+  ...mobileStory(),
 });
 
-export const WithGapMobile = WithGap.extend({
-  args: { mode: "mobile" },
-  ...mobileStory({ height: 260 }),
+export const WithGapMobile = meta.story({
+  ...mobileStory(),
+  args: { ...WithGap.input.args, mode: "mobile" },
+  play: WithGap.input.play,
 });
 
-export const HoverNamesRunMobile = HoverNamesRun.extend({
-  args: { mode: "mobile" },
-  ...mobileStory({ height: 260 }),
+export const HoverNamesRunMobile = meta.story({
+  ...mobileStory(),
+  args: { ...HoverNamesRun.input.args, mode: "mobile" },
+  play: HoverNamesRun.input.play,
 });
 
-export const WithNullPaceMobile = WithNullPace.extend({
-  args: { mode: "mobile" },
-  ...mobileStory({ height: 260 }),
+export const WithNullPaceMobile = meta.story({
+  ...mobileStory(),
+  args: { ...WithNullPace.input.args, mode: "mobile" },
+  play: WithNullPace.input.play,
 });
 
-export const ThreeDaySpanMobile = ThreeDaySpan.extend({
-  args: { mode: "mobile" },
-  ...mobileStory({ height: 260 }),
+export const ThreeDaySpanMobile = meta.story({
+  ...mobileStory(),
+  args: { ...ThreeDaySpan.input.args, mode: "mobile" },
+  play: ThreeDaySpan.input.play,
 });
 
-export const AverageBreaksAtGapMobile = AverageBreaksAtGap.extend({
-  args: { mode: "mobile" },
-  ...mobileStory({ height: 260 }),
+export const AverageBreaksAtGapMobile = meta.story({
+  ...mobileStory(),
+  args: { ...AverageBreaksAtGap.input.args, mode: "mobile" },
+  play: AverageBreaksAtGap.input.play,
 });

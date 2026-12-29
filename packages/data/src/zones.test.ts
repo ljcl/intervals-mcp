@@ -9,6 +9,7 @@ import {
   paceBasisNote,
   paceZoneRangeText,
   type ZoneSet,
+  zoneIntensity,
 } from "./zones";
 
 function hrSet(times: number[]): ZoneSet {
@@ -94,13 +95,13 @@ describe("paceZoneRangeText", () => {
 
   it("reads fastest limit first, open at the slow end of zone 1 and the fast end of the top zone", () => {
     expect(paceZoneRangeText({ min: 0, max: 2.768 }, run)).toBe(
-      `slower than 6'01" /km`,
+      `slower than 6:01 /km`,
     );
     expect(paceZoneRangeText({ min: 3.368, max: 3.571 }, run)).toBe(
-      `4'40"-4'57" /km`,
+      `4:40-4:57 /km`,
     );
     expect(paceZoneRangeText({ min: 3.982, max: null }, run)).toBe(
-      `faster than 4'11" /km`,
+      `faster than 4:11 /km`,
     );
   });
 
@@ -126,5 +127,17 @@ describe("pace basis words", () => {
     expect(paceBasisLabel("pace")).toBe("pace");
     expect(paceBasisNote("gap")).toContain("grade-adjusted");
     expect(paceBasisNote("pace")).toContain("not grade-adjusted");
+  });
+});
+
+describe("zoneIntensity", () => {
+  it("puts zones 1-2 in easy, 3 in moderate and the rest in hard", () => {
+    expect([1, 2, 3, 4, 7].map(zoneIntensity)).toEqual([
+      "easy",
+      "easy",
+      "moderate",
+      "hard",
+      "hard",
+    ]);
   });
 });

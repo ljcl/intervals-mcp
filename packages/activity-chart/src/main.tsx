@@ -76,6 +76,7 @@ function AppContent({
         <LoadingSkeleton />
       ) : error || !derived ? (
         <ErrorState
+          title="Activity chart"
           message={error ?? "No activity data available"}
           onRetry={retry}
         />
@@ -109,6 +110,7 @@ function AppContent({
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AppRoot<ChartToolArgs>
+      title="Activity chart"
       appInfo={{ name: "Activity Chart", version: "1.0.0" }}
       parseToolInput={parseChartToolArgs}
       missingArgsMessage="No activity id was provided to the chart view."

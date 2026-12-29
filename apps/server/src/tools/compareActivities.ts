@@ -86,7 +86,7 @@ a track history, else at most 40 of the 180 days before it.
 
 A per-km table pairs the runs at the same distance (pace, HR and
 efficiency difference) with a verdict, fitted after the warm-up km:
-constant offset (the gap is there from the start: conditions or recovery)
+constant offset (level, or a gap from the start: conditions or recovery)
 or growing drift (it grows: fatigue).
 For one run's aerobic durability, use get-aerobic-analysis.
 

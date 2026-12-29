@@ -2,6 +2,7 @@ import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
 import {
   asked,
   askingApp,
+  desktopStory,
   fullscreenStory,
   ModelDriven,
   mobileStory,
@@ -11,16 +12,15 @@ import {
 import { type useApp } from "@modelcontextprotocol/ext-apps/react";
 import { expect, waitFor, within } from "storybook/test";
 import {
+  mockMissingLoadData,
+  mockOldTrainingLoadData,
   mockPastTrainingLoadData,
   mockRunOnlyTrainingLoadData,
+  mockSpikeTrainingLoadData,
   mockTrainingLoadData,
 } from "./__fixtures__/weeks";
 import { App } from "./App";
-import {
-  buildLoadSubtitle,
-  buildScopeNote,
-  type TrainingLoadDataArgs,
-} from "./normalize";
+import { buildLoadSubtitle, type TrainingLoadDataArgs } from "./normalize";
 import { type TrainingLoadData } from "./types";
 
 const meta = preview.meta({ component: App });
@@ -35,14 +35,12 @@ const pastArgs: TrainingLoadDataArgs = {
   newest: "2026-06-24",
 };
 
-/** The two scope notes, which tell the scopes apart on screen. */
-const wholeBodyNote = buildScopeNote(mockTrainingLoadData);
-const runOnlyNote = buildScopeNote(mockRunOnlyTrainingLoadData);
-
 /** No run in the window: the chart is an EmptyState with no legend. */
 const noRunsData: TrainingLoadData = {
   ...mockTrainingLoadData,
   weeks: [],
+  takeaway: undefined,
+  weeklyAverage: null,
   totals: {
     runs: 0,
     distanceKm: 0,
@@ -53,6 +51,24 @@ const noRunsData: TrainingLoadData = {
     hrZoneRunsLeftOut: 0,
   },
 };
+
+/**
+ * What tells the scopes apart on screen: the name of the load that is not from
+ * runs, and the average load.
+ */
+const averageLoad = (data: TrainingLoadData) =>
+  `average ${data.weeklyAverage!.load.toLocaleString()} a week`;
+const wholeBodyLoad = averageLoad(mockTrainingLoadData);
+const runOnlyLoad = averageLoad(mockRunOnlyTrainingLoadData);
+
+/** The load bars and the trend line that the chart draws now. */
+const loadBars = (root: HTMLElement) =>
+  root.querySelectorAll(
+    '.recharts-bar-rectangle path[fill*="var(--chart-load)"]',
+  ).length;
+const trendLines = (root: HTMLElement) =>
+  root.querySelectorAll('path.recharts-line-curve[stroke="var(--chart-trend)"]')
+    .length;
 
 type HostApp = ReturnType<typeof useApp>["app"];
 type CallServerTool = NonNullable<HostApp>["callServerTool"];
@@ -125,9 +141,11 @@ const slowApp = {
 } as unknown as HostApp;
 
 const mobile = mobileStory();
+const desktop = desktopStory();
 
-/** Whole-body load (runs and rides), CTL/ATL read from intervals.icu. */
+/** Whole-body load: the rides stack on the runs in the load panel. */
 export const WholeBody = meta.story({
+  ...desktop,
   args: { app: null, data: mockTrainingLoadData, dataArgs: wholeBodyArgs },
   play: async ({ canvas, canvasElement, userEvent }) => {
     // The card opens with a title (ljcl/strava-mcp#247): scrolled back in a transcript, a
@@ -136,35 +154,57 @@ export const WholeBody = meta.story({
     await expect(
       canvas.getByText(buildLoadSubtitle(mockTrainingLoadData)),
     ).toBeVisible();
-    // The pills open on the scope the data was summed over, and the scope
-    // note says what the load and the fitness tiles add up.
+    // The pills open on the scope the data was summed over, and the load
+    // panel names its sports and its average.
     await expect(
       canvas.getByRole("radio", { name: "Whole body" }),
     ).toHaveAttribute("aria-checked", "true");
-    await expect(canvas.getByText(wholeBodyNote)).toBeVisible();
+    await expect(canvas.getByText(wholeBodyLoad)).toBeVisible();
 
-    // The legend's Load toggle removes the load line. Recharts drops a hidden
-    // Line's path from the SVG, so the stroke-matched curve count proves the
-    // line really left the chart while the trend line stayed.
-    const curves = (stroke: string) =>
-      canvasElement.querySelectorAll(
-        `path.recharts-line-curve[stroke="${stroke}"]`,
-      ).length;
-    // ResponsiveContainer needs a resize tick before the chart mounts.
-    await waitFor(() => expect(curves("var(--chart-power)")).toBe(1));
+    // Four numbers, each with its unit, and what is true on every call folded
+    // away.
+    await expect(canvas.getAllByRole("term").slice(0, 4)).toHaveLength(4);
+    await expect(
+      canvasElement.querySelectorAll("dl")[0]!.querySelectorAll("dt"),
+    ).toHaveLength(4);
+    await expect(canvas.getByText(/Load counts every sport/)).not.toBeVisible();
 
+    // Two plots, each with one Y axis on its left.
+    const plots = () => [
+      ...canvasElement.querySelectorAll(".recharts-surface"),
+    ];
+    await waitFor(() => expect(plots()).toHaveLength(2));
+    for (const plot of plots()) {
+      const axes = plot.querySelectorAll(".recharts-yAxis");
+      await expect(axes).toHaveLength(1);
+      const grid = plot
+        .querySelector(".recharts-cartesian-grid")!
+        .getBoundingClientRect();
+      await expect(axes[0]!.getBoundingClientRect().left).toBeLessThan(
+        grid.left,
+      );
+      // The week in progress is dashed in both.
+      await expect(
+        plot.querySelectorAll('path[stroke-dasharray="3 2"]').length,
+      ).toBeGreaterThan(0);
+    }
+
+    // The legend's Load toggle removes the load panel; the bars and the trend
+    // line stay.
     const loadToggle = canvas.getByRole("button", { name: "Toggle Load" });
     await expect(loadToggle).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(loadToggle);
 
     await expect(loadToggle).toHaveAttribute("aria-pressed", "false");
-    await waitFor(() => expect(curves("var(--chart-power)")).toBe(0));
-    await expect(curves("var(--chart-cadence)")).toBe(1);
+    await waitFor(() => expect(plots()).toHaveLength(1));
+    await expect(loadBars(canvasElement)).toBe(0);
+    await expect(trendLines(canvasElement)).toBe(1);
   },
 });
 
-/** Run-only load, CTL/ATL computed locally from the runs. */
+/** Run-only load: one colour of bar, and no other sport in the heading. */
 export const RunOnly = meta.story({
+  ...desktop,
   args: {
     app: null,
     data: mockRunOnlyTrainingLoadData,
@@ -174,7 +214,8 @@ export const RunOnly = meta.story({
     await expect(
       canvas.getByRole("radio", { name: "Runs only" }),
     ).toHaveAttribute("aria-checked", "true");
-    await expect(canvas.getByText(runOnlyNote)).toBeVisible();
+    await expect(canvas.getByText(runOnlyLoad)).toBeVisible();
+    await expect(canvas.queryByText("Other sports")).toBeNull();
   },
 });
 
@@ -182,9 +223,10 @@ export const RunOnly = meta.story({
  * Switching scope both ways: "Runs only" fetches the other scope through the
  * fake host, with the mount's `days` and `runOnly` flipped; back to "Whole
  * body" is the mount data, never re-fetched; and "Runs only" again is the
- * cached fetch. Each scope's tiles and note follow the pill.
+ * cached fetch. The load panel follows the pill.
  */
 export const Switching = meta.story({
+  ...desktop,
   args: {
     app: countingApp,
     data: mockTrainingLoadData,
@@ -193,93 +235,94 @@ export const Switching = meta.story({
   beforeEach: () => {
     toggleCalls = [];
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     const pill = (name: string) => canvas.getByRole("radio", { name });
-    await expect(canvas.getByText(wholeBodyNote)).toBeVisible();
+    await expect(canvas.getByText(wholeBodyLoad)).toBeVisible();
+    await expect(canvas.getByText("Other sports")).toBeVisible();
+    await waitFor(() => expect(loadBars(canvasElement)).toBeGreaterThan(0));
+    const wholeBodyBars = loadBars(canvasElement);
 
     await userEvent.click(pill("Runs only"));
-    await waitFor(() => expect(canvas.getByText(runOnlyNote)).toBeVisible());
+    await waitFor(() => expect(canvas.getByText(runOnlyLoad)).toBeVisible());
     await expect(pill("Runs only")).toHaveAttribute("aria-checked", "true");
-    await expect(canvas.queryByText(wholeBodyNote)).toBeNull();
+    await expect(canvas.queryByText(wholeBodyLoad)).toBeNull();
     await expect(toggleCalls).toEqual([{ days: 84, runOnly: true }]);
+    await expect(canvas.queryByText("Other sports")).toBeNull();
+    await waitFor(() => expect(loadBars(canvasElement)).toBeGreaterThan(0));
+    await expect(loadBars(canvasElement)).toBeLessThan(wholeBodyBars);
 
     await userEvent.click(pill("Whole body"));
-    await waitFor(() => expect(canvas.getByText(wholeBodyNote)).toBeVisible());
-    await expect(canvas.queryByText(runOnlyNote)).toBeNull();
+    await waitFor(() => expect(canvas.getByText(wholeBodyLoad)).toBeVisible());
+    await expect(canvas.queryByText(runOnlyLoad)).toBeNull();
 
     await userEvent.click(pill("Runs only"));
-    await waitFor(() => expect(canvas.getByText(runOnlyNote)).toBeVisible());
+    await waitFor(() => expect(canvas.getByText(runOnlyLoad)).toBeVisible());
     await expect(toggleCalls).toHaveLength(1);
   },
 });
 
 /** Opened on runs only: "Whole body" is the scope fetched on demand. */
 export const SwitchingFromRunOnly = meta.story({
+  ...desktop,
   args: {
     app: toggleApp,
     data: mockRunOnlyTrainingLoadData,
     dataArgs: runOnlyArgs,
   },
   play: async ({ canvas, userEvent }) => {
-    await expect(canvas.getByText(runOnlyNote)).toBeVisible();
+    await expect(canvas.getByText(runOnlyLoad)).toBeVisible();
     await userEvent.click(canvas.getByRole("radio", { name: "Whole body" }));
-    await waitFor(() => expect(canvas.getByText(wholeBodyNote)).toBeVisible());
-    await expect(canvas.queryByText(runOnlyNote)).toBeNull();
+    await waitFor(() => expect(canvas.getByText(wholeBodyLoad)).toBeVisible());
+    await expect(canvas.queryByText(runOnlyLoad)).toBeNull();
   },
 });
 
 /**
- * The run HR split and the long run the text has carried since 2.10 (#395).
- * The tiles give the window's split; each week's tooltip gives its own split
- * and long run. A week with runs but no HR zone times (6 Apr) shows no split,
- * not 0%, and still shows its long run. The tooltip is stepped with the
- * arrow keys, as `accessibilityLayer` lets a keyboard user do.
+ * The panel under the chart gives each week its split and its longest run. A
+ * week with runs but no HR zone times (6 Apr) shows no split, not 0%, and still
+ * shows its longest run. The arrows step the weeks from the keyboard.
  */
 export const IntensityAndLongRun = meta.story({
+  ...desktop,
   args: { app: null, data: mockTrainingLoadData, dataArgs: wholeBodyArgs },
-  play: async ({ canvas, canvasElement, userEvent }) => {
+  play: async ({ canvas, userEvent }) => {
     const { intensity } = mockTrainingLoadData.totals;
-    await expect(canvas.getByText("Easy/Mod/Hard")).toBeVisible();
     await expect(
-      canvas.getByText(
-        `${intensity!.easyPct}/${intensity!.moderatePct}/${intensity!.hardPct}%`,
-      ),
-    ).toBeVisible();
+      canvas.getByText("Easy time").nextElementSibling,
+    ).toHaveTextContent(`${Math.round(intensity!.easyPct)}%`);
 
-    const surface = () =>
-      canvasElement.querySelector<SVGElement>(".recharts-surface");
-    const tooltip = () =>
-      canvasElement.querySelector(".recharts-tooltip-wrapper");
-    // ResponsiveContainer needs a resize tick before the chart mounts.
-    await waitFor(() => expect(surface()).not.toBeNull());
-    surface()!.focus();
-    /** Step right until the tooltip names `heading`. */
+    const panel = canvas.getByRole("region", { name: "Selected week" });
+    canvas.getByRole("button", { name: "Previous week" }).focus();
     const stepTo = async (heading: string) => {
-      for (const _ of mockTrainingLoadData.weeks) {
-        if (tooltip()?.textContent?.includes(heading)) return;
-        await userEvent.keyboard("{ArrowRight}");
-      }
-      await waitFor(() => expect(tooltip()).toHaveTextContent(heading));
+      while (!panel.textContent?.includes(heading))
+        await userEvent.keyboard("{Enter}");
     };
+    const shares = () =>
+      within(panel)
+        .queryAllByRole("definition")
+        .map((share) => share.textContent);
 
-    // The week of 6 Apr ran with no HR strap: no split row at all.
-    await stepTo("Week of 6 Apr");
-    await expect(tooltip()).not.toHaveTextContent("easy/mod/hard");
-    await expect(tooltip()).toHaveTextContent("11.5 km long run");
-
-    // The spike week: 21.1 km long run, 39.4% of its 53.5 km.
-    const spike = mockTrainingLoadData.weeks[8]!;
+    const spike = mockTrainingLoadData.weeks[8]!.intensity!;
     await stepTo("Week of 25 May");
-    await expect(tooltip()).toHaveTextContent(
-      `${spike.intensity!.easyPct}/${spike.intensity!.moderatePct}/${spike.intensity!.hardPct}% easy/mod/hard`,
+    await expect(shares()).toEqual(
+      [spike.easyPct, spike.moderatePct, spike.hardPct].map(
+        (pct) => `${Math.round(pct)}%`,
+      ),
     );
-    await expect(tooltip()).toHaveTextContent(
-      "21.1 km long run (39.4% of week)",
+    await expect(panel).toHaveTextContent(
+      "Longest run 21.10 km, 39% of the week",
     );
+
+    await stepTo("Week of 6 Apr");
+    await expect(shares()).toEqual([]);
+    await expect(panel).toHaveTextContent(
+      "No run this week has heart rate zone times.",
+    );
+    await expect(panel).toHaveTextContent("Longest run 11.50 km");
   },
 });
 
-/** The same values on a phone, in the panel, reached with its arrows. */
+/** The same on a phone, where the split and the runs are folded away. */
 export const IntensityAndLongRunMobile = meta.story({
   ...mobile,
   args: {
@@ -289,36 +332,35 @@ export const IntensityAndLongRunMobile = meta.story({
     mode: "mobile",
   },
   play: async ({ canvas, userEvent }) => {
-    const panel = canvas.getByRole("region", { name: "Selected week" });
-    const back = canvas.getByRole("button", { name: "Previous week" });
-    const stepTo = async (heading: string) => {
-      while (!panel.textContent?.includes(heading)) await userEvent.click(back);
-    };
-    const spike = mockTrainingLoadData.weeks[8]!;
-    await stepTo("Week of 25 May");
-    await expect(panel).toHaveTextContent(
-      `${spike.intensity!.easyPct}/${spike.intensity!.moderatePct}/${spike.intensity!.hardPct}% easy/mod/hard`,
-    );
-    await expect(panel).toHaveTextContent("21.1 km long run (39.4% of week)");
+    const panel = within(canvas.getByRole("region", { name: "Selected week" }));
+    await expect(panel.getByRole("list", { hidden: true })).not.toBeVisible();
+    await userEvent.click(panel.getByText("2 runs · 75% easy"));
+    await expect(panel.getByText("Moderate")).toBeVisible();
+    await expect(panel.getByRole("list", { name: "Runs" })).toBeVisible();
 
-    // The week of 6 Apr ran with no HR strap: no split row at all.
-    await stepTo("Week of 6 Apr");
-    await expect(panel).not.toHaveTextContent("easy/mod/hard");
-    await expect(panel).toHaveTextContent("11.5 km long run");
+    // It stays open for the next week, and closes again.
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Previous week" }),
+    );
+    await expect(panel.getByText("Moderate")).toBeVisible();
+    await userEvent.click(panel.getByText(/^4 runs/));
+    await expect(panel.getByText("Moderate")).not.toBeVisible();
   },
 });
 
-export const SwitchingMobile = Switching.extend({
-  args: { mode: "mobile" },
+export const SwitchingMobile = meta.story({
+  ...Switching.input,
   ...mobile,
+  args: { ...Switching.input.args, mode: "mobile" },
 });
 
 /**
  * The other scope fails to load. The card shows the error and a retry in
- * place of the totals and chart, never the first scope's numbers under the
+ * place of the stats and chart, never the first scope's numbers under the
  * second's pill, and the retry calls the tool again.
  */
 export const SwitchingFails = meta.story({
+  ...desktop,
   args: { app: flakyApp, data: mockTrainingLoadData, dataArgs: wholeBodyArgs },
   beforeEach: () => {
     flakyCalls = 0;
@@ -330,27 +372,29 @@ export const SwitchingFails = meta.story({
       expect(canvas.getByRole("alert")).toHaveTextContent(/Request timed out/),
     );
     await expect(canvas.queryByRole("status")).toBeNull();
-    await expect(canvas.queryByText(wholeBodyNote)).toBeNull();
+    await expect(canvas.queryByText(wholeBodyLoad)).toBeNull();
     await expect(
       canvas.queryByRole("button", { name: "Toggle Load" }),
     ).toBeNull();
 
     await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(canvas.getByText(runOnlyNote)).toBeVisible());
+    await waitFor(() => expect(canvas.getByText(runOnlyLoad)).toBeVisible());
     await expect(flakyCalls).toBe(2);
   },
 });
 
-export const SwitchingFailsMobile = SwitchingFails.extend({
-  args: { mode: "mobile" },
+export const SwitchingFailsMobile = meta.story({
+  ...SwitchingFails.input,
   ...mobile,
+  args: { ...SwitchingFails.input.args, mode: "mobile" },
 });
 
 /**
- * The other scope is slow to load. The skeleton stands in for the totals and
+ * The other scope is slow to load. The skeleton stands in for the stats and
  * chart and shows the server's latest progress line.
  */
 export const SwitchingSlow = meta.story({
+  ...desktop,
   args: { app: slowApp, data: mockTrainingLoadData, dataArgs: wholeBodyArgs },
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole("radio", { name: "Runs only" }));
@@ -360,7 +404,7 @@ export const SwitchingSlow = meta.story({
         "Listed 200 activities",
       ),
     );
-    await expect(canvas.queryByText(wholeBodyNote)).toBeNull();
+    await expect(canvas.queryByText(wholeBodyLoad)).toBeNull();
     // The subtitle falls back to the requested window rather than keep the
     // other scope's weeks.
     await expect(canvas.getByText("Last 84 days")).toBeVisible();
@@ -370,9 +414,11 @@ export const SwitchingSlow = meta.story({
 /** The training load card, with a `set-scope` button per call. */
 function ModelDrivenLoad({
   data,
+  mode,
   ...driven
 }: {
   host: HostApp;
+  mode?: "mobile" | "desktop";
   data: TrainingLoadData;
   calls: ToolCall[];
 }) {
@@ -383,6 +429,7 @@ function ModelDrivenLoad({
           app={app}
           data={data}
           dataArgs={wholeBodyArgs}
+          mode={mode}
           viewToolRegistry={registry}
         />
       )}
@@ -418,6 +465,7 @@ const hideTrend: ToolCall = {
  * scope switch goes through the same keyed fetch as the pill.
  */
 export const ModelDrivenScope = meta.story({
+  ...desktop,
   tags: ["!autodocs"],
   args: { app: null, data: mockTrainingLoadData, dataArgs: wholeBodyArgs },
   render: () => (
@@ -446,23 +494,19 @@ export const ModelDrivenScope = meta.story({
   ),
   play: async ({ canvas, canvasElement, userEvent }) => {
     const { said, summary, isError, button } = modelDrivenProbes(canvasElement);
-    const curves = (stroke: string) =>
-      canvasElement.querySelectorAll(
-        `path.recharts-line-curve[stroke="${stroke}"]`,
-      ).length;
     const pill = (name: string) => canvas.getByRole("radio", { name });
     const load = () => canvas.getByRole("button", { name: "Toggle Load" });
     const warningBars = () =>
       canvasElement.querySelectorAll(
-        '.recharts-bar-rectangle path[fill="var(--chart-heartrate)"]',
+        '.recharts-bar-rectangle path[fill="var(--chart-warning)"]',
       ).length;
 
     await expect(pill("Whole body")).toHaveAttribute("aria-checked", "true");
     // ResponsiveContainer needs a resize tick before the chart mounts.
-    await waitFor(() => expect(curves("var(--chart-power)")).toBe(1));
+    await waitFor(() => expect(loadBars(canvasElement)).toBeGreaterThan(0));
 
     // Runs only with load hidden: the pill follows, the other scope is
-    // fetched by the keyed store, and the load line leaves the chart. The
+    // fetched by the keyed store, and the load panel leaves the chart. The
     // scope has not arrived when the call lands, so the reply says it is
     // switching rather than showing.
     await userEvent.click(button("call-runs-without-load"));
@@ -473,9 +517,9 @@ export const ModelDrivenScope = meta.story({
     );
     await expect(isError()).toBe(false);
     await expect(pill("Runs only")).toHaveAttribute("aria-checked", "true");
-    await waitFor(() => expect(canvas.getByText(runOnlyNote)).toBeVisible());
+    await waitFor(() => expect(trendLines(canvasElement)).toBe(1));
     await expect(load()).toHaveAttribute("aria-pressed", "false");
-    await waitFor(() => expect(curves("var(--chart-power)")).toBe(0));
+    await waitFor(() => expect(loadBars(canvasElement)).toBe(0));
     // The model is told what the card now shows once the debounce fires.
     await waitFor(
       async () => {
@@ -492,7 +536,7 @@ export const ModelDrivenScope = meta.story({
     );
     await expect(isError()).toBe(true);
     await expect(
-      canvas.getByRole("button", { name: "Toggle Trend" }),
+      canvas.getByRole("button", { name: "Toggle 3-week trend" }),
     ).toHaveAttribute("aria-pressed", "true");
     await expect(pill("Runs only")).toHaveAttribute("aria-checked", "true");
 
@@ -504,8 +548,8 @@ export const ModelDrivenScope = meta.story({
     );
     await expect(pill("Whole body")).toHaveAttribute("aria-checked", "true");
     await expect(load()).toHaveAttribute("aria-pressed", "true");
-    await expect(canvas.getByText(wholeBodyNote)).toBeVisible();
-    await waitFor(() => expect(curves("var(--chart-power)")).toBe(1));
+    await expect(canvas.getByText(wholeBodyLoad)).toBeVisible();
+    await waitFor(() => expect(loadBars(canvasElement)).toBeGreaterThan(0));
 
     // The warning highlight leaves the bars it recoloured.
     await waitFor(() => expect(warningBars()).toBeGreaterThan(0));
@@ -524,11 +568,45 @@ export const ModelDrivenScope = meta.story({
 });
 
 /**
+ * A phone card lists only what is hidden, and a press brings it back. The
+ * canvas is wide, because the buttons that stand in for the model are too small
+ * for the phone checks.
+ */
+export const HiddenSeriesMobile = meta.story({
+  ...desktop,
+  tags: ["!autodocs"],
+  args: { app: null, data: mockTrainingLoadData, dataArgs: wholeBodyArgs },
+  render: () => (
+    <ModelDrivenLoad
+      host={toggleApp}
+      data={mockTrainingLoadData}
+      mode="mobile"
+      calls={[runsOnlyWithoutLoad, wholeBody]}
+    />
+  ),
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const { button } = modelDrivenProbes(canvasElement);
+    const load = () => canvas.queryByRole("button", { name: "Toggle Load" });
+    await waitFor(() => expect(loadBars(canvasElement)).toBeGreaterThan(0));
+    await expect(load()).toBeNull();
+
+    await userEvent.click(button("call-runs-without-load"));
+    await waitFor(() => expect(load()).not.toBeNull());
+    await expect(loadBars(canvasElement)).toBe(0);
+
+    await userEvent.click(load()!);
+    await waitFor(() => expect(loadBars(canvasElement)).toBeGreaterThan(0));
+    await expect(load()).toBeNull();
+  },
+});
+
+/**
  * The scope the model asks for is still loading: the state is kept and the
  * reply says it is switching, never that it is showing. The hidden series is
  * still hidden once the athlete is back on a chart.
  */
 export const ModelDrivenScopeLoading = meta.story({
+  ...desktop,
   tags: ["!autodocs"],
   args: { app: null, data: mockTrainingLoadData, dataArgs: wholeBodyArgs },
   render: () => (
@@ -570,6 +648,7 @@ export const ModelDrivenScopeLoading = meta.story({
  * brings the chart back with it.
  */
 export const ModelDrivenScopeFails = meta.story({
+  ...desktop,
   tags: ["!autodocs"],
   args: { app: null, data: mockTrainingLoadData, dataArgs: wholeBodyArgs },
   beforeEach: () => {
@@ -604,19 +683,19 @@ export const ModelDrivenScopeFails = meta.story({
     await expect(isError()).toBe(true);
 
     await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(canvas.getByText(runOnlyNote)).toBeVisible());
+    await waitFor(() => expect(canvas.getByText(runOnlyLoad)).toBeVisible());
     await expect(
-      canvas.getByRole("button", { name: "Toggle Trend" }),
+      canvas.getByRole("button", { name: "Toggle 3-week trend" }),
     ).toHaveAttribute("aria-pressed", "false");
   },
 });
 
 /**
  * A window with no runs has no chart and no legend, so a series change is
- * refused with nothing changed. A scope on its own is accepted, since the
- * tiles change with it, and the reply says no chart is drawn.
+ * refused with nothing changed. A scope on its own is accepted, and the reply says no chart is drawn.
  */
 export const ModelDrivenScopeNoRuns = meta.story({
+  ...desktop,
   tags: ["!autodocs"],
   args: { app: null, data: noRunsData, dataArgs: wholeBodyArgs },
   render: () => (
@@ -649,54 +728,143 @@ export const ModelDrivenScopeNoRuns = meta.story({
       ),
     );
     await waitFor(() =>
-      expect(canvas.getByText(/Run-only load/)).toBeVisible(),
+      expect(canvas.getByRole("radio", { name: "Runs only" })).toBeVisible(),
     );
     await userEvent.click(button("call-runs-only"));
     await waitFor(() =>
       expect(said()).toBe(
-        "Showing runs only: no runs in this period, so no chart is drawn, only the totals and fitness tiles.",
+        "Showing runs only: no runs in this period, so no chart is drawn.",
       ),
     );
   },
 });
 
 /**
- * Interaction test (ljcl/strava-mcp#164): the legend's Trend toggle removes the rolling
- * trend line while the weekly bars and the load line stay. Recharts drops a
- * hidden Line's path from the SVG, so the curve count proves the line really
- * left the chart.
+ * Interaction test (ljcl/strava-mcp#164): the legend's trend toggle removes the
+ * rolling trend line while the bars of both panels stay.
  */
 export const LegendToggleHidesTrend = meta.story({
+  ...desktop,
   args: { app: null, data: mockTrainingLoadData, dataArgs: wholeBodyArgs },
   play: async ({ canvas, canvasElement, userEvent }) => {
-    // The week in progress's hollow load point rides on a stroke-less line
-    // (`stroke="none"`) that is not a curve anyone sees.
-    const curveCount = () =>
-      canvasElement.querySelectorAll(
-        'path.recharts-line-curve:not([stroke="none"])',
-      ).length;
-    const barCount = () =>
-      canvasElement.querySelectorAll(".recharts-bar-rectangle").length;
-    // ResponsiveContainer needs a resize tick before the chart mounts. Two
-    // curves: the trend line and the load line.
-    await waitFor(() => expect(curveCount()).toBe(2));
+    // ResponsiveContainer needs a resize tick before the chart mounts.
+    await waitFor(() => expect(trendLines(canvasElement)).toBe(1));
 
-    const trendToggle = canvas.getByRole("button", { name: "Toggle Trend" });
+    const trendToggle = canvas.getByRole("button", {
+      name: "Toggle 3-week trend",
+    });
     await expect(trendToggle).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(trendToggle);
 
     await expect(trendToggle).toHaveAttribute("aria-pressed", "false");
-    await waitFor(() => expect(curveCount()).toBe(1));
-    await expect(barCount()).toBeGreaterThan(0);
+    await waitFor(() => expect(trendLines(canvasElement)).toBe(0));
+    await expect(
+      canvasElement.querySelectorAll('path[fill="var(--chart-distance)"]')
+        .length,
+    ).toBeGreaterThan(0);
+    await expect(loadBars(canvasElement)).toBeGreaterThan(0);
+  },
+});
+
+/**
+ * Last week was a volume spike: the card says so first, with the number it is
+ * against, and marks the week in the chart.
+ */
+export const VolumeSpike = meta.story({
+  ...desktop,
+  args: { app: null, data: mockSpikeTrainingLoadData, dataArgs: wholeBodyArgs },
+  play: async ({ canvas, canvasElement }) => {
+    await expect(
+      canvas.getByText(mockSpikeTrainingLoadData.takeaway!.text),
+    ).toBeVisible();
+    // Named beside the panel, and marked by more than its color.
+    await expect(canvas.getByText("Spike")).toBeVisible();
+    await waitFor(() =>
+      expect(
+        canvasElement.querySelectorAll(".recharts-label-list path"),
+      ).toHaveLength(1),
+    );
+  },
+});
+
+export const VolumeSpikeMobile = meta.story({
+  ...VolumeSpike.input,
+  ...mobile,
+  args: { ...VolumeSpike.input.args, mode: "mobile" },
+});
+
+/** A ride with no load: the notice is on the card, and its week says so too. */
+export const MissingLoad = meta.story({
+  ...desktop,
+  args: { app: null, data: mockMissingLoadData, dataArgs: wholeBodyArgs },
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByText(mockMissingLoadData.notices![0]!.text),
+    ).toBeVisible();
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Previous week" }),
+    );
+    await expect(
+      canvas.getByText(/^No training load for 18 Jun "Lunch ride"/),
+    ).toBeVisible();
+  },
+});
+
+export const MissingLoadMobile = meta.story({
+  ...MissingLoad.input,
+  ...mobile,
+  parameters: {
+    ...mobile.parameters,
+    tallCard: "a notice, and the week that it is about",
+  },
+  args: { ...MissingLoad.input.args, mode: "mobile" },
+});
+
+/**
+ * A feed from before the card sentences: no takeaway and no weekly average, no
+ * list of runs, and the text tool's own warning as the notice.
+ */
+export const OldFeedMobile = meta.story({
+  ...mobile,
+  parameters: {
+    ...mobile.parameters,
+    tallCard: "an older feed's warning is a paragraph",
+  },
+  args: {
+    app: null,
+    data: mockOldTrainingLoadData,
+    dataArgs: wholeBodyArgs,
+    mode: "mobile",
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.queryByText("Average")).toBeNull();
+    await expect(canvas.getByText(/18 Jun "Lunch ride"/)).toBeVisible();
+    await expect(canvas.getByText("2 runs · 75% easy")).toBeVisible();
+  },
+});
+
+/** No activity at all in the window. */
+export const NoRunsMobile = meta.story({
+  ...mobile,
+  args: {
+    app: null,
+    data: noRunsData,
+    dataArgs: wholeBodyArgs,
+    mode: "mobile",
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText("No runs in this period.")).toBeVisible();
+    await expect(canvas.queryByRole("region")).toBeNull();
   },
 });
 
 /**
  * A past window (#80): `newest` cut the last week off on a Wednesday. The
- * legend calls its light bar a partial week, not this week so far, and the
+ * chart calls its dashed bars a partial week, not this week so far, and the
  * other scope is fetched for the same `newest`.
  */
 export const PastWindow = meta.story({
+  ...desktop,
   args: {
     app: countingApp,
     data: mockPastTrainingLoadData,
@@ -706,16 +874,16 @@ export const PastWindow = meta.story({
     toggleCalls = [];
   },
   play: async ({ canvas, userEvent }) => {
-    await expect(canvas.getByText("Partial week")).toBeVisible();
-    await expect(canvas.queryByText("This week so far")).toBeNull();
+    await expect(canvas.getByText("Dashed: partial week")).toBeVisible();
+    await expect(canvas.queryByText(/this week so far/i)).toBeNull();
     // The subtitle ends on the window's last day, year included.
     await expect(
       canvas.getByText(buildLoadSubtitle(mockPastTrainingLoadData)),
     ).toBeVisible();
-    await expect(canvas.getByText(/– 24 Jun 2026$/)).toBeVisible();
+    await expect(canvas.getByText(/to 24 Jun 2026 · /)).toBeVisible();
 
     await userEvent.click(canvas.getByRole("radio", { name: "Runs only" }));
-    await waitFor(() => expect(canvas.getByText(runOnlyNote)).toBeVisible());
+    await waitFor(() => expect(canvas.getByText(runOnlyLoad)).toBeVisible());
     await expect(toggleCalls).toEqual([
       { days: 84, runOnly: true, newest: "2026-06-24" },
     ]);
@@ -731,13 +899,14 @@ export const MobilePastWindow = meta.story({
   },
   ...mobile,
   play: async ({ canvas }) => {
-    await expect(canvas.getByText("Partial week")).toBeVisible();
+    await expect(canvas.getByText("Partial")).toBeVisible();
   },
 });
 
 export const Dark = meta.story({
+  ...desktop,
   args: { app: null, data: mockTrainingLoadData, dataArgs: wholeBodyArgs },
-  globals: darkGlobals,
+  globals: { ...desktop.globals, ...darkGlobals },
 });
 
 export const MobileWholeBody = meta.story({
@@ -771,23 +940,21 @@ export const WeekPanelMobile = meta.story({
   },
   play: async ({ canvas, canvasElement, userEvent }) => {
     const panel = within(canvas.getByRole("region", { name: "Selected week" }));
-    await expect(panel.getByRole("heading")).toHaveTextContent(
-      "Week of 22 Jun (in progress)",
-    );
+    await expect(panel.getByText("Week of 22 Jun")).toBeVisible();
+    await expect(panel.getByText("In progress")).toBeVisible();
     const bars = () => canvasElement.querySelectorAll(".recharts-rectangle");
     await waitFor(() => expect(bars().length).toBeGreaterThan(8));
 
     // The volume spike: its reason and its runs stay on screen.
     const spike = mockTrainingLoadData.weeks.find((w) => w.warning)!;
     const box = canvasElement
-      .querySelector('.recharts-rectangle[fill="var(--chart-heartrate)"]')!
+      .querySelector('.recharts-rectangle[fill="var(--chart-warning)"]')!
       .getBoundingClientRect();
     const surface = canvasElement.querySelector(".recharts-surface")!;
     const plot = surface.getBoundingClientRect();
     await userEvent.pointer({
       keys: "[MouseLeft]",
       target: surface,
-      // Mid-plot: the bar itself is still growing.
       coords: {
         clientX: box.x + box.width / 2,
         clientY: plot.y + plot.height / 2,
@@ -796,17 +963,19 @@ export const WeekPanelMobile = meta.story({
     await expect(
       await panel.findByText(spike.warningReasons[0]!, { exact: false }),
     ).toBeVisible();
+    await userEvent.click(panel.getByText(/^6 runs/));
     await expect(panel.getAllByRole("listitem")).toHaveLength(spike.runs);
+    await userEvent.click(panel.getByText(/^6 runs/));
 
     // A press on an axis is no week: the chosen one stays.
     await userEvent.click(canvas.getByRole("button", { name: "Next week" }));
-    await expect(panel.getByRole("heading")).toHaveTextContent("Week of 1 Jun");
+    await expect(panel.getByText("Week of 1 Jun")).toBeVisible();
     await userEvent.pointer({
       keys: "[MouseLeft]",
       target: surface,
       coords: { clientX: plot.x + 4, clientY: plot.y + plot.height / 2 },
     });
-    await expect(panel.getByRole("heading")).toHaveTextContent("Week of 1 Jun");
+    await expect(panel.getByText("Week of 1 Jun")).toBeVisible();
 
     // The last week keeps the focus on the button.
     const next = canvas.getByRole("button", { name: "Next week" });
@@ -830,10 +999,15 @@ export const WeekPanelNoRunsMobile = meta.story({
     mode: "mobile",
   },
   play: async ({ canvas, userEvent }) => {
+    const ride = mockTrainingLoadData.weeks[4]!;
     canvas.getByRole("button", { name: "Previous week" }).focus();
     await userEvent.keyboard("{Enter}");
     await expect(canvas.getByText("No runs this week.")).toBeVisible();
     await expect(canvas.queryByRole("list", { name: "Runs" })).toBeNull();
+    // The one sport of the week is not a run, so the panel names it.
+    await expect(canvas.getByText("Ride load")).toHaveTextContent(
+      `Ride load ${ride.load}`,
+    );
   },
 });
 
@@ -871,6 +1045,7 @@ export const FullscreenPanel = meta.story({
 /** A tap on a run asks Claude to open it (#623), and the row stays usable. */
 export const AskAboutRunMobile = meta.story({
   ...mobile,
+  parameters: { ...mobile.parameters, tallCard: "the week is unfolded" },
   args: {
     app: askingApp(),
     data: mockTrainingLoadData,
@@ -880,6 +1055,7 @@ export const AskAboutRunMobile = meta.story({
   play: async ({ canvas, userEvent }) => {
     asked.length = 0;
     const run = mockTrainingLoadData.weeks.at(-1)!.runList![0]!;
+    await userEvent.click(canvas.getByText(/^2 runs/));
     const row = canvas.getByRole("button", {
       name: new RegExp(`^Ask Claude to open ${run.name}`),
     });
@@ -894,9 +1070,35 @@ export const AskAboutRunMobile = meta.story({
   },
 });
 
+/** The ask button is about the chosen week, in the scope on screen. */
+export const AskAboutWeek = meta.story({
+  ...desktop,
+  args: {
+    app: askingApp(),
+    data: mockRunOnlyTrainingLoadData,
+    dataArgs: runOnlyArgs,
+  },
+  play: async ({ canvas, userEvent }) => {
+    asked.length = 0;
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Previous week" }),
+    );
+    await userEvent.click(
+      canvas.getByRole("button", {
+        name: "Ask Claude about the week of 15 Jun",
+      }),
+    );
+    await waitFor(() => expect(asked).toHaveLength(1));
+    await expect(asked[0]).toBe(
+      "What training did I do in the week of 2026-06-15, and how does it compare with my usual week? Count run load only.",
+    );
+  },
+});
+
 /** The host turned the message down: the card says that it did not go. */
 export const AskAboutRunRefusedMobile = meta.story({
   ...mobile,
+  parameters: { ...mobile.parameters, tallCard: "the week is unfolded" },
   args: {
     app: askingApp(true),
     data: mockTrainingLoadData,
@@ -904,6 +1106,7 @@ export const AskAboutRunRefusedMobile = meta.story({
     mode: "mobile",
   },
   play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText(/^2 runs/));
     await userEvent.click(
       canvas.getAllByRole("button", { name: /^Ask Claude to open/ })[0]!,
     );
@@ -916,17 +1119,19 @@ export const AskAboutRunRefusedMobile = meta.story({
 /** A host without messages: the runs are plain rows, with no ask button. */
 export const NoMessagesMobile = meta.story({
   ...mobile,
+  parameters: { ...mobile.parameters, tallCard: "the week is unfolded" },
   args: {
     app: toggleApp,
     data: mockTrainingLoadData,
     dataArgs: wholeBodyArgs,
     mode: "mobile",
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByText(/^2 runs/));
     await expect(canvas.getByRole("list", { name: "Runs" })).toBeVisible();
     await expect(
       canvas.queryByRole("button", { name: /Ask Claude/ }),
     ).toBeNull();
-    await expect(canvas.queryByText(/Tap a run/)).toBeNull();
+    await expect(canvas.queryByText(/Press a run/)).toBeNull();
   },
 });

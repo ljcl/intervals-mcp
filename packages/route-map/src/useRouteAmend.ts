@@ -21,7 +21,7 @@ export interface RouteEditApp extends MessageApp {
   }): Promise<AmendToolResult>;
 }
 
-/** What the edit controls show under them after a call. */
+/** What the edit controls show above them after a call. */
 export interface EditNotice {
   tone: "info" | "success" | "warning" | "error";
   text: string;
@@ -61,12 +61,12 @@ export function useRouteAmend(
     request: AmendRequest,
     op: AmendOperation,
   ): Promise<EditNotice> => {
-    const cannot = "This host cannot change the route from the map.";
+    const cannot = "This card cannot save the change here.";
     const outcome = await sendToChat(host, fallbackMessage(request));
     if (outcome === "sent") {
       return {
         tone: "info",
-        text: `${cannot} The change went to the chat, which will apply it. The map does not show it until then.`,
+        text: `${cannot} It went to the chat. This map stays on version ${request.base_version}: open the route again after the chat has made the change.`,
       };
     }
     const failed =
@@ -120,7 +120,7 @@ export function useRouteAmend(
     if (inFlight.current || !app || !route?.editable) return;
     inFlight.current = true;
     setBusy(true);
-    setNotice({ tone: "info", text: `${describeOperation(op)}…` });
+    setNotice({ tone: "info", text: "Sending the change…" });
     void run(op).finally(() => {
       inFlight.current = false;
       setBusy(false);

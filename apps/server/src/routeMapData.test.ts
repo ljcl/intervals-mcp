@@ -421,9 +421,29 @@ describe("buildRouteMapData wire precision", () => {
       activityType: "Run",
       distance: 10000,
       elevationGain: 96,
+      summary: {
+        date: "2026-09-20",
+        movingTimeS: null,
+        averageSpeedMps: null,
+      },
       coordinates: [],
       start: null,
       end: null,
+    });
+  });
+
+  it("says when and how fast the run was, and leaves an unknown climb null", () => {
+    const data = buildRouteMapData(
+      activity({ moving_time: 3000, total_elevation_gain: null }),
+      null,
+      [],
+    );
+
+    expect(data.elevationGain).toBeNull();
+    expect(data.summary).toEqual({
+      date: "2026-09-20",
+      movingTimeS: 3000,
+      averageSpeedMps: 10000 / 3000,
     });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type UsualRange, usualRangeText } from "./wellness";
+import { type UsualRange, usualRangeParts, usualRangeText } from "./wellness";
 
 const range: UsualRange = {
   avg7d: 41.2,
@@ -54,5 +54,36 @@ describe("usualRangeText", () => {
     ).toBe(
       "7-day average 41.2 ms (7 of 7 days); no usual range yet (29 of 60 days have a value, 30 needed)",
     );
+  });
+});
+
+describe("usualRangeParts", () => {
+  it("gives the side and the range apart", () => {
+    expect(usualRangeParts(range, "ms")).toEqual({
+      status: "within",
+      range: "38.0 to 48.0 ms",
+      tooFew: { recent: null, usual: null },
+    });
+  });
+
+  it("is just past the edge only when the average shows the same as it", () => {
+    const status = (avg7d: number, side: "above" | "below") =>
+      usualRangeParts({ ...range, avg7d, status: side }, "ms").status;
+    expect(status(48, "above")).toBe("just above");
+    expect(status(48.1, "above")).toBe("above");
+    expect(status(38, "below")).toBe("just below");
+    expect(status(37.9, "below")).toBe("below");
+  });
+
+  it("says which days are missing", () => {
+    const few = { ...range, avg7d: null, days7d: 3, avg60d: null, days60d: 12 };
+    expect(usualRangeParts({ ...few, status: null }, "ms")).toEqual({
+      status: null,
+      range: null,
+      tooFew: {
+        recent: "3 of 7 days have a value, 4 needed",
+        usual: "12 of 60 days have a value, 30 needed",
+      },
+    });
   });
 });

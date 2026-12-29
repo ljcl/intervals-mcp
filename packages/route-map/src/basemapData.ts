@@ -13,11 +13,15 @@ import {
 } from "./annotations";
 import { type ColorRun } from "./metrics";
 import { type StretchMarker } from "./routeLayers";
-import { type RouteVia } from "./types";
+import { type Alternative, type RouteVia } from "./types";
 
 /** Mirrors the grid view's marker colors. */
 export const BASEMAP_COLORS = {
   split: "#3266ad",
+  /** The number in a km mark, on white. */
+  number: "#1f2937",
+  /** A suggested route that is not the chosen one. */
+  alternative: "#475569",
   /** A stored route's via points and its turnarounds. */
   via: "#1f2937",
   turnaround: "#b45309",
@@ -174,12 +178,76 @@ export function boundsContain(
   return shifted >= west && shifted <= east;
 }
 
+/** The suggested routes that are not chosen, as lines. */
+export function alternativesToGeoJson(alternatives: Alternative[]) {
+  return pathsToGeoJson(
+    alternatives.map(({ id, coordinates }) => ({
+      path: coordinates,
+      properties: { id },
+    })),
+  );
+}
+
+/** The start and the finish, or one mark where a loop has both. */
+export function endpointsToGeoJson(coordinates: LatLng[], loop: boolean) {
+  return pointsToGeoJson([
+    { at: coordinates[0], properties: { kind: "start" } },
+    ...(loop ? [] : [{ at: coordinates.at(-1), properties: { kind: "end" } }]),
+  ]);
+}
+
+interface ScreenPoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * The other line that a tap means: the nearest one within `reach`, unless the
+ * chosen line is as near. All points are in the view's own units.
+ */
+export function tappedLine(
+  tap: ScreenPoint,
+  chosen: ScreenPoint[],
+  others: Array<{ id: string; points: ScreenPoint[] }>,
+  reach: number,
+): string | null {
+  const distanceTo = (points: ScreenPoint[]) =>
+    points.reduce((least, b, i) => {
+      const a = points[i - 1] ?? b;
+      const [dx, dy] = [b.x - a.x, b.y - a.y];
+      const length2 = dx * dx + dy * dy;
+      const t = length2
+        ? Math.min(
+            1,
+            Math.max(0, ((tap.x - a.x) * dx + (tap.y - a.y) * dy) / length2),
+          )
+        : 0;
+      return Math.min(
+        least,
+        Math.hypot(a.x + t * dx - tap.x, a.y + t * dy - tap.y),
+      );
+    }, Infinity);
+  let best: string | null = null;
+  // Where two options share a street, the tap is for the chosen one.
+  let limit = Math.min(reach, distanceTo(chosen) - 1);
+  for (const { id, points } of others) {
+    const distance = distanceTo(points);
+    if (distance > limit) continue;
+    limit = distance;
+    best = id;
+  }
+  return best;
+}
+
 /** Lap / km split markers as point features, with a title for the hover popup. */
 export function splitsToGeoJson(coordinates: LatLng[], splits: SplitMarker[]) {
   return pointsToGeoJson(
-    splits.map(({ index, label }) => ({
+    splits.map(({ index, label, km }) => ({
       at: coordinates[index],
-      properties: { title: label },
+      properties: {
+        title: label,
+        ...(km !== undefined && { image: `km-${km}` }),
+      },
     })),
   );
 }

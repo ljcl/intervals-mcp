@@ -19,7 +19,7 @@ describe("training load view tools", () => {
     expect(tool).toMatchObject({
       title: "Change the training load view",
       description:
-        "Switch the training load card between whole-body load and runs only, and show or hide the trend line, the load line and the volume-spike warning highlights.",
+        "Switch the training load card between whole-body load and runs only, and show or hide the trend line, the panel of weekly load and the volume-spike warning highlights.",
     });
     expect(viewToolFields(tool!)).toEqual({
       scope: {

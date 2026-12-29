@@ -1,24 +1,28 @@
 import {
-  dominantBucket,
   formatDurationShort,
   formatShortDate,
+  formatTime,
   hrZoneRangeText,
-  intensitySplit,
   paceBasisLabel,
   paceZoneRangeText,
   speedDisplay,
+  zoneIntensity,
 } from "@intervals-mcp/data";
-import { type SummaryStat } from "@intervals-mcp/ui";
+import { formatShare } from "@intervals-mcp/ui";
 import { type ActivityZonesData, type ZoneBucket, type ZoneSet } from "./types";
 
-/** One chart row per zone bucket. */
+/** One list row per zone bucket. */
 export interface ZoneRow {
   label: string;
-  /** "up to 120 bpm", "176-197 bpm", "400+ W" or "4'52"-5'08" /km". */
+  /** "up to 120 bpm", "176-197 bpm", "400+ W" or "4:52-5:08 /km". */
   range: string;
-  minutes: number;
-  seconds: number;
-  pct: number;
+  /** "30:00". */
+  time: string;
+  /** "45%". */
+  share: string;
+  /** Length of the bar, 0 to 1 of the zone with the most time. */
+  barShare: number;
+  intensity: "easy" | "moderate" | "hard";
 }
 
 export function formatZoneRange(
@@ -36,12 +40,14 @@ export function formatZoneRange(
 }
 
 export function buildZoneRows(set: ZoneSet, activityType: string): ZoneRow[] {
-  return set.buckets.map((bucket) => ({
+  const most = Math.max(...set.buckets.map((bucket) => bucket.seconds));
+  return set.buckets.map((bucket, i) => ({
     label: `Z${bucket.zone}`,
     range: formatZoneRange(bucket, set, activityType),
-    minutes: Math.round((bucket.seconds / 60) * 10) / 10,
-    seconds: bucket.seconds,
-    pct: bucket.pct,
+    time: formatTime(bucket.seconds),
+    share: formatShare(bucket.pct),
+    barShare: most > 0 ? bucket.seconds / most : 0,
+    intensity: zoneIntensity(i + 1),
   }));
 }
 
@@ -59,21 +65,28 @@ export function zoneSetLabel(set: ZoneSet): string {
   return ZONE_SET_NAMES[set.type] + basisSuffix(set);
 }
 
-/** What the card is charting: "Heart rate zones", "Pace zones (GAP)". */
+/** The same inside a sentence: "heart rate zones", "pace zones (GAP)". */
+export function zoneSetPhrase(set: ZoneSet): string {
+  return `${ZONE_SET_NAMES[set.type].toLowerCase()} zones${basisSuffix(set)}`;
+}
+
+/** What the card shows: "Heart rate zones", "Pace zones (GAP)". */
 export function zoneSetTitle(set: ZoneSet): string {
   return `${ZONE_SET_NAMES[set.type]} zones${basisSuffix(set)}`;
 }
 
 /**
- * "Run · 12 Jul · Heart rate zones" — the header subtitle. Names the set on
- * screen because the pill row only appears when both sets exist, so a
- * heart-rate-only card would otherwise never say what it is charting.
+ * "Run · 12 Jul 2026 · 1h 07m in heart rate zones". It names the set because the
+ * pills are there only when the activity has two, and it has no set when
+ * there is none to show.
  */
 export function buildZonesSubtitle(
   data: Pick<ActivityZonesData, "type" | "date">,
-  set: ZoneSet,
+  set?: ZoneSet,
 ): string {
-  return [data.type, formatShortDate(data.date), zoneSetTitle(set)]
+  const time =
+    set && `${formatDurationShort(set.totalSeconds)} in ${zoneSetPhrase(set)}`;
+  return [data.type, formatShortDate(data.date, "full"), time]
     .filter(Boolean)
     .join(" · ");
 }
@@ -89,15 +102,4 @@ export function buildEmptyMessage(
 ): string {
   const message = "No zone data to show for this activity.";
   return data.hrZoneWarning ? `${message} ${data.hrZoneWarning}` : message;
-}
-
-/** SummaryBar stats for the active zone set. */
-export function buildSummaryStats(set: ZoneSet): SummaryStat[] {
-  const split = intensitySplit(set.buckets.map((b) => b.seconds));
-  return [
-    { label: "Time", value: formatDurationShort(set.totalSeconds) },
-    { label: "Mostly", value: `Z${dominantBucket(set).zone}` },
-    { label: "Easy Z1–2", value: `${split.easyPct}%` },
-    { label: "Hard Z4+", value: `${split.hardPct}%` },
-  ];
 }

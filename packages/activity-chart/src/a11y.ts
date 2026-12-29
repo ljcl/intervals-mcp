@@ -1,5 +1,7 @@
-import { cadenceLabel, formatTime, valueRange } from "@intervals-mcp/data";
-import { metricLabel } from "./contextSummary";
+import { cadenceLabel, valueRange } from "@intervals-mcp/data";
+import { xExtent, xKeyOf } from "./axis";
+import { DYNAMICS_METRICS } from "./metrics";
+import { formatX } from "./readout";
 import {
   type ActivityMeta,
   type ChartDataPoint,
@@ -20,12 +22,7 @@ import {
  * did the run look like", which shouldn't change just because the user
  * toggled a legend item off.
  */
-const DYNAMICS_KEYS = new Set<MetricKey>([
-  "stanceTime",
-  "verticalOscillation",
-  "verticalRatio",
-  "stepLength",
-]);
+const DYNAMICS_KEYS = new Set<MetricKey>(DYNAMICS_METRICS);
 
 function isDynamicsKey(key: MetricKey): key is DynamicsMetricKey {
   return DYNAMICS_KEYS.has(key);
@@ -64,28 +61,19 @@ export function describeDynamicsSeries(
 }
 
 /**
- * Screen-reader narration for the activity chart. Recharts'
- * accessibilityLayer provides keyboard focus and arrow-key tooltip stepping,
- * but the SVG carries no accessible name or content summary of its own.
- * These strings feed the chart's `title`/`desc` props (rendered as SVG
- * <title>/<desc>), mirroring route-map's a11yDescription.ts: what the chart
- * shows, over what extent, and the value range of each visible series.
+ * Narration for a screen reader, on the first panel (SVG <title>/<desc>): what
+ * the panels show, over what window, and the range of each. The values at one
+ * point are on the cursor (`describePoint`).
  */
 export interface ChartA11yInput {
   meta: ActivityMeta;
+  /** The window on screen. */
   data: ChartDataPoint[];
-  /** Metrics with data that are currently drawn, in render order. */
+  /** Metrics with data that are drawn now, from the top panel down. */
   visibleMetrics: MetricKey[];
-  /** Laps drawn as shaded bands (zero-width swim rests already excluded). */
+  /** Laps with a band (the rests of a swim have none). */
   lapCount?: number;
   smoothed?: boolean;
-  /**
-   * Metrics the activity recorded but this layout does not draw.
-   * Grade is dropped on mobile because it crowds the altitude axis, which
-   * silently made the same activity look like it had different data
-   * depending on device. Naming the omission costs no pixels.
-   */
-  omittedMetrics?: MetricKey[];
 }
 
 function describeSeries(
@@ -108,7 +96,7 @@ function describeSeries(
       return `Speed ranges from ${speed.format(range.min)} to ${speed.format(range.max)} ${unit}.`;
     }
     case "altitude":
-      return `Altitude ranges from ${Math.round(range.min)} to ${Math.round(range.max)} m.`;
+      return `Elevation ranges from ${Math.round(range.min)} to ${Math.round(range.max)} m.`;
     case "cadence":
       return `Cadence ranges from ${Math.round(range.min)} to ${Math.round(range.max)} ${cadenceLabel(meta.activityType)}.`;
     case "grade":
@@ -121,15 +109,17 @@ export function buildChartA11yTitle(meta: ActivityMeta): string {
 }
 
 export function buildChartA11yDescription(input: ChartA11yInput): string {
-  const { meta, data, visibleMetrics, lapCount, smoothed, omittedMetrics } =
-    input;
+  const { meta, data, visibleMetrics, lapCount, smoothed } = input;
   const parts: string[] = [];
 
-  const lastPoint = data[data.length - 1];
-  if (meta.isSwimming && lastPoint?.distance !== undefined) {
-    parts.push(`Chart over ${Math.round(lastPoint.distance)} m, by distance.`);
-  } else if (lastPoint) {
-    parts.push(`Chart over ${formatTime(lastPoint.time)}, by time.`);
+  const xKey = xKeyOf(meta, data);
+  if (data.length > 0) {
+    const [from, to] = xExtent(data, xKey);
+    parts.push(
+      from === 0
+        ? `Chart over ${formatX(to, xKey)}, by ${xKey}.`
+        : `Chart from ${formatX(from, xKey)} to ${formatX(to, xKey)}, by ${xKey}.`,
+    );
   }
 
   const described = visibleMetrics
@@ -149,16 +139,10 @@ export function buildChartA11yDescription(input: ChartA11yInput): string {
     parts.push(...described);
   }
 
-  if (omittedMetrics?.length) {
-    const paceLabel = meta.speed.label.toLowerCase();
-    const names = omittedMetrics.map((key) => metricLabel(key, paceLabel));
-    parts.push(
-      `${names.join(" and ")} ${names.length === 1 ? "was" : "were"} recorded but ${names.length === 1 ? "is" : "are"} not shown at this screen size.`,
-    );
-  }
-
   if (lapCount) {
-    parts.push(`${lapCount} lap${lapCount === 1 ? "" : "s"} shaded as bands.`);
+    parts.push(
+      `${lapCount} lap${lapCount === 1 ? "" : "s"} marked above the plots.`,
+    );
   }
   if (smoothed) {
     parts.push("Values are smoothed.");

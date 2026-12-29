@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
 import styles from "./LoadingState.module.css";
+import { VisuallyHidden } from "./VisuallyHidden";
 
 export interface LoadingStateProps {
   /** Screen-reader announcement for the status region. */
@@ -30,7 +31,7 @@ export function LoadingState({
 }: LoadingStateProps) {
   return (
     <div role="status">
-      <span className={styles.srOnly}>{label}</span>
+      <VisuallyHidden>{label}</VisuallyHidden>
       {progress ? <p className={styles.progress}>{progress}</p> : null}
       {children}
     </div>

@@ -4,6 +4,7 @@ import {
   type ChartSplits,
   type RepsData,
 } from "../types";
+import { type Leg, streamsOf, summaryOf } from "./build-run";
 
 /** Seconds, heart rate and net climb of each km; `lastM` for a short last km. */
 type Km = [
@@ -75,32 +76,38 @@ function splitsOf(kms: Km[], lastM: number, verdict: string): ChartSplits {
   };
 }
 
-/** Streams with a sample each 20 s that run at the splits' own paces. */
+/** A run at the splits' own paces, with the noise of a recording. */
 function runOf(
   name: string,
+  date: string,
   splits: ChartSplits,
   extra: Partial<ActivityStreamData> = {},
 ): ActivityStreamData {
-  const total = splits.rows.at(-1)!.endM;
-  const time: number[] = [0];
-  const distance: number[] = [0];
-  const speeds: number[] = [0];
-  const heartrate: (number | null)[] = [100];
-  while (distance.at(-1)! < total) {
-    const d = distance.at(-1)!;
-    const row =
-      splits.rows[Math.min(Math.floor(d / 1000), splits.rows.length - 1)]!;
-    const speed = 1000 / row.paceSecPerKm!;
-    time.push(time.at(-1)! + 20);
-    distance.push(Math.min(total, Math.round(d + speed * 20)));
-    speeds.push(speed);
-    heartrate.push(row.avgHr);
-  }
+  const legs = splits.rows.map(
+    (row, i): Leg => ({
+      name: `Lap ${i + 1}`,
+      seconds: row.movingTimeS,
+      pace: row.paceSecPerKm!,
+      hr: row.avgHr ?? 140,
+    }),
+  );
+  const { streams } = streamsOf(legs);
+  // The hills made the run a little longer or shorter than its splits.
+  const distanceM = splits.rows.reduce((sum, row) => sum + row.distanceM, 0);
+  const scale = distanceM / streams.distance!.at(-1)!;
+  streams.distance = streams.distance!.map((d) => Math.round(d * scale));
+  const movingTimeS = splits.rows.reduce((t, row) => t + row.movingTimeS, 0);
   return {
     activityId: "i1",
     activityType: "Run",
     name,
-    streams: { time, distance, heartrate, velocity_smooth: speeds },
+    summary: {
+      ...summaryOf(date, streams),
+      distanceM,
+      movingTimeS,
+      averageSpeedMps: distanceM / movingTimeS,
+    },
+    streams,
     laps: [],
     splits,
     ...extra,
@@ -109,7 +116,8 @@ function runOf(
 
 /** 9.6 km with a climb in the middle and a part km at the end. */
 export const hillyTen = runOf(
-  "Bay Run and back",
+  "River loop and back",
+  "2026-07-12",
   splitsOf(
     [
       [342, 138, 4, 338],
@@ -129,7 +137,8 @@ export const hillyTen = runOf(
 );
 
 export const marathon = runOf(
-  "City Marathon",
+  "Autumn Marathon",
+  "2026-05-03",
   splitsOf(
     Array.from({ length: 43 }, (_, i): Km => {
       const fade = Math.max(0, i - 30) * 3;
@@ -146,15 +155,26 @@ export const marathon = runOf(
   ),
 );
 
-/** A treadmill run: pace alone, with no altitude and no strap. */
-export const treadmill = runOf(
+const treadmillRun = runOf(
   "Treadmill",
+  "2026-07-08",
   splitsOf(
     [330, 328, 327, 325, 322, 320].map((p): Km => [p, null, null, null]),
     1000,
     "Second half 1.8% faster than the first: a negative split. No elevation data, so none of this is corrected for terrain.",
   ),
 );
+
+/** A treadmill run: pace alone, with no altitude and no strap. */
+export const treadmill: ActivityStreamData = {
+  ...treadmillRun,
+  summary: { ...treadmillRun.summary!, averageHr: null },
+  streams: {
+    time: treadmillRun.streams.time,
+    distance: treadmillRun.streams.distance,
+    velocity_smooth: treadmillRun.streams.velocity_smooth,
+  },
+};
 
 const repsOf = (
   paces: number[],
@@ -170,7 +190,7 @@ const repsOf = (
   })),
   average_pace_sec_per_km: average,
   fade: {
-    summary: "Pace held across the reps while HR drifted up 8 bpm.",
+    summary: "rep 5 was 0.8% slower, at 8 bpm higher HR than rep 1",
   },
 });
 
@@ -242,9 +262,20 @@ export const searchFailed = without(
   "The interval search failed: intervals.icu rate limit reached.",
 );
 
+const session = streamsOf([
+  { name: "Warmup", seconds: 720, pace: 350, hr: 136 },
+  ...[252, 249, 250, 251, 254].flatMap((pace, i): Leg[] => [
+    { name: `Rep ${i + 1}`, seconds: 250, pace, hr: 168 + i },
+    { name: "Recovery", seconds: 90, pace: 480, hr: 134, rest: true },
+  ]),
+  { name: "Cooldown", seconds: 600, pace: 360, hr: 142 },
+]);
+
 /** A run whose feed offers the Reps view. */
 export const intervalRun: ActivityStreamData = {
   ...hillyTen,
+  ...session,
   name: "5 x 1 km",
+  summary: summaryOf("2026-07-14", session.streams),
   isIntervals: true,
 };

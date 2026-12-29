@@ -13,14 +13,19 @@ import {
 } from "@intervals-mcp/data";
 import {
   CardHeader,
+  CardStack,
   EmptyState,
+  FillChart,
   Legend,
   LegendItem,
   type ModelContextApp,
+  Note,
   Pill,
   PillGroup,
   RampLegend,
-  SummaryBar,
+  RowGrid,
+  RowGridRow,
+  SectionHeading,
   Tooltip,
   useModelContextSync,
   useViewTool,
@@ -28,6 +33,8 @@ import {
 } from "@intervals-mcp/ui";
 import { useDocumentTheme } from "@modelcontextprotocol/ext-apps/react";
 import { useMemo, useState } from "react";
+import { boundsContain } from "./basemapData";
+import { CardTop } from "./CardTop";
 import { HeatmapBasemap, type HeatmapViewProps } from "./HeatmapBasemap";
 import { HeatmapGrid } from "./HeatmapGrid";
 import {
@@ -36,14 +43,18 @@ import {
   heatNarration,
   heatStats,
   heatSubtitle,
+  noGpsText,
   pickLine,
   pickText,
   placeBounds,
+  placeName,
+  placeWords,
   runsText,
   scaleGradient,
 } from "./heatmapLayers";
-import routeStyles from "./RouteMap.module.css";
+import mapStyles from "./RouteMap.module.css";
 import styles from "./RunHeatmap.module.css";
+import { readableDates } from "./serverText";
 
 interface RunHeatmapProps {
   data: RunHeatmapData;
@@ -80,6 +91,8 @@ export function RunHeatmap({
     bounds: HeatBounds;
     nonce: number;
   } | null>(null);
+  /** The view is not the area that the map opened on. */
+  const [away, setAway] = useState(false);
   const [pick, setPick] = useState<HeatPick | null>(null);
   const [announced, setAnnounced] = useState("");
   const [showCorridors, setShowCorridors] = useState(true);
@@ -117,30 +130,27 @@ export function RunHeatmap({
   );
 
   const header = (
-    <CardHeader
-      title="Run heatmap"
-      subtitle={heatSubtitle(data)}
-      compact={mode === "mobile"}
-    />
+    <CardHeader title="Run heatmap" subtitle={heatSubtitle(data)} />
   );
   const warnings = data.warnings.map((warning) => (
-    <p key={warning} className={styles.warning}>
-      {warning}
-    </p>
+    <Note key={warning} tone="care">
+      {readableDates(warning)}
+    </Note>
   ));
   if (!drawn || !data.focus) {
     return (
-      <div className={styles.heatmap}>
+      <CardStack>
         {header}
         {warnings}
         <EmptyState>
           No run with an outdoor GPS track in these dates.
           {data.no_gps > 0 && ` ${runsText(data.no_gps)} had none.`}
         </EmptyState>
-      </div>
+      </CardStack>
     );
   }
 
+  const { focus } = data;
   const onPoint: HeatmapViewProps["onPoint"] = (at) => {
     const next = at && pickLine(lines, at.point, at.reach_m);
     // The pointer crosses many pixels of one line: the first of them stays picked.
@@ -190,28 +200,24 @@ export function RunHeatmap({
   const maxRuns = lines.reduce((max, line) => Math.max(max, line.runs), 1);
   const hasMore = JSON.stringify(data.focus) !== JSON.stringify(data.bounds);
 
-  return (
-    <div
-      className={styles.heatmap}
-      data-compact={mode === "mobile" || undefined}
+  const noGps = noGpsText(data);
+  const rows = data.places.map((place, i) => (
+    <RowGridRow
+      key={`${place.lat},${place.lng}`}
+      selected={shown === i}
+      label={`Show ${placeWords(place)}, ${runsText(place.runs)}, latest ${formatShortDate(place.latest, "full")}`}
+      onClick={() => showPlace(i)}
     >
+      <span className={styles.placeName}>{placeName(place)}</span>
+      <span>{place.runs}</span>
+      <span>{formatShortDate(place.latest, "full")}</span>
+    </RowGridRow>
+  ));
+
+  return (
+    <CardStack>
       {header}
-      <SummaryBar stats={heatStats(data)} compact={mode === "mobile"} />
-      {warnings}
-      {basemapEnabled && !failed ? (
-        <HeatmapBasemap
-          {...view}
-          bounds={data.focus}
-          frame={frame}
-          onFail={() => setFailed(true)}
-        />
-      ) : (
-        <HeatmapGrid {...view} bounds={frame?.bounds ?? data.focus} />
-      )}
-      <p className={routeStyles.srOnly} aria-live="polite">
-        {announced}
-      </p>
-      <div className={styles.controls}>
+      <CardTop stats={heatStats(data)}>
         {hasMore && (
           <PillGroup label="Area shown">
             <Pill
@@ -228,6 +234,45 @@ export function RunHeatmap({
             </Pill>
           </PillGroup>
         )}
+      </CardTop>
+      <FillChart className={mapStyles.map}>
+        {basemapEnabled && !failed ? (
+          <HeatmapBasemap
+            {...view}
+            bounds={data.focus}
+            frame={frame}
+            onCamera={({ zoomFactor, bounds }) =>
+              setAway(
+                Math.abs(Math.log2(zoomFactor)) > 0.1 ||
+                  !focus.every(([lng, lat]) =>
+                    boundsContain(bounds, [lat, lng]),
+                  ),
+              )
+            }
+            onFail={() => {
+              setFailed(true);
+              setAway(false);
+            }}
+          />
+        ) : (
+          <HeatmapGrid {...view} bounds={frame?.bounds ?? data.focus} />
+        )}
+        {/* With the area pills, those are the way back. */}
+        {!hasMore && (away || typeof shown === "number") && (
+          <button
+            type="button"
+            className={mapStyles.mapButton}
+            data-whole=""
+            onClick={() => show("focus", data.focus)}
+          >
+            Whole map
+          </button>
+        )}
+        <p className={mapStyles.live} aria-live="polite">
+          {announced}
+        </p>
+      </FillChart>
+      <div className={styles.controls}>
         <RampLegend
           gradient={scaleGradient(theme, data.min_runs, maxRuns)}
           minLabel={runsText(data.min_runs)}
@@ -245,33 +290,20 @@ export function RunHeatmap({
           </Legend>
         )}
       </div>
-      {data.places.length > 0 && (
-        <section className={styles.places} aria-label="Most-run places">
-          <h3 className={styles.placesTitle}>Most-run places</h3>
-          <ol className={styles.placeList}>
-            {data.places.map((place, i) => (
-              <li key={`${place.lat},${place.lng}`}>
-                <button
-                  type="button"
-                  className={styles.place}
-                  data-active={shown === i || undefined}
-                  onClick={() => showPlace(i)}
-                >
-                  <span className={styles.placeName}>
-                    {place.name ?? `Near ${place.lat}, ${place.lng}`}
-                  </span>
-                  <span className={styles.placeRuns}>
-                    {runsText(place.runs)}
-                  </span>
-                  <span className={styles.placeLatest}>
-                    latest {formatShortDate(place.latest, "full")}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
+      {warnings}
+      {noGps && <Note>{noGps}</Note>}
+      {rows.length > 0 && (
+        <section aria-label="Most-run places">
+          <SectionHeading>Most-run places</SectionHeading>
+          <RowGrid
+            columns="minmax(0, 1fr) auto auto"
+            head={["Place", "Runs", "Latest"]}
+            label="Most-run places"
+          >
+            {rows}
+          </RowGrid>
         </section>
       )}
-    </div>
+    </CardStack>
   );
 }

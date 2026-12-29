@@ -40,8 +40,15 @@ export interface RouteMapData {
   activityType: string | null;
   /** Total distance in metres. */
   distance: number;
-  /** Total elevation gain in metres. */
-  elevationGain: number;
+  /** Total elevation gain in metres; null when the server does not know it. */
+  elevationGain: number | null;
+  /** When and how fast an activity was. Absent for a part of a run, for a
+   * route, and from an older server. */
+  summary?: {
+    date: string;
+    movingTimeS: number | null;
+    averageSpeedMps: number | null;
+  };
   /** Ordered `[lat, lng]` pairs tracing the path. */
   coordinates: Array<[number, number]>;
   /** First point of the path, or null when there is no geometry. */
@@ -220,6 +227,12 @@ export interface RouteSuggestionsData {
     map: RouteMapData;
   }>;
   warnings: string[];
+}
+
+/** A suggested route that is not the chosen one, drawn thin. */
+export interface Alternative {
+  id: string;
+  coordinates: Array<[number, number]>;
 }
 
 /** Which suggested route a map shows, for the model context and narration. */

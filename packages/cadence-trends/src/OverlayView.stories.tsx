@@ -1,6 +1,6 @@
 import preview, { darkGlobals } from "@intervals-mcp/design-system/preview";
-import { mobileStory } from "@intervals-mcp/ui";
-import { type ComponentProps, type CSSProperties, useState } from "react";
+import { CardStack, desktopStory, mobileStory } from "@intervals-mcp/ui";
+import { type ComponentProps, useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
 import {
   allFailedStreams,
@@ -14,32 +14,33 @@ import {
   progressStreams,
 } from "./__fixtures__/overlay-streams";
 import { OverlayView } from "./OverlayView";
-import { type OverlayXMode } from "./types";
 
 const noop = () => {};
 
-// The app owns the axis (the model sets it as well as the pills) and the
-// legend's hidden runs, so stories that do not exercise them show the
-// defaults and ignore changes.
+// The app owns the axis and the legend's hidden runs, so stories that do not
+// exercise them show the defaults and ignore changes.
 const meta = preview.meta({
   component: OverlayView,
+  parameters: { cardPart: true },
   args: {
     xMode: "distance" as const,
-    onXModeChange: noop,
     hiddenRuns: new Set<string>(),
     onToggleHidden: noop,
   },
+  render: (args) => (
+    <CardStack>
+      <OverlayView {...args} />
+    </CardStack>
+  ),
 });
 
-/** Holds the axis and the hidden runs the way the app does, so the pills and
- * the legend can be clicked through. */
+/** Holds the hidden runs the way the app does, so the legend can be pressed. */
 function WithAppState(
   props: Omit<
     ComponentProps<typeof OverlayView>,
-    "xMode" | "onXModeChange" | "hiddenRuns" | "onToggleHidden"
+    "hiddenRuns" | "onToggleHidden"
   >,
 ) {
-  const [xMode, setXMode] = useState<OverlayXMode>("distance");
   const [hiddenRuns, setHiddenRuns] = useState<ReadonlySet<string>>(new Set());
   const toggleHidden = (runId: string) =>
     setHiddenRuns((prev) => {
@@ -49,20 +50,23 @@ function WithAppState(
       return next;
     });
   return (
-    <OverlayView
-      {...props}
-      xMode={xMode}
-      onXModeChange={setXMode}
-      hiddenRuns={hiddenRuns}
-      onToggleHidden={toggleHidden}
-    />
+    <CardStack>
+      <OverlayView
+        {...props}
+        hiddenRuns={hiddenRuns}
+        onToggleHidden={toggleHidden}
+      />
+    </CardStack>
   );
 }
+
+const desktop = desktopStory();
 
 const bothRuns = new Set(["i10003", "i10013"]);
 const twoLongRuns = new Set(["i10004", "i10009"]);
 
 export const EmptyState = meta.story({
+  ...desktopStory(),
   args: {
     selectedRunIds: new Set<string>(),
     streams: new Map(),
@@ -72,6 +76,7 @@ export const EmptyState = meta.story({
 });
 
 export const WithData = meta.story({
+  ...desktopStory(),
   args: {
     selectedRunIds: bothRuns,
     streams: mockStreams,
@@ -80,13 +85,29 @@ export const WithData = meta.story({
   },
 });
 
+/** The x axis has one unit, distance or time. */
+export const ByTime = meta.story({
+  ...desktopStory(),
+  args: {
+    xMode: "time" as const,
+    selectedRunIds: bothRuns,
+    streams: mockStreams,
+    requestStream: noop,
+    retryStream: noop,
+  },
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByText("0 min")).toBeVisible();
+    await expect(canvas.queryByText(/^\d+ km$/)).toBeNull();
+  },
+});
+
 /**
- * Interaction test (ljcl/strava-mcp#164): the x-axis pills reslice the overlay onto a
- * time grid, and a run's legend toggle hides its line. Recharts drops a
- * hidden Line's path from the SVG, so the curve count is the ground truth
- * that the toggle really removed the series.
+ * A run's legend toggle hides its line. Recharts drops a hidden Line's path
+ * from the SVG, so the curve count is the ground truth that the toggle really
+ * removed the series.
  */
-export const SwitchAxisAndHideRun = meta.story({
+export const HideRun = meta.story({
+  ...desktopStory(),
   args: {
     selectedRunIds: bothRuns,
     streams: mockStreams,
@@ -94,8 +115,6 @@ export const SwitchAxisAndHideRun = meta.story({
     retryStream: noop,
   },
   render: ({
-    xMode: _xMode,
-    onXModeChange: _onXModeChange,
     hiddenRuns: _hiddenRuns,
     onToggleHidden: _onToggleHidden,
     ...rest
@@ -105,14 +124,6 @@ export const SwitchAxisAndHideRun = meta.story({
       canvasElement.querySelectorAll("path.recharts-line-curve").length;
     // ResponsiveContainer needs a resize tick before the lines mount.
     await waitFor(() => expect(curveCount()).toBe(2));
-
-    const minPill = canvas.getByRole("radio", { name: "min" });
-    await userEvent.click(minPill);
-    await expect(minPill).toHaveAttribute("aria-checked", "true");
-    await expect(canvas.getByRole("radio", { name: "km" })).toHaveAttribute(
-      "aria-checked",
-      "false",
-    );
 
     const runToggle = canvas.getByRole("button", {
       name: /Toggle Tempo Intervals/,
@@ -134,14 +145,13 @@ export const WithDataDark = meta.story({
     requestStream: noop,
     retryStream: noop,
   },
-  globals: {
-    ...darkGlobals,
-    hostTheme: "claude",
-  },
+  ...desktop,
+  globals: { ...desktop.globals, ...darkGlobals },
 });
 
 /** One run drawn, the other still loading: the chart stays up. */
 export const Loading = meta.story({
+  ...desktopStory(),
   args: {
     selectedRunIds: bothRuns,
     streams: partiallyLoadedStreams,
@@ -152,6 +162,7 @@ export const Loading = meta.story({
 
 /** Nothing drawn yet: skeleton instead of an empty axis frame. */
 export const LoadingFirstRun = meta.story({
+  ...desktopStory(),
   args: {
     selectedRunIds: bothRuns,
     streams: new Map(),
@@ -169,6 +180,7 @@ export const LoadingFirstRun = meta.story({
  * shows that line, the same way the app's first load does.
  */
 export const LoadingWithProgress = meta.story({
+  ...desktopStory(),
   args: {
     selectedRunIds: bothRuns,
     streams: progressStreams,
@@ -188,6 +200,7 @@ export const LoadingWithProgress = meta.story({
  * the failure by name with a retry, while the runs that did load stay drawn.
  */
 export const OneRunFailed = meta.story({
+  ...desktopStory(),
   args: {
     selectedRunIds: bothRuns,
     streams: partiallyFailedStreams,
@@ -211,6 +224,7 @@ export const OneRunFailed = meta.story({
 
 /** Every selected run failed: the error replaces the chart entirely. */
 export const AllRunsFailed = meta.story({
+  ...desktopStory(),
   args: {
     selectedRunIds: bothRuns,
     streams: allFailedStreams,
@@ -236,6 +250,7 @@ export const AllRunsFailed = meta.story({
  * cannot succeed, so the "Try again" an error would offer would be dead.
  */
 export const RunWithoutStreams = meta.story({
+  ...desktopStory(),
   args: {
     selectedRunIds: bothRuns,
     streams: oneRunWithoutStreams,
@@ -262,8 +277,27 @@ export const RunWithoutStreams = meta.story({
   },
 });
 
+/** The one chosen run has no streams: its name, and what to do. */
+export const OnlyRunWithoutStreams = meta.story({
+  ...desktopStory(),
+  args: {
+    selectedRunIds: new Set(["i10013"]),
+    streams: allRunsWithoutStreams,
+    requestStream: noop,
+    retryStream: noop,
+  },
+  play: async ({ canvas }) => {
+    await expect(
+      canvas.getByText(
+        "No recorded streams for Intervals 5x1k. Choose another run below.",
+      ),
+    ).toBeVisible();
+  },
+});
+
 /** Every selected run is stream-less: an empty state, not bare axes. */
 export const NoSelectedRunHasStreams = meta.story({
+  ...desktopStory(),
   args: {
     selectedRunIds: bothRuns,
     streams: allRunsWithoutStreams,
@@ -273,7 +307,7 @@ export const NoSelectedRunHasStreams = meta.story({
   play: async ({ canvas, canvasElement }) => {
     await expect(
       canvas.getByText(
-        "None of the selected runs has recorded streams to overlay.",
+        "None of the selected runs has recorded streams to compare.",
       ),
     ).toBeVisible();
     await expect(canvasElement.querySelector(".recharts-surface")).toBeNull();
@@ -290,6 +324,7 @@ export const NoSelectedRunHasStreams = meta.story({
  * the intact run keeps drawing normally.
  */
 export const WithGaps = meta.story({
+  ...desktopStory(),
   args: {
     selectedRunIds: bothRuns,
     streams: gappyStreams,
@@ -319,6 +354,7 @@ export const WithGaps = meta.story({
  * with, can tell them apart; a run with a unique name stays bare.
  */
 export const DuplicateNames = meta.story({
+  ...desktopStory(),
   args: {
     selectedRunIds: twoLongRuns,
     streams: duplicateNameStreams,
@@ -332,10 +368,10 @@ export const DuplicateNames = meta.story({
       ).toBe(2),
     );
     await expect(
-      canvas.getByRole("button", { name: "Toggle Long Run · 11 Jan 26" }),
+      canvas.getByRole("button", { name: "Toggle Long Run · 11 Jan 2026" }),
     ).toBeVisible();
     await expect(
-      canvas.getByRole("button", { name: "Toggle Long Run · 25 Jan 26" }),
+      canvas.getByRole("button", { name: "Toggle Long Run · 25 Jan 2026" }),
     ).toBeVisible();
 
     const surface = canvasElement.querySelector(".recharts-wrapper")!;
@@ -349,14 +385,11 @@ export const DuplicateNames = meta.story({
     });
     await waitFor(async () => {
       const tooltip = canvasElement.querySelector(".recharts-tooltip-wrapper");
-      await expect(tooltip).toHaveTextContent("Long Run · 11 Jan 26");
-      await expect(tooltip).toHaveTextContent("Long Run · 25 Jan 26");
+      await expect(tooltip).toHaveTextContent("Long Run · 11 Jan 2026");
+      await expect(tooltip).toHaveTextContent("Long Run · 25 Jan 2026");
     });
   },
 });
-
-/** The app sets the chart's height, not the view's: the footer sits below. */
-const mobileChartHeight = { "--chart-height": "260px" } as CSSProperties;
 
 export const Mobile = meta.story({
   args: {
@@ -366,10 +399,11 @@ export const Mobile = meta.story({
     retryStream: noop,
     mode: "mobile",
   },
-  ...mobileStory(mobileChartHeight),
+  ...mobileStory(),
 });
 
-export const DuplicateNamesMobile = DuplicateNames.extend({
-  args: { mode: "mobile" },
-  ...mobileStory(mobileChartHeight),
+export const DuplicateNamesMobile = meta.story({
+  ...mobileStory(),
+  args: { ...DuplicateNames.input.args, mode: "mobile" },
+  play: DuplicateNames.input.play,
 });
