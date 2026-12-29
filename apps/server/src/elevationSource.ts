@@ -403,15 +403,22 @@ export function streamGainM(
   return samples.length > 0 ? Math.round(ascentFromAltitude(samples)) : null;
 }
 
-/** The `both` header line, e.g. `Gain: corrected +78 m, barometric +79 m`. */
-export function elevationGainLine(
-  gains: Record<ElevationSource, number | null>,
-): string {
+/** The `both` header line, e.g. `Gain: corrected +78 m, barometric +79 m`;
+ * none without a comparison. */
+export function elevationGainLines(
+  comparison: Record<
+    ElevationSource,
+    { elevation_gain_m: number | null } | null
+  > | null,
+): string[] {
+  if (!comparison) return [];
   const part = (source: ElevationSource) => {
-    const gain = gains[source];
+    const gain = comparison[source]?.elevation_gain_m;
     return gain == null ? `${source} n/a` : `${source} +${gain} m`;
   };
-  return `Gain: ${part("corrected")}, ${part("barometric")} (summed from each altitude stream)`;
+  return [
+    `Gain: ${part("corrected")}, ${part("barometric")} (summed from each altitude stream)`,
+  ];
 }
 
 /** How far apart the two sources are, and the warning when too far. */

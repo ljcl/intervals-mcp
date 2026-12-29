@@ -7,7 +7,7 @@ import {
   type ElevationSource,
   type ElevationsApart,
   elevationChoice,
-  elevationGainLine,
+  elevationGainLines,
   elevationLines,
   gapDeltaSensitivity,
   recordedGainFor,
@@ -35,12 +35,17 @@ import {
 } from "../splitAnalysis";
 import {
   cadenceSpm,
-  formatPaceSeconds,
   isPaceActivity,
   paceFromDistanceTime,
+  paceMinPerKm,
 } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { notARunText, noteToolFailure, toolErrorText } from "./_errors";
+import {
+  errorResult,
+  notARunText,
+  notedErrorText,
+  toolErrorText,
+} from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
 import { SplitAnalysisOutputSchema, warnOnSchemaDrift } from "./outputs";
 
@@ -105,11 +110,6 @@ export const SPLIT_STREAM_TYPES = [
   "cadence",
   "watts",
 ] as const;
-
-/** Bare `m:ss`, no unit suffix; the structured field name (`*_min_per_km`)
- * carries the unit, `formatPaceSeconds` is the one home for the rendering. */
-const paceMinPerKm = (secPerKm: number | null) =>
-  secPerKm == null ? null : formatPaceSeconds(secPerKm);
 
 function splitOut(split: Split, type: string) {
   return {
@@ -240,34 +240,26 @@ type SplitSourceOut = ReturnType<typeof sourceOut>;
 
 /**
  * Each source's splits side by side (elevationSource: "both"). The source
- * the headline used reuses its analysis; the stream read is the cached
- * superset, so the other source costs no request. A source the activity
- * does not have is null, with the note.
+ * the headline used reuses its analysis. A source the activity does not have
+ * is null, with the note.
  */
-async function splitComparison(
-  apiKey: string,
-  id: string,
-  activity: Pick<
-    IntervalsActivity,
-    "total_elevation_gain" | "use_elevation_correction" | "gap_model"
-  >,
+function splitComparison(
+  activity: SplitActivity,
+  streams: IntervalsStreams,
   primary: LoadedSplitAnalysis,
 ) {
-  const streams = await loadIntervalsStreams(apiKey, id, [
-    ...SPLIT_STREAM_TYPES,
-  ]);
   const both = resolveBothElevations(activity, streams);
-  const forSource = async (source: ElevationSource) => {
+  const forSource = (source: ElevationSource) => {
     const resolved = both[source];
     if (!resolved) return null;
     const analysis =
       primary.elevationSource === source
         ? primary
-        : await loadSplitAnalysis(apiKey, id, activity, source);
+        : analyseSplits(activity, streams, source);
     return sourceOut(analysis, streamGainM(resolved.altitude));
   };
-  const corrected = await forSource("corrected");
-  const barometric = await forSource("barometric");
+  const corrected = forSource("corrected");
+  const barometric = forSource("barometric");
   const sensitivity = gapDeltaSensitivity(
     corrected?.verdict?.gap_delta_pct ?? null,
     barometric?.verdict?.gap_delta_pct ?? null,
@@ -281,7 +273,7 @@ async function splitComparison(
   };
 }
 
-type SplitComparison = Awaited<ReturnType<typeof splitComparison>>;
+type SplitComparison = ReturnType<typeof splitComparison>;
 
 const verdictText = (result: SplitSourceOut | null) =>
   result?.verdict?.gap_shape
@@ -331,12 +323,11 @@ export async function loadSplitAnalysis(
   apiKey: string,
   id: string,
   activity: SplitActivity,
-  choice: ElevationChoice = "auto",
 ): Promise<LoadedSplitAnalysis> {
   const streams = await loadIntervalsStreams(apiKey, id, [
     ...SPLIT_STREAM_TYPES,
   ]);
-  return analyseSplits(activity, streams, choice);
+  return analyseSplits(activity, streams);
 }
 
 /** The activity fields the split analysis reads. */
@@ -357,15 +348,10 @@ export function analyseSplits(
   const elevation = resolveElevation(activity, streams, choice);
   const gapModel = resolveGapModel(activity, streams, elevation.source);
   const splitStreams: SplitStreams = {
-    time: streams.time,
+    ...streams,
     distance: streams.distance ?? [],
     altitude: elevation.altitude,
-    grade_smooth: streams.grade_smooth,
     ga_velocity: gapModel.gaVelocity,
-    heartrate: streams.heartrate,
-    cadence: streams.cadence,
-    watts: streams.watts,
-    moving: streams.moving,
   };
   const analysis = computeSplitAnalysis(splitStreams, {
     recordedElevationGainM: recordedGainFor(
@@ -405,45 +391,35 @@ export const getSplitAnalysisTool = {
       const type = activity.type ?? "Workout";
       const displayName = activity.name ?? type;
       if (!isPaceActivity(type)) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: notARunText(name, activity, id, type),
-            },
-          ],
-          isError: true,
-        };
+        return errorResult(notARunText(name, activity, id, type));
       }
 
       progress(`Fetching streams for "${displayName}"`);
-      let analysis: LoadedSplitAnalysis;
+      let streams: IntervalsStreams;
       try {
-        analysis = await loadSplitAnalysis(
-          apiKey,
-          id,
-          activity,
-          elevationChoice(elevationSource),
-        );
+        streams = await loadIntervalsStreams(apiKey, id, [
+          ...SPLIT_STREAM_TYPES,
+        ]);
       } catch (error) {
         if (error instanceof IntervalsStreamsUnavailableError) {
-          noteToolFailure(error);
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: `❌ No data streams are recorded for "${displayName}" (activity ${id}): this looks like an activity with no GPS streams (e.g. Pilates, or a manual entry), so split analysis has nothing to work with.`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResult(
+            notedErrorText(
+              error,
+              `No data streams are recorded for "${displayName}" (activity ${id}): this looks like an activity with no GPS streams (e.g. Pilates, or a manual entry), so split analysis has nothing to work with.`,
+            ),
+          );
         }
         throw error;
       }
+      const analysis = analyseSplits(
+        activity,
+        streams,
+        elevationChoice(elevationSource),
+      );
       progress("Computing split analysis", { important: true });
       const comparison =
         elevationSource === "both"
-          ? await splitComparison(apiKey, id, activity, analysis)
+          ? splitComparison(activity, streams, analysis)
           : null;
 
       // The wind belongs to the verdict's halves, so no verdict, no read.
@@ -543,14 +519,7 @@ export const getSplitAnalysisTool = {
         ...(analysis.gapModel
           ? [gapModelLine({ model: analysis.gapModel, note: analysis.gapNote })]
           : []),
-        ...(comparison
-          ? [
-              elevationGainLine({
-                corrected: comparison.corrected?.elevation_gain_m ?? null,
-                barometric: comparison.barometric?.elevation_gain_m ?? null,
-              }),
-            ]
-          : []),
+        ...elevationGainLines(comparison),
         `${distanceLabel} km, ${analysis.splits.length} splits, average ${structured.totals.avg_pace_min_per_km ? `${structured.totals.avg_pace_min_per_km} min/km` : "n/a"}${gain != null ? `, +${Math.round(gain)} m gain (${structured.totals.elevation_gain_source})` : ""}`,
         movingTimeLine(
           structured.totals.moving_time_s,
@@ -599,21 +568,17 @@ export const getSplitAnalysisTool = {
         structuredContent: structured,
       };
     } catch (error) {
-      if (error instanceof SplitAnalysisError) {
-        noteToolFailure(error);
-        return {
-          content: [{ type: "text" as const, text: `❌ ${error.message}` }],
-          isError: true,
-        };
-      }
       return {
         content: [
           {
             type: "text" as const,
-            text: toolErrorText(error, {
-              context: `compute split analysis for activity ${id}`,
-              notFound: `Activity ${id} was not found.`,
-            }),
+            text:
+              error instanceof SplitAnalysisError
+                ? notedErrorText(error)
+                : toolErrorText(error, {
+                    context: `compute split analysis for activity ${id}`,
+                    notFound: `Activity ${id} was not found.`,
+                  }),
           },
         ],
         isError: true,
