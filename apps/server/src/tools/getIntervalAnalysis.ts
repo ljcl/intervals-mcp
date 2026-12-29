@@ -6,6 +6,7 @@ import {
   activityDisplayName,
   formatDuration,
   formatSigned,
+  plural,
 } from "../formatters";
 import {
   activityReps,
@@ -59,10 +60,16 @@ import {
   formatPaceSeconds,
   isIndoor,
   isPaceActivity,
+  paceMinPerKm,
   sportSpeed,
 } from "../utils/running";
 import { READ_ONLY } from "./_annotations";
-import { noteToolFailure, toolErrorText, unavailableReason } from "./_errors";
+import {
+  errorResult,
+  notedErrorText,
+  toolErrorText,
+  unavailableReason,
+} from "./_errors";
 import { intervalsActivityIdInput } from "./_ids";
 import {
   loadPairedWorkout,
@@ -142,11 +149,6 @@ const STREAM_TYPES = [
   "fixed_altitude",
 ] as const;
 
-/** Bare `m:ss`, no unit suffix; the structured field name (`*_min_per_km`)
- * carries the unit, `formatPaceSeconds` is the one home for the rendering. */
-const paceMinPerKm = (secPerKm: number | null) =>
-  secPerKm == null ? null : formatPaceSeconds(secPerKm);
-
 /**
  * A rep's pace fields: `m:ss` per km for a run, else `sportSpeed`'s pace per
  * 100 m for a swim or km/h for any other sport (#300). 1000 m over the
@@ -213,10 +215,6 @@ function toSearchOutput(band: SimilarSearchBand): SimilarSearchOutput {
 /** `a - b`, or null when either is missing. */
 const difference = (a: number | null, b: number | null) =>
   a != null && b != null ? a - b : null;
-
-/** "1 <singular>", else "N <plural>". */
-const counted = (n: number, singular: string, plural: string) =>
-  `${n} ${n === 1 ? singular : plural}`;
 
 /** The band as text: "reps of 225-309 s at 92-107% intensity, 3-7 reps". */
 function bandText(search: SimilarSearchOutput): string {
@@ -289,7 +287,7 @@ async function findSimilarSessions(
   } catch (error) {
     return unavailable(error, "The interval search failed", 0);
   }
-  const { candidates } = pickCandidates(rows, source);
+  const candidates = pickCandidates(rows, source);
   const pageFull = rows.length >= SEARCH_LIMIT;
   const toRead = candidates.slice(0, SIMILAR_CANDIDATES_MAX);
   if (toRead.length === 0) {
@@ -366,9 +364,9 @@ async function findSimilarSessions(
   const notChecked = candidates.length - checked;
   const more =
     notChecked > 0
-      ? ` ${counted(notChecked, "older candidate was", "older candidates were")} not checked, so ${candidates.length} were found in all.`
+      ? ` ${plural(notChecked, "older candidate was", "older candidates were")} not checked, so ${candidates.length} were found in all.`
       : "";
-  const why = `${counted(skipped.no_clean_reps, "shows no clean reps", "show no clean reps")}, ${counted(skipped.different_reps, "has different reps", "have different reps")}`;
+  const why = `${plural(skipped.no_clean_reps, "shows no clean reps", "show no clean reps")}, ${plural(skipped.different_reps, "has different reps", "have different reps")}`;
   return {
     ...searched,
     ...counts,
@@ -407,7 +405,7 @@ function similarLines(
   const pace = (structure: RepStructureOutput) =>
     repPaceText(structure) ?? "no pace";
   const lines = [
-    `Similar earlier sessions (typical rep: ${mine.rep_distance_m} m in ${formatDuration(mine.rep_time_s)}, ${counted(mine.rep_count, "rep", "reps")}):`,
+    `Similar earlier sessions (typical rep: ${mine.rep_distance_m} m in ${formatDuration(mine.rep_time_s)}, ${plural(mine.rep_count, "rep")}):`,
     `  ${joinParts([
       `This session ${sourceDate.slice(0, 10)}: ${mine.rep_count} × ${mine.rep_distance_m} m at ${pace(mine)}`,
       mine.avg_hr != null ? `${mine.avg_hr} bpm` : "no HR",
@@ -438,20 +436,20 @@ function similarLines(
   // deleted between the search and the bulk read.
   const notChecked = similar.candidates - similar.checked;
   const tally = [
-    counted(similar.sessions.length, "matches", "match"),
-    counted(
+    plural(similar.sessions.length, "matches", "match"),
+    plural(
       similar.skipped.no_clean_reps,
       "shows no clean reps in its laps",
       "show no clean reps in their laps",
     ),
-    counted(
+    plural(
       similar.skipped.different_reps,
       "has different reps",
       "have different reps",
     ),
   ].join(", ");
   lines.push(
-    `  Checked ${similar.checked} of ${similar.candidates} earlier sessions that intervals.icu found (${bandText(similar.search)}): ${tally}.${notChecked > 0 ? ` ${counted(notChecked, "candidate was", "candidates were")} not checked.` : ""}`,
+    `  Checked ${similar.checked} of ${similar.candidates} earlier sessions that intervals.icu found (${bandText(similar.search)}): ${tally}.${notChecked > 0 ? ` ${plural(notChecked, "candidate was", "candidates were")} not checked.` : ""}`,
   );
   return lines;
 }
@@ -773,16 +771,12 @@ export const getIntervalAnalysisTool = {
         streams = await loadIntervalsStreams(apiKey, id, [...STREAM_TYPES]);
       } catch (error) {
         if (error instanceof IntervalsStreamsUnavailableError) {
-          noteToolFailure(error);
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: `❌ No data streams are recorded for "${displayName}" (activity ${id}): manual activities have no recorded samples to analyse.`,
-              },
-            ],
-            isError: true,
-          };
+          return errorResult(
+            notedErrorText(
+              error,
+              `No data streams are recorded for "${displayName}" (activity ${id}): manual activities have no recorded samples to analyse.`,
+            ),
+          );
         }
         throw error;
       }
@@ -969,21 +963,17 @@ export const getIntervalAnalysisTool = {
         structuredContent: structured,
       };
     } catch (error) {
-      if (error instanceof IntervalAnalysisError) {
-        noteToolFailure(error);
-        return {
-          content: [{ type: "text" as const, text: `❌ ${error.message}` }],
-          isError: true,
-        };
-      }
       return {
         content: [
           {
             type: "text" as const,
-            text: toolErrorText(error, {
-              context: `compute interval analysis for activity ${id}`,
-              notFound: `Activity ${id} was not found.`,
-            }),
+            text:
+              error instanceof IntervalAnalysisError
+                ? notedErrorText(error)
+                : toolErrorText(error, {
+                    context: `compute interval analysis for activity ${id}`,
+                    notFound: `Activity ${id} was not found.`,
+                  }),
           },
         ],
         isError: true,

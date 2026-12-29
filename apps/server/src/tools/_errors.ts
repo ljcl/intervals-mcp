@@ -35,7 +35,7 @@ import { HttpError, RateLimitError, RequestTimeoutError } from "../fetchClient";
  * the success branch. A named result type in that union gets no such
  * treatment (nor does a literal that spreads one), and every `result.isError`
  * in the tool's tests becomes a type error. {@link errorResult}, for a refusal
- * with no caught error, declares those missing properties itself.
+ * outside that catch, declares those missing properties itself.
  */
 
 export interface ToolErrorOptions {
@@ -137,8 +137,8 @@ export function notedErrorText(
 }
 
 /**
- * The result of a refusal with no caught error to translate. `text` goes out
- * as it is, so it brings its own prefix. The absent members are types only:
+ * The result of a refusal outside a tool's outer catch. `text` goes out as it
+ * is, so it brings its own prefix. The absent members are types only:
  * they let a test read `result.structuredContent` on the tool's union.
  */
 export function errorResult(text: string): {

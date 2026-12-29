@@ -17,7 +17,7 @@ import {
   RouteNotFoundError,
   RouteVersionConflictError,
 } from "../routeStore";
-import { noteToolFailure, prefixedErrorText, toolErrorText } from "./_errors";
+import { notedErrorText, toolErrorText } from "./_errors";
 
 export const routeIdInput = (text: string) =>
   z
@@ -172,25 +172,18 @@ export function routeErrorResult(
   context: string,
   notFound?: string,
 ) {
-  if (
+  const own =
     error instanceof RouteBuildError ||
     error instanceof RouteNotFoundError ||
     error instanceof CorridorNotFoundError ||
-    error instanceof RouteVersionConflictError
-  ) {
-    noteToolFailure(error);
-    return {
-      content: [
-        { type: "text" as const, text: prefixedErrorText(error.message) },
-      ],
-      isError: true as const,
-    };
-  }
+    error instanceof RouteVersionConflictError;
   return {
     content: [
       {
         type: "text" as const,
-        text: toolErrorText(error, { context, notFound }),
+        text: own
+          ? notedErrorText(error)
+          : toolErrorText(error, { context, notFound }),
       },
     ],
     isError: true as const,
