@@ -92,7 +92,10 @@ visibility) on mount.
 Every Recharts chart sets `accessibilityLayer` (keyboard focus + arrow-key
 tooltip stepping) plus `title`/`desc` props rendered as SVG `<title>`/`<desc>`,
 with the narration built by a unit-tested `a11y.ts` in each package (mirroring
-route-map's `a11yDescription.ts`). Host context sync goes through
+route-map's `a11yDescription.ts`). The exception is a chart with no tooltip on a
+phone (fitness, wellness, training load): there the layer is off, because its
+arrow keys would move dots with no values, and the arrow buttons under the chart
+step the days. Host context sync goes through
 `useModelContextSync` (`src/contextSummary.ts`), reporting the view state the
 model should know about.
 
@@ -166,7 +169,8 @@ what the rest leaves (#625). `FillLayout.tsx` in `packages/ui` holds the rules:
 - `FillChart` sets `--chart-height: 100%`. A chart that sizes itself by
   `chartAspect` reads `useFill()` and takes `height="100%"` instead.
 - What is under the chart (the week panel, the ask row, the taper plan) gets `order: 1`, so
-  that the legend stays with the chart, and the card scrolls.
+  that the legend stays with the chart, and the card scrolls. In a `wide` card the
+  ask row with a day's values comes before the legend: it is the chart's readout.
 - The tree is the same in both modes, so zoom and pill choices survive.
 
 Each chart card has three stories made with `fullscreenStory`: 390 x 844,

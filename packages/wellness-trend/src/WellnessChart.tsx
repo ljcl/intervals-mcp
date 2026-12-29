@@ -108,7 +108,8 @@ function SeriesPanel({
       <div className={styles.chart}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart
-            accessibilityLayer
+            // With no tooltip its arrow keys would move dots that nothing explains.
+            accessibilityLayer={!isMobile}
             title={a11y.title}
             desc={a11y.desc}
             data={data.points}

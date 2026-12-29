@@ -1145,7 +1145,7 @@ export const AskWithPlanHiddenMobile = AskAboutDayMobile.extend({
   },
 });
 
-/** On its side, the ask row is under the legend, which stays on screen. */
+/** On its side, the day's values and the legend both stay on screen. */
 export const FullscreenAskLandscape = meta.story({
   ...fullscreenStory("landscape", { scrolls: true }),
   args: {
@@ -1155,11 +1155,17 @@ export const FullscreenAskLandscape = meta.story({
     initialRunOnly: false,
     mode: "mobile",
   },
-  play: async ({ canvas }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    // A planned day has the most to show.
+    await userEvent.click(canvas.getByRole("button", { name: "Next day" }));
+    await expect(canvas.getByText("Planned")).toBeVisible();
     const legend = canvas.getByRole("button", { name: "Toggle Form" });
-    await expect(legend.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      window.innerHeight,
-    );
+    const values = canvasElement.querySelector("[data-values]")!;
+    for (const part of [values, legend]) {
+      await expect(part.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        window.innerHeight,
+      );
+    }
   },
 });
 
@@ -1211,6 +1217,10 @@ export const DayValuesMobile = AskAboutDayMobile.extend({
       formatShortDate(taper!.days.at(-1)!.date, "full"),
     );
     await expect(values()).toContain(`${taper!.days.at(-1)!.ctl}  Fitness`);
+    // The arrows under the chart are the keyboard's way to a day, not the plot.
+    await expect(
+      canvasElement.querySelector(".recharts-surface[tabindex='0']"),
+    ).toBeNull();
     await expect(
       canvasElement.querySelector(".recharts-tooltip-wrapper"),
     ).toBeNull();

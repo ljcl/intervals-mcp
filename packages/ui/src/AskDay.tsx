@@ -71,7 +71,7 @@ export function AskDay({
   return (
     <div className={styles.row} data-values={children ? true : undefined}>
       {step(index - 1, `Previous ${unit}`, "‹")}
-      {/* Live: an arrow keeps the focus, and only this text says the new day. */}
+      {/* Live, as the values are: an arrow keeps the focus when the day changes. */}
       <span className={styles.ask} aria-live="polite">
         {claude.available ? (
           <PillButton onClick={() => claude.ask(message(date))}>
@@ -82,7 +82,11 @@ export function AskDay({
         )}
       </span>
       {step(index + 1, `Next ${unit}`, "›")}
-      {children && <div className={styles.values}>{children}</div>}
+      {children && (
+        <div className={styles.values} aria-live="polite" aria-atomic="true">
+          {children}
+        </div>
+      )}
       {claude.available && <AskNote note={claude.note} />}
     </div>
   );

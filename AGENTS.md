@@ -452,7 +452,7 @@ Not every component needs a primitive. `Tooltip` (rendered inside Recharts' tool
 positioning), `Skeleton`, and `AppShell` are presentational and stay hand-rolled.
 
 Chart accessibility: every Recharts chart sets `accessibilityLayer` (keyboard focus + arrow-key
-tooltip stepping) plus `title`/`desc` props rendered as SVG `<title>`/`<desc>`, with narration
+tooltip stepping; off on a phone where the chart has no tooltip, docs/mcp-apps.md) plus `title`/`desc` props rendered as SVG `<title>`/`<desc>`, with narration
 built by a unit-tested `a11y.ts` in each MCP App package; this convention owns the
 interactive-control migration.
 

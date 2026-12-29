@@ -131,7 +131,8 @@ export function TrendChart({
     <div className={styles.container}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart
-          accessibilityLayer
+          // With no tooltip its arrow keys would move dots that nothing explains.
+          accessibilityLayer={!isMobile}
           title={a11y.title}
           desc={a11y.desc}
           data={rows}

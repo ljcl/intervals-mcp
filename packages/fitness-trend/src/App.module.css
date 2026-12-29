@@ -48,6 +48,6 @@
 
 /* The list under the chart scrolls, so the chart and its legend take the
  * first screen. */
-[data-fill="wide"] .container {
+[data-fill="wide"] .container:not([data-compact]) {
   --fill-share: 0.55;
 }
