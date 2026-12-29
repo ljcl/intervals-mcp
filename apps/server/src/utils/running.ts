@@ -63,6 +63,13 @@ export function formatPaceSeconds(secPerKm: number): string {
 }
 
 /**
+ * {@link formatPaceSeconds} for a pace that can be missing. Bare `m:ss`, no
+ * unit suffix: the structured field name (`*_min_per_km`) carries the unit.
+ */
+export const paceMinPerKm = (secPerKm: number | null): string | null =>
+  secPerKm == null ? null : formatPaceSeconds(secPerKm);
+
+/**
  * Convert meters per second to running pace formats.
  * Returns null if speed is zero or invalid.
  */

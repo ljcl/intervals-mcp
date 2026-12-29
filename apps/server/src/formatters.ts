@@ -9,6 +9,18 @@ export function round(value: number, dp = 0): number {
   return Math.round(value * factor) / factor;
 }
 
+/** {@link round} for a value that can be missing: null stays null. */
+export function roundOrNull(
+  value: number | null | undefined,
+  dp = 0,
+): number | null {
+  return value == null ? null : round(value, dp);
+}
+
+/** A count with its noun: "1 run", "3 runs". `many` is an irregular plural. */
+export const plural = (n: number, word: string, many = `${word}s`): string =>
+  `${n} ${n === 1 ? word : many}`;
+
 /**
  * The line a text tool prints for an indoor activity (`isIndoor`,
  * `utils/running.ts`), so the reader knows why there is no elevation, no

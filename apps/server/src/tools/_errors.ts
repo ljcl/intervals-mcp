@@ -34,7 +34,8 @@ import { HttpError, RateLimitError, RequestTimeoutError } from "../fetchClient";
  * optional `undefined`, which is what lets a test read `result.isError` on
  * the success branch. A named result type in that union gets no such
  * treatment (nor does a literal that spreads one), and every `result.isError`
- * in the tool's tests becomes a type error.
+ * in the tool's tests becomes a type error. {@link errorResult}, for a refusal
+ * with no caught error, declares those missing properties itself.
  */
 
 export interface ToolErrorOptions {
@@ -58,7 +59,8 @@ const PREFIX = "❌";
 /** The class logged for a thrown value that is not an `Error`. */
 const NON_ERROR_CLASS = "NonError";
 
-function messageOf(error: unknown): string {
+/** What a thrown value says: its message, or itself as text. */
+export function messageOf(error: unknown): string {
   if (error instanceof Error) return error.message;
   return String(error);
 }
@@ -119,6 +121,33 @@ export function isDefiniteWriteRejection(error: unknown): boolean {
  */
 export function prefixedErrorText(message: string): string {
   return `${PREFIX} ${message}`;
+}
+
+/**
+ * The text of a failure the tool words itself (its own analysis error, a
+ * write that may have landed), noted for the call's log line as
+ * {@link toolErrorText} notes the others.
+ */
+export function notedErrorText(
+  error: unknown,
+  message = messageOf(error),
+): string {
+  noteToolFailure(error);
+  return prefixedErrorText(message);
+}
+
+/**
+ * The result of a refusal with no caught error to translate. `text` goes out
+ * as it is, so it brings its own prefix. The absent members are types only:
+ * they let a test read `result.structuredContent` on the tool's union.
+ */
+export function errorResult(text: string): {
+  content: { type: "text"; text: string }[];
+  isError: true;
+  structuredContent?: undefined;
+  inputRequired?: undefined;
+} {
+  return { content: [{ type: "text", text }], isError: true };
 }
 
 /**
