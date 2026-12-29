@@ -124,6 +124,12 @@ breaking them has shipped bugs — do not work around them locally.
   `unsteadyRunKind` there for the run whose decoupling gets no band (a rep session or one hard effort); similar-session rules, and which planned
   sessions share a target pace: `intervalSimilarity.ts`; one target pace across a
   block: `targetProgress.ts`.
+  Average HR, cadence and power of a climb, split or rep: `addSensorSample`/
+  `sensorMeans` in `hillAnalysis.ts`; a mean weighted by moving time:
+  `timeWeightedMean` there. Rounding that keeps null, and a count with its
+  noun: `roundOrNull`/`plural` in `formatters.ts`; a pace that can be missing:
+  `paceMinPerKm` in `utils/running.ts`. Smallest and largest of a chart series
+  with gaps: `valueRange` in `packages/data` (`ramp.ts`).
   Rep session or 1 km/1 mile auto-laps, from a list row: `isRepSession` in
   `repSession.ts` (shared by `get-training-load`, `list-activities`, `list-gear` and
   `search-wellness-comments`).
@@ -193,7 +199,7 @@ breaking them has shipped bugs — do not work around them locally.
   and never call `/activity/{id}/map?weather=true`: that GET re-analyses the
   activity and stores the result (docs/api-notes.md). Two runs' per-km
   difference and its drift verdict: `compareKmSplits` in `kmComparison.ts`, on the splits of
-  `loadSplitAnalysis` (`get-split-analysis`). The activity chart's splits are the same
+  `analyseSplits` (`get-split-analysis`). The activity chart's splits are the same
   (`analyseSplits`, mapped by `activityChartSplits.ts`), and its Reps view is
   `get-interval-analysis`'s own result. Stream decoupling/EF:
   `streamAerobicAnalysis` (`get-aerobic-analysis`, `get-running-summary`,
@@ -364,7 +370,9 @@ breaking them has shipped bugs — do not work around them locally.
   client module with bare factories, so an import from there would be
   `undefined` under those mocks). Catch blocks and the dispatcher's final
   catch call it for the text and write the `{ content, isError: true }`
-  literal themselves. `toolErrorText` also notes the failure's class and
+  literal themselves; a refusal outside the outer catch returns
+  `errorResult(text)`, and a failure the tool words itself takes its text from
+  `notedErrorText`. `toolErrorText` also notes the failure's class and
   status (`noteCallFailure`). A text with no error to translate (the
   dispatcher's unknown-tool, invalid-arguments and missing-key texts) gets the
   prefix from `prefixedErrorText` in the same file. Tests reject with the
@@ -438,7 +446,7 @@ symlinks in `.claude/skills/`. Externally-sourced skills are tracked in `skills-
 - Border radius: full-rounded elements use `var(--border-radius-full)`
 - Line heights outside the default 1.5: use `var(--line-height-tight)` or `var(--line-height-relaxed)`
 - Uppercase label letter spacing: `var(--letter-spacing-wide)`
-- Shared Recharts numeric tokens live in `packages/design-system/src/chart-tokens.ts`. Use `getChartTokens(mode)` in any new chart view; per-chart layout margins stay local
+- Shared Recharts numeric tokens live in `packages/design-system/src/chart-tokens.ts`. Use `getChartTokens(mode)`, `axisTick(mode)` and `yAxisTitle(mode, value)` in any new chart view; per-chart layout margins stay local
 - `MOBILE_BREAKPOINT_PX` lives in design-system and is re-exported from `packages/ui`
 
 ### Headless primitives (Base UI)
