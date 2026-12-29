@@ -376,9 +376,6 @@ export interface RetryOptions {
  * parsing falls back to the (lossy) default — same behaviour as before.
  */
 export function parseJsonWithLargeInts(text: string): unknown {
-  // The reviver costs about 8 times a plain parse, and an unsafe integer has
-  // at least 16 digits: with no such run in the text it has nothing to keep.
-  if (!/(?:^|[^\d.])\d{16}/.test(text)) return JSON.parse(text);
   const reviver = (
     _key: string,
     value: unknown,
@@ -399,6 +396,17 @@ export function parseJsonWithLargeInts(text: string): unknown {
   // regardless of the TS lib version; engines still pass `context` at runtime.
   return JSON.parse(text, reviver as (key: string, value: unknown) => unknown);
 }
+
+/**
+ * {@link parseJsonWithLargeInts} for an upstream body, which can hold hours of
+ * 1 Hz samples. The reviver costs about 8 times a plain parse, and an unsafe
+ * integer has at least 16 digits: with no such run it has nothing to keep.
+ * Request bodies keep the reviver, which also refuses one nested too deep.
+ */
+const parseUpstreamJson = (text: string): unknown =>
+  /(?:^|[^\d.])\d{16}/.test(text)
+    ? parseJsonWithLargeInts(text)
+    : JSON.parse(text);
 
 /**
  * Copies a value on its way out of the response cache so no two callers (and
@@ -1101,7 +1109,7 @@ export class FetchClient {
         response.headers.get("content-type")?.includes("application/json");
       return {
         // Parse via text so oversized ids survive without precision loss.
-        data: (isJson ? parseJsonWithLargeInts(body) : body) as T,
+        data: (isJson ? parseUpstreamJson(body) : body) as T,
         bytes: body.length,
       };
     }
