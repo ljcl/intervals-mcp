@@ -10,7 +10,7 @@
  * grade-adjusted speed, so a slower-but-easier late climb is not misread as
  * fade. Altitude comes from intervals.icu's elevation stream.
  */
-import { round } from "./formatters";
+import { round, roundOrNull } from "./formatters";
 
 /**
  * Streams as returned by `loadIntervalsStreams`, index-aligned. Every
@@ -92,7 +92,7 @@ export const MAX_SAMPLE_GAP_SECONDS = 10;
  * (non-zero) power sample before an average is reported. Below this, the
  * power stream is too gappy to summarise and the field is omitted.
  */
-export const POWER_COVERAGE_MIN = 0.7;
+const POWER_COVERAGE_MIN = 0.7;
 
 export interface HillSegment {
   /** Kilometre mark where the segment starts. */
@@ -668,6 +668,85 @@ function averageGrade(
   return weight > 0 ? sum / weight : 0;
 }
 
+/** Weighted sums behind the average HR, cadence and power of a stretch. */
+export interface SensorSums {
+  /** Sum of the capped weights: the power-coverage denominator. */
+  weightS: number;
+  hrSum: number;
+  hrW: number;
+  cadSum: number;
+  cadW: number;
+  wattsSum: number;
+  wattsW: number;
+}
+
+export const emptySensorSums = (): SensorSums => ({
+  weightS: 0,
+  hrSum: 0,
+  hrW: 0,
+  cadSum: 0,
+  cadW: 0,
+  wattsSum: 0,
+  wattsW: 0,
+});
+
+/** Adds sample `i` to `sums`, in place, for `weight` seconds. */
+export function addSensorSample(
+  sums: SensorSums,
+  streams: Pick<HillStreams, "heartrate" | "cadence" | "watts">,
+  i: number,
+  weight: number,
+): void {
+  sums.weightS += weight;
+  const hr = streams.heartrate?.[i];
+  if (hr != null && hr > 0) {
+    sums.hrSum += hr * weight;
+    sums.hrW += weight;
+  }
+  const cad = streams.cadence?.[i];
+  if (cad != null && cad > 0) {
+    sums.cadSum += cad * weight;
+    sums.cadW += weight;
+  }
+  // Run power of exactly 0 while moving is a stream dropout, not a real
+  // observation; including it drags the average toward zero.
+  const w = streams.watts?.[i];
+  if (w != null && w > 0) {
+    sums.wattsSum += w * weight;
+    sums.wattsW += weight;
+  }
+}
+
+export function sensorMeans(sums: SensorSums) {
+  const { weightS, hrSum, hrW, cadSum, cadW, wattsSum, wattsW } = sums;
+  return {
+    avgHr: hrW > 0 ? Math.round(hrSum / hrW) : null,
+    avgCadence: cadW > 0 ? round(cadSum / cadW, 1) : null,
+    // Omit power when coverage is too thin to be meaningful: a stretch in a
+    // power-stream gap should report no power, not a skewed one.
+    avgWatts:
+      wattsW > 0 && wattsW / weightS >= POWER_COVERAGE_MIN
+        ? Math.round(wattsSum / wattsW)
+        : null,
+  };
+}
+
+/** Mean of `value` weighted by moving time, skipping nulls; null when none has one. */
+export function timeWeightedMean<T extends { movingTimeS: number }>(
+  items: T[],
+  value: (item: T) => number | null | undefined,
+): number | null {
+  let sum = 0;
+  let weight = 0;
+  for (const item of items) {
+    const v = value(item);
+    if (v == null) continue;
+    sum += v * item.movingTimeS;
+    weight += item.movingTimeS;
+  }
+  return weight > 0 ? sum / weight : null;
+}
+
 /**
  * `grades` is the detection grade (drives the average when there is no
  * altitude); `gap` is {@link gapBasis}' grade-adjusted metres and seconds.
@@ -678,22 +757,12 @@ function summarizeSegment(
   gap: Pick<GapBasis, "metres" | "seconds">,
   range: IndexRange,
 ): HillSegment {
-  const { time, distance, altitude, heartrate, watts } = streams;
-  const cadence = streams.cadence;
-  const moving = streams.moving;
+  const { time, distance, altitude, moving } = streams;
   const { start, end } = range;
   const lengthM = distance[end]! - distance[start]!;
 
   let movingTimeS = 0;
-  // Sum of the capped weights: the denominator for power coverage, since
-  // wattsW is capped the same way.
-  let weightS = 0;
-  let hrSum = 0;
-  let hrW = 0;
-  let cadSum = 0;
-  let cadW = 0;
-  let wattsSum = 0;
-  let wattsW = 0;
+  const sensors = emptySensorSums();
   // Grade-adjusted metres over the same moving time pace uses (#298); every
   // metre of the range counts, as it does in `lengthM`.
   let gapDistanceM = 0;
@@ -707,31 +776,11 @@ function summarizeSegment(
     if (moving && moving[i] === false) continue;
     // Moving time is real time (`deriveMoving` already ruled the gap
     // moving); only the averages cap a long gap's weight (#222).
-    const weight = Math.min(dt, MAX_SAMPLE_GAP_SECONDS);
     movingTimeS += dt;
-    weightS += weight;
-
-    const hr = heartrate?.[i];
-    if (hr != null && hr > 0) {
-      hrSum += hr * weight;
-      hrW += weight;
-    }
-    const cad = cadence?.[i];
-    if (cad != null && cad > 0) {
-      cadSum += cad * weight;
-      cadW += weight;
-    }
-    // Run power of exactly 0 while moving is a stream dropout, not a real
-    // observation; including it drags the average toward zero.
-    const w = watts?.[i];
-    if (w != null && w > 0) {
-      wattsSum += w * weight;
-      wattsW += weight;
-    }
+    addSensorSample(sensors, streams, i, Math.min(dt, MAX_SAMPLE_GAP_SECONDS));
   }
 
   const gapSpeed = gapTimeS > 0 ? gapDistanceM / gapTimeS : 0;
-  const avgHr = hrW > 0 ? hrSum / hrW : null;
   const paceSecPerKm =
     movingTimeS > 0 && lengthM > 0 ? movingTimeS / (lengthM / 1000) : null;
 
@@ -749,18 +798,13 @@ function summarizeSegment(
       1,
     ),
     movingTimeS: Math.round(movingTimeS),
-    paceSecPerKm: paceSecPerKm != null ? Math.round(paceSecPerKm) : null,
+    paceSecPerKm: roundOrNull(paceSecPerKm),
     gapPaceSecPerKm: gapSpeed > 0 ? Math.round(1000 / gapSpeed) : null,
-    avgHr: avgHr != null ? round(avgHr, 0) : null,
-    avgCadence: cadW > 0 ? round(cadSum / cadW, 1) : null,
-    // Omit power when coverage is too thin to be meaningful — a segment sitting
-    // in a power-stream gap should report no power, not a skewed one.
-    avgWatts:
-      wattsW > 0 && weightS > 0 && wattsW / weightS >= POWER_COVERAGE_MIN
-        ? round(wattsSum / wattsW, 0)
-        : null,
+    ...sensorMeans(sensors),
     hrPerGapSpeed:
-      avgHr != null && gapSpeed > 0 ? round(avgHr / gapSpeed, 2) : null,
+      sensors.hrW > 0 && gapSpeed > 0
+        ? round(sensors.hrSum / sensors.hrW / gapSpeed, 2)
+        : null,
   };
 }
 
@@ -782,20 +826,11 @@ export function computeDrift(
   const hrUsable = (c: HillSegment) => c.hrPerGapSpeed != null;
   const useHr = early.some(hrUsable) && late.some(hrUsable);
 
-  const value = (group: HillSegment[]): number | null => {
-    let sum = 0;
-    let weight = 0;
-    for (const c of group) {
-      const v = useHr ? c.hrPerGapSpeed : c.gapPaceSecPerKm;
-      if (v == null) continue;
-      sum += v * c.movingTimeS;
-      weight += c.movingTimeS;
-    }
-    return weight > 0 ? sum / weight : null;
-  };
+  const cost = (c: HillSegment) =>
+    useHr ? c.hrPerGapSpeed : c.gapPaceSecPerKm;
 
-  const earlyValue = value(early);
-  const lateValue = value(late);
+  const earlyValue = timeWeightedMean(early, cost);
+  const lateValue = timeWeightedMean(late, cost);
   if (earlyValue == null || lateValue == null || earlyValue <= 0) return null;
 
   return {
@@ -896,27 +931,15 @@ export function computeHillAnalysis(streams: HillStreams): HillAnalysis {
     );
   }
 
-  const climbRanges = detectSustained(
-    grades,
-    normalized.distance,
-    normalized.altitude,
-    1,
-  );
-  const descentRanges = detectSustained(
-    grades,
-    normalized.distance,
-    normalized.altitude,
-    -1,
-  );
+  const { distance, altitude } = normalized;
+  const segments = (sign: 1 | -1) =>
+    detectSustained(grades, distance, altitude, sign).map((range) =>
+      summarizeSegment(normalized, grades, gap, range),
+    );
+  const climbs = segments(1);
+  const descents = segments(-1);
 
-  const climbs = climbRanges.map((r) =>
-    summarizeSegment(normalized, grades, gap, r),
-  );
-  const descents = descentRanges.map((r) =>
-    summarizeSegment(normalized, grades, gap, r),
-  );
-
-  const totalDistanceM = normalized.distance[normalized.distance.length - 1]!;
+  const totalDistanceM = distance[distance.length - 1]!;
   const drift = computeDrift(climbs, totalDistanceM);
   if (climbs.length === 0) {
     warnings.push(

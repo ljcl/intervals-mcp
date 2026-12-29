@@ -1,6 +1,15 @@
 import { type UnsteadyRunKind } from "./aerobicAnalysis";
-import { round } from "./formatters";
-import { hasRealSample, interpolateNulls } from "./hillAnalysis";
+import { round, roundOrNull } from "./formatters";
+import {
+  addSensorSample,
+  emptySensorSums,
+  hasRealSample,
+  interpolateNulls,
+  MAX_SAMPLE_GAP_SECONDS,
+  type SensorSums,
+  sensorMeans,
+  timeWeightedMean,
+} from "./hillAnalysis";
 import {
   type IntervalsActivity,
   type IntervalsInterval,
@@ -92,8 +101,6 @@ export const REST_LONG_STOP_MIN_SECONDS = 300;
 export const MIN_REST_SECONDS = 10;
 /** A work segment is "fast" at this multiple of the overall moving speed. */
 export const FAST_SEGMENT_FACTOR = 1.08;
-/** Sample gaps longer than this contribute only this much weight. */
-export const MAX_SAMPLE_GAP_SECONDS = 10;
 /** Max speed spread (coefficient of variation) for laps to count as clean. */
 export const CLEAN_LAP_SPEED_COV = 0.08;
 /** Share of moving time near max HR that reads as a hard workout. */
@@ -143,12 +150,6 @@ const SAME_TIME_TOLERANCE = 0.05;
  * threshold, alone or merged with the rep next to it (#84).
  */
 export const EDGE_LAP_SPEED_FACTOR = 0.8;
-/**
- * Minimum fraction of a rep's moving time that must carry a real (non-zero)
- * power sample before an average is reported; below this the power stream is
- * too gappy to summarise and the field is omitted.
- */
-export const POWER_COVERAGE_MIN = 0.7;
 
 export type RestKind =
   "traffic_light" | "recovery" | "long_stop" | "other_stop";
@@ -214,19 +215,11 @@ export interface IntervalAnalysis {
   warnings: string[];
 }
 
-interface Aggregates {
+interface Aggregates extends SensorSums {
   startIdx: number;
   endIdx: number;
   movingTimeS: number;
-  /** Sum of the capped weights: the power-coverage denominator. */
-  weightS: number;
   distanceM: number;
-  hrSum: number;
-  hrW: number;
-  cadSum: number;
-  cadW: number;
-  wattsSum: number;
-  wattsW: number;
 }
 
 function aggregate(
@@ -234,19 +227,13 @@ function aggregate(
   start: number,
   end: number,
 ): Aggregates {
-  const { time, distance, moving, heartrate, cadence, watts } = streams;
+  const { time, distance, moving } = streams;
   const agg: Aggregates = {
+    ...emptySensorSums(),
     startIdx: start,
     endIdx: end,
     movingTimeS: 0,
-    weightS: 0,
     distanceM: distance[end]! - distance[start]!,
-    hrSum: 0,
-    hrW: 0,
-    cadSum: 0,
-    cadW: 0,
-    wattsSum: 0,
-    wattsW: 0,
   };
   for (let i = start + 1; i <= end; i++) {
     const dt = time[i]! - time[i - 1]!;
@@ -254,26 +241,8 @@ function aggregate(
     if (moving && moving[i] === false) continue;
     // Moving time is real time (`deriveMoving` already ruled the gap
     // moving); only the averages cap a long gap's weight (#222).
-    const weight = Math.min(dt, MAX_SAMPLE_GAP_SECONDS);
     agg.movingTimeS += dt;
-    agg.weightS += weight;
-    const hr = heartrate?.[i];
-    if (hr != null && hr > 0) {
-      agg.hrSum += hr * weight;
-      agg.hrW += weight;
-    }
-    const cad = cadence?.[i];
-    if (cad != null && cad > 0) {
-      agg.cadSum += cad * weight;
-      agg.cadW += weight;
-    }
-    // Run power of exactly 0 while moving is a stream dropout, not a real
-    // observation; including it drags the average toward zero.
-    const w = watts?.[i];
-    if (w != null && w > 0) {
-      agg.wattsSum += w * weight;
-      agg.wattsW += weight;
-    }
+    addSensorSample(agg, streams, i, Math.min(dt, MAX_SAMPLE_GAP_SECONDS));
   }
   return agg;
 }
@@ -310,16 +279,7 @@ function toRep(
     distanceM: Math.round(agg.distanceM),
     movingTimeS: Math.round(agg.movingTimeS),
     paceSecPerKm: speed > 0 ? Math.round(1000 / speed) : null,
-    avgHr: agg.hrW > 0 ? round(agg.hrSum / agg.hrW, 0) : null,
-    avgCadence: agg.cadW > 0 ? round(agg.cadSum / agg.cadW, 1) : null,
-    // Omit power when coverage is too thin to be meaningful — a rep sitting in
-    // a power-stream gap should report no power, not a skewed one.
-    avgWatts:
-      agg.wattsW > 0 &&
-      agg.weightS > 0 &&
-      agg.wattsW / agg.weightS >= POWER_COVERAGE_MIN
-        ? round(agg.wattsSum / agg.wattsW, 0)
-        : null,
+    ...sensorMeans(agg),
     intensityPct: null,
   };
 }
@@ -337,7 +297,8 @@ export function detectRests(streams: IntervalStreams): RawRest[] {
   if (!moving) return [];
   const rests: RawRest[] = [];
   let start = -1;
-  for (let i = 0; i < moving.length; i++) {
+  // The step past the end closes a stop the recording ends in.
+  for (let i = 0; i <= moving.length; i++) {
     if (moving[i] === false) {
       if (start < 0) start = i;
     } else if (start >= 0) {
@@ -347,18 +308,6 @@ export function detectRests(streams: IntervalStreams): RawRest[] {
         rests.push({ startIdx: start, endIdx: i - 1, startTimeS, durationS });
       }
       start = -1;
-    }
-  }
-  if (start >= 0) {
-    const startTimeS = time[Math.max(0, start - 1)]!;
-    const durationS = time[time.length - 1]! - startTimeS;
-    if (durationS >= MIN_REST_SECONDS) {
-      rests.push({
-        startIdx: start,
-        endIdx: time.length - 1,
-        startTimeS,
-        durationS,
-      });
     }
   }
   return rests;
@@ -613,22 +562,6 @@ export function selectCleanWorkLaps(laps: IntervalLap[]): CleanLapSet | null {
   };
 }
 
-/** Time-weighted mean of one lap field across a block, skipping nulls. */
-function blockMean(
-  block: IntervalLap[],
-  field: "avgHr" | "avgCadence" | "avgWatts" | "intensity",
-): number | null {
-  let sum = 0;
-  let weight = 0;
-  for (const lap of block) {
-    const value = lap[field];
-    if (value == null) continue;
-    sum += value * lap.movingTimeS;
-    weight += lap.movingTimeS;
-  }
-  return weight > 0 ? sum / weight : null;
-}
-
 function lapReps(laps: IntervalLap[], blocks: IntervalLap[][]): WorkRep[] {
   const startKmByLap = new Map<number, number>();
   let cumulative = 0;
@@ -638,20 +571,20 @@ function lapReps(laps: IntervalLap[], blocks: IntervalLap[][]): WorkRep[] {
   }
   return blocks.map((block, i) => {
     const speed = blockSpeed(block);
-    const hr = blockMean(block, "avgHr");
-    const cadence = blockMean(block, "avgCadence");
-    const watts = blockMean(block, "avgWatts");
-    const intensity = blockMean(block, "intensity");
+    const mean = (
+      value: (lap: IntervalLap) => number | null | undefined,
+      dp = 0,
+    ) => roundOrNull(timeWeightedMean(block, value), dp);
     return {
       index: i + 1,
       startKm: round(startKmByLap.get(block[0]!.lapIndex) ?? 0, 2),
       distanceM: Math.round(block.reduce((sum, l) => sum + l.distanceM, 0)),
       movingTimeS: Math.round(block.reduce((sum, l) => sum + l.movingTimeS, 0)),
       paceSecPerKm: speed > 0 ? Math.round(1000 / speed) : null,
-      avgHr: hr != null ? round(hr, 0) : null,
-      avgCadence: cadence != null ? round(cadence, 1) : null,
-      avgWatts: watts != null ? round(watts, 0) : null,
-      intensityPct: intensity != null ? round(intensity, 0) : null,
+      avgHr: mean((lap) => lap.avgHr),
+      avgCadence: mean((lap) => lap.avgCadence, 1),
+      avgWatts: mean((lap) => lap.avgWatts),
+      intensityPct: mean((lap) => lap.intensity),
     };
   });
 }

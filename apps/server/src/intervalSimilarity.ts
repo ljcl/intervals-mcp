@@ -1,3 +1,4 @@
+import { timeWeightedMean } from "./hillAnalysis";
 import { computeFade, type WorkRep } from "./intervalAnalysis";
 import {
   type IntervalsEvent,
@@ -54,22 +55,6 @@ export function median(values: number[]): number {
   return sorted.length % 2 === 1
     ? sorted[mid]!
     : (sorted[mid - 1]! + sorted[mid]!) / 2;
-}
-
-/** Mean of `value` weighted by moving time, skipping nulls; null when none has one. */
-function timeWeightedMean(
-  reps: WorkRep[],
-  value: (rep: WorkRep) => number | null,
-): number | null {
-  let sum = 0;
-  let weight = 0;
-  for (const rep of reps) {
-    const v = value(rep);
-    if (v == null) continue;
-    sum += v * rep.movingTimeS;
-    weight += rep.movingTimeS;
-  }
-  return weight > 0 ? sum / weight : null;
 }
 
 /**
