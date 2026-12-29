@@ -22,6 +22,10 @@ export interface ChartA11y {
   desc: string;
 }
 
+/** {@link valueRange}, or an empty range when no run has the value. */
+const rangeOf = (values: Array<number | null>) =>
+  valueRange(values) ?? { min: Infinity, max: -Infinity };
+
 function runCount(n: number): string {
   return `${n} run${n === 1 ? "" : "s"}`;
 }
@@ -30,7 +34,7 @@ function runCount(n: number): string {
 export function buildTrendA11y(sortedRuns: RunSummary[]): ChartA11y {
   const title = "Cadence trend timeline";
   if (sortedRuns.length === 0) return { title, desc: "No runs to display." };
-  const cadence = valueRange(sortedRuns.map((run) => run.averageCadence))!;
+  const cadence = rangeOf(sortedRuns.map((run) => run.averageCadence));
   const first = sortedRuns[0]!;
   const last = sortedRuns[sortedRuns.length - 1]!;
   const desc =
@@ -48,11 +52,8 @@ export function buildScatterA11y(
 ): ChartA11y {
   const title = "Cadence versus pace scatter plot";
   if (runs.length === 0) return { title, desc: "No runs to display." };
-  const cadence = valueRange(runs.map((run) => run.averageCadence))!;
-  const pace = valueRange(runs.map((run) => run.averagePace)) ?? {
-    min: Infinity,
-    max: -Infinity,
-  };
+  const cadence = rangeOf(runs.map((run) => run.averageCadence));
+  const pace = rangeOf(runs.map((run) => run.averagePace));
   const parts = [
     `${runCount(runs.length)} plotted by average cadence against average pace.`,
     `Cadence ranges from ${Math.round(cadence.min)} to ${Math.round(cadence.max)} spm; ` +
