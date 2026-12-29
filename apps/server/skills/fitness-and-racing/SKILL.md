@@ -18,6 +18,7 @@ description: Use for questions about whether to run hard today, a morning brief,
 | `get-running-recap` | How was my year (or month) of running? Biggest month or week, streaks, longest and hilliest run, races, best times set in it | `period` (`month` or `year` so far), or `oldest`/`newest` (at most 366 days) |
 | `compare-training-blocks` | How does this build compare with my last one? Am I where I was at this point before my last race? | `earlierEnd`, `laterEnd` (default today; can be a race still ahead), `days` (length of each block, default 84) |
 | `get-best-efforts` | My best mile, 5K, 10K, half and marathon times, or grade-adjusted bests; my fastest 100 m or 1500 m swim; my fastest 5K inside one run, and where; how my 5K best and critical speed moved by month, quarter or year | `distances`, `window`, `topN`, `gap`, `sport`, `id`, `progression` |
+| `check-race-predictions` | How close were the predictions to my past races? | `activityIds`, `days` |
 | `get-race-prediction` | What could I run for X? What pace do I need for a goal time? | `raceDistance` (`5km`, `10km`, `15km`, `10 mile`, `half marathon`, `marathon`, `50km`), `goalTime`, `course` |
 | `get-athlete-zones` | What are my HR zones? Is 150 bpm zone 2? What is my threshold pace? Is my LTHR or threshold pace out of date? | `sport` (default Run) |
 | `get-wellness` | HRV, resting HR, sleep, soreness and how I felt, for a day or a range. Is my HRV low, or normal for me? | `date`, or `oldest`/`newest` |
@@ -315,6 +316,22 @@ It leaves out some inputs, and says so:
 - If a confidence note says "slow-side estimate", the recent running may all
   have been easy. Pass that on, and do not call a faster goal unrealistic
   because of it.
+
+### How good the predictions were
+
+For "can I trust that?", call `check-race-predictions`. It gives each past race
+beside the prediction from the day before.
+
+- Many races are not marked in intervals.icu. When `races` is empty or a known
+  race is missing, name the `candidates` and ask which were races. Then call
+  again with `activityIds`. Do not choose for the athlete.
+- Give the climb and the temperature beside a slow result. The prediction knows
+  neither.
+- With fewer than 3 races, say that this is too few to judge. Do not correct the
+  next prediction with the average yourself: say what it was, and let the athlete
+  weigh it.
+- Offer `update-activity` with `race: true` for a run that the athlete confirms
+  was a race. Later predictions then count it twice.
 
 ### Fitness and taper planning
 

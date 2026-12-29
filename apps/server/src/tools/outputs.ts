@@ -4042,6 +4042,85 @@ const RaceCourseSchema = z.object({
     )
     .describe("The main climbs, in course order"),
 });
+const PastRunRefSchema = z.object({
+  id: z.string(),
+  date: z.string(),
+  name: z.string(),
+  distance_km: z.number(),
+  time_seconds: z.number().int().describe("Start to finish, stops included"),
+});
+
+export const CheckRacePredictionsOutputSchema = z.object({
+  searched: z
+    .object({ oldest: z.string(), newest: z.string() })
+    .nullable()
+    .describe("Where marked races were looked for; null with activityIds"),
+  races: z
+    .array(
+      PastRunRefSchema.extend({
+        marked_as_race: z.boolean(),
+        moving_time_seconds: z.number().nullable(),
+        predicted_seconds: z
+          .number()
+          .int()
+          .nullable()
+          .describe(
+            "For distance_km, from efforts before that day only; null with none",
+          ),
+        difference_seconds: z
+          .number()
+          .int()
+          .nullable()
+          .describe("Above 0: slower than predicted"),
+        difference_pct: z.number().nullable(),
+        confidence: z.enum(["high", "medium", "low"]).nullable(),
+        confidence_notes: z.array(z.string()),
+        based_on: z
+          .object({
+            activity_id: z.string(),
+            activity_name: z.string(),
+            date: z.string(),
+            distance_m: z.number(),
+            time_seconds: z.number(),
+          })
+          .nullable()
+          .describe("The effort with the most weight in the prediction"),
+        elevation_gain_m: z.number().nullable(),
+        temperature_c: z
+          .number()
+          .nullable()
+          .describe("From temperature_source only"),
+      }),
+    )
+    .describe("Newest first"),
+  judged: z.number().int().describe("Races with a prediction"),
+  summary: z
+    .object({
+      races: z.number().int(),
+      mean_difference_pct: z
+        .number()
+        .describe("Above 0: slower than predicted on average"),
+      mean_error_pct: z.number().describe("Average size, either direction"),
+      slower_than_predicted: z.number().int(),
+      faster_than_predicted: z.number().int(),
+    })
+    .nullable()
+    .describe("Null with fewer than 3 judged races: too few to judge"),
+  candidate_count: z.number().int(),
+  candidates: z
+    .array(PastRunRefSchema)
+    .describe(
+      "Runs not marked as a race that may be one. Not judged: ask the athlete, then pass their ids",
+    ),
+  temperature_source: z.enum(["intervals.icu", "file"]).nullable(),
+  warnings: z.array(z.string()),
+  units: z.object({
+    distance: z.literal("km"),
+    time: z.literal("s"),
+    elevation: z.literal("m"),
+  }),
+});
+
 export const RacePredictionOutputSchema = z.object({
   predictions: z.array(RacePredictionEntrySchema),
   target: z

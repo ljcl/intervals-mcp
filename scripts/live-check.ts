@@ -93,6 +93,9 @@ const { getRacePredictionTool } = await import(
 const { getAthleteStatsTool } = await import(
   "../apps/server/src/tools/getAthleteStats"
 );
+const { checkRacePredictionsTool } = await import(
+  "../apps/server/src/tools/checkRacePredictions"
+);
 const { compareTrainingBlocksTool } = await import(
   "../apps/server/src/tools/compareTrainingBlocks"
 );
@@ -165,6 +168,7 @@ for (const tool of [
   getAthleteStatsTool,
   getRunningRecapTool,
   compareTrainingBlocksTool,
+  checkRacePredictionsTool,
   getAthleteZonesTool,
   getFitnessTrendTool,
   getTrainingLoadTool,
@@ -1033,6 +1037,54 @@ async function checkCompareTrainingBlocks(): Promise<void> {
   }
 }
 
+/** The newest candidate or marked race: its prediction must predate it. */
+async function checkCheckRacePredictions(): Promise<void> {
+  const name = "check-race-predictions";
+  type Races = {
+    races: Array<{
+      id: string;
+      date: string;
+      based_on: { date: string } | null;
+    }>;
+    candidates: Array<{ id: string }>;
+  };
+  const call = async (args: { activityIds?: string[] }) =>
+    (await checkRacePredictionsTool.execute(args, apiKey, NO_PROGRESS)) as {
+      structuredContent?: Races;
+      isError?: boolean;
+      content?: Array<{ text?: unknown }>;
+    };
+  try {
+    const listed = await call({});
+    if (listed.isError || !listed.structuredContent) {
+      fail(name, errorSummary(listed));
+      return;
+    }
+    const { races, candidates } = listed.structuredContent;
+    const id = races[0]?.id ?? candidates[0]?.id;
+    if (!id) {
+      ok(name, "no race or candidate to check");
+      return;
+    }
+    const checked = await call({ activityIds: [id] });
+    const race = checked.structuredContent?.races[0];
+    if (checked.isError || !race) {
+      fail(name, errorSummary(checked));
+      return;
+    }
+    if (race.based_on && race.based_on.date >= race.date) {
+      fail(name, "a prediction used an effort from race day or later");
+      return;
+    }
+    ok(
+      name,
+      `marked=${races.length} candidates=${candidates.length} predicted=${race.based_on !== null}`,
+    );
+  } catch (error) {
+    fail(name, throwSummary(error));
+  }
+}
+
 async function checkGetAthleteStats(): Promise<void> {
   const name = "get-athlete-stats";
   try {
@@ -1820,6 +1872,7 @@ await checkGetRacePrediction();
 await checkGetAthleteStats();
 await checkGetRunningRecap();
 await checkCompareTrainingBlocks();
+await checkCheckRacePredictions();
 await checkGetAthleteZones();
 await checkGetPlannedWorkouts();
 await checkGetRunConditions();

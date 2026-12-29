@@ -1113,3 +1113,28 @@ export function paceCurveSourceEfforts(
     ...sourceEffortsFromCurve(recentCurve, activities, minDistance),
   ];
 }
+
+/**
+ * The efforts a prediction made on `referenceDate` uses, from an all-time
+ * and a 90-day curve: impossible ones out, one point per run, easy runs out.
+ * `get-race-prediction` and `check-race-predictions` both read them here, so
+ * a past prediction follows the rules of today's.
+ */
+export function predictionSources(
+  activities: IntervalsAthletePaceCurves["activities"],
+  allCurve: IntervalsAthletePaceCurves["list"][number] | undefined,
+  recentCurve: IntervalsAthletePaceCurves["list"][number] | undefined,
+  referenceDate: string,
+) {
+  const { efforts, impossible } = dropImpossibleEfforts(
+    paceCurveSourceEfforts(activities, allCurve, recentCurve),
+  );
+  return {
+    efforts,
+    impossible,
+    ...leaveOutEasyRuns(
+      selectSourceEfforts(efforts, referenceDate),
+      referenceDate,
+    ),
+  };
+}

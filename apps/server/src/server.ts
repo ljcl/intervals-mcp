@@ -145,6 +145,7 @@ import {
 } from "./tools/_ids";
 import { kmInput, routeIdInput } from "./tools/_storedRoutes";
 import { amendRouteTool } from "./tools/amendRoute";
+import { checkRacePredictionsTool } from "./tools/checkRacePredictions";
 import {
   type ComparisonResult,
   compareActivitiesTool,
@@ -697,6 +698,7 @@ const TOOLS = [
   getAthleteStatsTool,
   getRunningRecapTool,
   compareTrainingBlocksTool,
+  checkRacePredictionsTool,
   updateActivityTool,
   getActivityZonesTool,
   getActivityLapsTool,
