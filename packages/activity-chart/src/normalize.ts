@@ -1,5 +1,4 @@
 import {
-  formatTime,
   isRunning,
   isSwimming,
   smooth,
@@ -76,6 +75,18 @@ export function extractMeta(data: ActivityStreamData): ActivityMeta {
   };
 }
 
+/** Streams a point takes as they are; pace and cadence are converted. */
+const COPIED_STREAMS = [
+  ["heartrate", "heartrate"],
+  ["watts", "power"],
+  ["altitude", "altitude"],
+  ["grade_smooth", "grade"],
+  ["stance_time", "stanceTime"],
+  ["vertical_oscillation", "verticalOscillation"],
+  ["vertical_ratio", "verticalRatio"],
+  ["step_length", "stepLength"],
+] as const;
+
 /**
  * Convert raw stream data into ChartDataPoint array for Recharts.
  * - velocity_smooth → pace (min/km, min/100m) or speed (km/h) via `speedDisplay`
@@ -92,58 +103,25 @@ export function toChartData(data: ActivityStreamData): ChartDataPoint[] {
 
   for (let i = 0; i < len; i += 1) {
     const time = timeArr[i]!;
-    const point: ChartDataPoint = {
-      time,
-      timeFormatted: formatTime(time),
-    };
-
-    if (streams.heartrate?.[i] !== undefined) {
-      point.heartrate = streams.heartrate[i];
+    const point: ChartDataPoint = { time };
+    for (const [stream, key] of COPIED_STREAMS) {
+      const value = streams[stream]?.[i];
+      if (value !== undefined) point[key] = value;
     }
 
-    if (streams.watts?.[i] !== undefined) {
-      point.power = streams.watts[i];
-    }
+    const distance = streams.distance?.[i];
+    if (distance !== undefined) point.distance = distance;
 
-    if (streams.velocity_smooth?.[i] !== undefined) {
-      // One conversion for every sport (#63): a stopped or missing pace
-      // sample is a gap, never a capped value.
-      point.pace = display.fromMps(streams.velocity_smooth[i]);
-    }
+    const speed = streams.velocity_smooth?.[i];
+    // One conversion for every sport (#63): a stopped or missing pace
+    // sample is a gap, never a capped value.
+    if (speed !== undefined) point.pace = display.fromMps(speed);
 
-    if (streams.distance?.[i] !== undefined) {
-      point.distance = streams.distance[i];
-    }
-
-    if (streams.altitude?.[i] !== undefined) {
-      point.altitude = streams.altitude[i];
-    }
-
-    if (streams.cadence?.[i] !== undefined) {
-      const raw = streams.cadence[i];
+    const cadence = streams.cadence?.[i];
+    if (cadence !== undefined) {
       // Running cadence: intervals.icu reports strides/min, double for steps/min.
       // A null sample must stay null: never become 0 via `null * 2`.
-      point.cadence = raw == null ? null : running ? raw * 2 : raw;
-    }
-
-    if (streams.grade_smooth?.[i] !== undefined) {
-      point.grade = streams.grade_smooth[i];
-    }
-
-    if (streams.stance_time?.[i] !== undefined) {
-      point.stanceTime = streams.stance_time[i];
-    }
-
-    if (streams.vertical_oscillation?.[i] !== undefined) {
-      point.verticalOscillation = streams.vertical_oscillation[i];
-    }
-
-    if (streams.vertical_ratio?.[i] !== undefined) {
-      point.verticalRatio = streams.vertical_ratio[i];
-    }
-
-    if (streams.step_length?.[i] !== undefined) {
-      point.stepLength = streams.step_length[i];
+      point.cadence = cadence === null || !running ? cadence : cadence * 2;
     }
 
     points.push(point);
@@ -162,16 +140,9 @@ export function toChartData(data: ActivityStreamData): ChartDataPoint[] {
 }
 
 const SMOOTH_KEYS: MetricKey[] = [
-  "heartrate",
-  "power",
+  ...COPIED_STREAMS.map(([, key]) => key),
   "pace",
-  "altitude",
   "cadence",
-  "grade",
-  "stanceTime",
-  "verticalOscillation",
-  "verticalRatio",
-  "stepLength",
 ];
 
 /**

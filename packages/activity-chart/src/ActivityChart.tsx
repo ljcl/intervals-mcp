@@ -66,19 +66,6 @@ import {
   type RepsData,
 } from "./types";
 
-const COLORS = {
-  altitude: "var(--chart-altitude)",
-  cadence: "var(--chart-cadence)",
-  grade: "var(--chart-grade)",
-  heartrate: "var(--chart-heartrate)",
-  pace: "var(--chart-pace)",
-  power: "var(--chart-power)",
-  stanceTime: "var(--chart-stance-time)",
-  verticalOscillation: "var(--chart-vertical-oscillation)",
-  verticalRatio: "var(--chart-vertical-ratio)",
-  stepLength: "var(--chart-step-length)",
-};
-
 /** Running-dynamics metrics, in the order the "Form" preset and legend draw them. */
 const DYNAMICS_METRICS: DynamicsMetricKey[] = [
   "stanceTime",
@@ -87,15 +74,111 @@ const DYNAMICS_METRICS: DynamicsMetricKey[] = [
   "stepLength",
 ];
 
-const ALL_METRICS: MetricKey[] = [
-  "heartrate",
-  "power",
-  "pace",
-  "altitude",
-  "cadence",
-  "grade",
-  ...DYNAMICS_METRICS,
+interface Series {
+  key: MetricKey;
+  /** Null for pace: "Pace" or "Speed", with its unit, comes from the sport. */
+  label: string | null;
+  /** Unset where the sport decides it (pace, cadence). */
+  unit?: string;
+  color: string;
+  /** For the CSS legend-hover dimming: hover state is applied as a
+   * `data-hovered` attribute on the chart wrapper and resolved in CSS, so
+   * hovering the legend never re-renders the memoized Recharts tree. */
+  className: string | undefined;
+  /** The left axis when unset. */
+  axis?: string;
+  /** The chart token for the line's width; 1 px when unset. */
+  stroke?: "strokeWidth" | "secondaryStrokeWidth";
+}
+
+/** Drawn as a filled area behind the lines. */
+const ALTITUDE: Series = {
+  key: "altitude",
+  label: "Altitude",
+  unit: "m",
+  color: "var(--chart-altitude)",
+  className: styles.seriesAltitude,
+};
+
+/** Every series, in legend and draw order. */
+const SERIES: Series[] = [
+  {
+    key: "heartrate",
+    label: "Heart Rate",
+    unit: "bpm",
+    color: "var(--chart-heartrate)",
+    className: styles.seriesHeartrate,
+    stroke: "strokeWidth",
+  },
+  {
+    key: "power",
+    label: "Power",
+    unit: "W",
+    color: "var(--chart-power)",
+    className: styles.seriesPower,
+    stroke: "strokeWidth",
+  },
+  {
+    key: "pace",
+    label: null,
+    color: "var(--chart-pace)",
+    className: styles.seriesPace,
+    axis: "pace",
+    stroke: "strokeWidth",
+  },
+  ALTITUDE,
+  {
+    key: "cadence",
+    label: "Cadence",
+    color: "var(--chart-cadence)",
+    className: styles.seriesCadence,
+    stroke: "secondaryStrokeWidth",
+  },
+  {
+    key: "grade",
+    label: "Grade",
+    unit: "%",
+    color: "var(--chart-grade)",
+    className: styles.seriesGrade,
+  },
+  {
+    key: "stanceTime",
+    label: "Ground Contact Time",
+    unit: "ms",
+    color: "var(--chart-stance-time)",
+    className: styles.seriesStanceTime,
+    axis: "stanceTime",
+    stroke: "secondaryStrokeWidth",
+  },
+  {
+    key: "verticalOscillation",
+    label: "Vertical Oscillation",
+    unit: "mm",
+    color: "var(--chart-vertical-oscillation)",
+    className: styles.seriesVerticalOscillation,
+    axis: "verticalOscillation",
+    stroke: "secondaryStrokeWidth",
+  },
+  {
+    key: "verticalRatio",
+    label: "Vertical Ratio",
+    unit: "%",
+    color: "var(--chart-vertical-ratio)",
+    className: styles.seriesVerticalRatio,
+    axis: "verticalRatio",
+    stroke: "secondaryStrokeWidth",
+  },
+  {
+    key: "stepLength",
+    label: "Step Length",
+    unit: "mm",
+    color: "var(--chart-step-length)",
+    className: styles.seriesStepLength,
+    axis: "stepLength",
+    stroke: "secondaryStrokeWidth",
+  },
 ];
+const ALL_METRICS = SERIES.map((s) => s.key);
 
 const VIEW_LABELS: Record<ChartView, string> = {
   streams: "Streams",
@@ -207,25 +290,6 @@ function computeHiddenSet(
   return hidden;
 }
 
-/**
- * Per-series class names for the CSS legend-hover dimming: hover
- * state is applied as a `data-hovered` attribute on the chart wrapper and
- * resolved in CSS, so hovering the legend never re-renders the memoized
- * Recharts tree.
- */
-const SERIES_CLASS: Record<MetricKey, string> = {
-  heartrate: `${styles.series} ${styles.seriesHeartrate}`,
-  power: `${styles.series} ${styles.seriesPower}`,
-  pace: `${styles.series} ${styles.seriesPace}`,
-  altitude: `${styles.series} ${styles.seriesAltitude}`,
-  cadence: `${styles.series} ${styles.seriesCadence}`,
-  grade: `${styles.series} ${styles.seriesGrade}`,
-  stanceTime: `${styles.series} ${styles.seriesStanceTime}`,
-  verticalOscillation: `${styles.series} ${styles.seriesVerticalOscillation}`,
-  verticalRatio: `${styles.series} ${styles.seriesVerticalRatio}`,
-  stepLength: `${styles.series} ${styles.seriesStepLength}`,
-};
-
 /* ── PresetSelector component ─────────────────────────────────── */
 
 interface PresetSelectorProps {
@@ -285,21 +349,12 @@ export function ChartTooltip({
   );
   if (!filtered.length) return null;
 
-  const unitMap: Record<string, string> = {
-    Altitude: "m",
-    Cadence: cadenceLabel(meta.activityType),
-    Grade: "%",
-    "Heart Rate": "bpm",
-    Power: "W",
-    "Ground Contact Time": "ms",
-    "Vertical Oscillation": "mm",
-    "Vertical Ratio": "%",
-    "Step Length": "mm",
-  };
-  // The pace entry is named "Pace" or "Speed" by sport, so it is found by
-  // its data key, not its name.
-  const unitFor = (entry: { name: string; dataKey: string }) =>
-    entry.dataKey === "pace" ? meta.speed.unit : unitMap[entry.name];
+  const unitFor = (key: string) =>
+    key === "pace"
+      ? meta.speed.unit
+      : key === "cadence"
+        ? cadenceLabel(meta.activityType)
+        : SERIES.find((s) => s.key === key)?.unit;
 
   const timestamp = xIsDistance
     ? formatDistance(label ?? 0)
@@ -317,19 +372,11 @@ export function ChartTooltip({
               ? meta.speed.format(entry.value)
               : entry.value.toFixed(1)
           }
-          unit={unitFor(entry)}
+          unit={unitFor(entry.dataKey)}
         />
       ))}
     </UiTooltip>
   );
-}
-
-/* ── Legend items ─────────────────────────────────────────────── */
-
-interface LegendEntry {
-  key: string;
-  color: string;
-  label: string;
 }
 
 /* ── Main chart ───────────────────────────────────────────────── */
@@ -379,8 +426,6 @@ export function ActivityChart({
     const chartTokens = getChartTokens(mode);
     return {
       ...chartTokens,
-      // Alias for the cadence overlay; it's the secondary stroke semantically.
-      cadenceStrokeWidth: chartTokens.secondaryStrokeWidth,
       // activity-chart is a hero chart and reclaims YAxis space with negative outer margin.
       chartMarginX: isMobile ? -20 : -30,
       // Slight top margin to separate the header from the chart plot area.
@@ -698,59 +743,9 @@ export function ActivityChart({
     });
   };
 
-  const legendItems: LegendEntry[] = [];
-  if (availableMetrics.has("heartrate"))
-    legendItems.push({
-      key: "heartrate",
-      color: COLORS.heartrate,
-      label: "Heart Rate",
-    });
-  if (availableMetrics.has("power"))
-    legendItems.push({ key: "power", color: COLORS.power, label: "Power" });
-  if (availableMetrics.has("pace"))
-    legendItems.push({
-      key: "pace",
-      color: COLORS.pace,
-      label: meta.speed.label,
-    });
-  if (availableMetrics.has("altitude"))
-    legendItems.push({
-      key: "altitude",
-      color: COLORS.altitude,
-      label: "Altitude",
-    });
-  if (availableMetrics.has("cadence"))
-    legendItems.push({
-      key: "cadence",
-      color: COLORS.cadence,
-      label: "Cadence",
-    });
-  if (availableMetrics.has("grade") && !isMobile)
-    legendItems.push({ key: "grade", color: COLORS.grade, label: "Grade" });
-  if (availableMetrics.has("stanceTime"))
-    legendItems.push({
-      key: "stanceTime",
-      color: COLORS.stanceTime,
-      label: "Ground Contact Time",
-    });
-  if (availableMetrics.has("verticalOscillation"))
-    legendItems.push({
-      key: "verticalOscillation",
-      color: COLORS.verticalOscillation,
-      label: "Vertical Oscillation",
-    });
-  if (availableMetrics.has("verticalRatio"))
-    legendItems.push({
-      key: "verticalRatio",
-      color: COLORS.verticalRatio,
-      label: "Vertical Ratio",
-    });
-  if (availableMetrics.has("stepLength"))
-    legendItems.push({
-      key: "stepLength",
-      color: COLORS.stepLength,
-      label: "Step Length",
-    });
+  const legendItems = SERIES.filter(
+    ({ key }) => availableMetrics.has(key) && (key !== "grade" || !isMobile),
+  );
 
   // Screen-reader narration, computed outside the chart memo so the
   // memo's dependency is the resulting string, not the smoothing flag.
@@ -838,10 +833,10 @@ export function ActivityChart({
         >
           <defs>
             <linearGradient id="gradAltitude" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={COLORS.altitude} stopOpacity={0.2} />
+              <stop offset="0%" stopColor={ALTITUDE.color} stopOpacity={0.2} />
               <stop
                 offset="100%"
-                stopColor={COLORS.altitude}
+                stopColor={ALTITUDE.color}
                 stopOpacity={0.03}
               />
             </linearGradient>
@@ -946,9 +941,9 @@ export function ActivityChart({
               yAxisId="right"
               type="monotone"
               dataKey="altitude"
-              className={SERIES_CLASS.altitude}
+              className={`${styles.series} ${ALTITUDE.className}`}
               fill="url(#gradAltitude)"
-              stroke={COLORS.altitude}
+              stroke={ALTITUDE.color}
               strokeWidth={1}
               connectNulls={false}
               name="Altitude"
@@ -956,141 +951,25 @@ export function ActivityChart({
             />
           )}
 
-          {/* Heart rate */}
-          {show("heartrate") && (
+          {/* Altitude is the area above. Grade is hidden on mobile because it
+              crowds the altitude axis and its info value is low at a glance. */}
+          {SERIES.filter(
+            ({ key }) =>
+              key !== "altitude" && show(key) && (key !== "grade" || !isMobile),
+          ).map((s) => (
             <Line
-              yAxisId="left"
+              key={s.key}
+              yAxisId={s.axis ?? "left"}
               type="monotone"
-              dataKey="heartrate"
-              name="Heart Rate"
-              className={SERIES_CLASS.heartrate}
-              stroke={COLORS.heartrate}
+              dataKey={s.key}
+              name={s.label ?? meta.speed.label}
+              className={`${styles.series} ${s.className}`}
+              stroke={s.color}
               dot={false}
-              strokeWidth={tokens.strokeWidth}
+              strokeWidth={s.stroke ? tokens[s.stroke] : 1}
               connectNulls={false}
             />
-          )}
-
-          {/* Power */}
-          {show("power") && (
-            <Line
-              yAxisId="left"
-              type="monotone"
-              dataKey="power"
-              name="Power"
-              className={SERIES_CLASS.power}
-              stroke={COLORS.power}
-              dot={false}
-              strokeWidth={tokens.strokeWidth}
-              connectNulls={false}
-            />
-          )}
-
-          {/* Pace / Speed */}
-          {show("pace") && (
-            <Line
-              yAxisId="pace"
-              type="monotone"
-              dataKey="pace"
-              name={meta.speed.label}
-              className={SERIES_CLASS.pace}
-              stroke={COLORS.pace}
-              dot={false}
-              strokeWidth={tokens.strokeWidth}
-              connectNulls={false}
-            />
-          )}
-
-          {/* Cadence */}
-          {show("cadence") && (
-            <Line
-              yAxisId="left"
-              type="monotone"
-              dataKey="cadence"
-              name="Cadence"
-              className={SERIES_CLASS.cadence}
-              stroke={COLORS.cadence}
-              dot={false}
-              strokeWidth={tokens.cadenceStrokeWidth}
-              connectNulls={false}
-            />
-          )}
-
-          {/* Grade — hidden on mobile because it crowds the altitude
-              axis and its info value is low at a glance */}
-          {!isMobile && show("grade") && (
-            <Line
-              yAxisId="left"
-              type="monotone"
-              dataKey="grade"
-              name="Grade"
-              className={SERIES_CLASS.grade}
-              stroke={COLORS.grade}
-              dot={false}
-              strokeWidth={1}
-              connectNulls={false}
-            />
-          )}
-
-          {/* Ground contact time */}
-          {show("stanceTime") && (
-            <Line
-              yAxisId="stanceTime"
-              type="monotone"
-              dataKey="stanceTime"
-              name="Ground Contact Time"
-              className={SERIES_CLASS.stanceTime}
-              stroke={COLORS.stanceTime}
-              dot={false}
-              strokeWidth={tokens.secondaryStrokeWidth}
-              connectNulls={false}
-            />
-          )}
-
-          {/* Vertical oscillation */}
-          {show("verticalOscillation") && (
-            <Line
-              yAxisId="verticalOscillation"
-              type="monotone"
-              dataKey="verticalOscillation"
-              name="Vertical Oscillation"
-              className={SERIES_CLASS.verticalOscillation}
-              stroke={COLORS.verticalOscillation}
-              dot={false}
-              strokeWidth={tokens.secondaryStrokeWidth}
-              connectNulls={false}
-            />
-          )}
-
-          {/* Vertical ratio */}
-          {show("verticalRatio") && (
-            <Line
-              yAxisId="verticalRatio"
-              type="monotone"
-              dataKey="verticalRatio"
-              name="Vertical Ratio"
-              className={SERIES_CLASS.verticalRatio}
-              stroke={COLORS.verticalRatio}
-              dot={false}
-              strokeWidth={tokens.secondaryStrokeWidth}
-              connectNulls={false}
-            />
-          )}
-
-          {/* Step length */}
-          {show("stepLength") && (
-            <Line
-              yAxisId="stepLength"
-              type="monotone"
-              dataKey="stepLength"
-              name="Step Length"
-              className={SERIES_CLASS.stepLength}
-              stroke={COLORS.stepLength}
-              dot={false}
-              strokeWidth={tokens.secondaryStrokeWidth}
-              connectNulls={false}
-            />
-          )}
+          ))}
 
           {/* X-axis zoom window: drag the handles (touch works) to zoom
               into a segment; overlays and the tooltip follow. */}
@@ -1224,7 +1103,7 @@ export function ActivityChart({
                 <LegendItem
                   key={key}
                   color={color}
-                  label={label}
+                  label={label ?? meta.speed.label}
                   hidden={hidden.has(key)}
                   onClick={() => toggle(key)}
                   onMouseEnter={() => setHoveredLegendKey(key)}
