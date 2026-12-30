@@ -53,7 +53,12 @@ board (see docs/project.md for labels and board fields).
      and append a dated footer explaining the change:
      `_Triage YYYY-MM-DD: <what changed and why>._` The footer is the audit
      trail; never silently rewrite someone else's issue.
-   - **Round-trip caution:** every hosted-MCP read path (`issue_read`,
+   - **Read and write bodies with `gh api`** (REST; it works in a cloud session
+     too). It returns the raw Markdown, and
+     `-H 'Accept: application/vnd.github.full+json'` adds `body_html` to compare
+     with. After a write, read the body again and compare it with what you sent
+     (docs/project.md, "Reading issue bodies before rewriting them").
+   - **Round-trip caution, with only the MCP tools:** every hosted-MCP read path (`issue_read`,
      `list_issues`, `search_issues`) returns bodies through the same sanitizer.
      It strips HTML-shaped tokens and can truncate the body at the first one,
      even inside inline backticks (ljcl/strava-mcp#351 came back cut mid-sentence from both
@@ -88,7 +93,8 @@ board (see docs/project.md for labels and board fields).
      --field-id <field-id> --single-select-option-id <option-id>`. Discover
      item/field/option ids with `gh project item-list 3 --owner ljcl --format
      json` and `gh project field-list 3 --owner ljcl --format json`.
-   - **Cloud/iOS sessions** (no gh): the `github-projects` MCP server from
+   - **Cloud/iOS sessions** (`gh project` needs GraphQL, which they refuse;
+     `gh api` REST works for issues): the `github-projects` MCP server from
      `.mcp.json` (hosted GitHub MCP, projects toolset, auth via the
      `GH_MCP_PAT` env var in the cloud environment config). Hosted-build
      notes: `field_names` **is** deployed, so pass

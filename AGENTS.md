@@ -254,7 +254,7 @@ breaking them has shipped bugs — do not work around them locally.
   `skills.ts` (`io.modelcontextprotocol/skills`, SEP-2640) on the 2026-07-28
   era only. The catalog is read once at startup and held in memory;
   `createServer` never reads the disk. Markdown only, the folder name equals
-  the frontmatter `name`, Claude Code's limits (100 skills, 100 KB per file,
+  the frontmatter `name`, our own limits (100 skills, 100 KB per file,
   400 KB per skill) are enforced at load, and a skill names only real tools
   (`server.integration.test.ts`). No `allowed-tools`. The skills are the
   long-form guide: docs/Intervals_MCP_Server.md is generated from them
@@ -415,7 +415,7 @@ breaking them has shipped bugs — do not work around them locally.
 - `packages/cadence-trends/` — React + Recharts MCP App for cadence trend analysis
 - `packages/training-load/` — React + Recharts MCP App for weekly distance and training load in two panels, with a trend line, spike weeks and a panel for the chosen week
 - `packages/route-map/` — React MCP App for activity GPS maps, stored routes, route suggestions and the run heatmap (MapLibre basemap by default, pure-SVG offline grid fallback; no Recharts)
-- `packages/compare-activities/` — React + Recharts MCP App overlaying two activities' streams with a delta summary
+- `packages/compare-activities/` — React + Recharts MCP App comparing two activities: a bar per km for two runs, an overlay of their streams, and a table of the totals
 - `packages/activity-zones/`: React MCP App for per-activity HR and pace time in zone (rows, no Recharts; power zones dropped for now; see docs/api-notes.md)
 - `packages/fitness-trend/` — React + Recharts MCP App charting CTL/ATL/TSB with warning bands and a dashed taper, calendar-plan or rest projection
 - `packages/wellness-trend/` — React + Recharts MCP App charting HRV, resting HR and sleep from get-wellness's numbers, one panel each on a shared date axis

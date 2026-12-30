@@ -49,9 +49,11 @@ export const SKILLS_DIR = new URL("../skills/", import.meta.url);
 const SKILL_URI_PREFIX = "skill://";
 
 /**
- * Claude Code's limits on a skill from an MCP server, which are tighter than
- * the spec's (512 files, 16 MiB per skill). A skill over one of them does not
- * load there, so the catalog refuses it at startup instead.
+ * Our own limits, tighter than the 512 files and 16 MiB per skill that the
+ * spec and Claude Code allow: a skill goes into the model's context, so it must
+ * stay short. The catalog refuses a skill over one of them at startup. Claude
+ * Code also shows at most 100 skills per server
+ * (https://code.claude.com/docs/en/mcp, read 2026-12-30).
  */
 export const SKILL_LIMITS = {
   skills: 100,

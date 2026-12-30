@@ -14,7 +14,7 @@ packages/activity-chart/     Interactive activity chart (MCP App)
 packages/cadence-trends/     Cadence trend analysis (MCP App)
 packages/route-map/          Activity GPS map (MCP App)
 packages/training-load/      Weekly training volume and trend (MCP App)
-packages/compare-activities/ Two-activity stream overlay (MCP App)
+packages/compare-activities/ Two activities compared, per km and overlaid (MCP App)
 packages/activity-zones/     Per-activity time-in-zone chart (MCP App)
 packages/fitness-trend/      Fitness/fatigue/form chart with taper plan (MCP App)
 packages/wellness-trend/     HRV, resting HR and sleep trend chart (MCP App)
@@ -242,12 +242,14 @@ one PR:
 
 ## Weekly live check
 
-`live-check.yml` runs `scripts/live-check.ts` (every intervals.icu read tool,
-against the real account) each Sunday at 20:37 UTC, and by hand through
+`live-check.yml` runs `scripts/live-check.ts` (every read-only text
+tool, against the real account) each Sunday at 20:37 UTC, and by hand through
 `workflow_dispatch` (#418). A failing tool turns the run red, so a change in
 intervals.icu's response shapes, or a script that broke unseen (#384), shows
 up within a week.
 
+- `scripts/live-check.test.ts` fails when a new tool is neither called by the
+  script nor in its list of tools left out, with the reason.
 - It has no `pull_request` trigger, so a fork's code never runs beside the
   key.
 - `INTERVALS_API_KEY` is a secret of the `live-check` environment, which only

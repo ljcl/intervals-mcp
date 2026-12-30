@@ -1,6 +1,6 @@
 name: Live check
 
-# Runs scripts/live-check.ts, every intervals.icu read tool against the real
+# Runs scripts/live-check.ts, every read-only text tool against the real
 # account, once a week (#418). intervals.icu changes its response shapes
 # without notice, and the script itself can break unseen: #384 fixed a
 # TypeError in checkGetAthleteStats that had sat broken until a manual run.

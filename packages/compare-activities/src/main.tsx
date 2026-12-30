@@ -40,7 +40,8 @@ function AppContent({
     { id: toolArgs.activityId2 },
   );
   // The aggregate summary is an enhancement: the overlay renders without it,
-  // so a failed compare fetch only drops the delta bar.
+  // so a failed compare fetch drops only the table, the By km view and the
+  // notes.
   const compare = useServerToolData<CompareData>(
     app,
     "get-compare-activities-data",
@@ -51,7 +52,7 @@ function AppContent({
   );
 
   // The compare fetch reads FIT files for weather and can be slow: the
-  // overlay does not wait for it, the delta bar shows its own skeleton.
+  // overlay does not wait for it, the table and By km show their own skeleton.
   const loading = streamsA.loading || streamsB.loading;
   const streamError = streamsA.error ?? streamsB.error;
   const retryStreams = () => {

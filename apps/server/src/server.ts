@@ -726,7 +726,7 @@ const APP_TOOLS: AppToolDef[] = [
     name: "view-activity-chart",
     title: "Activity chart",
     description:
-      "Open an interactive chart of one activity with selectable heart rate, power, pace, altitude, cadence, and grade overlays. " +
+      "Open an interactive chart of one activity: heart rate, power, pace, altitude, cadence, grade and running dynamics, each in its own panel on one shared axis. It opens on a few of them (for a run: pace, heart rate and altitude), and the athlete chooses the others. " +
       'For a run it also has km splits as bars, and for an interval session its reps: set view to open there ("show me my splits"). ' +
       "Prefer this over a text summary when the user wants to see or explore how metrics change over the course of an activity. Takes the activity id.",
     inputSchema: z.object({
@@ -877,7 +877,7 @@ const APP_TOOLS: AppToolDef[] = [
     name: "view-training-load",
     title: "Training load chart",
     description:
-      "Open an interactive training-load chart: weekly running volume bars with a rolling trend line, and volume-spike weeks (over 1.5 times the average of the 4 weeks before) highlighted with their reason on hover. " +
+      "Open an interactive training-load chart: weekly running volume bars with a rolling trend line, volume-spike weeks (over 1.5 times the average of the 4 weeks before) marked, and weekly load in a second panel. A panel under the chart shows one week: its runs, its easy/moderate/hard split and the reasons for a warning. " +
       "Prefer this over text when the user wants to see how their training volume is trending. Takes a number of days of history, and newest to end the chart on a past date.",
     inputSchema: trainingLoadInput,
     resourceUri: "ui://training-load/app.html",
@@ -899,7 +899,7 @@ const APP_TOOLS: AppToolDef[] = [
     name: "view-fitness-trend",
     title: "Fitness trend chart",
     description:
-      "Open an interactive fitness/fatigue/form chart (the performance-management chart): fitness (CTL) and fatigue (ATL) over the lookback window with form (TSB) on its own axis, deep-fatigue, freshness, and steep-ramp periods shaded, and a dashed continuation past today. " +
+      "Open an interactive fitness/fatigue/form chart (the performance-management chart): fitness (CTL) and fatigue (ATL) over the lookback window with form (TSB) in its own panel below, deep-fatigue, freshness, and steep-ramp periods shaded, and a dashed continuation past today. " +
       "Pass targetDate to chart a solved taper landing on targetTsb on that day, week by week; omit it for a projection past today: rest, intervals.icu's planned workouts with calendarPlan: true, your own plannedLoads, or the calendar and then plannedLoads. " +
       "Pass newest to chart a past block instead; it has no projection or taper. " +
       "Prefer this over the text-only get-fitness-trend when the user wants to see whether they are peaking or digging a hole.",
@@ -948,7 +948,7 @@ const APP_TOOLS: AppToolDef[] = [
     name: "view-compare-activities",
     title: "Activity comparison chart",
     description:
-      "Open an interactive side-by-side overlay of two activities: their pace, heart rate, power, cadence, or altitude streams aligned on a shared distance or time axis, with an aggregate delta summary. " +
+      "Open an interactive comparison of two activities. Two runs open on one bar per km toward the faster run, with the time and heart rate difference of each km; the overlay view aligns their pace, heart rate, power, cadence, or altitude streams on a shared distance or time axis. A table gives the totals side by side. " +
       "Prefer this over the text-only compare-activities when the user wants to see WHERE in the activities the difference happened. Takes both activity ids.",
     inputSchema: z.object({
       activityId1: intervalsActivityIdInput(
@@ -1521,7 +1521,7 @@ function trainingLoadViewLines(data: TrainingLoadAppData): string[] {
   const pastWindow = !data.endsToday;
 
   const { current } = data;
-  // What the app's scope note and tiles say, in the same words as the
+  // The scope of the load numbers, in the same words as the
   // tool's own text: load follows `runOnly`, volume and warnings never do.
   const scope = data.runOnly
     ? "run-only load, CTL/ATL computed locally"

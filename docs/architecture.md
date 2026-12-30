@@ -822,7 +822,7 @@ the last is growing drift, less is a constant offset.
 
 **Cadence against pace has one home.** `PACE_ZONES`, `computeZoneStats` and
 `cadencePaceRegression` live in `@intervals-mcp/data` (`cadence.ts`), so the
-cadence-trends app's zone and scatter views and view-cadence-trends' text
+cadence-trends app's By pace view and view-cadence-trends' text
 (`cadenceTrendLines`) state the same zones and slope. The zones are the
 athlete's: `cadencePaceZones` (`athleteZones.ts`) turns the Run sport
 settings' threshold pace and pace zones into min/km limits from the same
@@ -1261,11 +1261,10 @@ can read the resolved id from `_meta`.
 
 A tool that returns data publishes an `outputSchema` and a matching
 `structuredContent`, so a caller chains on fields instead of regexing ids out
-of prose. Schemas live in `tools/outputs.ts`, **grouped, not per file**:
-`PaceSchema` is defined once and reused (extended where a tool needs extra
-fields) across training-load, running-summary, best-efforts, race-prediction,
-and lap output schemas, so pace formatting cannot drift between tools that
-report it. `warnOnSchemaDrift` validates every
+of prose. Schemas live in `tools/outputs.ts`, **grouped, not per file**. A
+pace is a `*_min_per_km` string (`m:ss`, null when there is none), and every
+one comes from `formatPaceSeconds` in `utils/running.ts`, so pace formatting
+cannot drift between tools that report it. `warnOnSchemaDrift` validates every
 payload outside production, so a shape that stops matching its schema is noisy
 in dev rather than silently wrong in a host. `get-activity-zones` deliberately
 reuses `mapIntervalsZones` (the activity-zones app's mapper) so the text tool
@@ -1529,9 +1528,11 @@ GPS noise does not make parallel lines, as a grid does (docs/api-notes.md).
   `cacheScope: "private"`; `resources/read` already has them. The spec has no
   list-changed notification for skills: a host sees a change on its next
   `skills/list`.
-- **Limits.** Claude Code's (100 skills, 100 KB per file, 400 KB per skill)
-  are tighter than the spec's (512 files, 16 MiB per skill), so the loader
-  enforces Claude Code's. It accepts Markdown only, refuses symbolic links,
+- **Limits.** The loader enforces 100 skills, 100 KB per file and 400 KB per
+  skill. The sizes are our own limits, tighter than the 512 files and 16 MiB
+  per skill that the spec and Claude Code allow: a skill goes into the model's
+  context, so it must stay short. Claude Code shows at most 100 skills per
+  server. The loader accepts Markdown only, refuses symbolic links,
   and gives every file `text/markdown`.
 
 ## Input validation
