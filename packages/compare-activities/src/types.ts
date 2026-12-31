@@ -21,7 +21,7 @@ export interface ActivityStreamData {
   /**
    * `true` when the activity recorded no streams (`streams: { time: [] }`):
    * the server sends that as data, not an error. The overlay then has nothing
-   * shared to draw and says so, while the delta tiles still load (#65).
+   * shared to draw and says so, while the table of totals still loads (#65).
    */
   noStreams?: boolean;
   /** Absent from an older server. Only the date is read here. */

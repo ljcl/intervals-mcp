@@ -447,7 +447,9 @@ never calls `sendMessage` itself.
   right. On a phone these charts have no tooltip, because it hides
   the chart: the row shows the chosen day's values (its `children`), and they
   stay, also on a host that takes no messages. Wellness shows them on every
-  width. The training load card asks from the week panel's runs.
+  width. The training load card uses the row in its week panel, on every width
+  too: a press chooses a week (`pressedWeek`), a shaded column marks it, and a
+  press on a run there asks Claude to open the chart of that run.
 - Not checked yet on a phone: whether Claude iOS advertises `message`, and
   whether it sends the text or only fills the message box.
 

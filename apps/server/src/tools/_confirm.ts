@@ -32,8 +32,8 @@ export const CONFIRM_INPUT_KEY = "confirm_write";
  * What every write tool says when the confirmation did not come back as a
  * yes. Nothing was sent. A host that cannot show the form can send a decline
  * at once, so the text names the confirmation and not the athlete. It sends
- * `cancel` when nobody answered in time (about 90 seconds in Claude) or the
- * form was closed, which is no refusal (#611).
+ * `cancel` when nobody answered in time (from about 90 seconds to a little under
+ * four minutes in a Claude chat, by Anthropic's docs) or the form was closed, which is no refusal (#611).
  */
 const STOPPED = {
   declined: {

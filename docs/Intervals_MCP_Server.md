@@ -95,13 +95,13 @@ matching read tool (for example `get-fitness-trend` or `get-training-load`).
 
 | View tool | Data tool | Shows |
 | --------- | --------- | ----- |
-| `view-activity-chart` | `get-activity-streams-raw` | HR, power, pace, altitude, cadence, grade and dynamics overlays, with interval bands. A run also has km splits, and an interval session its reps beside earlier ones like it: `view` picks where it opens (`streams`, `splits`, `reps`) |
+| `view-activity-chart` | `get-activity-streams-raw` | HR, power, pace, altitude, cadence, grade and running dynamics, each in its own panel, with interval bands. It opens on a few of them, and the athlete chooses the others. A run also has km splits, and an interval session its reps beside earlier ones like it: `view` picks where it opens (`streams`, `splits`, `reps`) |
 | `view-cadence-trends` | `get-cadence-trend-data` | Cadence over time with the last half of the window against the half before, cadence by pace with a row for each pace zone, and the runs that the athlete picks compared |
 | `view-route-map` | `get-route-map-data` | A GPS track with start and finish markers and optional waypoints. With `id`, `from_km` and `to_km`, only that part of a run, to check it before you save a corridor. With `route_id`, a stored route with a colour per section, km markers, via points, `compare_to_version`, and edits on the map (each one an `amend-route` call). A client without MCP Apps gets a picture |
 | `view-route-suggestions` | `get-route-suggestions-data` | Past and new routes for a planned run, with a picker, an elevation strip and any hill for repeats |
 | `view-run-heatmap` | `get-run-heatmap-data` | Everywhere the athlete ran between `oldest` and `newest` (default the last 12 months), each line coloured by its number of runs, with saved corridors on top. The result gives runs, different kilometres and the most-run places. A client without MCP Apps gets a picture |
-| `view-training-load` | `get-training-load-data` | Weekly volume bars with a trend line and volume-spike weeks, a weekly load line, and Fitness/Fatigue/Form tiles. `runOnly` picks the starting scope, and the chart toggles between whole body and runs only. `newest` shows a past block |
-| `view-compare-activities` | `get-compare-activities-data` | Two activities' streams overlaid, with a delta summary |
+| `view-training-load` | `get-training-load-data` | Weekly volume bars with a trend line and volume-spike weeks, weekly load bars in a second panel (runs, then other sports), and a panel for one week with its runs, easy/moderate/hard split and warning reasons. Fitness, fatigue and form are in the text, not on the card. `runOnly` picks the starting scope, and the chart toggles between whole body and runs only. `newest` shows a past block |
+| `view-compare-activities` | `get-compare-activities-data` | Where two activities differ. Two runs open on one bar per km toward the faster run. The other view overlays the streams, and a table compares the totals |
 | `view-activity-zones` | `get-activity-zones-data` | Time in zone as bars, for HR and, for a run, pace zones |
 | `view-fitness-trend` | `get-fitness-trend-data` | CTL/ATL/TSB over time with fatigue and freshness bands, and a taper plan or a calendar plan projection (`calendarPlan`). It toggles between whole body and runs only. `newest` shows a past block, with no projection |
 | `view-wellness` | `get-wellness-trend-data` | HRV, resting HR and sleep on one date axis, with gaps where nothing was recorded and my usual range shaded. `oldest`/`newest` (default the last 30 days); weekly averages past 90 days |
@@ -138,7 +138,7 @@ hosts show the card anyway.
 A stream with no recorded sample (a dropped HR strap, a watch that does not
 record running dynamics all the time) shows as a break in the line, not a
 drop to zero. This also happens in the middle of an activity, not only at
-the start or end. You see it most on the running-dynamics overlays (ground
+the start or end. You see it most on the running-dynamics panels (ground
 contact time, vertical oscillation).
 
 ### More detail

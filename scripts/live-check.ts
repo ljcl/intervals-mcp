@@ -1,15 +1,18 @@
 /**
- * Live check: calls every intervals.icu read tool, and the app data tools
- * whose shape a mock can drift from (cadence trend, route map, compare
- * activities, fitness trend; not activity zones or training load), directly
- * against a real account, using the key from the root `.env`. Text tools go
- * through their exported `Tool.execute`; app data tools (`get-*-data`,
- * private handlers in `server.ts`) go through the same `dispatchToolCall` a
- * real request uses. The write tools
- * (`log-activity`, `update-activity`, `update-wellness`, `update-gear`) are deliberately not
- * called here; `update-activity` and `update-gear` were each checked once,
- * separately, with explicit user approval (see docs/api-notes.md's
- * "update-activity live write check" and "Gear live write check").
+ * Live check: calls every read-only text tool, and the app data tools whose
+ * shape a mock can drift from (streams, cadence trend, route map, compare
+ * activities, fitness trend, and the run heatmap through its view tool),
+ * directly against a real account, using the key from the root `.env`. Text
+ * tools go through their exported `Tool.execute`; app data tools
+ * (`get-*-data`, private handlers in `server.ts`) go through the same
+ * `dispatchToolCall` a real request uses. `live-check.test.ts` lists every tool
+ * left out, with the reason. The write tools are deliberately not called here:
+ * the four that write to intervals.icu (`log-activity`, `update-activity`,
+ * `update-wellness`, `update-gear`) and the three that write stored routes
+ * (`stitch-route`, `amend-route`, `manage-corridors`). `update-activity` and
+ * `update-gear` were each checked once, separately, with explicit user approval
+ * (see docs/api-notes.md's "update-activity live write check" and "Gear live
+ * write check").
  *
  * Prints only a short summary per tool (ok/error, a handful of numbers, and
  * the response size against the budget) so this is safe to run and paste
@@ -43,6 +46,7 @@ import {
 import { checkRacePredictionsTool } from "../apps/server/src/tools/checkRacePredictions";
 import { compareActivitiesTool } from "../apps/server/src/tools/compareActivities";
 import { compareTrainingBlocksTool } from "../apps/server/src/tools/compareTrainingBlocks";
+import { exportRouteTool } from "../apps/server/src/tools/exportRoute";
 import { getActivityTool } from "../apps/server/src/tools/getActivity";
 import { getActivityLapsTool } from "../apps/server/src/tools/getActivityLaps";
 import { getActivityStreamsTool } from "../apps/server/src/tools/getActivityStreams";
@@ -67,7 +71,9 @@ import { getSplitAnalysisTool } from "../apps/server/src/tools/getSplitAnalysis"
 import { getTrainingLoadTool } from "../apps/server/src/tools/getTrainingLoad";
 import { getWellnessTool } from "../apps/server/src/tools/getWellness";
 import { listActivitiesTool } from "../apps/server/src/tools/listActivities";
+import { listCorridorsTool } from "../apps/server/src/tools/listCorridors";
 import { listGearTool } from "../apps/server/src/tools/listGear";
+import { searchWellnessCommentsTool } from "../apps/server/src/tools/searchWellnessComments";
 import { suggestRunRouteTool } from "../apps/server/src/tools/suggestRunRoute";
 import {
   isValidTimeZone,
@@ -127,6 +133,9 @@ for (const tool of [
   getTrainingLoadTool,
   getRunningDynamicsTool,
   getCorridorEffortsTool,
+  listCorridorsTool,
+  exportRouteTool,
+  searchWellnessCommentsTool,
 ] as Array<{ execute: (...args: never[]) => Promise<unknown> }>) {
   const execute = tool.execute;
   tool.execute = async (...args) => {
@@ -548,6 +557,78 @@ async function checkGetCorridorEfforts(): Promise<void> {
       ok(
         name,
         `corridors=${d.count} efforts=${d.corridors.flatMap((c) => c.directions).reduce((n, dir) => n + dir.total, 0)} scope=${d.history.scope}`,
+      );
+    },
+  );
+}
+
+async function checkListCorridors(): Promise<void> {
+  const name = "list-corridors";
+  // With no corridor saved here this checks the history and the found stretches.
+  await checkTool(
+    name,
+    () => listCorridorsTool.execute({}, apiKey, NO_PROGRESS),
+    (data) => {
+      const d = data as {
+        count: number;
+        near: object | null;
+        found: unknown[];
+        history: { scope: string };
+      };
+      // Never print a name or a place: they say where the athlete runs.
+      ok(
+        name,
+        `corridors=${d.count} start=${d.near ? "known" : "unknown"} found=${d.found.length} scope=${d.history.scope}`,
+      );
+    },
+  );
+}
+
+/** With episodes, so that it reads the wellness days and the activities. */
+async function checkSearchWellnessComments(): Promise<void> {
+  const name = "search-wellness-comments";
+  await checkTool(
+    name,
+    () =>
+      searchWellnessCommentsTool.execute(
+        { query: "sore", episodes: true },
+        apiKey,
+        NO_PROGRESS,
+      ),
+    (data) => {
+      const d = data as {
+        days_read: number;
+        match_count: number;
+        episodes: { episode_count: number };
+      };
+      // Never print a comment. The counts are health data: --names-only hides them.
+      ok(
+        name,
+        `days_read=${d.days_read} matches=${d.match_count} episodes=${d.episodes.episode_count}`,
+      );
+    },
+  );
+}
+
+async function checkExportRoute(): Promise<void> {
+  const name = "export-route";
+  await checkTool(
+    name,
+    () =>
+      exportRouteTool.execute(
+        exportRouteTool.inputSchema.parse({ id: activityId }),
+        apiKey,
+      ),
+    (data) => {
+      const d = data as {
+        points: number;
+        simplified_m: number;
+        waypoints: number;
+      };
+      // Never print the name or a link: the link downloads the track.
+      ok(
+        name,
+        `points=${d.points} simplified_m=${d.simplified_m} waypoints=${d.waypoints}`,
       );
     },
   );
@@ -1586,11 +1667,14 @@ await checkGetActivity();
 await checkGetActivityStreams();
 await checkListGear();
 await checkGetWellness();
+await checkSearchWellnessComments();
 await checkGetActivityLaps();
 await checkGetRunningSummary();
 await checkGetActivityZones();
 await checkCompareActivities();
 await checkGetCorridorEfforts();
+await checkListCorridors();
+await checkExportRoute();
 await checkGetHillAnalysis();
 await checkRunHeatmap();
 await checkSuggestRunRoute();

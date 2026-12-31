@@ -336,11 +336,12 @@ function nameMissing(
 }
 
 /**
- * Warnings for activities with no training load, for `get-training-load`,
- * `get-fitness-trend` and the fitness-trend card (#580). Each sum counts such
- * an activity as 0, so without them a hard day reads as a rest day. The first
- * warning names those that should have a load ({@link isLoadMissing}) and says
- * what is too low; the second only counts the others by type.
+ * Warnings for activities with no training load, for `get-training-load` and
+ * `get-fitness-trend` (#580); a card has {@link missingLoadCardNotes}.
+ * Each sum counts such an activity as 0, so without them a hard day reads as a
+ * rest day. The first warning names those that should have a load
+ * ({@link isLoadMissing}) and says what is too low; the second only counts the
+ * others by type.
  *
  * `activities` is every activity the numbers read. With `runOnly` that is the
  * runs from the runway before `windowStart` too, because the locally computed

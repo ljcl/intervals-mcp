@@ -2152,9 +2152,11 @@ reads the runs in the 150 days before the window, because its CTL is built
 from them. Whole-body names only the window's activities. The warnings give no
 cause and no repair, both unknown, and no other load is put in its place.
 `activities_missing_load` in `get-fitness-trend` still counts every activity in
-the window with no load, stubs included. The fitness-trend card prints the same
-warnings; the training-load card names the activities in the week's tooltip and
-gives the model the full warnings (`missingLoad` in its payload).
+the window with no load, stubs included. The fitness-trend and training-load
+cards print a shorter notice under the chart (`missingLoadCardNotes`), which
+names the two newest and counts the rest; the training-load card also names
+them in their week's panel. Both give the model the full warnings (`warnings`
+and `missingLoad` in their payloads).
 `get-activity` and `get-running-summary` print "training load missing" first on
 the load line, by the same rule without the power load, which they do not read.
 
@@ -2573,7 +2575,7 @@ without it).
 
 | Tool | Description |
 | ---- | ----------- |
-| `view-activity-chart` | Interactive chart with HR, power, pace, altitude, cadence, grade, and running-dynamics overlays; interval bands; km splits for a run and reps for an interval session (MCP App) |
+| `view-activity-chart` | Interactive chart with selectable panels, one each for HR, power, pace, altitude, cadence, grade, and running dynamics, on a shared time or distance axis; interval bands; km splits for a run and reps for an interval session (MCP App) |
 | `get-activity-streams-raw` | Downsampled per-sample streams plus interval bands, and a run's km splits, for the activity chart UI (app-only) |
 | `get-activity-reps-data` | get-interval-analysis's result as JSON for the chart's Reps view (app-only) |
 | `view-cadence-trends` | Interactive cadence trends: cadence over time, by pace with a row for each pace zone, and chosen runs compared (MCP App) |
@@ -2584,9 +2586,9 @@ without it).
 | `get-route-suggestions-data` | One planned run's candidate routes as route-map payloads (coordinates, distance and altitude streams, hill and via markers, and the text's numbers per candidate) for the suggestion mode of the route-map UI; an argument error comes back as a message payload, not an error (app-only) |
 | `view-run-heatmap` | Map of everywhere the athlete ran in a range: each line coloured by how many runs used it, saved corridors outlined, opening on the most-run area; a tap on a line gives its number of runs and the latest one. The result gives runs, runs without GPS, kilometres of different lines and up to 5 most-run places, never the lines. A client without MCP Apps gets a picture. See [Run heatmap](#run-heatmap) (MCP App) |
 | `get-run-heatmap-data` | The heatmap's lines as packed integer deltas with a number of runs and a latest run each, the saved corridors, the opening area and the places, at most 250,000 characters of lines (app-only) |
-| `view-training-load` | Weekly running-volume bars with a rolling trend line, volume-spike warning weeks, a weekly load line, and Fitness/Fatigue/Form tiles; `runOnly` picks the scope load and CTL/ATL/TSB cover, and a Whole body/Runs only toggle in the card switches it, caching each side; `newest` ends the chart on a past date, and a past partial week is labelled partial. Its text adds a `Scope:` line (whole-body with the activity types, or run-only, and where CTL/ATL came from) and a `Current (as of DATE): CTL x / ATL y / TSB +z` line when fitness is known (`End of window` and a `Past window:` line for a past window); its `Load:` total is the payload's `totals.load` (MCP App) |
+| `view-training-load` | Weekly running-volume bars with a rolling trend line and volume-spike warning weeks, weekly load as stacked bars in a second panel (runs, then other sports), and a panel for the chosen week (its runs, easy/moderate/hard split and warning reasons). The stats are this week, the weekly average, the longest run and the easy time; fitness, fatigue and form are in the text and in `view-fitness-trend`, not on this card. `runOnly` picks the scope load and CTL/ATL/TSB cover, and a Whole body/Runs only toggle in the card switches it, caching each side; `newest` ends the chart on a past date, and a past partial week is labelled partial. Its text adds a `Scope:` line (whole-body with the activity types, or run-only, and where CTL/ATL came from) and a `Current (as of DATE): CTL x / ATL y / TSB +z` line when fitness is known (`End of window` and a `Past window:` line for a past window); its `Load:` total is the payload's `totals.load` (MCP App) |
 | `get-training-load-data` | Per-week volume, trend value, warning flags, weekly load, and current CTL/ATL/TSB for the training-load UI; `runOnly` (default false) switches load and CTL/ATL/TSB between whole-body and run-only, while volume and spike warnings stay run-based (app-only) |
-| `view-compare-activities` | Interactive overlay of two activities' streams on a shared distance/time axis with a delta summary (MCP App) |
+| `view-compare-activities` | Two activities compared: for two runs with per-km rows, one bar per km toward the faster run with the time and HR difference (By km, shown first); an overlay of their streams on a shared distance/time axis; and a table of the totals with the change (MCP App) |
 | `get-compare-activities-data` | Aggregate comparison (summaries, activity2−activity1 differences, efficiency) for the compare-activities UI (app-only) |
 | `view-activity-zones` | Time-in-zone bar chart for one activity's HR zones and, for a run, pace zones (GAP when the activity uses it), with an easy/moderate/hard split (power zones dropped for now; see docs/api-notes.md) (MCP App) |
 | `get-activity-zones-data` | Per-zone time distributions (bucket bounds, seconds, percentages) for the activity-zones UI (app-only) |
@@ -2714,7 +2716,7 @@ cadence one (strides/min), route-map coordinates 5. The gap-free axes
 every downstream lookup stays valid; every other metric keeps `null` samples
 as `null` (a heart-rate dropout, which intervals.icu sends as 0, is `null`
 too), and the chart draws a gap rather than a fabricated zero or spike.
-This matters most for the running-dynamics overlays (stance time, vertical
+This matters most for the running-dynamics panels (stance time, vertical
 oscillation/ratio, step length), which have interior gaps mid-run, not just
 leading/trailing ones (see docs/api-notes.md). `get-cadence-trend-data`
 leaves runs with no recorded cadence out of its run list rather than
@@ -2783,17 +2785,23 @@ when a prompt is named in no skill.
   extension, `skills/list` and `skills/get` answer, and `resources/read`
   serves the `skill://<name>/<file>` URIs. A 2025-era client gets none of
   this.
-- Claude Code (v2.1.331 and later, in the terminal, VS Code and local
-  Desktop sessions) names a skill `/<server>:<skill>`, or
-  `/claude_ai_<server>:<skill>` for a claude.ai connector. It does not load
-  MCP skills in cloud sessions, `claude -p` or the Agent SDK. On claude.ai,
-  Claude loads a skill when the conversation needs it.
+- Claude Code loads them from v2.1.331, and from v2.1.347 for a claude.ai
+  connector: in the terminal, VS Code, local Desktop sessions, and cloud
+  sessions started at claude.ai/code or in the Desktop or mobile app (seen in
+  one on 2026-12-29). It does not load them in scheduled tasks, claude.ai
+  project threads, cloud sessions started with `claude --cloud` or from Slack,
+  `claude -p`, GitHub Actions or the Agent SDK
+  (<https://code.claude.com/docs/en/mcp>, read 2026-12-30). It names a skill
+  `/<server>:<skill>`; for a claude.ai connector the terminal shows
+  `/claude_ai_<server>:<skill>`. On claude.ai, Claude loads a skill when the
+  conversation needs it.
 - The host approves a skill by its files, so a deploy that changes a skill's
   files asks the user to approve it again. Nothing in the frontmatter grants
   tools (`allowed-tools` is not used): a skill uses the tools the client
   already allows.
 - Limits, checked at startup (`skills.ts`): at most 100 skills, 100 KB per
-  file and 400 KB per skill (Claude Code's limits), Markdown files only, and
+  file and 400 KB per skill (our own limits, so that a skill stays short;
+  Claude Code allows 16 MiB per skill), Markdown files only, and
   a folder name equal to the frontmatter `name`. A skill that breaks one
   stops the server before it listens.
 - A skill that names a tool must name one that exists
