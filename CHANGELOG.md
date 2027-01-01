@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.10.1](https://github.com/ljcl/intervals-mcp/compare/v3.10.0...v3.10.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **server:** describe the chart cards as they are, and check every read tool weekly ([#716](https://github.com/ljcl/intervals-mcp/issues/716)) ([9438a35](https://github.com/ljcl/intervals-mcp/commit/9438a356cb40b77b0b8a1dd530fbc29043f7b922))
+
 ## [3.10.0](https://github.com/ljcl/intervals-mcp/compare/v3.9.0...v3.10.0) (2026-12-29)
 
 
